@@ -1,42 +1,42 @@
-# Mazzo: guía del logo
+# Mazzo: logo guidelines
 
-## 1. El logo
-- **Idea:** dos cartas en abanico que se cruzan. Una es la tuya y otra la de tu amigo. El hueco donde se solapan es lo que compartís, de donde sale tu mazo.
-- **Versiones:** horizontal (principal) · apilada · solo símbolo · solo wordmark.
+## 1. The logo
+- **Idea:** two fanned cards that cross. One is yours and the other is your friend's. The gap where they overlap is what you share, and it is where your deck comes from.
+- **Versions:** horizontal (primary) · stacked · symbol only · wordmark only.
 - **Masters:** `mazzo-symbol.svg`, `mazzo-symbol-small.svg`, `mazzo-horizontal.svg`, `mazzo-horizontal-reversed.svg`, `mazzo-stacked.svg`, `mazzo-wordmark.svg`.
-- **Exportados:** `dist/` contiene las versiones negra, blanca y a una tinta, el icono de app, el favicon y el set web (`dist/symbol/head-snippet.html`).
-- El hueco es un **recorte real**, no una forma blanca, así que siempre deja ver el fondo.
+- **Exports:** `dist/` contains the black, white and single-ink versions, the app icon, the favicon and the web set (`dist/symbol/head-snippet.html`).
+- The gap is a **real cutout**, not a white shape, so it always shows the background.
 
-## 2. Espacio de respeto
-Deja libre alrededor del logo **1 × la altura de la "o"** del wordmark (o ¼ del alto del símbolo si va solo).
+## 2. Clear space
+Leave **1 × the height of the "o"** of the wordmark free around the logo (or ¼ of the symbol's height when used alone).
 
-## 3. Tamaño mínimo
-| Versión | Pantalla | Impresión |
+## 3. Minimum size
+| Version | Screen | Print |
 |---|---|---|
-| Horizontal | 96 px de ancho | 25 mm |
-| Símbolo | 32 px (por debajo, `mazzo-symbol-small.svg` / favicon) | 6 mm |
+| Horizontal | 96 px wide | 25 mm |
+| Symbol | 32 px (below that, use `mazzo-symbol-small.svg` / favicon) | 6 mm |
 
 ## 4. Color
-| Nombre | HEX | RGB | CMYK (aprox.) | Pantone (aprox.) |
+| Name | HEX | RGB | CMYK (approx.) | Pantone (approx.) |
 |---|---|---|---|---|
-| Brasa (primario) | `#F4562A` | 244 86 42 | 0 65 83 4 | ~171 C |
-| Tinta | `#231A15` | 35 26 21 | 0 26 40 86 | ~Black 4 C |
-| Crema (fondo) | `#FFF4E6` | 255 244 230 | 0 4 10 0 | — |
+| Ember (primary) | `#F4562A` | 244 86 42 | 0 65 83 4 | ~171 C |
+| Ink | `#231A15` | 35 26 21 | 0 26 40 86 | ~Black 4 C |
+| Cream (background) | `#FFF4E6` | 255 244 230 | 0 4 10 0 | — |
 
-Los valores Pantone y CMYK son aproximados. Compruébalos con una guía física antes de imprimir.
+Pantone and CMYK values are approximate. Check them against a physical swatch guide before printing.
 
-**Combinaciones aprobadas:** símbolo brasa + texto tinta sobre blanco o crema · todo en blanco sobre brasa o tinta · todo en tinta sobre crema · todo en negro sobre blanco.
+**Approved combinations:** ember symbol + ink text on white or cream · all white on ember or ink · all ink on cream · all black on white.
 
-**Accesibilidad:** el brasa sobre blanco da un contraste de 3,4:1. Vale para el logo e iconos, pero **no para texto pequeño**. Para texto usa tinta sobre crema (15,7:1) o brasa sobre tinta (5,1:1).
+**Accessibility:** ember on white has a contrast ratio of 3.4:1. That is fine for the logo and icons, but **not for small text**. For text, use ink on cream (15.7:1) or ember on ink (5.1:1).
 
-## 5. Tipografía
-El wordmark está dibujado a medida: geométrico monolínea, con las "z" a 45° exactos. No es una fuente, así que no lo escribas con un teclado.
-Para la UI se propone una sans geométrica con licencia abierta (p. ej. Outfit o Plus Jakarta Sans, ambas OFL). Está pendiente de confirmar.
+## 5. Typography
+The wordmark is custom drawn: monoline geometric, with the "z"s at exactly 45°. It is not a font, so do not type it with a keyboard.
+For the UI, a geometric sans with an open license is proposed (e.g. Outfit or Plus Jakarta Sans, both OFL). Still to be confirmed.
 
-## 6. No hacer
-No estirar · no rotar (el abanico ya tiene su ángulo) · no rellenar el hueco · no cambiar los colores fuera de la paleta · no añadir sombras, degradados ni brillo holográfico · no reordenar ni redimensionar las partes de la versión horizontal · no usar iconografía de un TCG concreto junto al símbolo.
+## 6. Don'ts
+Do not stretch · do not rotate (the fan already has its own angle) · do not fill the gap · do not change colors outside the palette · do not add shadows, gradients or holographic shine · do not reorder or resize the parts of the horizontal version · do not use iconography from a specific TCG next to the symbol.
 
-## 7. Notas de entrega
-- El símbolo y el wordmark pasan `svg_audit.py` sin avisos: sin texto vivo, sin trazos ni rasters, y con ángulos limpios (9°/15°/45°).
-- `build.py` regenera los masters. El wordmark se pasa a contornos con Inkscape (*stroke to path*).
-- Pendiente: búsqueda profesional de marca registrada y prueba del icono en un móvil real.
+## 7. Delivery notes
+- The symbol and wordmark pass `svg_audit.py` with no warnings: no live text, no strokes or rasters, and clean angles (9°/15°/45°).
+- `build.py` regenerates the masters. The wordmark is converted to outlines with Inkscape (*stroke to path*).
+- Pending: professional trademark search and a test of the icon on a real phone.
