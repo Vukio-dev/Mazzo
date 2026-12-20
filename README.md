@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/logo/dist/color/mazzo-horizontal.png" alt="Mazzo" width="420">
+  <img src="brand/logo/src/mazzo-horizontal.svg" alt="Mazzo" width="420">
 </p>
 
 # Mazzo
@@ -10,7 +10,7 @@ A mobile app to manage your TCG collection, build decks, and see what you own, w
 
 Mazzo is an Android app for trading card game players. You scan or manually add all your cards, and the app keeps an organized collection for you.
 
-The logo says it all: two cards that cross. One is yours, the other is your friend's. The gap where they overlap is what you share.
+The logo is a card-shaped **M** with a **Z** (maZZo) cut out of it: the deck sits inside the letter.
 
 ## Features
 

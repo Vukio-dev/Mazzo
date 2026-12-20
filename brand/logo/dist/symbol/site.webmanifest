@@ -1,5 +1,5 @@
 {
-  "name": "Mazzo logo",
+  "name": "Mazzo symbol",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -18,7 +18,7 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#F4562A",
-  "background_color": "#F4562A",
+  "theme_color": "#E4572E",
+  "background_color": "#E4572E",
   "display": "standalone"
 }

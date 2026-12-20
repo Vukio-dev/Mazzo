@@ -1,30 +1,71 @@
-# Builds the Mazzo master SVGs. Run: python3 build.py (then outline.sh for the wordmark).
-import math, sys
-sys.path.insert(0, '../concepts')
-EMBER, INK = '#F4562A', '#231A15'
-def rr(cx,cy,w,h,r,deg):
-    a=math.radians(deg); c,s=math.cos(a),math.sin(a)
-    P=lambda x,y:(cx+x*c-y*s, cy+x*s+y*c); hw,hh=w/2,h/2
-    pts=[(-hw+r,-hh),(hw-r,-hh),(hw,-hh+r),(hw,hh-r),(hw-r,hh),(-hw+r,hh),(-hw,hh-r),(-hw,-hh+r)]
-    p=[P(*q) for q in pts]; f=lambda q:f"{q[0]:.2f} {q[1]:.2f}"; d=f"M{f(p[0])}"
-    for i in range(0,8,2): d+=f" L{f(p[i+1])} A{r} {r} 0 0 1 {f(p[(i+2)%8])}"
-    return d+" Z"
-# mark: two cards fanned ±15° with a big radius, overlap is a real hole (evenodd); reads as 2 cards down to 16 px
-MARK = f'{rr(92,126,108,160,20,-15)} {rr(164,126,108,160,20,15)}'   # 2px up = optical centre
-WORD_STROKES=('<g fill="none" stroke="{c}" stroke-width="22" stroke-linejoin="miter" transform="{t}">'
- '<path d="M11 200 V136 A25 25 0 0 1 61 136 V200 M61 136 A25 25 0 0 1 111 136 V200"/>'
- '<circle cx="190" cy="150" r="39"/><path d="M229 100 V200"/>'
- '<path d="M258 111 H336 L258 189 H336"/><path d="M354 111 H432 L354 189 H432"/>'
- '<circle cx="500" cy="150" r="39"/></g>')
-def svg(w,h,body,title='Mazzo logo'):
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}"><title>{title}</title>{body}</svg>'
-sym=lambda d,c: f'<path fill="{c}" fill-rule="evenodd" d="{d}"/>'
-files={
- 'mazzo-symbol.svg': svg(256,256,sym(MARK,EMBER)),
- 'mazzo-wordmark.svg': svg(552,100,WORD_STROKES.format(c=INK,t='translate(1,-100)')),
- 'mazzo-horizontal.svg': svg(1016,256,sym(MARK,EMBER)+WORD_STROKES.format(c=INK,t='translate(300,-67) scale(1.3)')),
- 'mazzo-horizontal-reversed.svg': svg(1016,256,sym(MARK,'#FFFFFF')+WORD_STROKES.format(c='#FFFFFF',t='translate(300,-67) scale(1.3)')),
- # stacked: symbol on top, wordmark (scale .8, 432 wide) centred under it
- 'mazzo-stacked.svg': svg(512,400,f'<g transform="translate(128,0)">{sym(MARK,EMBER)}</g>'+WORD_STROKES.format(c=INK,t='translate(35,180) scale(0.8)')),
-}
-for n,s in files.items(): open(n,'w').write(s)
+"""Build the Mazzo logo masters (symbol, small-size cut, lockups).
+
+Run from anywhere: python3 brand/logo/build.py
+Needs Inkscape once, to turn the Rubik ExtraBold wordmark into outlines (src/wordmark.svg is cached).
+"""
+import math, re, subprocess
+from pathlib import Path
+
+HERE = Path(__file__).parent
+SRC = HERE / "src"
+EMBER, ROAST, PAPER = "#E4572E", "#2A1A12", "#FFF3E6"
+HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="{}">'
+
+
+def rpoly(pts, r):
+    """Closed polygon with every corner softened by a quadratic fillet of radius ~r."""
+    n, out = len(pts), []
+    for i in range(n):
+        (px, py), (x, y), (nx, ny) = pts[i-1], pts[i], pts[(i+1) % n]
+        a, b = math.hypot(px-x, py-y), math.hypot(nx-x, ny-y)
+        k1, k2 = min(r, a/2)/a, min(r, b/2)/b
+        p1, p2 = (x + (px-x)*k1, y + (py-y)*k1), (x + (nx-x)*k2, y + (ny-y)*k2)
+        out.append(f"{'M' if i == 0 else 'L'}{p1[0]:.2f} {p1[1]:.2f} Q{x:.2f} {y:.2f} {p2[0]:.2f} {p2[1]:.2f}")
+    return " ".join(out) + " Z"
+
+
+def symbol(t=26, notch=22, r=9, z_top=100):
+    """The M: a 75° trapezoid with a 45° V notch; between its legs a standard Z (even stroke t, 45° diagonal)
+    whose bottom bar opens through the baseline, as in the sketch."""
+    top, bot, half = 60, 198, 70
+    dx = (bot - top) / math.tan(math.radians(75))  # 75° sides
+    bar = bot - t                                  # top of the (open) bottom bar
+    run = bar - (z_top + t)                        # 45°: horizontal run = height
+    d = t * math.sqrt(2)                           # horizontal width of a 45° band of thickness t
+    x0, x1 = 128 - (run + d) / 2, 128 + (run + d) / 2
+    pts = [(128 - half - dx, bot), (128 - half, top), (128 - notch, top), (128, top + notch), (128 + notch, top),
+           (128 + half, top), (128 + half + dx, bot),
+           (x1, bot), (x1, bar), (x1 - run, bar), (x1, z_top + t), (x1, z_top),     # right leg, Z bottom bar
+           (x0, z_top), (x0, z_top + t), (x1 - d, z_top + t), (x0, bar), (x0, bot)]  # Z top bar, diagonal, left leg
+    return rpoly(pts, r)
+
+
+def svg(name, body, vb="0 0 256 256"):
+    (SRC / name).write_text(HEAD.format(vb) + body + "</svg>\n")
+
+
+if __name__ == "__main__":
+    SRC.mkdir(exist_ok=True)
+    svg("mazzo-symbol.svg", f'<path fill="{EMBER}" d="{symbol()}"/>')
+    # small-size cut (≤ 32 px): heavier Z, deeper notch, tighter corners so the counters stay open
+    svg("mazzo-symbol-small.svg", f'<path fill="{EMBER}" d="{symbol(t=32, notch=26, r=6, z_top=96)}"/>')
+
+
+def lockups():
+    """Wordmark outlines (src/wm.svg, made once with Inkscape from Rubik ExtraBold 'mazzo') + horizontal/stacked lockups."""
+    path = re.search(r'<path\s+d="([^"]+)"', (SRC / "wm.svg").read_text()).group(1)
+    sym = re.search(r"<path[^>]*/>", (SRC / "mazzo-symbol.svg").read_text()).group(0)
+    x0, y0, bw, bh = 7.28, 75.8, 449.42, 75.6   # wordmark bbox in wm.svg
+
+    def word(c, s, x, y):
+        return f'<path fill="{c}" transform="translate({x - x0*s:.2f} {y - y0*s:.2f}) scale({s})" d="{path}"/>'
+
+    s = 1.25; w, h = bw*s, bh*s; tx = 270
+    for name, sy, c in (("mazzo-horizontal.svg", sym, ROAST), ("mazzo-horizontal-reversed.svg", sym.replace(EMBER, PAPER), PAPER)):
+        svg(name, sy + word(c, s, tx, 129 - h/2), f"0 0 {int(tx + w + 20)} 256")
+    svg("mazzo-wordmark.svg", word(ROAST, s, 0, 0), f"0 0 {w:.0f} {h:.0f}")
+    svg("mazzo-stacked.svg", f'<g transform="translate(122 0)">{sym}</g>' + word(ROAST, 1.0, (500 - bw)/2, 232), "0 0 500 320")
+
+
+if (SRC / "wm.svg").exists():
+    lockups()

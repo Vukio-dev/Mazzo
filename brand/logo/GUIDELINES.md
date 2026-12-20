@@ -1,42 +1,40 @@
-# Mazzo: logo guidelines
+# Mazzo — Logo Guidelines
 
 ## 1. The logo
-- **Idea:** two cards fanned at ±15° that cross. One is yours and the other is your friend's. The gap where they overlap is what you share, and it is where your deck comes from.
-- **Versions:** horizontal (primary) · stacked · symbol only · wordmark only.
-- **Masters:** `mazzo-symbol.svg`, `mazzo-horizontal.svg`, `mazzo-horizontal-reversed.svg`, `mazzo-stacked.svg`, `mazzo-wordmark.svg`.
-- **Exports:** `dist/` contains the black, white and single-ink versions, the app icon, the favicon and the web set (`dist/symbol/head-snippet.html`).
-- The gap is a **real cutout**, not a white shape, so it always shows the background.
+- **Idea**: a card-shaped **M** with a **Z** (maZZo) cut out of it. The deck sits inside the letter.
+- **Versions**: horizontal (primary) · stacked · symbol only · wordmark only.
+- **Files**: `src/` has the masters (SVG). `dist/` has black, white and one-colour variants, PNGs, and the favicon and app-icon set.
 
 ## 2. Clear space
-Leave **1 × the height of the "o"** of the wordmark free around the logo (or ¼ of the symbol's height when used alone).
+Keep a clear zone of **½ × the symbol height** on all sides. In the horizontal lockup the gap between symbol and wordmark is the same distance. The zone scales with the logo.
 
 ## 3. Minimum size
 | Version | Screen | Print |
 |---|---|---|
-| Horizontal | 96 px wide | 25 mm |
-| Symbol | 16 px (one drawing at every size: the ±15° fan keeps the gap open) | 6 mm |
+| Horizontal | 96 px wide | 25 mm wide |
+| Stacked | 64 px wide | 18 mm wide |
+| Symbol | 16 px (use the small-size cut, `mazzo-symbol-small.svg` / favicon files) | 6 mm |
 
-## 4. Color
-| Name | HEX | RGB | CMYK (approx.) | Pantone (approx.) |
-|---|---|---|---|---|
-| Ember (primary) | `#F4562A` | 244 86 42 | 0 65 83 4 | ~171 C |
-| Ink | `#231A15` | 35 26 21 | 0 26 40 86 | ~Black 4 C |
-| Cream (background) | `#FFF4E6` | 255 244 230 | 0 4 10 0 | — |
+## 4. Colour
+| Name | HEX | RGB |
+|---|---|---|
+| Ember (primary) | #E4572E | 228, 87, 46 |
+| Roast (text, wordmark) | #2A1A12 | 42, 26, 18 |
+| Paper (reversed, backgrounds) | #FFF3E6 | 255, 243, 230 |
 
-Pantone and CMYK values are approximate. Check them against a physical swatch guide before printing.
+CMYK and Pantone values still need to be matched by the printer.
 
-**Approved combinations:** ember symbol + ink text on white or cream · all white on ember or ink · all ink on cream · all black on white.
-
-**Accessibility:** ember on white has a contrast ratio of 3.4:1. That is fine for the logo and icons, but **not for small text**. For text, use ink on cream (15.7:1) or ember on ink (5.1:1).
+**Approved pairs**: Ember symbol + Roast wordmark on white or Paper · Paper reversed logo on Roast · white logo on Ember · black logo on white.
+On photos, use the white or black version over a calm area.
+Ember on white has a contrast of about 3.6:1. Use it for the symbol and large elements, not for small text.
 
 ## 5. Typography
-The wordmark is custom drawn: monoline geometric, with the "z"s at exactly 45°. It is not a font, so do not type it with a keyboard.
-For the UI, a geometric sans with an open license is proposed (e.g. Outfit or Plus Jakarta Sans, both OFL). Still to be confirmed.
+- Wordmark: Rubik ExtraBold, converted to outlines (never retype it).
+- Product UI and text: Rubik (SIL Open Font License, free for commercial use).
 
 ## 6. Don'ts
-Do not stretch · do not rotate (the fan already has its own angle) · do not fill the gap · do not change colors outside the palette · do not add shadows, gradients or holographic shine · do not reorder or resize the parts of the horizontal version · do not use iconography from a specific TCG next to the symbol.
+Don't stretch or squash · don't recolour outside the palette · don't rotate · don't add shadows, outlines or gradients · don't resize the parts of a lockup · don't use the full symbol below 24 px (use the small-size cut) · don't place on busy backgrounds without a container · don't retype the wordmark.
 
-## 7. Delivery notes
-- The symbol and wordmark pass `svg_audit.py` with no warnings: no live text, no strokes or rasters, and clean angles (15°/45°).
-- `build.py` regenerates the masters. The wordmark is converted to outlines with Inkscape (*stroke to path*).
-- Pending: professional trademark search and a test of the icon on a real phone.
+## 7. Notes
+- The mark has not been through a trademark search. Run one before launch.
+- Rebuild the symbols with `python3 brand/logo/build.py`.
