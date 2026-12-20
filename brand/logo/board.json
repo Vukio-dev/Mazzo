@@ -1,0 +1,30 @@
+{
+  "brand": "Mazzo",
+  "tagline": "Tu colección, tus mazos, tus amigos",
+  "brief": "App móvil para escanear y gestionar tu colección de TCG (One Piece primero, luego Magic y Pokémon), crear mazos y ver qué cartas tienes tú, cuáles tienen tus amigos y cuáles te faltan.",
+  "adjectives": ["social", "cálido", "ágil", "coleccionista"],
+  "criteria": "Neutral entre juegos, reconocible a 16 px, funciona a una tinta, cálido frente al azul/morado de la categoría.",
+  "industry": "consumer-app",
+  "nav": ["Colección", "Mazos", "Amigos"],
+  "brand_color": "#F4562A",
+  "greyscale": false,
+  "designer": "Mazzo",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Cruce",
+      "symbol": "mazzo-symbol.svg",
+      "lockup": "mazzo-horizontal.svg",
+      "lockup_on_dark": "mazzo-horizontal-reversed.svg",
+      "tile_color": "#F4562A",
+      "idea": "Tu carta y la de tu amigo se cruzan; lo que compartís queda en hueco.",
+      "rationale": [
+        "Cuenta el núcleo de la app: tu colección + la de tus amigos = tu mazo",
+        "Dos cartas en abanico, sin iconografía de ningún juego concreto",
+        "Naranja brasa: cálido y propio en una categoría de azules y morados"
+      ]
+    }
+  ],
+  "recommendation": "Cruce en naranja brasa, con corte simplificado para ≤32 px.",
+  "next_steps": ["Validar el icono en un móvil real", "Búsqueda de marca registrada", "Aplicar a la UI (estados 'la tengo' / 'la tiene un amigo')"]
+}

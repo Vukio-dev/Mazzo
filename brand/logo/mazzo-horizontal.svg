@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   viewBox="0 0 1016 256"
+   width="1016"
+   height="256"
+   version="1.1"
+   id="svg5"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs5" />
+  <title
+     id="title1">Mazzo logo</title>
+  <path
+     fill="#F4562A"
+     fill-rule="evenodd"
+     d="M48.27 54.90 L123.33 43.02 A14 14 0 0 1 139.35 54.65 L159.37 181.08 A14 14 0 0 1 147.73 197.10 L72.67 208.98 A14 14 0 0 1 56.65 197.35 L36.63 70.92 A14 14 0 0 1 48.27 54.90 Z M132.67 43.02 L207.73 54.90 A14 14 0 0 1 219.37 70.92 L199.35 197.35 A14 14 0 0 1 183.33 208.98 L108.27 197.10 A14 14 0 0 1 96.63 181.08 L116.65 54.65 A14 14 0 0 1 132.67 43.02 Z"
+     id="path1" />
+  <g
+     fill="none"
+     stroke="#231A15"
+     stroke-width="22"
+     stroke-linejoin="miter"
+     transform="translate(300,-67) scale(1.3)"
+     id="g5">
+    <path
+       style="baseline-shift:baseline;display:inline;overflow:visible;vector-effect:none;fill:#231a15;stroke:none;enable-background:accumulate;stop-color:#000000;stop-opacity:1;opacity:1"
+       d="M 36,100 C 16.248051,100 0,116.24803 0,136 v 64 h 22 v -64 c 0,-7.86229 6.137712,-14 14,-14 7.862288,0 14,6.13771 14,14 v 64 h 22 v -64 c 0,-7.86229 6.137712,-14 14,-14 7.862288,0 14,6.13771 14,14 v 64 h 22 v -64 c 0,-19.75197 -16.24805,-36 -36,-36 -9.687993,0 -18.501671,3.94389 -25,10.25781 C 54.501671,103.94389 45.687993,100 36,100 Z"
+       id="path2" />
+    <path
+       style="baseline-shift:baseline;display:inline;overflow:visible;vector-effect:none;fill:#231a15;stroke:none;enable-background:accumulate;stop-color:#000000;stop-opacity:1;opacity:1"
+       d="m 190,100 c -27.48395,0 -50,22.51605 -50,50 0,27.48395 22.51605,50 50,50 27.48395,0 50,-22.51605 50,-50 0,-27.48395 -22.51605,-50 -50,-50 z m 0,22 c 15.59426,0 28,12.40574 28,28 0,15.59426 -12.40574,28 -28,28 -15.59426,0 -28,-12.40574 -28,-28 0,-15.59426 12.40574,-28 28,-28 z"
+       id="circle2" />
+    <path
+       style="baseline-shift:baseline;display:inline;overflow:visible;vector-effect:none;fill:#231a15;stroke:none;enable-background:accumulate;stop-color:#000000;stop-opacity:1;opacity:1"
+       d="m 218,100 v 100 h 22 V 100 Z"
+       id="path3" />
+    <path
+       style="baseline-shift:baseline;display:inline;overflow:visible;vector-effect:none;fill:#231a15;stroke:none;enable-background:accumulate;stop-color:#000000;stop-opacity:1;opacity:1"
+       d="m 258,100 v 22 h 51.44531 l -78.00195,78 H 336 v -22 h -51.44531 l 78.00195,-78 z"
+       id="path4" />
+    <path
+       style="baseline-shift:baseline;display:inline;overflow:visible;vector-effect:none;fill:#231a15;stroke:none;enable-background:accumulate;stop-color:#000000;stop-opacity:1;opacity:1"
+       d="m 354,100 v 22 h 51.44531 l -78.00195,78 H 432 v -22 h -51.44531 l 78.00195,-78 z"
+       id="path5" />
+    <path
+       style="baseline-shift:baseline;display:inline;overflow:visible;vector-effect:none;fill:#231a15;stroke:none;enable-background:accumulate;stop-color:#000000;stop-opacity:1;opacity:1"
+       d="m 500,100 c -27.48395,0 -50,22.51605 -50,50 0,27.48395 22.51605,50 50,50 27.48395,0 50,-22.51605 50,-50 0,-27.48395 -22.51605,-50 -50,-50 z m 0,22 c 15.59426,0 28,12.40574 28,28 0,15.59426 -12.40574,28 -28,28 -15.59426,0 -28,-12.40574 -28,-28 0,-15.59426 12.40574,-28 28,-28 z"
+       id="circle5" />
+  </g>
+</svg>
