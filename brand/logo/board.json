@@ -1,30 +1,30 @@
 {
   "brand": "Mazzo",
-  "tagline": "Tu colección, tus mazos, tus amigos",
-  "brief": "App móvil para escanear y gestionar tu colección de TCG (One Piece primero, luego Magic y Pokémon), crear mazos y ver qué cartas tienes tú, cuáles tienen tus amigos y cuáles te faltan.",
-  "adjectives": ["social", "cálido", "ágil", "coleccionista"],
-  "criteria": "Neutral entre juegos, reconocible a 16 px, funciona a una tinta, cálido frente al azul/morado de la categoría.",
+  "tagline": "Your collection, your decks, your friends",
+  "brief": "Mobile app to scan and manage your TCG collection (One Piece first, then Magic and Pokémon), build decks and see which cards you have, which ones your friends have and which ones you still need.",
+  "adjectives": ["social", "warm", "agile", "collector"],
+  "criteria": "Game-neutral, recognizable at 16 px, works in a single ink, warm against the category's blue/purple.",
   "industry": "consumer-app",
-  "nav": ["Colección", "Mazos", "Amigos"],
+  "nav": ["Collection", "Decks", "Friends"],
   "brand_color": "#F4562A",
   "greyscale": false,
   "designer": "Mazzo",
   "round": 2,
   "concepts": [
     {
-      "name": "Cruce",
+      "name": "Cross",
       "symbol": "mazzo-symbol.svg",
       "lockup": "mazzo-horizontal.svg",
       "lockup_on_dark": "mazzo-horizontal-reversed.svg",
       "tile_color": "#F4562A",
-      "idea": "Tu carta y la de tu amigo se cruzan; lo que compartís queda en hueco.",
+      "idea": "Your card and your friend's card cross; what you share becomes the gap.",
       "rationale": [
-        "Cuenta el núcleo de la app: tu colección + la de tus amigos = tu mazo",
-        "Dos cartas en abanico, sin iconografía de ningún juego concreto",
-        "Naranja brasa: cálido y propio en una categoría de azules y morados"
+        "Tells the core of the app: your collection + your friends' = your deck",
+        "Two fanned cards, with no iconography from any specific game",
+        "Ember orange: warm and distinctive in a category of blues and purples"
       ]
     }
   ],
-  "recommendation": "Cruce en naranja brasa, con corte simplificado para ≤32 px.",
-  "next_steps": ["Validar el icono en un móvil real", "Búsqueda de marca registrada", "Aplicar a la UI (estados 'la tengo' / 'la tiene un amigo')"]
+  "recommendation": "Cross in ember orange, with a simplified cut for ≤32 px.",
+  "next_steps": ["Test the icon on a real phone", "Trademark search", "Apply to the UI ('I have it' / 'a friend has it' states)"]
 }
