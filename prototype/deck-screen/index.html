@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #10): how does a Deck show Copies owned, Copies Friends own, and what to buy?
+     Three variants of the deck screen, switchable via ?variant=A|B|C. Sample data, in memory only. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Mazzo deck screen</title>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#33111C;--gold:#FFAE1F;--paper:#FFF7EA;--line:#33111c26;--mute:#7a5f63}
+*{box-sizing:border-box}body{margin:0;background:#d9d2cc;font:15px/1.35 Gabarito,system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center;gap:28px;padding:16px 16px 84px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}button:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+.phone{width:390px;height:800px;background:var(--paper);border-radius:34px;border:8px solid #1b0a10;overflow:hidden;position:relative;display:flex;flex-direction:column;flex-shrink:0}
+.top{background:var(--ink);color:var(--paper);padding:16px 16px 12px}.top h1{margin:0;font-size:21px;font-weight:800}.top small{opacity:.8}
+.scroll{flex:1;overflow:auto;padding-bottom:20px}
+h2{font-size:14px;margin:18px 16px 6px;display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left}.row .t{flex:1;min-width:0}
+.row b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{font-size:12.5px;color:var(--mute)}
+.art{background:#b3342d;color:#fff;border-radius:5px;overflow:hidden;position:relative;flex-shrink:0;width:42px;height:59px;font-size:9px;display:grid;place-items:center;text-align:center}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pips{display:flex;gap:3px}.pip{width:20px;height:26px;border-radius:4px;display:grid;place-items:center;font-size:12px;font-weight:800;border:1.5px solid var(--ink)}
+.own{background:var(--ink);color:var(--paper)}.friend{background:var(--gold)}.buy{background:#fff;border-style:dashed}
+.step{display:flex;align-items:center;gap:2px}.step button{width:32px;height:44px;font-size:20px;font-weight:600}.step span{min-width:14px;text-align:center;font-weight:800}
+.shared{display:inline-block;font-size:12px;border:1px solid var(--ink);border-radius:99px;padding:0 7px;margin-top:3px}
+.bar{border-top:1px solid var(--line);background:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+.meter{display:flex;height:10px;border-radius:5px;overflow:hidden;border:1.5px solid var(--ink);margin-bottom:5px}.meter i{display:block}.meter .own,.meter .friend,.meter .buy{border:0}
+.cta{background:var(--gold);border-radius:12px;padding:11px 14px;font-weight:800;white-space:nowrap}
+.tabs{display:flex;background:var(--ink);color:var(--paper);padding:0 16px}.tabs button{flex:1;padding:11px;border-bottom:4px solid transparent;font-weight:600}.tabs .on{border-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;padding:4px 16px}.tile .art{width:100%;height:auto;aspect-ratio:63/88}.tile .pips{margin-top:5px;justify-content:center}.tile .pip{width:17px;height:20px;font-size:10px}
+.tile{position:relative;text-align:center}.tile .shared{position:absolute;left:4px;top:4px;background:var(--paper);margin:0;font-weight:600}
+.sheet{position:absolute;inset:0;background:#33111c99;display:flex;align-items:flex-end;z-index:2}.sheet>div{background:var(--paper);width:100%;max-height:82%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 0}
+.sheet h3{margin:0 16px 8px;font-size:19px}.sheet input{margin:0 16px 8px;width:calc(100% - 32px);font:inherit;padding:11px;border:1.5px solid var(--ink);border-radius:10px;background:#fff}
+.slot{display:flex;gap:10px;align-items:center;padding:7px 16px}.slot select{flex:1;font:inherit;padding:10px;border-radius:10px;border:1.5px solid var(--ink);background:#fff;color:var(--ink)}
+.link{text-decoration:underline;font-size:13px;padding:8px 0}.empty{padding:20px 16px;color:var(--mute)}
+aside{width:270px;font-size:14px}aside label{display:block;margin:8px 0}aside table{border-collapse:collapse;width:100%}aside td{padding:2px 4px;border-bottom:1px solid #0002}
+#sw{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b57d0;color:#fff;border-radius:99px;display:flex;align-items:center;box-shadow:0 4px 14px #0006;z-index:9;white-space:nowrap}#sw button{padding:12px 18px;font-size:18px}
+@media(max-width:760px){aside{display:none}body{padding:0 0 70px}}
+</style></head><body><div class="phone" id="app"></div>
+<aside><h3>Try</h3><label><input type="checkbox" id="fr" checked> Has Friends (off = no account)</label>
+<p>Look at <b>Roronoa Zoro</b>: needs 4, own 1, Ana has 1, Luis has 1.<br><b>Nami</b> and <b>Monkey.D.Luffy ST01-012</b> are also in another Deck, with too few Copies for both. <b>Brook OP01-022</b> is in both, with enough.</p>
+<h3>State</h3><div id="state"></div></aside><div id="sw"></div>
+<script>
+const NAMES={A:'One annotated list',B:'Build tab / Get tab',C:'Piles, source per Copy'}
+// id: [name, cost, need, own, friends, other decks]
+const S='Straw Hat Rush',D={
+'OP01-001':['Roronoa Zoro','L',1,1],'OP01-016':['Nami',1,4,4,{},{[S]:4}],'OP01-025':['Roronoa Zoro',3,4,1,{Ana:1,Luis:1}],'OP01-024':['Monkey.D.Luffy',2,4,4],
+'OP01-017':['Nico Robin',3,2,0,{Ana:4}],'OP01-006':['Otama',1,4,3,{Marta:2}],'OP01-013':['Sanji',2,4,4],'ST01-011':['Brook',2,4,2],
+'ST01-012':['Monkey.D.Luffy',5,4,4,{},{[S]:2}],'ST01-006':['Tony Tony.Chopper',1,4,4],'OP01-026':['Gum-Gum Fire-Fist Pistol Red Hawk',2,2,2],
+'OP01-029':['Radical Beam!!',1,4,2,{Luis:1,Marta:1}],'OP01-030':['In Two Years!! At the Sabaody Archipelago!!',1,2,0],'OP01-022':['Brook',4,2,4,{},{[S]:2}],
+'OP01-004':['Usopp',2,4,4],'OP01-005':['Uta',4,2,2],
+'OP01-015':['Tony Tony.Chopper',3,0,1,{Luis:2}],'OP01-021':['Franky',3,0,0,{Marta:1}],'ST01-007':['Nami',1,0,4],'ST01-014':['Guard Point',1,0,2],'OP01-120':['Shanks',9,0,0,{Ana:1}]}
+const cards=Object.entries(D).map(([id,[name,cost,need,own,friends={},decks={}]])=>({id,name,cost,need,own,friends,decks,pick:{}}))
+const $=s=>document.querySelector(s),by=id=>cards.find(c=>c.id==id),sum=o=>Object.values(o).reduce((a,b)=>a+b,0)
+let v=new URLSearchParams(location.search).get('variant')||'A',tab='build',sheet=null,q='',friendsOn=true
+if(!NAMES[v])v='A'
+const fr=c=>friendsOn?c.friends:{}
+// One source per Copy needed: mine first, then Friends (most Copies first), then buy. pick overrides a Friend/buy Copy.
+function slots(c){const out=[],left={...fr(c)};for(let i=0;i<c.need;i++){if(i<c.own){out.push('own');continue}
+ const p=c.pick[i];if(p=='buy'){out.push('buy');continue}
+ const f=p&&left[p]>0?p:Object.keys(left).filter(k=>left[k]>0).sort((a,b)=>left[b]-left[a])[0]
+ if(f){left[f]--;out.push(f)}else out.push('buy')}return out}
+const short=c=>Math.max(0,c.need+sum(c.decks)-c.own),conflict=c=>sum(c.decks)&&c.need&&short(c)>0&&c.own>0
+const deck=()=>cards.filter(c=>c.need),main=()=>deck().filter(c=>c.cost!='L')
+const tot=()=>{const s=deck().flatMap(slots);const o=s.filter(x=>x=='own').length,b=s.filter(x=>x=='buy').length;return{o,b,f:s.length-o-b,n:s.length}}
+const art=c=>`<span class="art">${c.id}<img src="img/${c.id}.png" alt="" onerror="this.remove()"></span>`
+const pip=s=>`<span class="pip ${s=='own'?'own':s=='buy'?'buy':'friend'}">${s=='own'?'✓':s=='buy'?'':s[0]}</span>`
+const pips=c=>{const s=slots(c),o=s.filter(x=>x=='own').length,b=s.filter(x=>x=='buy').length;return `<span class="pips" role="img" aria-label="own ${o}, Friends ${s.length-o-b}, buy ${b}">${s.map(pip).join('')}</span>`}
+const step=c=>c.cost=='L'?'':`<span class="step"><button data-a="dec" data-id="${c.id}" aria-label="Remove one ${c.name}">−</button><span>${c.need}</span><button data-a="inc" data-id="${c.id}" aria-label="Add one ${c.name}">+</button></span>`
+const words=c=>{const s=slots(c),f={};let b=0;s.forEach(x=>x=='buy'?b++:x!='own'&&(f[x]=(f[x]||0)+1));return[...Object.entries(f).map(([k,n])=>`${k} has ${fr(c)[k]}`),b?`buy ${b}`:''].filter(Boolean).join(' · ')}
+const shared=c=>conflict(c)?`<span class="shared">Shared with ${Object.keys(c.decks)[0]}: ${short(c)} short for both</span>`:''
+const head=()=>`<div class="top"><h1>Red Zoro</h1><small>${main().reduce((a,c)=>a+c.need,0)}/50 cards · Leader ${by('OP01-001').name}</small></div>`
+const meter=t=>`<div class="meter"><i class="own" style="flex:${t.o}"></i><i class="friend" style="flex:${t.f}"></i><i class="buy" style="flex:${t.b}"></i></div>`
+const addBtn='<div style="padding:14px 16px"><button class="cta" data-a="add">+ Add cards</button></div>'
+function getList(){const g={},buy=[];deck().forEach(c=>{const n={};slots(c).forEach(s=>s!='own'&&(n[s]=(n[s]||0)+1));for(const k in n)(k=='buy'?buy:(g[k]??=[])).push([c,n[k]])})
+ const li=([c,n],k)=>`<div class="row">${art(c)}<span class="t"><b>${n}× ${c.name}</b><span class="sub">${c.id}${k?` · has ${c.friends[k]}`:''}</span></span>${k&&v!='A'?`<button class="link" data-a="buyinstead" data-id="${c.id}" data-k="${k}">Buy instead</button>`:!k&&Object.values(c.pick).includes('buy')?`<button class="link" data-a="reset" data-id="${c.id}">Undo</button>`:''}</div>`
+ return Object.entries(g).map(([k,l])=>`<h2><span>Ask ${k}</span><span>${l.reduce((a,x)=>a+x[1],0)}</span></h2>`+l.map(x=>li(x,k)).join('')).join('')+(buy.length?`<h2><span>Buy</span><span>${buy.reduce((a,x)=>a+x[1],0)}</span></h2>`+buy.map(x=>li(x)).join(''):'')||'<p class="empty">You own every card in this Deck.</p>'}
+const listRow=c=>`<div class="row">${art(c)}<span class="t"><b>${c.name}</b><span class="sub">${c.id}${words(c)?' · '+words(c):''}</span><br>${pips(c)}${shared(c)}</span>${step(c)}</div>`
+function A(){const t=tot();return head()+`<div class="scroll"><h2>Leader</h2>${listRow(by('OP01-001'))}<h2>Main</h2>${main().map(listRow).join('')}${addBtn}</div>
+ <button class="bar" data-a="get"><span style="flex:1">${meter(t)}Own ${t.o} · Friends ${t.f} · Buy ${t.b}</span><span class="cta">Get ${t.f+t.b}</span></button>`}
+function B(){const t=tot();return head()+`<div class="tabs"><button data-a="tab" data-t="build" class="${tab=='build'?'on':''}">Build</button><button data-a="tab" data-t="get" class="${tab=='get'?'on':''}">Get (${t.f+t.b})</button></div><div class="scroll">`+
+ (tab=='get'?getList():`<h2><span>Main</span><span>Tap a card to change it</span></h2><div class="grid">${main().map(c=>`<button class="tile" data-a="open" data-id="${c.id}">${art(c)}${conflict(c)?'<span class="shared">Shared</span>':''}${pips(c)}</button>`).join('')}</div>${addBtn}`)+'</div>'}
+function C(){const P={buy:[],friend:[],own:[]};deck().forEach(c=>{const s=slots(c);P[s.includes('buy')?'buy':s.some(x=>x!='own')?'friend':'own'].push(c)})
+ const r=c=>`<button class="row" data-a="open" data-id="${c.id}">${art(c)}<span class="t"><b>${c.name}</b><span class="sub">${words(c)||c.id}</span>${shared(c)?'<br>'+shared(c):''}</span>${pips(c)}</button>`
+ const sec=(k,l)=>P[k].length?`<h2><span>${l}</span><span>${P[k].length} cards</span></h2>${P[k].map(r).join('')}`:''
+ return head()+`<div class="scroll">${sec('buy','To buy')}${sec('friend','Friends can cover')}${sec('own','Ready')}${addBtn}</div>`}
+function sheetHtml(){if(!sheet)return'';let h
+ if(sheet=='get')h=`<h3>Get the missing cards</h3>${getList()}`
+ else if(sheet=='add'){const m=cards.filter(c=>c.cost!='L'&&(c.name+c.id).toLowerCase().includes(q.toLowerCase()));h=`<h3>Add cards</h3><input id="q" aria-label="Search cards" placeholder="Name or card number" value="${q}">${m.map(c=>`<div class="row">${art(c)}<span class="t"><b>${c.name}</b><span class="sub">${c.id} · own ${c.own}${Object.entries(fr(c)).map(([k,n])=>` · ${k} ${n}`).join('')}</span></span>${step(c)}</div>`).join('')}`}
+ else{const c=by(sheet),s=slots(c);h=`<h3>${c.name}</h3><div class="slot">${art(c)}<span class="t" style="flex:1"><span class="sub">${c.id} · own ${c.own}</span><br>${shared(c)}</span>${step(c)}</div>`+s.map((x,i)=>`<div class="slot">${pip(x)}${x=='own'?'<span>Yours</span>':v=='C'?`<select data-id="${c.id}" data-i="${i}" aria-label="Source of Copy ${i+1}">${[...Object.keys(fr(c)),'buy'].map(k=>`<option value="${k}" ${k==x?'selected':''}>${k=='buy'?'Buy':`Ask ${k} (has ${c.friends[k]})`}</option>`).join('')}</select>`:`<span>${x=='buy'?'Buy':`${x} has ${c.friends[x]}`}</span>`}</div>`).join('')}
+ return `<div class="sheet" data-a="close"><div role="dialog" aria-modal="true">${h}<div style="padding:14px 16px 0"><button class="cta" data-a="close">Done</button></div></div></div>`}
+function draw(){const y=$('.scroll')?.scrollTop,sy=$('.sheet>div')?.scrollTop;$('#app').innerHTML={A,B,C}[v]()+sheetHtml();if(y)$('.scroll').scrollTop=y;if(sy&&$('.sheet>div'))$('.sheet>div').scrollTop=sy
+ $('#sw').innerHTML=`<button data-a="prev" aria-label="Previous variant">←</button><span>${v} (${NAMES[v]})</span><button data-a="next" aria-label="Next variant">→</button>`
+ const t=tot();$('#state').innerHTML=`<p>Own ${t.o} · Friends ${t.f} · Buy ${t.b} · Total ${t.n}</p><table>${deck().filter(c=>slots(c).some(x=>x!='own')||sum(c.decks)).map(c=>`<tr><td>${c.id}</td><td>${slots(c).join(', ')}</td></tr>`).join('')}</table>`}
+function go(d){const k=Object.keys(NAMES);v=k[(k.indexOf(v)+d+k.length)%k.length];sheet=null;history.replaceState(null,'','?variant='+v);draw();$('.scroll').scrollTop=0}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const c=by(b.dataset.id),a=b.dataset.a
+ if(a=='close'&&b.className=='sheet'&&e.target!=b)return
+ if(a=='inc')c.need=Math.min(4,c.need+1);if(a=='dec'){c.need=Math.max(0,c.need-1);if(!c.need&&sheet==c.id)sheet=null}
+ if(a=='add'){sheet='add';q=''}if(a=='get')sheet='get';if(a=='open')sheet=c.id;if(a=='close')sheet=null;if(a=='tab')tab=b.dataset.t
+ if(a=='buyinstead')slots(c).forEach((s,i)=>{if(s==b.dataset.k)c.pick[i]='buy'});if(a=='reset')c.pick={}
+ if(a=='prev')return go(-1);if(a=='next')return go(1);draw()})
+document.addEventListener('change',e=>{if(e.target.matches('select')){by(e.target.dataset.id).pick[e.target.dataset.i]=e.target.value;draw()}if(e.target.id=='fr'){friendsOn=e.target.checked;draw()}})
+document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;draw();const i=$('#q');i.focus();i.setSelectionRange(q.length,q.length)}})
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1);if(e.key=='Escape'){sheet=null;draw()}})
+draw()
+</script></body></html>
