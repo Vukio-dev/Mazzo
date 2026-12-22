@@ -27,7 +27,7 @@ One physical card that a player owns, always of a specific Printing. Copies of t
 _Avoid_: Unit, item
 
 **Playset**:
-The maximum number of Copies of a Card that a Deck may contain, counted across all its Printings. A Card with no maximum has no Playset.
+The maximum number of Copies of a Card that a Deck may contain under the Card's own limit, counted across all its Printings. Bans and restrictions do not change it. A Card with no maximum has no Playset.
 _Avoid_: Full set, complete set
 
 ### Players
@@ -53,6 +53,14 @@ _Avoid_: List, build
 **Section**:
 A named part of a Deck defined by its Game. One Piece has two: Leader and Main.
 _Avoid_: Zone, board, slot
+
+**Format**:
+A named set of rules, defined by a Game, that decides which Cards a Deck may use. Every Deck has one. One Piece has two: Standard and Extra.
+_Avoid_: Regulation, mode
+
+**Legal**:
+Said of a finished Deck that follows every rule of its Format. A Deck that still lacks cards is unfinished, not illegal.
+_Avoid_: Valid, allowed
 
 **Missing card**:
 A Card for which the player owns fewer Copies than a Deck needs. A Friend may own it; otherwise it has to be bought.
