@@ -6,20 +6,24 @@ A mobile app where trading card game players keep their collection, build decks,
 
 ### Cards
 
+**Game**:
+A trading card game, such as One Piece. Every Card and every Deck belongs to exactly one Game.
+_Avoid_: TCG, franchise
+
 **Card**:
-A game piece identified by its card number, regardless of which printing it is. Decks and playsets count Cards.
+A game piece as its Game's rules identify it, regardless of which Printing it is. In One Piece, that identity is the card number. Decks and Playsets count Cards.
 _Avoid_: Card design, base card
 
 **Printing**:
-A specific physical version of a Card, such as the regular one, an alternate art or a reprint. Several Printings share one card number.
+A specific published version of a Card in one language, such as the regular one, an alternate art or a reprint. The same version in another language is another Printing.
 _Avoid_: Variant, version, edition
 
 **Copy**:
-One physical card that a player owns, always of a specific Printing.
+One physical card that a player owns, always of a specific Printing. Copies of the same Printing are interchangeable.
 _Avoid_: Unit, item
 
 **Playset**:
-The maximum number of Copies of a Card that a deck may contain, counted across all its Printings.
+The maximum number of Copies of a Card that a Deck may contain, counted across all its Printings. A Card with no maximum has no Playset.
 _Avoid_: Full set, complete set
 
 ### Players
@@ -39,8 +43,12 @@ _Avoid_: Loan, sale, swap
 ### Decks
 
 **Deck**:
-A list of Cards and quantities built by a player to play with. It does not reserve Copies, so several Decks can count on the same ones.
+A list of Cards and quantities, arranged in Sections, built by a player to play one Game. It does not reserve Copies, so several Decks can count on the same ones.
 _Avoid_: List, build
+
+**Section**:
+A named part of a Deck defined by its Game. One Piece has two: Leader and Main.
+_Avoid_: Zone, board, slot
 
 **Missing card**:
 A Card for which the player owns fewer Copies than a Deck needs. A Friend may own it; otherwise it has to be bought.
