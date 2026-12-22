@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/logo/src/mazzo-horizontal.svg" alt="Mazzo" width="420">
+  <img src="brand/logo/src/mazzo-banner.svg" alt="Mazzo" width="420">
 </p>
 
 # Mazzo
@@ -21,7 +21,7 @@ Mazzo is an Android app for trading card game players. You scan or manually add 
 
 ## Status
 
-Work in progress. The brand identity is done ([`brand/logo/GUIDELINES.md`](brand/logo/GUIDELINES.md)).
+Work in progress. The brand identity is done: see the [logo guidelines](brand/logo/GUIDELINES.md) and the [presentation](brand/presentation.html) (download it and open it in a browser).
 
 ## License
 
