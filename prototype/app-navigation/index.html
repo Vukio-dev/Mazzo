@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #19): how does a player move around the app?
+     Three structures, switchable via ?variant=A|B|C. Open this file in a browser. Invented data, in memory only; screens are stubs, only the moving around is real. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Mazzo navigation</title>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#33111C;--gold:#FFAE1F;--paper:#FFF7EA;--line:#33111c26;--mute:#7a5f63}
+*{box-sizing:border-box}body{margin:0;background:#d9d2cc;font:15px/1.35 Gabarito,system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center;gap:28px;padding:16px 16px 84px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}button:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+.phone{width:390px;height:800px;background:var(--paper);border-radius:34px;border:8px solid #1b0a10;overflow:hidden;position:relative;display:flex;flex-direction:column;flex-shrink:0}
+.top{background:var(--ink);color:var(--paper);padding:16px;display:flex;align-items:center;gap:12px;min-height:66px}.top h1{margin:0;font-size:21px;flex:1}.back{font-size:26px;width:32px;height:36px}
+.scroll{flex:1;overflow:auto;padding-bottom:16px}.pad{padding:12px 16px}.sub{font-size:13px;color:var(--mute)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left;min-height:56px}.t{flex:1}.t b{display:block;font-weight:600}
+.art{width:36px;height:50px;border-radius:5px;flex-shrink:0}.face{width:38px;height:38px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-weight:800;flex-shrink:0;position:relative}.top .face{background:var(--gold);color:var(--ink)}
+.cta{background:var(--gold);border-radius:12px;padding:12px 16px;font-weight:800}.ghost{border:1.5px solid currentColor;border-radius:10px;padding:8px 12px;font-weight:600}
+.new{background:#ffe3ac}.seg{display:flex;border-bottom:1.5px solid var(--ink)}.seg button{flex:1;padding:12px;font-weight:600;position:relative}.seg .on{box-shadow:inset 0 -4px var(--gold);font-weight:800}
+.strip{display:flex;gap:8px;padding:10px 16px;overflow:auto;border-bottom:1px solid var(--line)}.strip button{border:1.5px solid var(--ink);border-radius:99px;padding:7px 14px;background:#fff;white-space:nowrap}.strip .on{background:var(--ink);color:var(--paper)}
+h4{margin:16px 16px 4px}.bar{display:flex;background:var(--ink);color:var(--paper);padding:8px 4px 12px;align-items:center}.bar>button{flex:1;font-size:12px;opacity:.72;min-height:48px;position:relative}.bar .on{opacity:1;color:var(--gold);font-weight:800}.bar i{display:block;font-style:normal;font-size:20px;line-height:1.2}
+.bar .plus{opacity:1;color:var(--ink)}.plus span{display:inline-grid;place-items:center;width:54px;height:40px;border-radius:13px;background:var(--gold);font-size:28px;font-weight:600;position:relative}
+.dot{position:absolute;background:#d3203a;color:#fff;border-radius:99px;min-width:19px;height:19px;font-size:12px;line-height:19px;font-weight:800;text-align:center;padding:0 5px;top:-5px;right:-7px}.bar>button>.dot{top:0;right:18%}.seg .dot{top:6px;right:16px}.plus .dot{background:#fff;color:var(--ink);border:1.5px solid var(--ink);line-height:16px}
+.cam{background:#20262b;color:#fff;height:300px;display:grid;place-items:center;text-align:center}.cam div{border:2px dashed #fff9;border-radius:10px;width:150px;height:205px;display:grid;place-items:center;padding:10px}
+input{font:inherit;padding:11px;border:1.5px solid var(--ink);border-radius:10px;width:100%;background:#fff}
+aside input{width:auto}aside{width:300px;font-size:14px}aside label{display:block;margin:9px 0}aside li{margin:6px 0}aside ul{padding-left:20px}select{font:inherit}
+#sw{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;padding:6px;box-shadow:0 4px 18px #0006;z-index:9;white-space:nowrap}#sw button{width:40px;height:40px;font-size:18px}#sw span{min-width:230px;text-align:center}
+@media(max-width:760px){body{flex-direction:column;align-items:center}}
+</style></head><body>
+<main class="phone" id="app"></main>
+<aside><h2>Prototype</h2><p id="about"></p>
+<label><input type="checkbox" id="acc" checked> Signed in</label>
+<label><input type="checkbox" id="news" checked> A new friend request and a new Trade</label>
+<label><input type="checkbox" id="ios"> iPhone (no scanner)</label>
+<label>+ opens <select id="plus"><option value="scan">the scanner</option><option value="search">the search</option><option value="last">whichever was used last</option></select></label>
+<label>Bar inside a Deck or a Friend's Collection <select id="deep"><option value="show">stays</option><option value="hide">disappears</option></select></label>
+<h3>Try</h3><ul><li>Add two cards, leave without finishing, then find them again.</li><li>Accept Luis's request, then see the Trade Ana recorded.</li><li>Go from a Deck to Ana's Collection and back to the Deck.</li><li>Find a Trade from last month.</li><li>Sign out and look at every tab.</li></ul></aside>
+<nav id="sw"><button data-a="go" data-v="-1" aria-label="Previous variant">←</button><span></span><button data-a="go" data-v="1" aria-label="Next variant">→</button></nav>
+<script>
+const $=s=>document.querySelector(s),V={
+A:{name:'Friends tab',about:'Five places. Friends has its own tab, with Trades inside it.',tabs:['collection','decks','+','friends','profile'],deep:'show'},
+B:{name:'Activity tab',about:'Closest to TikTok. An Activity tab gathers everything Friends did; your Friends and past Trades are in Profile.',tabs:['collection','decks','+','activity','profile'],deep:'hide'},
+C:{name:'Two tabs, Friends on top',about:"Only Collection and Decks around the +. Friends' Collections are one tap away at the top of yours; Profile, Friends and Trades open from your picture.",tabs:['collection','+','decks'],deep:'show'}}
+const LABEL={collection:['▤','Collection'],decks:['❏','Decks'],friends:['☺','Friends'],activity:['✦','Activity'],profile:['●','Profile']}
+let v=V[new URLSearchParams(location.search).get('variant')]?new URLSearchParams(location.search).get('variant'):'A'
+let tab,stacks,seg='friends',deckTab='build',adding=false,mode='scan',last='scan',tray=[],req,trade,luis=false,note=''
+const on=id=>$('#'+id).checked,news=()=>on('acc')?(req?1:0)+(trade?1:0):0,dot=n=>n?`<span class="dot">${n}</span>`:''
+const reset=()=>{tab='collection';stacks={};V[v].tabs.forEach(t=>stacks[t]=[t]);adding=false;note='';req=trade=on('news');luis=false;$('#deep').value=V[v].deep}
+const top_=()=>stacks[tab].at(-1)
+const CARDS=[['Roronoa Zoro','OP01-025','#b3342d','3/4'],['Nami','OP01-016','#b3342d','4/4'],['Trafalgar Law','OP01-047','#1f7a4a','2/4'],['Nico Robin','OP01-017','#b3342d','1/4'],['Kaido','OP01-094','#75408c','2/4'],['Crocodile','OP01-067','#2467a8','4/4']]
+const row=(title,sub,to,left='',right='›',cls='')=>`<button class="row ${cls}" ${to?`data-a="push" data-v="${to}"`:''}>${left}<span class="t"><b>${title}</b><span class="sub">${sub}</span></span>${right}</button>`
+const art=c=>`<span class="art" style="background:${c}"></span>`,face=n=>`<span class="face">${n[0]}</span>`
+const cards=()=>CARDS.map(c=>row(c[0],c[1],'',art(c[2]),`<b>${c[3]}</b>`)).join('')
+const signin=t=>`<div class="pad" style="text-align:center;padding-top:60px"><p>${t}</p><button class="cta" data-a="signin">Sign in with Google</button></div>`
+const people=()=>(req?`<div class="row new">${face('Luis')}<span class="t"><b>Luis</b><span class="sub">wants to be your Friend</span></span><button class="ghost" data-a="accept">Accept</button></div>`:'')+['Ana','Marta',...(luis?['Luis']:[])].map(n=>row(n,'Updated today','friend:'+n,face(n))).join('')+'<div class="pad"><button class="ghost">Add a Friend</button></div>'
+const trades=()=>row('Ana','Today · you got 1, gave 1'+(trade?' · new':''),'trade',face('Ana'),'›',trade?'new':'')+row('Marta','14 November · you gave 2','trade',face('Marta'))+row('Ana','2 November · you got 1','trade',face('Ana'))
+const S={
+collection:()=>['Collection',banner()+(v=='C'&&on('acc')?strip('You'):'')+'<div class="pad"><input placeholder="Name or number" aria-label="Search"></div>'+cards()],
+decks:()=>['Decks',row('Red Zoro','6 cards missing · Standard','deck',art('#b3342d'))+row('Green Law','Complete · Standard','deck',art('#1f7a4a'))+'<div class="pad"><button class="ghost">New Deck</button></div>'],
+deck:()=>['Red Zoro',`<div class="seg">${['build','get'].map(k=>`<button class="${deckTab==k?'on':''}" data-a="deckTab" data-v="${k}">${k=='build'?'Build':'Get'}</button>`).join('')}</div>`+(deckTab=='build'?cards():(on('acc')?'<h4>Ask Ana</h4>'+row('Trafalgar Law','She has 2','friend:Ana',art('#1f7a4a')):'')+'<h4>Buy</h4>'+row('Nico Robin','Buy 3','',art('#b3342d'),''))],
+friends:()=>['Friends',!on('acc')?signin("See your friends' cards and record Trades with them."):`<div class="seg"><button class="${seg=='friends'?'on':''}" data-a="seg" data-v="friends">Friends${dot(req?1:0)}</button><button class="${seg=='trades'?'on':''}" data-a="seg" data-v="trades">Trades${dot(trade?1:0)}</button></div>`+(seg=='friends'?people():trades())],
+activity:()=>['Activity',!on('acc')?signin('Friend requests and Trades appear here.'):(req?`<div class="row new">${face('Luis')}<span class="t"><b>Luis</b><span class="sub">wants to be your Friend</span></span><button class="ghost" data-a="accept">Accept</button></div>`:'')+row('Ana recorded a Trade','Today · you got 1, gave 1','trade',face('Ana'),'›',trade?'new':'')+(luis?row('Luis is now your Friend','Today','friend:Luis',face('Luis')):'')+row('Ana accepted your request','30 October','friend:Ana',face('Ana'))],
+profile:()=>['Profile',!on('acc')?signin('Your cards are only on this phone. Sign in to keep a copy and add friends.')+row('Settings','','settings'):`<div class="row">${face('Dani')}<span class="t"><b>Dani</b><span class="sub">MZ-7K4QP</span></span><button class="ghost">Share my code</button></div>`+(v!='A'?row('Friends',luis?'3':'2','people','',v=='C'&&req?'<span class="ghost new">1 new</span>':'›')+row('Trades','','trades','',v=='C'&&trade?'<span class="ghost new">1 new</span>':'›'):'')+row('Settings','','settings')],
+people:()=>['Friends',people()],trades:()=>['Trades',trades()],settings:()=>['Settings',on('acc')?'<div class="pad"><button class="ghost" data-a="signout">Sign out</button></div>':'<p class="pad sub">Nothing here yet.</p>'],
+trade:()=>['Trade with Ana','<h4>You got</h4>'+row('Kaido','OP01-094','',art('#75408c'),'1')+'<h4>You gave</h4>'+row('Nami','OP01-016','',art('#b3342d'),'1')+'<div class="pad"><button class="ghost">Undo this Trade</button></div>'],
+friend:n=>[n+"'s Collection",(v=='C'&&tab=='collection'?strip(n):'')+'<div class="pad new sub">Updated today, 10:12</div>'+cards()+`<div class="pad"><button class="ghost">Record a Trade with ${n}</button></div>`]}
+const strip=w=>`<div class="strip">${['You','Ana','Marta',...(luis?['Luis']:[])].map(n=>`<button class="${n==w?'on':''}" data-a="who" data-v="${n}">${n}</button>`).join('')}</div>`
+const banner=()=>news()?`<button class="row new" data-a="news"><span class="t"><b>New since last time</b><span class="sub">${[req&&'Luis wants to be your Friend',trade&&'Ana recorded a Trade'].filter(Boolean).join(' · ')}</span></span>›</button>`:''
+function Add(){const scan=mode=='scan'&&!on('ios'),n=tray.length
+ return `<div class="top"><button class="back" data-a="closeAdd" aria-label="Close">×</button><h1>Add cards</h1>${on('ios')?'':`<button class="ghost" data-a="mode">${scan?'Type instead':'Scan instead'}</button>`}</div><div class="scroll">`+(scan?'<button class="cam" data-a="addCard" style="width:100%"><div>Tap to pretend a card was read</div></button>':'<div class="pad"><input placeholder="Name or number" aria-label="Search"></div>'+CARDS.slice(0,3).map((c,i)=>`<button class="row" data-a="addCard" data-v="${i}">${art(c[2])}<span class="t"><b>${c[0]}</b><span class="sub">${c[1]}</span></span>+</button>`).join(''))+`<h4>Tray (${n})</h4>`+(n?tray.map(c=>row(c[0],c[1],'',art(c[2]),'1')).join(''):'<p class="pad sub">Cards you add wait here until you confirm.</p>')+`</div>${n?`<div class="pad"><button class="cta" style="width:100%" data-a="commit">Add ${n} to Collection</button></div>`:''}`}
+function draw(){const c=V[v];let h
+ if(adding)h=Add();else{const [name,arg]=top_().split(':'),[title,body]=S[name](arg),deep=stacks[tab].length>1
+  const hide=$('#deep').value=='hide'&&['deck','friend'].includes(name)
+  h=`<div class="top">${deep?'<button class="back" data-a="back" aria-label="Back">‹</button>':''}<h1>${title}</h1>${v=='C'&&!deep?`<button class="face" data-a="push" data-v="profile" aria-label="Profile">${on('acc')?'D':'?'}${dot(news())}</button>`:''}</div><div class="scroll">${note?`<p class="pad new" style="margin:0">${note}</p>`:''}${body}</div>`
+  if(!hide)h+=`<div class="bar">${c.tabs.map(t=>t=='+'?`<button class="plus" data-a="add" aria-label="Add cards"><span>+${dot(tray.length)}</span></button>`:`<button class="${t==tab?'on':''}" data-a="tab" data-v="${t}"><i>${LABEL[t][0]}</i>${LABEL[t][1]}${dot((t=='friends'||t=='activity')?news():0)}</button>`).join('')}</div>`}
+ $('#app').innerHTML=h;$('#sw span').textContent=`${v}: ${c.name}`;$('#about').textContent=c.about
+ history.replaceState(0,'',`?variant=${v}`)}
+function go(d){const k=Object.keys(V);v=k[(k.indexOf(v)+d+k.length)%k.length];reset();draw()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,x=b.dataset.v
+ if(a=='go')return go(+x)
+ note=''
+ if(a=='tab'){if(tab==x)stacks[x]=[x];tab=x}
+ if(a=='push'){if(top_()=='trade')trade=false;stacks[tab].push(x);if(x=='trade')trade=false}
+ if(a=='back')stacks[tab].pop()
+ if(a=='who')stacks.collection=x=='You'?['collection']:['collection','friend:'+x]
+ if(a=='seg')seg=x;if(a=='deckTab')deckTab=x
+ if(a=='accept'){req=false;luis=true;note='Luis is now your Friend.'}
+ if(a=='news'){if(v=='A'){tab='friends';stacks.friends=['friends'];seg=req?'friends':'trades'}else if(v=='B')tab='activity';else stacks.collection.push('profile')}
+ if(a=='signin')$('#acc').checked=true;if(a=='signout')$('#acc').checked=false
+ if(a=='add'){const p=$('#plus').value;mode=p=='last'?last:p;adding=true}
+ if(a=='mode')last=mode=mode=='scan'?'search':'scan'
+ if(a=='addCard')tray.push(CARDS[x??tray.length%CARDS.length])
+ if(a=='closeAdd')adding=false
+ if(a=='commit'){note=`${tray.length} added to your Collection.`;tray=[];adding=false;tab='collection';stacks.collection=['collection']}
+ draw()})
+document.querySelectorAll('aside input,aside select').forEach(i=>i.addEventListener('change',()=>{if(i.id=='news')req=trade=i.checked;draw()}))
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1)})
+reset();draw()
+</script></body></html>
