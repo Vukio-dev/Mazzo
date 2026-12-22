@@ -22,6 +22,10 @@ _Avoid_: Variant, version, edition
 Every Card and Printing that Mazzo knows, whoever owns them. A Printing never leaves it, even when the official card list drops it.
 _Avoid_: Database, card list, Collection
 
+**Price**:
+What one Copy of a Card roughly costs to buy, going by its cheapest English Printing. It belongs to the Card, never to a Printing.
+_Avoid_: Value, cost (a One Piece Card's cost is what a player pays to play it)
+
 **Copy**:
 One physical card that a player owns, always of a specific Printing. Copies of the same Printing are interchangeable.
 _Avoid_: Unit, item
