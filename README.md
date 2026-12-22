@@ -10,8 +10,6 @@ A mobile app to manage your TCG collection, build decks, and see what you own, w
 
 Mazzo is an Android app for trading card game players. You scan or manually add all your cards, and the app keeps an organized collection for you.
 
-The logo is a card-shaped **M** with a **Z** (maZZo) cut out of it: the deck sits inside the letter.
-
 ## Features
 
 - **Collection:** scan or add your cards and keep track of everything you own.
