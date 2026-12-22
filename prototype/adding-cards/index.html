@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #12): how should adding cards feel, by scan and by hand?
+     Three variants of the add-cards screen, switchable via ?variant=A|B|C. Real catalogue, simulated camera, in memory only. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Mazzo adding cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#33111C;--gold:#FFAE1F;--paper:#FFF7EA;--line:#33111c26;--mute:#7a5f63}
+*{box-sizing:border-box}body{margin:0;background:#d9d2cc;font:15px/1.35 Gabarito,system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center;gap:28px;padding:16px 16px 84px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}button:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+.phone{width:390px;height:800px;background:var(--paper);border-radius:34px;border:8px solid #1b0a10;overflow:hidden;position:relative;display:flex;flex-direction:column;flex-shrink:0}
+.top{background:var(--ink);color:var(--paper);padding:16px 16px 12px}.top h1{margin:0;font-size:21px;font-weight:800}.top small{opacity:.8}
+.scroll{flex:1;overflow:auto;padding-bottom:20px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left}.t{flex:1;min-width:0}
+.t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{font-size:12.5px;color:var(--mute)}
+.art{background:#8d6d68;color:#fff;border-radius:5px;overflow:hidden;position:relative;flex-shrink:0;width:42px;height:59px;font-size:8px;line-height:1.15;display:grid;place-items:center;text-align:center;padding:2px;overflow-wrap:anywhere}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.Red{background:#b3342d}.Green{background:#1f7a4a}.Blue{background:#2467a8}.Purple{background:#75408c}.Black{background:#333}.Yellow{background:#8a6d00}
+.step{display:flex;align-items:center}.step button{width:34px;height:44px;font-size:20px;font-weight:600}.step span{min-width:16px;text-align:center;font-weight:800}
+.chip{display:inline-block;font-size:12.5px;border:1.5px solid var(--ink);border-radius:99px;padding:3px 10px;margin-top:4px;background:#fff}.todo{background:var(--gold);font-weight:800}
+.cta{background:var(--gold);border-radius:12px;padding:12px 16px;font-weight:800}.cta:disabled{opacity:.4}.ghost{border:1.5px solid var(--ink);border-radius:12px;padding:10px 14px;font-weight:600}
+.foot{border-top:1px solid var(--line);background:#fff;padding:12px 16px}.foot .cta{width:100%}
+input,textarea{font:inherit;padding:11px;border:1.5px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);width:100%}.pad{padding:10px 16px}
+.cam{background:#201619;color:#fff;position:relative;overflow:hidden;width:100%;display:grid;place-items:center;flex-shrink:0}.cam .art{width:auto;height:82%;max-height:430px;aspect-ratio:63/88;border-radius:8px;transform:rotate(-2deg);font-size:13px}
+.cam em{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:#000b;padding:5px 12px;border-radius:99px;font-style:normal;font-size:13px;white-space:nowrap}
+.sheet{position:absolute;inset:0;background:#33111c99;display:flex;align-items:flex-end;z-index:2}.sheet>div{background:var(--paper);width:100%;max-height:88%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 0}
+.sheet h3{margin:0 16px 4px;font-size:19px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;padding:12px 16px}
+.pr{text-align:center;font-size:11.5px;line-height:1.2;position:relative;border-radius:8px;padding:3px;border:3px solid transparent}.pr .art{width:100%;height:auto;aspect-ratio:63/88;font-size:10px;margin-bottom:4px}.pr.on{border-color:var(--gold);background:#fff}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:6px 16px 10px}.strip .pr{width:92px;flex-shrink:0}
+.badge{position:absolute;right:-1px;top:-1px;background:var(--gold);border:1.5px solid var(--ink);border-radius:99px;min-width:25px;height:25px;font-weight:800;font-size:14px;display:grid;place-items:center;z-index:1}
+.line{display:flex;gap:10px;align-items:center;padding:8px 16px}.link{text-decoration:underline;font-size:13.5px;padding:10px 0}.empty{padding:20px 16px;color:var(--mute)}
+.toast{position:absolute;left:12px;right:12px;bottom:78px;background:var(--ink);color:var(--paper);border-radius:12px;padding:11px 14px;display:flex;justify-content:space-between;gap:10px;z-index:3}.toast button{color:var(--gold);font-weight:800}
+.big{display:flex;gap:14px;padding:6px 16px}.big .art{width:120px;height:168px;font-size:12px}
+aside{width:290px;font-size:14px}aside label{display:block;margin:8px 0}aside li{margin:5px 0}aside ol{padding-left:20px}aside table{border-collapse:collapse;width:100%}aside td{padding:2px 4px;border-bottom:1px solid #0002}
+#sw{position:fixed;bottom:16px;right:16px;background:#0b57d0;color:#fff;border-radius:99px;display:flex;align-items:center;box-shadow:0 4px 14px #0006;z-index:9;white-space:nowrap}#sw button{padding:12px 18px;font-size:18px}
+@media(max-width:760px){aside{display:none}body{padding:0 0 70px}}
+</style></head><body><div class="phone" id="app"><p class="empty">Loading the catalogue…</p></div>
+<aside><h3>Try</h3><label><input type="checkbox" id="off" style="width:auto"> Offline (no card images)</label><label><input type="checkbox" id="ios" style="width:auto"> iPhone (no scanning)</label>
+<p><b>Click the camera</b> to hold up the next card:</p><ol id="queue"></ol>
+<p>By hand, try <b>op1 16</b>, <b>zoro op01</b>, <b>urouge</b>, <b>luffy</b>.</p><h3>Collection</h3><div id="state"></div></aside><div id="sw"></div>
+<script>
+const NAMES={A:'Tray: collect, then check',B:'One card at a time',C:'Search first, tap to add'}
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`),norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+let v=new URLSearchParams(location.search).get('variant');if(!NAMES[v])v='A'
+let cards=[],byNum={},byId={},coll={'OP01-016':1,'OP01-025':2},tray=[],q='',sheet=null,cam=-1,msg='',toast=null,offline=false,ios=false,camOpen=false,last=[]
+// what is really held up, what the camera reads, why it is in the queue
+let Q=[['OP01-016_p4','OP01-016','10 Printings'],['ONE','ONE','one Printing'],['ONE','ONE','a second Copy of it'],['OP01-025','OP01-026','misread as another real card'],['OP01-030',null,'cannot be read (glare)'],['OP07-023_r1','OP07-023','two Printings that look identical'],['OP07-021_p5','OP07-021','11 Printings, many promos']]
+const kind=p=>/_r/.test(p.id)?'Reprint':/_p/.test(p.id)?(p.rarity=='Special'?'Special':'Other version'):'Original'
+const label=p=>`${kind(p)} · ${p.pack}`,own=c=>c.prints.reduce((a,p)=>a+(coll[p.id]||0),0)
+const toFill=c=>c.limit?Math.max(0,c.limit-own(c)):0,ownTxt=c=>c.limit?`own ${own(c)} of ${c.limit}`:`own ${own(c)}`
+const art=(p,c=byNum[p.num])=>`<span class="art ${c.colors[0]}">${esc(c.name)}<br>${c.num}<br>${kind(p)}${offline?'':`<img loading="lazy" src="img/${p.id}.png" alt="" onerror="this.remove()">`}</span>`
+function add(id,n){coll[id]=(coll[id]||0)+n;if(coll[id]<=0)delete coll[id]}
+function save(list){list.forEach(([id,n])=>add(id,n));last=list;const n=list.reduce((a,x)=>a+x[1],0);toast=`Added ${n}× ${list.length==1?byNum[byId[list[0][0]].num].name:'cards'}`}
+function find(s){const w=norm(s).split(' ').filter(Boolean);if(!w.length)return[]
+ const m=s.trim().match(/^([a-z]+)\s*0*(\d*)[\s-]+0*(\d+)$/i),full=m&&(m[2]?`${m[1]}${m[2].padStart(2,'0')}`:m[1]).toUpperCase()+'-'+m[3].padStart(3,'0')
+ if(byNum[full])return[byNum[full]]
+ const flat=w.join('');return cards.filter(c=>c.flat.startsWith(flat)||w.every(x=>c.text.includes(x)))}
+const fresh=(c,n=1)=>({num:c.num,id:c.prints.length==1?c.prints[0].id:null,n})
+function toTray(c,n=1){const t=tray.find(x=>x.num==c.num);if(t){t.n+=n;tray=[t,...tray.filter(x=>x!=t)]}else tray.unshift(fresh(c,n))}
+function hold(){cam=(cam+1)%Q.length;const r=Q[cam][1];if(!r){msg='Cannot read the number. Tilt the card or type it.';return}
+ const c=byNum[r];msg=`Read ${r} · ${c.name}`
+ if(v=='A')toTray(c);if(v=='B')sheet={k:'confirm',...fresh(c),id:c.prints[0].id};if(v=='C')q=r}
+const camera=h=>ios?'':`<button class="cam" style="height:${h}" data-a="hold" aria-label="Camera: hold up the next card">${cam<0?'<span>Tap to hold up a card</span>':art(byId[Q[cam][0]])}${msg?`<em>${esc(msg)}</em>`:''}</button>`
+const step=(n,d='')=>`<span class="step"><button data-a="dec" ${d} aria-label="One less">−</button><span>${n}</span><button data-a="inc" ${d} aria-label="One more">+</button></span>`
+const input=(ph='Name or card number')=>`<input id="q" aria-label="${ph}" placeholder="${ph}" value="${esc(q)}" autocomplete="off">`
+const results=a=>{const r=find(q);return r.slice(0,60).map(c=>`<button class="row" data-a="${a}" data-c="${c.num}">${art(c.prints[0])}<span class="t"><b>${esc(c.name)}</b><span class="sub">${c.num} · ${c.colors.join('/')} · ${ownTxt(c)}</span></span><span class="sub">${c.prints.length>1?c.prints.length+' versions':''}</span></button>`).join('')||'<p class="empty">No card matches.</p>'}
+const prints=(c,sel,a)=>c.prints.map(p=>`<button class="pr ${p.id==sel?'on':''}" data-a="${a}" data-p="${p.id}">${coll[p.id]&&v=='C'?`<span class="badge">${coll[p.id]}</span>`:''}${art(p)}${esc(label(p))}</button>`).join('')
+function A(){const n=tray.reduce((a,x)=>a+x.n,0),todo=tray.filter(x=>!x.id).length
+ return `<div class="top"><h1>Add cards</h1></div>${camera('250px')}<div class="pad">${input('Type a name or card number')}<button class="link" data-a="paste">Paste a list</button>${ios&&msg?` ${esc(msg)}`:''}</div><div class="scroll">${q?results('trayadd'):tray.map((x,i)=>{const c=byNum[x.num],p=byId[x.id];return `<div class="row">${art(p||c.prints[0])}<span class="t"><b>${esc(c.name)}</b><span class="sub">${c.num}</span><br><button class="chip ${p?'':'todo'}" data-a="pick" data-i="${i}">${p?esc(label(p)):`Choose from ${c.prints.length} versions`}</button><br><button class="link" data-a="wrong" data-i="${i}">Wrong card</button>${c.limit>1&&toFill(c)>x.n?` · <button class="link" data-a="fill" data-i="${i}">Complete Playset (${toFill(c)})</button>`:''}</span>${step(x.n,`data-i="${i}"`)}</div>`}).join('')||'<p class="empty">Scanned and typed cards wait here. Nothing is in your Collection until you add them.</p>'}</div>
+ <div class="foot"><button class="cta" data-a="commit" ${n?'':'disabled'}>${todo?`Choose ${todo} version${todo>1?'s':''}, then add ${n}`:`Add ${n} to Collection`}</button></div>`}
+function B(){return `<div class="top"><h1>Add cards</h1></div>${ios?`<div class="pad">${input()}</div><div class="scroll">${q?results('confirm'):'<p class="empty">Type a name or a card number.</p>'}</div>`:camera('calc(100% - 135px)')+`<div class="foot"><button class="ghost" style="width:100%" data-a="type">Type instead</button></div>`}`}
+function C(){const r=q?find(q):[...new Set(last.map(x=>byId[x[0]].num))].map(n=>byNum[n])
+ return `<div class="top"><h1>Add cards</h1></div>${camOpen?camera('170px'):''}<div class="pad" style="display:flex;gap:8px">${input()}${ios?'':`<button class="ghost" data-a="cam" aria-pressed="${camOpen}">${camOpen?'Close':'Scan'}</button>`}</div><div class="scroll">${r.slice(0,25).map(c=>`<div class="line" style="padding-bottom:0"><span class="t"><b>${esc(c.name)}</b><span class="sub">${c.num} · ${ownTxt(c)}</span></span>${toFill(c)&&c.limit>1?`<button class="chip" data-a="playset" data-c="${c.num}">Playset +${toFill(c)}</button>`:''}</div><div class="strip">${prints(c,null,'tap')}</div>`).join('')||`<p class="empty">${q?'No card matches.':'Find a card, then tap the version you have. Each tap adds one Copy.'}</p>`}${r.length>25?`<p class="empty">${r.length-25} more. Add a set, such as “${esc(q)} op01”.</p>`:''}</div>`}
+function sheetHtml(){if(!sheet)return'';let h,c=byNum[sheet.num]
+ if(sheet.k=='pick')h=`<h3>Which ${esc(c.name)}?</h3><span class="sub" style="padding:0 16px">${c.num} · tap the one in your hand</span><div class="grid">${prints(c,sheet.t.id,'picked')}</div>`
+ if(sheet.k=='find')h=`<h3>${sheet.t?'Which card is it?':'Type a card'}</h3><div class="pad">${input()}</div><div style="min-height:420px">${q?results(sheet.t?'swap':'confirm'):''}</div>`
+ if(sheet.k=='paste')h=`<h3>Paste a list</h3><div class="pad"><textarea id="list" rows="9" aria-label="List of cards">4x OP01-016\n2 OP01-025\n1x Nico Robin (OP01-017)\n3 OP99-001</textarea><p class="sub">One card per line, with its number.</p><button class="cta" data-a="parse">Add to tray</button></div>`
+ if(sheet.k=='confirm')h=`<div class="big">${art(byId[sheet.id])}<span class="t"><b style="font-size:19px;white-space:normal">${esc(c.name)}</b><span class="sub">${c.num} · ${ownTxt(c)}</span><br><span class="sub">${esc(label(byId[sheet.id]))}</span><br>${step(sheet.n)}${toFill(c)>1?`<button class="chip" data-a="fillc">Playset: add ${toFill(c)}</button><br>`:''}<button class="link" data-a="notthis">Not this card</button></span></div>${c.prints.length>1?`<div class="strip">${prints(c,sheet.id,'sel')}</div>`:''}<div class="pad"><button class="cta" style="width:100%" data-a="addone">Add ${sheet.n}${ios?'':' and scan next'}</button></div>`
+ return `<div class="sheet" data-a="close"><div role="dialog" aria-modal="true">${h}</div></div>`}
+function draw(){const y=$('.scroll')?.scrollTop,xs=[...document.querySelectorAll('.strip')].map(e=>e.scrollLeft)
+ $('#app').innerHTML={A,B,C}[v]()+sheetHtml()+(toast?`<div class="toast"><span>${esc(toast)}</span><button data-a="undo">Undo</button></div>`:'');if(y)$('.scroll')&&($('.scroll').scrollTop=y);document.querySelectorAll('.strip').forEach((e,i)=>e.scrollLeft=xs[i]||0)
+ $('#sw').innerHTML=`<button data-a="prev" aria-label="Previous variant">←</button><span>${v} (${NAMES[v]})</span><button data-a="next" aria-label="Next variant">→</button>`
+ $('#queue').innerHTML=Q.map((x,i)=>`<li>${i==cam?'<b>':''}${x[0]}: ${x[2]}${i==cam?'</b>':''}</li>`).join('')
+ $('#state').innerHTML=`<table>${Object.entries(coll).map(([id,n])=>`<tr><td>${n}×</td><td>${id}</td><td>${esc(byNum[byId[id].num].name)}</td></tr>`).join('')}</table>`}
+function go(d){const k=Object.keys(NAMES);v=k[(k.indexOf(v)+d+k.length)%k.length];sheet=null;q='';toast=null;cam=-1;msg='';tray=[];last=[];history.replaceState(null,'','?variant='+v);draw()}
+function focusQ(){const i=$('.sheet #q')||$('#q');i?.focus();i?.setSelectionRange(q.length,q.length)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const{a,c,p}=b.dataset,i=b.dataset.i,t=tray[i]
+ if(a=='close'&&e.target!=b)return
+ if(a!='undo')toast=null
+ if(a=='prev')return go(-1);if(a=='next')return go(1)
+ if(a=='close'){sheet=null;q=''}
+ if(a=='hold')hold()
+ if(a=='inc'){if(t)t.n++;else sheet.n++}
+ if(a=='dec'){if(t){if(!--t.n)tray.splice(i,1)}else sheet.n=Math.max(1,sheet.n-1)}
+ if(a=='fill')t.n=toFill(byNum[t.num]);if(a=='fillc')sheet.n=toFill(byNum[sheet.num])
+ if(a=='trayadd'){toTray(byNum[c]);q=''}
+ if(a=='pick')sheet={k:'pick',t,num:t.num}
+ if(a=='wrong'){sheet={k:'find',t};q=''}
+ if(a=='swap'){Object.assign(sheet.t,fresh(byNum[c],sheet.t.n));sheet=null;q=''}
+ if(a=='picked'){sheet.t.id=p;const n=sheet.chain&&tray.find(x=>!x.id);sheet=n?{k:'pick',t:n,num:n.num,chain:1}:null}
+ if(a=='commit'){const n=tray.find(x=>!x.id);if(n)sheet={k:'pick',t:n,num:n.num,chain:1};else{save(tray.map(x=>[x.id,x.n]));tray=[]}}
+ if(a=='paste')sheet={k:'paste'}
+ if(a=='parse'){let bad=0;$('#list').value.split('\n').filter(l=>l.trim()).forEach(l=>{const num=l.match(/[A-Z]+\d*-\d{3}/i)?.[0].toUpperCase(),n=+(l.match(/^\s*(\d+)\s*x?\s/i)?.[1]||1);byNum[num]&&n?toTray(byNum[num],n):bad++});sheet=null;msg=bad?`${bad} line${bad>1?'s':''} not recognised`:''}
+ if(a=='type'||a=='notthis'){sheet={k:'find'};q=''}
+ if(a=='confirm'){sheet={k:'confirm',...fresh(byNum[c]),id:byNum[c].prints[0].id};q=''}
+ if(a=='sel')sheet.id=p
+ if(a=='addone'){save([[sheet.id,sheet.n]]);sheet=null;msg=''}
+ if(a=='cam')camOpen=!camOpen
+ if(a=='tap')save([[p,1]]);if(a=='playset')save([[byNum[c].prints[0].id,toFill(byNum[c])]])
+ if(a=='undo'){last.forEach(([id,n])=>add(id,-n));toast=null}
+ draw();if(['type','notthis','wrong'].includes(a))focusQ()})
+document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;toast=null;draw();focusQ()}})
+document.addEventListener('change',e=>{if(e.target.id=='off'){offline=e.target.checked;draw()}if(e.target.id=='ios'){ios=e.target.checked;draw()}})
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1);if(e.key=='Escape'){sheet=null;q='';draw()}})
+fetch('catalogue.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(rows=>{
+ for(const[id,name,category,colors,cost,rarity,pack]of rows){const num=id.split('_')[0],c=byNum[num]??=(cards.push({num,name,colors,limit:num=='OP01-075'?null:category=='Leader'?1:4,prints:[]}),cards.at(-1));c.prints.push(byId[id]={id,num,rarity,pack})}
+ const ord=p=>{const m=p.id.match(/_([pr])(\d+)/);return m?(m[1]=='r'?100:0)+ +m[2]:-1}
+ cards.forEach(c=>{c.prints.sort((a,b)=>ord(a)-ord(b));c.flat=c.num.toLowerCase().replace('-','');c.text=norm(c.name+' '+c.num)+' '+c.flat})
+ const one=cards.find(c=>c.num.startsWith('OP01')&&c.prints.length==1&&c.limit==4).num;Q=Q.map(x=>x.map(y=>y=='ONE'?one:y));draw()
+}).catch(e=>$('#app').innerHTML=`<p class="empty">Could not load the catalogue (${e}). Check the connection and reload.</p>`)
+</script></body></html>
