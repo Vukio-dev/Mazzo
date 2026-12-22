@@ -41,7 +41,7 @@ All the Copies one player owns.
 _Avoid_: Inventory, library, binder
 
 **Friend**:
-Another player linked by a mutually accepted request. Friends can see each other's whole Collection.
+Another player linked by a mutually accepted request. Friends can see each other's whole Collection. Either one can end the friendship alone.
 _Avoid_: Contact, follower
 
 **Trade**:
