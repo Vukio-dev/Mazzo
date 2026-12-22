@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #18): how does a player browse and correct their Collection, and how does a Friend's look?
+     Three variants of the Collection screen, switchable via ?variant=A|B|C, each for you or a Friend. Real catalogue, invented quantities, in memory only. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Mazzo Collection screen</title>
+<link href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#33111C;--gold:#FFAE1F;--paper:#FFF7EA;--line:#33111c26;--mute:#7a5f63}
+*{box-sizing:border-box}body{margin:0;background:#d9d2cc;font:15px/1.35 Gabarito,system-ui,sans-serif;color:var(--ink);display:flex;justify-content:center;gap:28px;padding:16px 16px 84px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}button:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+.phone{width:390px;height:800px;background:var(--paper);border-radius:34px;border:8px solid #1b0a10;overflow:hidden;position:relative;display:flex;flex-direction:column;flex-shrink:0}
+.top{background:var(--ink);color:var(--paper);padding:16px 16px 12px}.top h1{margin:0;font-size:21px;font-weight:800}.top small{opacity:.85}.top .bar{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.date{background:#ffe3ac;padding:7px 16px;font-size:13px}
+.scroll{flex:1;overflow:auto;padding-bottom:20px}.pad{padding:10px 16px}
+.find{display:flex;gap:8px;padding:10px 16px}.find input{flex:1;min-width:0}
+input[type=search]{font:inherit;padding:10px;border:1.5px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 10px}.chips.one{flex-wrap:nowrap;overflow-x:auto}
+.chip{font-size:13px;border:1.5px solid var(--ink);border-radius:99px;padding:6px 11px;background:#fff;white-space:nowrap}.chip.on{background:var(--ink);color:var(--paper)}
+.row{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left}.t{flex:1;min-width:0}
+.t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub{font-size:12.5px;color:var(--mute)}
+.in{background:#fff;padding-left:28px}.qty{font-weight:800;font-size:17px;white-space:nowrap}.qty small{font-weight:400;font-size:13px;color:var(--mute)}
+.art{background:#8d6d68;color:#fff;border-radius:5px;overflow:hidden;position:relative;flex-shrink:0;width:42px;height:59px;font-size:8px;line-height:1.15;display:grid;place-items:center;text-align:center;padding:2px;overflow-wrap:anywhere}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.Red{background:#b3342d}.Green{background:#1f7a4a}.Blue{background:#2467a8}.Purple{background:#75408c}.Black{background:#333}.Yellow{background:#8a6d00}
+.step{display:flex;align-items:center}.step button{width:40px;height:44px;font-size:21px;font-weight:600}.step span{min-width:18px;text-align:center;font-weight:800}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;padding:4px 16px}.grid.four{grid-template-columns:repeat(4,1fr);gap:10px 7px}
+.tile{position:relative;text-align:center;font-size:11.5px;line-height:1.2}.tile .art{width:100%;height:auto;aspect-ratio:63/88;font-size:10px;margin-bottom:3px}.none .art{opacity:.25;filter:grayscale(1)}
+.tile .step{justify-content:space-between}.tile .step button{width:30px;height:36px}
+.badge{position:absolute;right:-4px;top:-5px;background:var(--gold);border:1.5px solid var(--ink);border-radius:99px;min-width:26px;height:26px;padding:0 5px;font-weight:800;font-size:14px;display:grid;place-items:center}
+.meter{height:7px;background:#33111c1f;border-radius:9px;margin-top:6px;overflow:hidden}.meter i{display:block;height:100%;background:var(--gold)}
+.sheet{position:absolute;inset:0;background:#33111c99;display:flex;align-items:flex-end;z-index:2}.sheet>div{background:var(--paper);width:100%;max-height:90%;overflow:auto;border-radius:20px 20px 0 0;padding:16px 0}
+.sheet h3{margin:0 16px 4px;font-size:19px}.sheet h4{margin:12px 16px 6px}.big{display:flex;gap:14px;padding:6px 16px}.big .art{width:130px;height:182px;font-size:12px}
+.cta{background:var(--gold);border-radius:12px;padding:12px 16px;font-weight:800}.ghost{border:1.5px solid var(--ink);border-radius:10px;padding:8px 12px;font-weight:600}.top .ghost{border-color:var(--paper)}
+.link{text-decoration:underline;font-size:13.5px;padding:10px 0}.empty{padding:28px 16px;color:var(--mute);text-align:center}
+.toast{position:absolute;left:12px;right:12px;bottom:14px;background:var(--ink);color:var(--paper);border-radius:12px;padding:11px 14px;display:flex;justify-content:space-between;gap:10px;z-index:3}.toast button{color:var(--gold);font-weight:800}
+aside{width:290px;font-size:14px}aside label{display:block;margin:8px 0}aside li{margin:6px 0}aside ul{padding-left:20px}
+#sw{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;gap:6px;padding:6px;box-shadow:0 4px 18px #0006;z-index:9;white-space:nowrap}#sw button{width:40px;height:40px;font-size:18px}#sw span{min-width:190px;text-align:center}
+@media(max-width:760px){body{flex-direction:column;align-items:center}}
+</style></head><body>
+<main class="phone" id="app"><p class="empty">Loading the catalogue…</p></main>
+<aside><h2>Prototype</h2><p>Real cards, invented quantities. Nothing is saved.</p>
+<label>Whose Collection <select id="owner"><option value="me">Yours</option><option value="ana">Ana's (Friend)</option></select></label>
+<label><input type="checkbox" id="off"> No connection</label><label><input type="checkbox" id="empty"> Empty Collection</label>
+<h3>Try</h3><ul><li>Find every Zoro you own, and how many of each version.</li><li>You counted wrong: change a 3 to a 2, then a 1 to a 0.</li><li>See which Cards are short of a Playset.</li><li>Switch to Ana: what does she have that you lack?</li></ul><p id="about"></p></aside>
+<nav id="sw"><button data-a="go" data-v="-1" aria-label="Previous variant">←</button><span></span><button data-a="go" data-v="1" aria-label="Next variant">→</button></nav>
+<script>
+const $=s=>document.querySelector(s),P=new URLSearchParams(location.search),esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`)
+const NAMES={A:'List of Cards',B:'Binder of versions',C:'Set by set'},ABOUT={A:'One row per Card, all versions added up. Open a row to see and correct each version.',B:'One picture per version. Tap it for its details and to correct it.',C:'Sets first, with progress. Inside a set you see every Card, including those not owned. Edit turns on − and +.'}
+const COL=['Red','Green','Blue','Purple','Black','Yellow'],cards=[],byNum={},byId={},own={me:{},ana:{}}
+let v=NAMES[P.get('variant')]?P.get('variant'):'A',who=P.get('owner')=='ana'?'ana':'me',off=false,empty=false
+let q='',F={col:'',set:'',cat:'',ps:''},sort='num',open='',sheet=null,setOpen='',edit=false,toast=null,kept=new Set()
+const mine=()=>who=='me',qty=(id,w=who)=>empty&&w==who?0:own[w][id]||0,total=(c,w=who)=>c.prints.reduce((s,p)=>s+qty(p.id,w),0)
+const ver=p=>{const m=p.id.match(/_([pr])(\d+)/);return !m?'Original':m[1]=='r'?'Reprint '+m[2]:'Alternate '+m[2]}
+const art=(p)=>{const c=byNum[p.num];return `<span class="art ${c.colors[0]}">${esc(c.name)}<br>${c.num}<img loading="lazy" alt="" src="img/${p.id}.png" onerror="this.remove()"></span>`}
+const step=p=>`<span class="step"><button data-a="dec" data-p="${p.id}" aria-label="One fewer ${ver(p)}">−</button><span>${qty(p.id)}</span><button data-a="inc" data-p="${p.id}" aria-label="One more ${ver(p)}">+</button></span>`
+const mark=c=>{const n=total(c);return `<span class="qty">${n}${c.limit?`<small>/${c.limit}</small>`:''}</span>`}
+const youHave=c=>mine()?'':` · you have ${total(c,'me')}`
+const hit=c=>q.toLowerCase().split(/\s+/).every(w=>c.text.includes(w))
+const okPs=c=>{const n=total(c),y=total(c,'me'),l=c.limit;return !F.ps||(F.ps=='short'?l&&n<l:F.ps=='over'?l&&n>l:F.ps=='lack'?l?y<l:!y:true)}
+const match=c=>hit(c)&&(!F.col||c.colors.includes(F.col))&&(!F.set||c.set==F.set)&&(!F.cat||c.category==F.cat)&&okPs(c)
+const has=c=>total(c)>0||c.prints.some(p=>kept.has(p.id))
+const list=()=>cards.filter(c=>has(c)&&(match(c)||c.prints.some(p=>kept.has(p.id)))).sort({num:(a,b)=>a.num<b.num?-1:1,name:(a,b)=>a.name.localeCompare(b.name),most:(a,b)=>total(b)-total(a),cost:(a,b)=>(a.cost??-1)-(b.cost??-1)}[sort])
+const active=()=>Object.values(F).filter(Boolean).length
+const count=()=>{const cs=cards.filter(c=>total(c));return `${cs.reduce((s,c)=>s+total(c),0)} Copies · ${cs.length} Cards`}
+const header=(x='')=>`<div class="top"><div class="bar"><h1>${mine()?'Collection':"Ana's Collection"}</h1>${x}</div><small>${count()}</small></div>${mine()?'':`<div class="date">Updated ${off?'18 December, 21:40. No connection.':'today, 10:12'}</div>`}`
+const find=(btn=true)=>`<div class="find"><input type="search" id="q" placeholder="Name or number" aria-label="Search" value="${esc(q)}">${btn?`<button class="ghost" data-a="filters">Filter${active()?` (${active()})`:''}</button>`:''}</div>`
+const none=()=>`<p class="empty">${!cards.some(c=>total(c))?(mine()?'No cards yet.<br><br><button class="cta">Add cards</button>':'Ana has no cards yet.'):'No cards match.'}</p>`
+const chip=(k,val,label)=>`<button class="chip ${F[k]==val?'on':''}" aria-pressed="${F[k]==val}" data-a="f" data-k="${k}" data-v="${val}">${label}</button>`
+const psChips=()=>mine()?chip('ps','short','Playset incomplete')+chip('ps','over','More than a Playset'):chip('ps','lack','You still need')
+function A(){const l=list();return header(mine()?'<button class="ghost">+ Add</button>':'')+find()+`<div class="chips one">${psChips()}${COL.map(c=>chip('col',c,c)).join('')}</div><div class="scroll">`+(l.map(c=>{
+ const o=c.prints.filter(p=>qty(p.id)||kept.has(p.id)),best=[...o].sort((a,b)=>qty(b.id)-qty(a.id))[0]
+ let h=`<button class="row" data-a="open" data-c="${c.num}" aria-expanded="${open==c.num}">${art(best)}<span class="t"><b>${esc(c.name)}</b><span class="sub">${c.num}${o.length>1?` · ${o.length} versions`:''}${youHave(c)}</span></span>${mark(c)}</button>`
+ if(open==c.num){h+=o.map(p=>`<div class="row in">${art(p)}<span class="t"><b>${ver(p)}</b><span class="sub">${esc(p.pack)} · ${p.rarity}</span></span>${mine()?step(p):`<span class="qty">${qty(p.id)}</span>`}</div>`).join('')
+  const rest=c.prints.length-o.length;h+=mine()?(rest?`<div class="row in"><button class="link" data-a="card" data-p="${best.id}">Add another version (${rest})</button></div>`:''):'<div class="row in"><button class="ghost">Record a Trade</button></div>'}
+ return h}).join('')||none())+'</div>'}
+function B(){const l=list().flatMap(c=>c.prints.filter(p=>qty(p.id)||kept.has(p.id)));return header(mine()?'<button class="ghost">+ Add</button>':'')+find()+`<div class="scroll">${l.length?`<div class="grid" style="padding-top:8px">${l.map(p=>`<button class="tile ${qty(p.id)?'':'none'}" data-a="card" data-p="${p.id}">${art(p)}<span class="badge">${qty(p.id)}</span>${p.id.replace('_',' ')}</button>`).join('')}</div>`:none()}</div>`}
+function C(){const sets=[...new Set(cards.map(c=>c.set))].sort(),inSet=s=>cards.filter(c=>c.set==s)
+ const tile=c=>{const n=total(c),p=[...c.prints].sort((a,b)=>qty(b.id)-qty(a.id))[0];return edit&&mine()?`<div class="tile ${n?'':'none'}">${art(p)}<span class="step"><button data-a="dec" data-p="${p.id}" aria-label="One fewer ${esc(c.name)}">−</button><span>${n}</span><button data-a="inc" data-p="${p.id}" aria-label="One more ${esc(c.name)}">+</button></span></div>`:`<button class="tile ${n?'':'none'}" data-a="card" data-p="${p.id}">${art(p)}${n?`<span class="badge">${n}</span>`:''}${c.num}</button>`}
+ const ed=mine()&&(setOpen||q)?`<button class="ghost" data-a="edit">${edit?'Done':'Edit'}</button>`:''
+ let h=header(ed)+find(false)+'<div class="scroll">'
+ if(q){const l=list();return h+(l.length?`<div class="grid four">${l.map(tile).join('')}</div>`:none())+'</div>'}
+ if(setOpen){const l=inSet(setOpen).filter(okPs);return h+`<div class="pad" style="padding-top:0"><button class="link" data-a="set" data-v="">‹ All sets</button> <b>${setOpen}</b></div><div class="chips">${psChips()}</div><div class="grid four">${l.map(tile).join('')}</div></div>`}
+ return h+sets.map(s=>{const a=inSet(s),n=a.filter(c=>total(c)).length;return [n,`<button class="row" data-a="set" data-v="${s}"><span class="t"><b>${s}</b><span class="sub">${n} of ${a.length} Cards</span><span class="meter" style="display:block"><i style="width:${n/a.length*100}%"></i></span></span>›</button>`]}).sort((a,b)=>!!b[0]-!!a[0]).map(x=>x[1]).join('')+'</div>'}
+function Sheet(){if(!sheet)return '';let h
+ if(sheet=='filters'){const s=[...new Set(cards.filter(c=>total(c)).map(c=>c.set))].sort()
+  h=`<h3>Filter and sort</h3><h4>Playset</h4><div class="chips">${psChips()}</div><h4>Colour</h4><div class="chips">${COL.map(c=>chip('col',c,c)).join('')}</div><h4>Set</h4><div class="chips">${s.map(x=>chip('set',x,x)).join('')}</div><h4>Type</h4><div class="chips">${['Leader','Character','Event','Stage'].map(x=>chip('cat',x,x)).join('')}</div><h4>Sort by</h4><div class="chips">${[['num','Number'],['name','Name'],['cost','Cost'],['most','Most Copies']].map(([k,l])=>`<button class="chip ${sort==k?'on':''}" data-a="sort" data-v="${k}">${l}</button>`).join('')}</div><div class="pad"><button class="cta" data-a="close">Show ${list().length} Cards</button> <button class="link" data-a="clear" style="margin-left:12px">Clear</button></div>`}
+ else{const p=byId[sheet],c=byNum[p.num];h=`<h3>${esc(c.name)}</h3><div class="big">${art(p)}<div><p style="margin:0">${c.num} · ${p.rarity}<br><b>${ver(p)}</b><br><span class="sub">${esc(p.pack)}</span></p><p>${mine()?step(p):`Ana has <b>${qty(p.id)}</b>`}</p><p class="sub">All versions: ${total(c)}${c.limit?` of ${c.limit}`:''}${youHave(c)}</p></div></div>${c.prints.length>1?`<h4>Versions</h4><div class="grid">${c.prints.filter(x=>mine()||qty(x.id)).map(x=>`<button class="tile ${qty(x.id)?'':'none'}" data-a="card" data-p="${x.id}">${art(x)}${qty(x.id)?`<span class="badge">${qty(x.id)}</span>`:''}${ver(x)}</button>`).join('')}</div>`:''}<div class="pad">${mine()?'':'<button class="cta">Record a Trade</button> '}<button class="ghost" data-a="close">Close</button></div>`}
+ return `<div class="sheet" data-a="bg"><div role="dialog" aria-modal="true">${h}</div></div>`}
+function draw(){const s=$('.scroll')?.scrollTop||0,hs=$('.chips.one')?.scrollLeft||0,ss=$('.sheet>div')?.scrollTop||0
+ $('#app').innerHTML={A,B,C}[v]()+Sheet()+(toast?`<div class="toast"><span>${toast.t}</span><button data-a="undo">Undo</button></div>`:'')
+ if($('.scroll'))$('.scroll').scrollTop=s;if($('.chips.one'))$('.chips.one').scrollLeft=hs;if($('.sheet>div'))$('.sheet>div').scrollTop=ss
+ $('#sw span').textContent=`${v}: ${NAMES[v]}`;$('#about').textContent=ABOUT[v];$('#owner').value=who
+ history.replaceState(0,'',`?variant=${v}&owner=${who}`)}
+const reset=()=>{kept.clear();toast=null;$('.scroll')&&($('.scroll').scrollTop=0)}
+function go(d){const k=Object.keys(NAMES);v=k[(k.indexOf(v)+d+k.length)%k.length];sheet=null;setOpen='';edit=false;open='';q='';F={col:'',set:'',cat:'',ps:''};reset();draw()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const{a,p,c,k,v:val}=b.dataset
+ if(a=='bg'){if(e.target!=b)return;sheet=null}
+ if(a=='go')return go(+val)
+ if(a=='open')open=open==c?'':c
+ if(a=='card')sheet=p
+ if(a=='filters')sheet='filters';if(a=='close')sheet=null
+ if(a=='f'){F[k]=F[k]==val?'':val;reset()}if(a=='sort'){sort=val;reset()}if(a=='clear'){F={col:'',set:'',cat:'',ps:''};sort='num';reset()}
+ if(a=='set'){setOpen=val;edit=false;reset()}if(a=='edit')edit=!edit
+ if(a=='inc'||a=='dec'){const n=qty(p),m=Math.max(0,n+(a=='inc'?1:-1));empty=false;$('#empty').checked=false;own.me[p]=m;kept.add(p);if(n)toast=m?null:{t:`${esc(byNum[byId[p].num].name)} removed`,p,n}}
+ if(a=='undo'){own.me[toast.p]=toast.n;toast=null}
+ draw()})
+document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;reset();draw();const i=$('#q');i.focus();i.setSelectionRange(q.length,q.length)}})
+document.addEventListener('change',e=>{const t=e.target;if(t.id=='owner'){who=t.value;edit=false;sheet=null;F.ps='';reset()}if(t.id=='off')off=t.checked;if(t.id=='empty'){empty=t.checked;reset()}if(['owner','off','empty'].includes(t.id))draw()})
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1);if(e.key=='Escape'){sheet=null;draw()}})
+fetch('catalogue.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(rows=>{
+ for(const[id,name,category,colors,cost,rarity,pack]of rows){const num=id.split('_')[0],c=byNum[num]??=(cards.push({num,name,category,colors,cost,set:num.split('-')[0],limit:num=='OP01-075'?null:category=='Leader'?1:4,prints:[]}),cards.at(-1));c.prints.push(byId[id]={id,num,rarity,pack})}
+ const ord=p=>{const m=p.id.match(/_([pr])(\d+)/);return m?(m[1]=='r'?100:0)+ +m[2]:-1}
+ cards.forEach(c=>{c.prints.sort((a,b)=>ord(a)-ord(b));c.text=(c.name+' '+c.num+' '+c.num.replace('-','')).toLowerCase()})
+ let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647 // fixed seed: same Collections on every load
+ const fill=(w,sets,chance)=>cards.filter(c=>sets.includes(c.set)&&rnd()<chance||c.name=='Roronoa Zoro'&&rnd()<.5).forEach(c=>{for(let i=1+Math.floor(rnd()*(c.limit==1?1:5));i--;){const p=c.prints[rnd()<.7?0:Math.floor(rnd()*c.prints.length)];own[w][p.id]=(own[w][p.id]||0)+1}})
+ fill('me',['OP01','OP05','ST01','OP09'],.4);fill('ana',['OP01','OP02','OP07'],.35);own.me['OP01-075']=6;draw()
+}).catch(e=>$('#app').innerHTML=`<p class="empty">Could not load the catalogue (${e}). Check the connection and reload.</p>`)
+</script></body></html>
