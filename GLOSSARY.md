@@ -37,7 +37,7 @@ Another player linked by a mutually accepted request. Friends can see each other
 _Avoid_: Contact, follower
 
 **Trade**:
-An exchange of Copies between two Friends that has already happened in person and is recorded so both Collections reflect it.
+A handover of Copies between two Friends, in one or both directions, that has already happened in person and is recorded so both Collections reflect it.
 _Avoid_: Loan, sale, swap
 
 ### Decks
