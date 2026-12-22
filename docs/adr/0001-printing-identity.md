@@ -9,5 +9,5 @@ A One Piece Printing is identified by its language together with the id from Ban
 
 ## Consequences
 
-- If the source renames or drops an id, owned Copies are affected. How to handle that is still open.
+- If the source drops an id, Mazzo keeps that Printing as retired: its Copies stay and still count, but it is no longer offered when adding cards. A renamed id becomes one retired Printing and one new one, and no Copies are moved automatically.
 - Matching the same art across languages would need separate data.
