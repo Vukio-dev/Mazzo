@@ -18,6 +18,10 @@ _Avoid_: Card design, base card
 A specific published version of a Card in one language, such as the regular one, an alternate art or a reprint. The same version in another language is another Printing.
 _Avoid_: Variant, version, edition
 
+**Set**:
+The group a Card belongs to according to its card number, such as OP01 for `OP01-016`. A Card has exactly one Set, even when some of its Printings came out in other products.
+_Avoid_: Expansion, pack, product (what a Printing was sold in)
+
 **Catalogue**:
 Every Card and Printing that Mazzo knows, whoever owns them. A Printing never leaves it, even when the official card list drops it.
 _Avoid_: Database, card list, Collection
