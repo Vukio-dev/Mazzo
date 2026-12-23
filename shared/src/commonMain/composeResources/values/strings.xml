@@ -7,6 +7,17 @@
     <string name="add_cards">Add cards</string>
     <string name="close">Close</string>
     <string name="copies">Copies: %1$d</string>
+    <string name="name_or_number">Name or number</string>
+    <string name="no_cards_found">No cards found</string>
+    <string name="tray">Tray</string>
+    <string name="in_tray">In the tray: %1$d</string>
+    <string name="put_in_tray">Put in the tray</string>
+    <string name="discard">Discard</string>
+    <string name="add_to_collection">Add %1$d to Collection</string>
+    <plurals name="versions">
+        <item quantity="one">%1$d version</item>
+        <item quantity="other">%1$d versions</item>
+    </plurals>
     <string name="friends_need_account">With an account you can add Friends, see each other's whole Collection and record Trades.</string>
     <string name="profile_needs_account">An account backs up your Collection and Decks and brings them to your other devices. It also lets you add Friends and record Trades.</string>
 </resources>

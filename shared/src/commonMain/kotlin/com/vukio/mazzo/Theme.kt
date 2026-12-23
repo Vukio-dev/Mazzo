@@ -28,6 +28,7 @@ private val lightColors = lightColorScheme(
     surface = Paper,
     onSurface = Ink,
     onSurfaceVariant = Color(0xFF7A5A60),
+    outlineVariant = Ink.copy(alpha = 0.13f),
     // The bar.
     inverseSurface = Ink,
     inverseOnSurface = Paper,
@@ -41,6 +42,7 @@ private val darkColors = darkColorScheme(
     surface = Night,
     onSurface = Paper,
     onSurfaceVariant = Color(0xFFC5A9A5),
+    outlineVariant = Paper.copy(alpha = 0.15f),
     // The bar.
     inverseSurface = Color(0xFF4A2230),
     inverseOnSurface = Paper,

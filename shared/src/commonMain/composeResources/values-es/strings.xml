@@ -7,6 +7,17 @@
     <string name="add_cards">Añadir cartas</string>
     <string name="close">Cerrar</string>
     <string name="copies">Copias: %1$d</string>
+    <string name="name_or_number">Nombre o número</string>
+    <string name="no_cards_found">No se encontraron cartas</string>
+    <string name="tray">Bandeja</string>
+    <string name="in_tray">En la bandeja: %1$d</string>
+    <string name="put_in_tray">Poner en la bandeja</string>
+    <string name="discard">Descartar</string>
+    <string name="add_to_collection">Añadir %1$d a la Colección</string>
+    <plurals name="versions">
+        <item quantity="one">%1$d versión</item>
+        <item quantity="other">%1$d versiones</item>
+    </plurals>
     <string name="friends_need_account">Con una cuenta puedes añadir Amigos, ver la Colección completa de cada uno y registrar Intercambios.</string>
     <string name="profile_needs_account">Una cuenta guarda una copia de seguridad de tu Colección y tus Mazos y los lleva a tus otros dispositivos. También te permite añadir Amigos y registrar Intercambios.</string>
 </resources>

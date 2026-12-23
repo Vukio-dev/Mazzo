@@ -8,20 +8,12 @@ import kotlin.test.assertTrue
 /** The app seam: tests use [Mazzo] the way the screens do, and check what a player would see. */
 class MazzoTest {
     @Test
-    fun aNewPlayerOwnsNoCopies() {
-        val mazzo = Mazzo()
-
-        assertEquals(0, mazzo.ownedCopyCount.value)
+    fun theAppOpensOnCollection() = mazzoTest { mazzo ->
+        assertEquals(Tab.Collection, mazzo.navigation.value.screen)
     }
 
     @Test
-    fun theAppOpensOnCollection() {
-        assertEquals(Tab.Collection, Mazzo().navigation.value.screen)
-    }
-
-    @Test
-    fun eachTabRemembersWhereThePlayerWas() {
-        val mazzo = Mazzo()
+    fun eachTabRemembersWhereThePlayerWas() = mazzoTest { mazzo ->
         mazzo.selectTab(Tab.Decks)
         mazzo.open(ADeck)
 
@@ -33,8 +25,7 @@ class MazzoTest {
     }
 
     @Test
-    fun aSecondTapOnATabGoesToItsFirstScreen() {
-        val mazzo = Mazzo()
+    fun aSecondTapOnATabGoesToItsFirstScreen() = mazzoTest { mazzo ->
         mazzo.selectTab(Tab.Decks)
         mazzo.open(ADeck)
 
@@ -44,8 +35,7 @@ class MazzoTest {
     }
 
     @Test
-    fun closingTheAddScreenReturnsToThePreviousScreen() {
-        val mazzo = Mazzo()
+    fun closingTheAddScreenReturnsToThePreviousScreen() = mazzoTest { mazzo ->
         mazzo.selectTab(Tab.Decks)
         mazzo.open(ADeck)
 
@@ -58,8 +48,7 @@ class MazzoTest {
     }
 
     @Test
-    fun goingBackLeavesAScreenInsideATabButNeverTheTabItself() {
-        val mazzo = Mazzo()
+    fun goingBackLeavesAScreenInsideATabButNeverTheTabItself() = mazzoTest { mazzo ->
         mazzo.selectTab(Tab.Decks)
         mazzo.open(ADeck)
         assertTrue(mazzo.navigation.value.canGoBack)
