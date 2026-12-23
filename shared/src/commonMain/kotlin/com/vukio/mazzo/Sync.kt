@@ -62,6 +62,9 @@ interface Server {
 
     suspend fun cancelRequest(player: String, receiver: String): Friends
 
+    /** The [friend] is not told, and becoming Friends again takes a new request. */
+    suspend fun endFriendship(player: String, friend: String): Friends
+
     /** Gives the player another code. The one before stops working. */
     suspend fun replaceCode(player: String): Friends
 

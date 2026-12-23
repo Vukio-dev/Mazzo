@@ -107,6 +107,9 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun cancelRequest(player: String, receiver: String): Friends =
         call(player, "cancel_request", "receiver" to receiver).decodeAs()
 
+    override suspend fun endFriendship(player: String, friend: String): Friends =
+        call(player, "end_friendship", "friend" to friend).decodeAs()
+
     override suspend fun replaceCode(player: String): Friends = call(player, "replace_code").decodeAs()
 
     override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {

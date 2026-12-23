@@ -170,6 +170,9 @@
     <string name="friends_failed">Los Amigos necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
     <string name="try_again">Reintentar</string>
     <string name="see_collection">Ver Colección</string>
+    <string name="end_friendship">Terminar amistad</string>
+    <string name="end_friendship_title">¿Terminar tu amistad con %1$s?</string>
+    <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Para volver a ser Amigos hará falta otra solicitud.</string>
     <string name="you_still_need">Aún necesitas</string>
     <string name="updated_on">Actualizada: %1$s</string>
     <!-- El idioma de este archivo, para las fechas. -->

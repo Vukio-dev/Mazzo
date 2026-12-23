@@ -177,6 +177,9 @@ class Mazzo(
 
     suspend fun cancelRequest(to: OtherPlayer): Boolean = updateFriends { cancelRequest(it, to.player) }
 
+    /** Takes effect on the server at once, and the sync that follows removes the Collection of [friend]. They are not told. */
+    suspend fun endFriendship(friend: Friend): Boolean = updateFriends { endFriendship(it, friend.player) }
+
     /** Gives the player another code. The old one stops working, and nothing else changes. */
     suspend fun replaceCode(): Boolean = updateFriends { replaceCode(it) }
 

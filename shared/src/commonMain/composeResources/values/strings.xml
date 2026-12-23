@@ -170,6 +170,9 @@
     <string name="friends_failed">Friends need a connection. Check yours and try again.</string>
     <string name="try_again">Try again</string>
     <string name="see_collection">See Collection</string>
+    <string name="end_friendship">End friendship</string>
+    <string name="end_friendship_title">End your friendship with %1$s?</string>
+    <string name="end_friendship_explained">You will stop seeing each other's Collection. Becoming Friends again takes a new request.</string>
     <string name="you_still_need">You still need</string>
     <string name="updated_on">Updated: %1$s</string>
     <!-- The language of this file, for the dates. -->

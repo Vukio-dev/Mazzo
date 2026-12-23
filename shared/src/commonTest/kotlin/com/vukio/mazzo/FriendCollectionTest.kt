@@ -2,6 +2,8 @@ package com.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
@@ -130,6 +132,75 @@ class FriendCollectionTest {
 
         assertEquals(emptyList(), ana.friendList.value)
         assertEquals(Tab.Friends, ana.navigation.value.screen)
+    }
+
+    @Test
+    fun endingAFriendshipRemovesTheCollectionFromEachPhoneAtItsNextSync() = friendTest { ana, luis ->
+        own(luis, "OP01-016" to 1)
+        own(ana, "OP01-025" to 1)
+        listOf(ana, luis).forEach { it.sync() }
+        makeFriends(ana, luis)
+        luis.sync()
+        runCurrent()
+        listOf(ana, luis).forEach {
+            it.selectTab(Tab.Friends)
+            it.openFriend(it.friendList.value.single())
+        }
+        val (anaId, luisId) = listOf(luis, ana).map { it.friendList.value.single().player }
+
+        assertTrue(ana.endFriendship(ana.friendList.value.single()))
+        ana.changeName("Anita")
+        runCurrent()
+
+        assertEquals(emptyList(), ana.friendList.value)
+        assertEquals(emptyList(), ana.friendCollection(luisId).first())
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+        // Luis has not synced yet, and keeps the name he last saw.
+        assertEquals("Ana on 2026-12-23", friend(luis))
+        assertEquals(listOf("OP01-025 1/4, you 0"), rows(luis))
+
+        luis.sync()
+        runCurrent()
+
+        assertEquals(emptyList(), luis.friendList.value)
+        assertEquals(emptyList(), luis.friendCollection(anaId).first())
+        assertEquals(Tab.Friends, luis.navigation.value.screen)
+        // Each one still has their own.
+        assertEquals(listOf("OP01-016"), luis.collection.value!!.map { it.card.number })
+    }
+
+    @Test
+    fun becomingFriendsAgainTakesANewRequestAndBringsTheWholeCollection() = friendTest { ana, luis ->
+        own(luis, "OP01-016" to 1)
+        luis.sync()
+        makeFriends(ana, luis)
+        ana.endFriendship(ana.friendList.value.single())
+        runCurrent()
+
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.refreshFriends()
+        runCurrent()
+        assertEquals(emptyList(), ana.friendList.value)
+
+        ana.acceptRequest(ana.friends.value!!.received.single())
+        assertEquals(listOf("OP01-016 1/4, you 0"), rows(ana))
+    }
+
+    @Test
+    fun aFriendshipDoesNotEndWithoutAConnection() = friendTest { ana, luis ->
+        own(luis, "OP01-016" to 1)
+        luis.sync()
+        makeFriends(ana, luis)
+
+        server.isReachable = false
+        assertFalse(ana.endFriendship(ana.friendList.value.single()))
+        assertEquals(listOf("OP01-016 1/4, you 0"), rows(ana))
+
+        // Nor later by itself.
+        server.isReachable = true
+        listOf(ana, luis).forEach { it.sync() }
+        assertEquals("Luis on 2026-12-23", friend(ana))
+        assertEquals("Ana on 2026-12-23", friend(luis))
     }
 
     private fun friendTest(test: suspend TestScope.(Mazzo, Mazzo) -> Unit) = runTest {

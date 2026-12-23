@@ -111,6 +111,12 @@ class SimulatedServer {
             friendsOf(player)
         }
 
+        override suspend fun endFriendship(player: String, friend: String) = answer {
+            val both = setOf(player to friend, friend to player)
+            if (requests.containsAll(both)) requests -= both
+            friendsOf(player)
+        }
+
         override suspend fun replaceCode(player: String) = answer {
             player(player).code = newCode()
             friendsOf(player)

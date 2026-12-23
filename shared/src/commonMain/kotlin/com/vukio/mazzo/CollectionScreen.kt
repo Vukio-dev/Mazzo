@@ -60,6 +60,9 @@ import com.vukio.mazzo.resources.clear_filters
 import com.vukio.mazzo.resources.collection
 import com.vukio.mazzo.resources.colour
 import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.end_friendship
+import com.vukio.mazzo.resources.end_friendship_explained
+import com.vukio.mazzo.resources.end_friendship_title
 import com.vukio.mazzo.resources.filter_and_sort
 import com.vukio.mazzo.resources.filters_on
 import com.vukio.mazzo.resources.green
@@ -128,6 +131,8 @@ private fun Cards(
     var inSheet by rememberSaveable { mutableStateOf<String?>(null) }
     var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var isFiltering by rememberSaveable { mutableStateOf(false) }
+    var isEnding by rememberSaveable { mutableStateOf(false) }
+    val friendActions = rememberFriendActions(mazzo)
     val gridState = rememberLazyGridState()
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
@@ -181,7 +186,9 @@ private fun Cards(
                         RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
                             isGrid = !isGrid
                         }
+                        if (friend != null) RowButton(stringResource(Res.string.end_friendship)) { isEnding = true }
                     }
+                    FriendsProblem(friendActions, syncState)
                     SyncNotice(syncState)
                     collection?.let { cards ->
                         SecondaryText(
@@ -223,6 +230,18 @@ private fun Cards(
     }
     collection?.find { it.card.number == addingTo }?.let { row ->
         OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
+    }
+    if (isEnding && friend != null) {
+        Question(
+            title = stringResource(Res.string.end_friendship_title, friend.name),
+            text = stringResource(Res.string.end_friendship_explained),
+            onCancel = { isEnding = false },
+        ) {
+            DialogButton(stringResource(Res.string.end_friendship), isDestructive = true) {
+                isEnding = false
+                friendActions.run { mazzo.endFriendship(friend) }
+            }
+        }
     }
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
 }
