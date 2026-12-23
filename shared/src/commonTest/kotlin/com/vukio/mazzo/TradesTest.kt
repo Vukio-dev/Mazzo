@@ -467,6 +467,31 @@ class TradesTest {
     }
 
     @Test
+    fun aRejectedUndoIsReversedToWhatTheServerHas() = tradeTest { ana, luis ->
+        giveOne(ana)
+        syncAll(ana, luis)
+        val database = testDatabase()
+        val other = signedIn(database, "Luis", server.device(), clock)
+        // He passes it on, and his other phone does not know it yet.
+        luis.removeOne(luis.collection.value!!.flatMap { it.copiesByPrinting }.single { it.printing.id == "OP01-016" })
+        runCurrent()
+        luis.sync()
+
+        server.whileAnswering = {
+            server.whileAnswering = {}
+            other.undoTrade(other.trades.value!!.single())
+            runCurrent()
+        }
+        other.sync()
+        ana.endFriendship(ana.friendList.value.single())
+        other.sync()
+
+        assertEquals("Undo with Ana: gave , got OP01-016 x1", rejection(other))
+        assertEquals(listOf("OP01-025 x2"), collection(other))
+        database.close()
+    }
+
+    @Test
     fun aRejectionWaitsUntilTheAppOpensAgain() = runTest {
         val databases = List(2) { testDatabase() }
         val device = server.device()

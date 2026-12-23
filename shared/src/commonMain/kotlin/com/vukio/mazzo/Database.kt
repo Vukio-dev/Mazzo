@@ -576,6 +576,7 @@ interface TradesDao : CopiesDao, FriendsDao {
         if (rejected.isSent) saveTrade(rejected.copy(isRejected = false)) else removeTrade(trade)
     }
 
+    /** From the phone, with its Copies. */
     @Transaction
     suspend fun removeTrade(trade: String) {
         deleteCopiesOf(trade)
@@ -600,15 +601,21 @@ interface TradesDao : CopiesDao, FriendsDao {
     /** Leaves the Copies that there are after the pending [changes] to a Printing that had the [quantity]. */
     @Transaction
     suspend fun replay(id: PrintingId, quantity: Int, changes: List<PendingChange>) {
-        val after = changes.fold(quantity) { copies, (_, language, printing, change, _, trade, isUndo) ->
-            if (trade != null && !isUndo && change < 0) saveRemoved(trade, language, printing, minOf(copies, -change))
-            maxOf(0, copies + change)
+        val after = changes.fold(quantity) { copies, (_, language, printing, change, position, trade, isUndo) ->
+            val after = maxOf(0, copies + change)
+            // So that [reverse] knows what each one really changed.
+            if (isUndo) saveChange(position, after - copies)
+            else if (trade != null && change < 0) saveRemoved(trade, language, printing, copies - after)
+            after
         }
         setOwned(OwnedPrinting(id.language, id.id, after))
     }
 
     @Query("UPDATE trade_copies SET removed = :removed WHERE trade = :trade AND isGiven AND language = :language AND printing = :printing")
     suspend fun saveRemoved(trade: String, language: String, printing: String, removed: Int)
+
+    @Query("UPDATE pending SET change = :change WHERE position = :position")
+    suspend fun saveChange(position: Long, change: Int)
 
     @Query("UPDATE account SET version = 0")
     suspend fun forgetVersion()
