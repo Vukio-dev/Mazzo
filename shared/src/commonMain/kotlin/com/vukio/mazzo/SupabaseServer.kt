@@ -72,9 +72,12 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         clientOf(player).postgrest.rpc("change_name", buildJsonObject { put("new_name", name) })
     }
 
-    override suspend fun sync(player: String, changes: List<PendingChange>, since: Long, isJoining: Boolean): Download {
+    override suspend fun sync(
+        player: String, changes: List<PendingChange>, decks: List<DeckVersion>, since: Long, isJoining: Boolean,
+    ): Download {
         val parameters = buildJsonObject {
             put("new_changes", Json.encodeToJsonElement(changes))
+            put("new_decks", Json.encodeToJsonElement(decks))
             put("since", since)
             put("joining", isJoining)
         }

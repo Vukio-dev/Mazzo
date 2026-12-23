@@ -90,15 +90,15 @@ class Mazzo(
         return scope.async { sync.signIn(token) }.await()
     }
 
-    /** What to show when both the phone and the account have Copies, or null when there is nothing to choose. */
+    /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
     val joinChoice: StateFlow<JoinChoice?> = sync.joinChoice
 
-    /** Adds the Copies on this phone to those in the account. */
+    /** Adds the Copies and Decks on this phone to those in the account. */
     fun addToAccount() {
         scope.launch { sync.join(isAdding = true) }
     }
 
-    /** Deletes the Copies on this phone and brings those in the account. */
+    /** Deletes the Copies and Decks on this phone and brings those in the account. */
     fun keepOnlyAccount() {
         leaveNothingToUndo()
         scope.launch { sync.join(isAdding = false) }
@@ -181,7 +181,7 @@ class Mazzo(
 
     /** Deletes a Deck and closes it if it is open. */
     fun deleteDeck(deck: String) {
-        _navigation.update { if (it.screen == OpenDeck(deck)) it.back() else it }
+        _navigation.update { it.close(OpenDeck(deck)) }
         scope.launch { database.decks().delete(deck) }
     }
 
@@ -257,6 +257,18 @@ class Mazzo(
 
     private val _navigation = MutableStateFlow(Navigation())
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
+
+    init {
+        // A sync or a sign-out can take away a Deck that is open.
+        scope.launch {
+            var before = emptySet<String>()
+            decks.collect { all ->
+                val now = all.orEmpty().map { it.id }.toSet()
+                (before - now).forEach { gone -> _navigation.update { it.close(OpenDeck(gone)) } }
+                before = now
+            }
+        }
+    }
 
     /** Goes to where the player was in [tab], or to its first screen if they are already in it. */
     fun selectTab(tab: Tab) = navigate { it.select(tab) }

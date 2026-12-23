@@ -80,7 +80,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
     }
 }
 
-/** Says why the Collection and the account may differ. Nothing if they are the same. */
+/** Says why the phone and the account may differ. Nothing if they are the same. */
 @Composable
 fun SyncNotice(state: SyncState?) {
     val text = when (state) {
@@ -181,13 +181,16 @@ private fun SignOut(mazzo: Mazzo) {
     }
 }
 
-/** Asks which Copies to keep when both the phone and the account have some. */
+/** Asks what to keep when both the phone and the account have Copies or Decks. */
 @Composable
 fun JoinDialog(mazzo: Mazzo) {
     val choice = mazzo.joinChoice.collectAsState().value ?: return
     Question(
         title = stringResource(Res.string.join_title),
-        text = stringResource(Res.string.join_explained, choice.phoneCopies, choice.accountCopies),
+        text = stringResource(
+            Res.string.join_explained,
+            choice.phone.copies, choice.phone.decks, choice.account.copies, choice.account.decks,
+        ),
         onCancel = mazzo::cancelSignIn,
     ) {
         DialogButton(stringResource(Res.string.add_to_account), onClick = mazzo::addToAccount)

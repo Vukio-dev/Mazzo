@@ -99,6 +99,9 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
+/** Far below the size of a Deck that the server accepts. */
+private const val LONGEST_DECK_NAME = 100
+
 /** Every Deck, with the art of its Leader. */
 @Composable
 fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
@@ -460,7 +463,7 @@ private fun NameDialog(title: StringResource, action: StringResource, name: Stri
     Question(
         title = stringResource(title),
         onCancel = onClose,
-        content = { MazzoTextField(text, onText = { text = it }, label = stringResource(Res.string.deck_name)) },
+        content = { MazzoTextField(text, onText = { text = it.take(LONGEST_DECK_NAME) }, label = stringResource(Res.string.deck_name)) },
     ) {
         DialogButton(stringResource(action), isEnabled = text.isNotBlank()) {
             onName(text)

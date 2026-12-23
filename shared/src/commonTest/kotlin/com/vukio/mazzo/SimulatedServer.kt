@@ -7,6 +7,7 @@ class SimulatedServer {
         var version = 0L
         val counted = mutableSetOf<String>()
         val owned = mutableMapOf<PrintingId, Pair<Int, Long>>()
+        val decks = mutableMapOf<String, Pair<DeckContent?, Long>>()
     }
 
     private val players = mutableMapOf<String, Player>()
@@ -38,6 +39,10 @@ class SimulatedServer {
     fun collection(player: String) = players[player]?.owned.orEmpty()
         .filterValues { (quantity) -> quantity > 0 }.map { (id, row) -> "${id.id} x${row.first}" }.sorted()
 
+    /** The Decks in the account of [player], as `Zoro: OP01-016 x4`. */
+    fun decks(player: String) = players[player]?.decks.orEmpty().values.mapNotNull { (content) -> content }
+        .map { deck -> "${deck.name}: " + deck.cards.joinToString { "${it.card} x${it.quantity}" } }.sorted()
+
     /** The server as one phone sees it. The Google token stands for the player's id. */
     fun device() = Device()
 
@@ -58,8 +63,10 @@ class SimulatedServer {
 
         override suspend fun changeName(player: String, name: String) = answer { player(player).name = name.trim() }
 
-        override suspend fun sync(player: String, changes: List<PendingChange>, since: Long, isJoining: Boolean): Download {
-            val download = answer { count(player, changes, since, isJoining) }
+        override suspend fun sync(
+            player: String, changes: List<PendingChange>, decks: List<DeckVersion>, since: Long, isJoining: Boolean,
+        ): Download {
+            val download = answer { count(player, changes, decks, since, isJoining) }
             whileAnswering()
             check(!losesAnswers) { "The connection was lost" }
             return download
@@ -70,21 +77,34 @@ class SimulatedServer {
             prices.filterKeys { it in cards }
         }
 
-        private fun count(player: String, changes: List<PendingChange>, since: Long, isJoining: Boolean): Download {
+        private fun count(
+            player: String, changes: List<PendingChange>, newDecks: List<DeckVersion>, since: Long, isJoining: Boolean,
+        ): Download {
             syncs++
             with(player(player)) {
-                val isRetry = changes.any { it.id in counted }
-                if (isJoining && changes.isNotEmpty() && !isRetry && owned.values.any { it.first > 0 }) {
-                    return Download(refused = true, name, version = 0, owned = emptyList())
+                val isRetry = changes.any { it.id in counted } || newDecks.any { it.id in counted }
+                val phoneHasData = changes.isNotEmpty() || newDecks.any { it.content != null }
+                val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null }
+                if (isJoining && phoneHasData && accountHasData && !isRetry) {
+                    return Download(refused = true, name, version = 0, owned = emptyList(), decks = emptyList())
                 }
-                if (changes.isNotEmpty()) version++
+                if (changes.isNotEmpty() || newDecks.isNotEmpty()) version++
                 for (change in changes) {
                     if (!counted.add(change.id)) continue
                     val before = owned[change.identity]?.first ?: 0
                     owned[change.identity] = maxOf(0, before + change.change) to version
                 }
+                for (new in newDecks) {
+                    if (!counted.add(new.id)) continue
+                    val before = decks[new.deck]
+                    if (before == null || before.first != null) decks[new.deck] = new.content to version
+                }
                 val changed = owned.filterValues { it.second > since }
-                return Download(refused = false, name, version, changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) })
+                return Download(
+                    refused = false, name, version,
+                    changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
+                    decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
+                )
             }
         }
 

@@ -15,7 +15,10 @@ import androidx.room3.Relation
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Transaction
+import androidx.room3.migration.AutoMigrationSpec
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
 import kotlin.coroutines.CoroutineContext
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
@@ -49,13 +52,13 @@ data class Account(
     val googleName: String?,
     /** What other players see, or null until the player chooses it. */
     val name: String? = null,
-    /** The last version of the account's Collection that this phone has. */
+    /** The last version of the account's Collection and Decks that this phone has. */
     val version: Long = 0,
     val stage: Stage = Stage.Apart,
     @PrimaryKey val row: Int = 0,
 )
 
-/** Whether the Copies on the phone are part of the account's Collection. When [Joining], the server has not answered yet. */
+/** Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. */
 enum class Stage { Apart, Joining, Joined }
 
 /** A change to an owned quantity that the server may not have counted yet. Its [id] lets it count only once. */
@@ -71,6 +74,10 @@ data class PendingChange(
     val identity get() = PrintingId(language, printing)
 }
 
+/** A change to a [deck], or its deletion, that the server may not have counted yet. Its [id] lets it count only once. */
+@Entity(tableName = "pending_decks")
+data class PendingDeck(@PrimaryKey val id: String, val deck: String)
+
 /** A Deck as stored. Its [id] is the same on every phone. */
 @Entity(tableName = "decks")
 data class SavedDeck(@PrimaryKey val id: String, val name: String, val format: Format = Format.Standard)
@@ -84,8 +91,19 @@ data class SavedDeckWithCards(
     @Relation(parentColumns = ["id"], entityColumns = ["deck"]) val cards: List<SavedDeckCard>,
 )
 
+/** A whole Deck as it travels to the server and back. */
+@Serializable
+data class DeckContent(val name: String, val format: Format, val cards: List<DeckContentCard>)
+
+@Serializable
+data class DeckContentCard(val section: Section, val card: String, val quantity: Int)
+
+/** What a [deck] is after a change, or null if it was deleted. The [id] of the change lets it count only once. */
+@Serializable
+data class DeckVersion(val id: String, val deck: String, val content: DeckContent?)
+
 /** What a sync sends. */
-data class Outgoing(val account: Account, val changes: List<PendingChange>)
+data class Outgoing(val account: Account, val changes: List<PendingChange>, val decks: List<DeckVersion>)
 
 @Dao
 interface CatalogueDao {
@@ -148,67 +166,6 @@ interface CopiesDao {
 
     @Query("UPDATE account SET name = :name")
     suspend fun saveName(name: String)
-
-    /** Null without an account. A phone that is not part of it yet sends all its Copies. */
-    @Transaction
-    suspend fun startSync(): Outgoing? {
-        val account = readAccount() ?: return null
-        if (account.stage != Stage.Apart) return Outgoing(account, readPending())
-        addAllToPending()
-        val joining = account.copy(stage = Stage.Joining)
-        saveAccount(joining)
-        return Outgoing(joining, readPending())
-    }
-
-    /** Applies what the server answered after counting [sent]. */
-    @Transaction
-    suspend fun finishSync(sent: List<PendingChange>, download: Download) {
-        val account = readAccount() ?: return
-        if (download.refused) {
-            deletePending(Long.MAX_VALUE)
-            saveAccount(account.copy(name = download.name, stage = Stage.Apart))
-            return
-        }
-        sent.lastOrNull()?.let { deletePending(it.position) }
-        // Those the player made in the meantime, which the server does not know.
-        val pending = readPending().groupBy { it.identity }
-        download.owned.forEach { row ->
-            val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
-            setOwned(row.copy(quantity = quantity))
-        }
-        saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
-    }
-
-    /**
-     * Makes the phone part of an account that refused its Copies, after adding them to it if [isAdding] or else deleting
-     * them. False if there is none.
-     */
-    @Transaction
-    suspend fun join(isAdding: Boolean): Boolean {
-        val account = readAccount()
-        if (account?.stage != Stage.Apart) return false
-        // Pending changes have an id, so adding them counts once however many times they are sent.
-        if (isAdding) addAllToPending() else clearOwned()
-        saveAccount(account.copy(stage = Stage.Joined))
-        return true
-    }
-
-    /** Forgets an account that refused the Copies on the phone, which stay. False if there is none. */
-    @Transaction
-    suspend fun leaveRefused(): Boolean {
-        if (readAccount()?.stage != Stage.Apart) return false
-        deleteAccount()
-        return true
-    }
-
-    /** Removes from the phone everything that belongs to the player, with the tray and what was not sent yet. */
-    @Transaction
-    suspend fun signOut() {
-        clearOwned()
-        clearTray()
-        deletePending(Long.MAX_VALUE)
-        deleteAccount()
-    }
 
     /** By card number, so that a row stays in its place when its Printing changes. */
     @Query("SELECT * FROM tray ORDER BY card, printing")
@@ -310,32 +267,39 @@ interface CopiesDao {
     @Insert
     suspend fun addPending(change: PendingChange)
 
-    @Transaction
-    suspend fun addAllToPending() = readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
-
     @Query("DELETE FROM pending WHERE position <= :last")
     suspend fun deletePending(last: Long)
 }
 
+/** Every change by the player to a Deck ends in [markChanged], so that it reaches their account. */
 @Dao
 interface DecksDao {
     @Transaction
     @Query("SELECT * FROM decks ORDER BY name COLLATE NOCASE, id")
     fun decks(): Flow<List<SavedDeckWithCards>>
 
-    @Insert
-    suspend fun create(deck: SavedDeck)
+    @Transaction
+    suspend fun create(deck: SavedDeck) {
+        saveDeck(deck)
+        markChanged(deck.id)
+    }
 
-    @Query("UPDATE decks SET name = :name WHERE id = :deck")
-    suspend fun rename(deck: String, name: String)
+    @Transaction
+    suspend fun rename(deck: String, name: String) {
+        setName(deck, name)
+        markChanged(deck)
+    }
 
-    @Query("UPDATE decks SET format = :format WHERE id = :deck")
-    suspend fun changeFormat(deck: String, format: Format)
+    @Transaction
+    suspend fun changeFormat(deck: String, format: Format) {
+        setFormat(deck, format)
+        markChanged(deck)
+    }
 
     @Transaction
     suspend fun delete(deck: String) {
-        Section.entries.forEach { clear(deck, it) }
-        deleteDeck(deck)
+        removeFromPhone(deck)
+        markChanged(deck)
     }
 
     /** Adds [change] Copies, or takes them away if negative. A Card without Copies goes. */
@@ -343,6 +307,7 @@ interface DecksDao {
     suspend fun changeCard(deck: String, section: Section, card: String, change: Int) {
         addToCard(deck, section, card, change)
         deleteEmptyCards()
+        markChanged(deck)
     }
 
     /** Puts one Copy of [card] in the place of all that [section] had. */
@@ -350,7 +315,66 @@ interface DecksDao {
     suspend fun replaceSection(deck: String, section: Section, card: String) {
         clear(deck, section)
         addToCard(deck, section, card, 1)
+        markChanged(deck)
     }
+
+    /** Apart from an account it does nothing, because joining it sends every Deck. */
+    @Transaction
+    suspend fun markChanged(deck: String) {
+        replacePending(deck)
+        addPendingUnlessApart(deck, Uuid.random().toString())
+    }
+
+    /** A Deck travels whole, so its last change is enough. Except while joining: the server knows a retry by the first ones. */
+    @Query("DELETE FROM pending_decks WHERE deck = :deck AND NOT EXISTS (SELECT 1 FROM account WHERE stage = 'Joining')")
+    suspend fun replacePending(deck: String)
+
+    @Query("INSERT INTO pending_decks (deck, id) SELECT :deck, :change FROM account WHERE stage != 'Apart'")
+    suspend fun addPendingUnlessApart(deck: String, change: String)
+
+    @Query("SELECT * FROM pending_decks")
+    fun pendingDecks(): Flow<List<PendingDeck>>
+
+    @Query("SELECT * FROM pending_decks")
+    suspend fun readPendingDecks(): List<PendingDeck>
+
+    @Insert
+    suspend fun addPendingDeck(pending: PendingDeck)
+
+    @Query("DELETE FROM pending_decks WHERE id = :change")
+    suspend fun deletePendingDeck(change: String)
+
+    @Query("DELETE FROM pending_decks")
+    suspend fun clearPendingDecks()
+
+    @Transaction
+    @Query("SELECT * FROM decks")
+    suspend fun readDecks(): List<SavedDeckWithCards>
+
+    @Insert
+    suspend fun saveDeck(deck: SavedDeck)
+
+    @Insert
+    suspend fun saveCards(cards: List<SavedDeckCard>)
+
+    @Query("UPDATE decks SET name = :name WHERE id = :deck")
+    suspend fun setName(deck: String, name: String)
+
+    @Query("UPDATE decks SET format = :format WHERE id = :deck")
+    suspend fun setFormat(deck: String, format: Format)
+
+    /** Only from the phone. When the player deletes it, [delete] tells the account too. */
+    @Transaction
+    suspend fun removeFromPhone(deck: String) {
+        Section.entries.forEach { clear(deck, it) }
+        deleteDeck(deck)
+    }
+
+    @Query("DELETE FROM decks")
+    suspend fun clearDecks()
+
+    @Query("DELETE FROM deck_cards")
+    suspend fun clearDeckCards()
 
     @Query("DELETE FROM decks WHERE id = :deck")
     suspend fun deleteDeck(deck: String)
@@ -370,18 +394,117 @@ interface DecksDao {
     suspend fun deleteEmptyCards()
 }
 
+/** What concerns the Copies and the Decks at once, because they join an account, sync and leave together. */
+@Dao
+interface SyncDao : CopiesDao, DecksDao {
+    /** Null without an account. A phone that is not part of it yet sends all its Copies and Decks. */
+    @Transaction
+    suspend fun startSync(): Outgoing? {
+        val account = readAccount() ?: return null
+        if (account.stage != Stage.Apart) return outgoing(account)
+        addAllToPending()
+        val joining = account.copy(stage = Stage.Joining)
+        saveAccount(joining)
+        return outgoing(joining)
+    }
+
+    @Transaction
+    suspend fun outgoing(account: Account): Outgoing {
+        val decks = readDecks().associateBy { it.deck.id }
+        return Outgoing(account, readPending(), readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) })
+    }
+
+    /** Applies what the server answered after counting [sent]. */
+    @Transaction
+    suspend fun finishSync(sent: Outgoing, download: Download) {
+        val account = readAccount() ?: return
+        if (download.refused) {
+            deletePending(Long.MAX_VALUE)
+            clearPendingDecks()
+            saveAccount(account.copy(name = download.name, stage = Stage.Apart))
+            return
+        }
+        sent.changes.lastOrNull()?.let { deletePending(it.position) }
+        sent.decks.forEach { deletePendingDeck(it.id) }
+        // Those the player made in the meantime, which the server does not know.
+        val pending = readPending().groupBy { it.identity }
+        download.owned.forEach { row ->
+            val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
+            setOwned(row.copy(quantity = quantity))
+        }
+        val changedDecks = readPendingDecks().map { it.deck }.toSet()
+        download.decks.forEach { (deck, content) ->
+            // The one on the phone will reach the server later, so it wins, but never over a deletion.
+            if (content != null && deck in changedDecks) return@forEach
+            removeFromPhone(deck)
+            if (content == null) return@forEach
+            saveDeck(SavedDeck(deck, content.name, content.format))
+            saveCards(content.cards.map { SavedDeckCard(deck, it.section, it.card, it.quantity) })
+        }
+        saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
+    }
+
+    /**
+     * Makes the phone part of an account that refused its Copies and Decks, after adding them to it if [isAdding] or else
+     * deleting them. False if there is none.
+     */
+    @Transaction
+    suspend fun join(isAdding: Boolean): Boolean {
+        val account = readAccount()
+        if (account?.stage != Stage.Apart) return false
+        // Pending changes have an id, so adding them counts once however many times they are sent.
+        if (isAdding) addAllToPending() else clearData()
+        saveAccount(account.copy(stage = Stage.Joined))
+        return true
+    }
+
+    /** Forgets an account that refused the data on the phone, which stays. False if there is none. */
+    @Transaction
+    suspend fun leaveRefused(): Boolean {
+        if (readAccount()?.stage != Stage.Apart) return false
+        deleteAccount()
+        return true
+    }
+
+    /** Removes from the phone everything that belongs to the player, with the tray and what was not sent yet. */
+    @Transaction
+    suspend fun signOut() {
+        clearData()
+        clearTray()
+        deletePending(Long.MAX_VALUE)
+        clearPendingDecks()
+        deleteAccount()
+    }
+
+    @Transaction
+    suspend fun clearData() {
+        clearOwned()
+        clearDecks()
+        clearDeckCards()
+    }
+
+    @Transaction
+    suspend fun addAllToPending() {
+        readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
+        readDecks().forEach { addPendingDeck(PendingDeck(Uuid.random().toString(), it.deck.id)) }
+    }
+}
+
+private fun SavedDeckWithCards.toContent() =
+    DeckContent(deck.name, deck.format, cards.map { DeckContentCard(it.section, it.card, it.quantity) })
+
 private fun pending(language: String, printing: String, change: Int) =
     PendingChange(Uuid.random().toString(), language, printing, change)
 
 @Database(
     entities = [
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
-        SavedDeck::class, SavedDeckCard::class,
+        SavedDeck::class, SavedDeckCard::class, PendingDeck::class,
     ],
-    version = 5,
+    version = 6,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
-        AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -389,6 +512,20 @@ abstract class MazzoDatabase : RoomDatabase() {
     abstract fun copies(): CopiesDao
     abstract fun catalogue(): CatalogueDao
     abstract fun decks(): DecksDao
+    abstract fun sync(): SyncDao
+}
+
+/** Sends the Decks of a phone that was part of an account before they synced, and downloads those of other phones. */
+internal class SendDecks : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            INSERT INTO pending_decks (deck, id) SELECT decks.id, lower(hex(randomblob(16)))
+            FROM decks, account WHERE stage != 'Apart'
+            """
+        )
+        connection.execSQL("UPDATE account SET version = 0")
+    }
 }
 
 @Suppress("KotlinNoActualForExpect") // Room generates them.

@@ -15,7 +15,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
-/** Accounts and the Collection on several phones, at the app seam, with a simulated server. */
+/** Accounts, the Collection and the Decks on several phones, at the app seam, with a simulated server. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SyncTest {
     private val server = SimulatedServer()
@@ -220,7 +220,7 @@ class SyncTest {
     @Test
     fun withCopiesInBothPlacesThePlayerCanAddThemUp() = syncTest {
         val (first, second) = twoPhonesWithDifferentCopies()
-        assertEquals(JoinChoice(phoneCopies = 4, accountCopies = 2), second.mazzo.joinChoice.value)
+        assertEquals(JoinChoice(phone = Amounts(copies = 4, decks = 0), account = Amounts(copies = 2, decks = 0)), second.mazzo.joinChoice.value)
 
         // Interrupted after the server counted them, and tapped twice.
         server.losesAnswers = true
@@ -282,7 +282,7 @@ class SyncTest {
 
         // It asks again.
         signIn(second)
-        assertEquals(JoinChoice(phoneCopies = 4, accountCopies = 2), second.mazzo.joinChoice.value)
+        assertEquals(JoinChoice(phone = Amounts(copies = 4, decks = 0), account = Amounts(copies = 2, decks = 0)), second.mazzo.joinChoice.value)
     }
 
     @Test
@@ -437,6 +437,203 @@ class SyncTest {
     }
 
     @Test
+    fun signingInToAnEmptyAccountUploadsTheDecksAndOtherPhonesGetThemWhole() = syncTest {
+        val first = phone()
+        val zoro = create(first.mazzo, "Zoro")
+        first.mazzo.changeFormat(zoro, Format.Extra)
+        put(first.mazzo, zoro, "OP01-001" to 1, "OP01-016" to 4)
+
+        signIn(first)
+        assertEquals(listOf("Zoro: OP01-001 x1, OP01-016 x4"), server.decks("ana"))
+
+        val second = phone()
+        signIn(second)
+        val deck = decks(second.mazzo).single()
+        assertEquals("Zoro, Extra, OP01-001", "${deck.name}, ${deck.format}, ${deck.leader?.card?.number}")
+        assertEquals(listOf("OP01-016 x4"), deck.main.map { "${it.card.number} x${it.quantity}" })
+    }
+
+    @Test
+    fun decksCreatedEditedAndDeletedOfflineSyncLater() = syncTest {
+        val (first, second) = twoPhonesWith()
+        val zoro = create(first.mazzo, "Zoro")
+        create(first.mazzo, "Nami")
+        first.mazzo.sync()
+        second.mazzo.sync()
+        assertEquals(listOf("Nami", "Zoro"), deckNames(second))
+
+        server.isReachable = false
+        first.mazzo.renameDeck(zoro, "Pirates")
+        first.mazzo.changeFormat(zoro, Format.Extra)
+        put(first.mazzo, zoro, "OP01-001" to 1, "OP01-016" to 2)
+        first.mazzo.takeFromDeck(zoro, first.mazzo.search("OP01-016").first().card)
+        first.mazzo.deleteDeck(decks(first.mazzo).single { it.name == "Nami" }.id)
+        create(first.mazzo, "Luffy")
+        first.mazzo.sync()
+        runCurrent()
+        assertEquals(SyncState.Unreachable, first.mazzo.syncState.value)
+        assertTrue(first.mazzo.hasUnsyncedChanges.value)
+
+        server.isReachable = true
+        // Without asking for it, shortly after the last edit.
+        first.mazzo.renameDeck(zoro, "Red")
+        advanceTimeBy(5.seconds)
+        runCurrent()
+        assertFalse(first.mazzo.hasUnsyncedChanges.value)
+        assertEquals(listOf("Luffy: ", "Red: OP01-001 x1, OP01-016 x1"), server.decks("ana"))
+        second.mazzo.sync()
+        assertEquals(listOf("Luffy", "Red"), deckNames(second))
+        assertEquals(Format.Extra, decks(second.mazzo).last().format)
+    }
+
+    @Test
+    fun theLastVersionOfADeckToReachTheServerWinsWhole() = syncTest {
+        val (first, second, zoro) = twoPhonesWithADeck()
+        // Offline, so that only the order of the syncs below counts.
+        server.isReachable = false
+        put(first.mazzo, zoro, "OP01-016" to 4)
+        put(second.mazzo, zoro, "OP01-025" to 2)
+        server.isReachable = true
+
+        second.mazzo.sync()
+        first.mazzo.sync()
+        second.mazzo.sync()
+
+        assertEquals(listOf("Zoro: OP01-016 x4"), server.decks("ana"))
+        assertEquals(listOf("OP01-016"), decks(second.mazzo).single().main.map { it.card.number })
+    }
+
+    @Test
+    fun aRetryOfAnOldVersionDoesNotReplaceANewerOne() = syncTest {
+        val (first, second, zoro) = twoPhonesWithADeck()
+        first.mazzo.renameDeck(zoro, "Old")
+        runCurrent()
+        server.losesAnswers = true
+        first.mazzo.sync()
+        server.losesAnswers = false
+        second.mazzo.renameDeck(zoro, "New")
+        runCurrent()
+        second.mazzo.sync()
+
+        first.mazzo.sync()
+
+        assertEquals(listOf("New"), deckNames(first))
+        assertEquals(listOf("New: "), server.decks("ana"))
+    }
+
+    @Test
+    fun deletingADeckBeatsEditingItAndClosesIt() = syncTest {
+        val (first, second, zoro) = twoPhonesWithADeck()
+        second.mazzo.open(OpenDeck(zoro))
+        first.mazzo.deleteDeck(zoro)
+        runCurrent()
+        first.mazzo.sync()
+        put(second.mazzo, zoro, "OP01-016" to 4)
+
+        second.mazzo.sync()
+        first.mazzo.sync()
+
+        for (phone in listOf(first, second)) assertEquals(emptyList(), deckNames(phone))
+        assertEquals(emptyList(), server.decks("ana"))
+        assertFalse(second.mazzo.navigation.value.isOpen(OpenDeck(zoro)))
+    }
+
+    @Test
+    fun aDeckEditedDuringASyncKeepsTheEditUnlessItWasDeleted() = syncTest {
+        val (first, second, zoro) = twoPhonesWithADeck()
+        suspend fun renameWhileSyncing(name: String) {
+            server.whileAnswering = {
+                server.whileAnswering = {}
+                first.mazzo.renameDeck(zoro, name)
+                runCurrent()
+            }
+            first.mazzo.sync()
+        }
+        second.mazzo.renameDeck(zoro, "Second")
+        runCurrent()
+        second.mazzo.sync()
+
+        renameWhileSyncing("First")
+        assertEquals(listOf("First"), deckNames(first))
+        first.mazzo.sync()
+        assertEquals(listOf("First: "), server.decks("ana"))
+
+        second.mazzo.deleteDeck(zoro)
+        runCurrent()
+        second.mazzo.sync()
+        renameWhileSyncing("Again")
+        assertEquals(emptyList(), deckNames(first))
+        first.mazzo.sync()
+        assertEquals(emptyList(), server.decks("ana"))
+    }
+
+    @Test
+    fun withDecksInBothPlacesThePlayerCanAddThemOnce() = syncTest {
+        val (first, second) = twoPhonesWithDifferentDecks()
+        assertEquals(JoinChoice(Amounts(copies = 0, decks = 1), Amounts(copies = 0, decks = 1)), second.mazzo.joinChoice.value)
+        assertEquals(listOf("Zoro: "), server.decks("ana"))
+
+        // Interrupted after the server stored them, and tapped twice.
+        server.losesAnswers = true
+        repeat(2) { second.mazzo.addToAccount() }
+        runCurrent()
+        server.losesAnswers = false
+        repeat(2) { second.mazzo.sync() }
+        first.mazzo.sync()
+
+        assertEquals(listOf("Nami: ", "Zoro: "), server.decks("ana"))
+        for (phone in listOf(first, second)) assertEquals(listOf("Nami", "Zoro"), deckNames(phone))
+    }
+
+    @Test
+    fun withDecksInBothPlacesThePlayerCanKeepOnlyThoseOfTheAccountOrCancel() = syncTest {
+        val (_, second) = twoPhonesWithDifferentDecks()
+
+        second.mazzo.cancelSignIn()
+        assertEquals(listOf("Nami"), deckNames(second))
+        signIn(second)
+        second.mazzo.keepOnlyAccount()
+        assertEquals(listOf("Zoro"), deckNames(second))
+
+        second.mazzo.sync()
+        assertEquals(listOf("Zoro: "), server.decks("ana"))
+    }
+
+    @Test
+    fun aDeckEditedAfterTheFirstUploadLostItsAnswerIsNotRefused() = syncTest {
+        val phone = phone()
+        val zoro = create(phone.mazzo, "Zoro")
+        server.losesAnswers = true
+        signIn(phone)
+        phone.mazzo.renameDeck(zoro, "Pirates")
+        runCurrent()
+
+        server.losesAnswers = false
+        phone.mazzo.sync()
+
+        assertEquals(SyncState.Synced, phone.mazzo.syncState.value)
+        assertEquals(listOf("Pirates: "), server.decks("ana"))
+    }
+
+    @Test
+    fun signingOutRemovesTheDecksFromThePhoneOnly() = syncTest {
+        val (first, _, zoro) = twoPhonesWithADeck()
+        put(first.mazzo, zoro, "OP01-016" to 4)
+        first.mazzo.sync()
+
+        first.mazzo.signOut()
+        assertEquals(emptyList(), deckNames(first))
+
+        signIn(first, "luis")
+        assertEquals(emptyList(), deckNames(first))
+        assertEquals(emptyList(), server.decks("luis"))
+        first.mazzo.signOut()
+        signIn(first)
+        assertEquals(listOf("Zoro"), deckNames(first))
+        assertEquals(4, decks(first.mazzo).single().main.single().quantity)
+    }
+
+    @Test
     fun thePlayerChoosesTheirDisplayNameAndChangesItLater() = syncTest {
         val (first, second) = twoPhonesWith()
         assertEquals("Google ana", first.mazzo.account.value?.googleName)
@@ -520,6 +717,26 @@ class SyncTest {
         phones.forEach { signIn(it) }
         return phones
     }
+
+    /** Two phones of the same player with an empty Deck called Zoro, and its id. */
+    private suspend fun TestScope.twoPhonesWithADeck(): Triple<Phone, Phone, String> {
+        val (first, second) = twoPhonesWith()
+        val deck = create(first.mazzo, "Zoro")
+        first.mazzo.sync()
+        second.mazzo.sync()
+        return Triple(first, second, deck)
+    }
+
+    /** A phone that shares its account and one that just signed in to it with another Deck. */
+    private suspend fun TestScope.twoPhonesWithDifferentDecks(): List<Phone> {
+        val phones = List(2) { phone() }
+        create(phones[0].mazzo, "Zoro")
+        create(phones[1].mazzo, "Nami")
+        phones.forEach { signIn(it) }
+        return phones
+    }
+
+    private fun TestScope.deckNames(phone: Phone) = decks(phone.mazzo).map { it.name }
 
     private fun TestScope.copies(phone: Phone, id: String): PrintingCopies {
         runCurrent()

@@ -25,6 +25,9 @@ data class Navigation(
     internal fun open(screen: Screen) =
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
 
+    /** Takes [screen] away from every tab. */
+    internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens - screen })
+
     internal fun back() =
         if (isAdding) copy(isAdding = false)
         else copy(opened = opened + (tab to opened[tab].orEmpty().dropLast(1)))
