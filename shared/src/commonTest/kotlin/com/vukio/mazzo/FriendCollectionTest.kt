@@ -1,0 +1,164 @@
+package com.vukio.mazzo
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+/** Looking at the Collection of a Friend, at the app seam, with a simulated server. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class FriendCollectionTest {
+    private val server = SimulatedServer()
+    private var now = Instant.parse("2026-12-23T12:00:00Z")
+    private val clock = object : Clock {
+        override fun now() = now
+    }
+
+    @Test
+    fun aNewFriendsWholeCollectionArrivesWithHowManyThePlayerHas() = friendTest { ana, luis ->
+        own(luis, "OP01-016" to 1, "OP01-016_p1" to 2, "OP01-025" to 1)
+        own(ana, "OP01-016" to 1)
+        luis.sync()
+
+        makeFriends(ana, luis)
+
+        assertEquals(listOf("OP01-016 3/4, you 1", "OP01-025 1/4, you 0"), rows(ana))
+        assertEquals(listOf("OP01-016 x1", "OP01-016_p1 x2"), printings(ana, "OP01-016"))
+        // Which changes nothing of her own.
+        assertEquals(listOf("OP01-016 1/4"), ana.collection.value!!.map { "${it.card.number} ${it.total}" })
+    }
+
+    @Test
+    fun eachSyncBringsWhatChangedAndTheName() = friendTest { ana, luis ->
+        own(luis, "OP01-016" to 1, "OP01-025" to 1)
+        luis.sync()
+        makeFriends(ana, luis)
+
+        luis.removeOne(luis.collection.value!!.first().copiesByPrinting.single())
+        own(luis, "OP02-024" to 2)
+        luis.changeName("Lucho")
+        luis.sync()
+        assertEquals(listOf("OP01-016 1/4, you 0", "OP01-025 1/4, you 0"), rows(ana))
+
+        now += 1.days
+        ana.sync()
+
+        assertEquals(listOf("OP01-025 1/4, you 0", "OP02-024 2/4, you 0"), rows(ana))
+        assertEquals("Lucho on 2026-12-24", friend(ana))
+    }
+
+    @Test
+    fun withoutAConnectionItIsThereAsLastDownloaded() = runTest {
+        val databases = List(2) { testDatabase() }
+        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device(), clock) }
+        own(luis, "OP01-016" to 3)
+        luis.sync()
+        makeFriends(ana, luis)
+
+        server.isReachable = false
+        now += 5.days
+        val reopened = mazzo(databases.first(), clock = clock, server = server.device())
+        reopened.sync()
+
+        assertEquals("Luis on 2026-12-23", friend(reopened))
+        assertEquals(listOf("OP01-016 3/4, you 0"), rows(reopened))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun youStillNeedShowsTheCardsThatThePlayerIsShortOfAPlaysetOf() = friendTest { ana, luis ->
+        // Without a Playset nothing is ever needed.
+        own(luis, "OP01-001" to 1, "OP01-016" to 4, "OP01-025" to 1, "OP01-075" to 9, "OP02-024" to 5)
+        own(ana, "OP01-001" to 1, "OP01-016" to 3, "OP01-025" to 4)
+        luis.sync()
+        makeFriends(ana, luis)
+        ana.openFriend(ana.friendList.value.single())
+
+        ana.browseFriend(Browsing(playset = PlaysetFilter.Incomplete))
+        assertEquals(listOf("OP01-016 4/4, you 3", "OP02-024 5/4, you 0"), rows(ana))
+
+        ana.browseFriend(Browsing(playset = PlaysetFilter.Incomplete, text = "nami"))
+        assertEquals(listOf("OP01-016 4/4, you 3"), rows(ana))
+        assertEquals(listOf("OP01", "OP02"), ana.friendSets(ana.friendList.value.single().player).first())
+        // Her own Collection is looked at apart.
+        assertEquals(Browsing(), ana.browsing.value)
+
+        // As with anything opened again.
+        ana.openFriend(ana.friendList.value.single())
+        assertEquals(5, rows(ana).size)
+    }
+
+    @Test
+    fun aPrintingThatThisPhoneDoesNotKnowYetShowsItsNumber() = friendTest { ana, luis ->
+        val newer = parseCatalogue(testCatalogue).withStandIns(setOf(PrintingId("en", "OP99-001_p1")))
+        luis.addPrinting(newer.ownedCards(listOf(OwnedPrinting("en", "OP99-001_p1", 1))).single().copiesByPrinting.single().printing)
+        runCurrent()
+        luis.sync()
+
+        makeFriends(ana, luis)
+
+        assertEquals(listOf("OP99-001 1, you 0"), rows(ana))
+    }
+
+    @Test
+    fun aMalformedPrintingOfAFriendIsLeftOut() = friendTest { ana, luis ->
+        own(luis, "OP01-016" to 1)
+        luis.sync()
+        // As a changed app could send it.
+        val malformed = listOf("XYZ", "", "_-1").map { PendingChange("change $it", "en", it, 1) }
+        server.device().also { it.signIn(GoogleToken("luis", "")) }.sync("luis", malformed, emptyList(), since = 0, isJoining = false)
+
+        makeFriends(ana, luis)
+
+        assertEquals(listOf("OP01-016 1/4, you 0"), rows(ana))
+    }
+
+    @Test
+    fun signingOutRemovesItAndClosesIt() = friendTest { ana, luis ->
+        makeFriends(ana, luis)
+        ana.selectTab(Tab.Friends)
+        ana.openFriend(ana.friendList.value.single())
+
+        ana.signOut()
+        runCurrent()
+
+        assertEquals(emptyList(), ana.friendList.value)
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+    }
+
+    private fun friendTest(test: suspend TestScope.(Mazzo, Mazzo) -> Unit) = runTest {
+        val databases = List(2) { testDatabase() }
+        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device(), clock) }
+        test(ana, luis)
+        databases.forEach { it.close() }
+    }
+
+    private suspend fun TestScope.makeFriends(ana: Mazzo, luis: Mazzo) {
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.requestFriend(luis.friends.value!!.code)
+        runCurrent()
+    }
+
+    /** The only Friend, as `Luis on 2026-12-23`. */
+    private fun TestScope.friend(mazzo: Mazzo): String {
+        runCurrent()
+        return mazzo.friendList.value.single().let { "${it.name} on ${Instant.fromEpochMilliseconds(it.updated).toString().take(10)}" }
+    }
+
+    /** What the only Friend has. */
+    private suspend fun TestScope.cards(mazzo: Mazzo): List<OwnedCard> {
+        runCurrent()
+        return mazzo.friendCollection(mazzo.friendList.value.single().player).first()
+    }
+
+    private suspend fun TestScope.rows(mazzo: Mazzo) = cards(mazzo).map { "${it.card.number} ${it.total}, you ${it.playerCopies}" }
+
+    private suspend fun TestScope.printings(mazzo: Mazzo, number: String) =
+        cards(mazzo).single { it.card.number == number }.copiesByPrinting.map { "${it.printing.id} x${it.quantity}" }
+}

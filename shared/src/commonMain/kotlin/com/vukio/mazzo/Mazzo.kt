@@ -54,7 +54,7 @@ class Mazzo(
     /** Decides which Deck rules apply. */
     private val now = MutableStateFlow(clock.now())
 
-    private val sync = Sync(database, scope, server, connection)
+    private val sync = Sync(database, scope, server, connection, clock)
 
     /** The app came to the front. Applies the Deck rules of the day, syncs, and looks for a newer Catalogue at most once a day. */
     fun opened() {
@@ -127,9 +127,37 @@ class Mazzo(
     /** Changes the name that other players see. False if it failed, because it needs a connection. */
     suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
 
-    private val friendships = Friendships(scope, sync.account, server, onExpired = sync::expire)
+    private val friendships = Friendships(
+        scope, sync.account, server, database.friends(), onChanged = { scope.launch { sync.sync() } }, onExpired = sync::expire,
+    )
 
-    /** The player's code, Friends and requests, or null until [refreshFriends] brings them. */
+    /** The Friends on this phone by name, also without a connection. Their Collections are as each one was last downloaded. */
+    val friendList: StateFlow<List<Friend>> = database.friends().friends().stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val _friendBrowsing = MutableStateFlow(Browsing())
+
+    /** What the player looks for in the Friend's Collection that is open. */
+    val friendBrowsing: StateFlow<Browsing> = _friendBrowsing.asStateFlow()
+
+    /** Opens the Collection of [friend], with nothing filtered. */
+    fun openFriend(friend: Friend) {
+        _friendBrowsing.value = Browsing()
+        open(OpenFriend(friend.player))
+    }
+
+    fun browseFriend(browsing: Browsing) {
+        _friendBrowsing.value = browsing
+    }
+
+    /** The Cards of the Friend with that [player] that match [friendBrowsing]. */
+    fun friendCollection(player: String): Flow<List<OwnedCard>> = combine(
+        catalogue, database.friends().ownedBy(player), database.copies().owned(), _friendBrowsing, Catalogue::browseFriend,
+    ).flowOn(Dispatchers.Default)
+
+    /** Every Set in the Collection of the Friend with that [player]. */
+    fun friendSets(player: String): Flow<List<String>> = sets(database.friends().ownedBy(player))
+
+    /** The player's code and requests, or null until [refreshFriends] brings them. To show the Friends there is [friendList]. */
     val friends: StateFlow<Friends?> = friendships.friends
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
@@ -169,7 +197,9 @@ class Mazzo(
         combine(catalogue, database.copies().owned(), corrected, _browsing, Catalogue::browse).stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Every Set in the Collection, whatever [browsing] says. */
-    val ownedSets: Flow<List<String>> = combine(catalogue, database.copies().owned()) { catalogue, owned ->
+    val ownedSets: Flow<List<String>> = sets(database.copies().owned())
+
+    private fun sets(owned: Flow<List<OwnedPrinting>>) = combine(catalogue, owned) { catalogue, owned ->
         catalogue.ownedCards(owned).map { it.card.set }.distinct()
     }
 
@@ -288,12 +318,17 @@ class Mazzo(
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
 
     init {
-        // A sync or a sign-out can take away a Deck that is open.
+        // A sync or a sign-out can take away a Deck or a Friend that is open.
+        closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
+        closeGone(friendList.map { all -> all.map { OpenFriend(it.player) } })
+    }
+
+    private fun closeGone(screens: Flow<List<Screen>>) {
         scope.launch {
-            var before = emptySet<String>()
-            decks.collect { all ->
-                val now = all.orEmpty().map { it.id }.toSet()
-                (before - now).forEach { gone -> _navigation.update { it.close(OpenDeck(gone)) } }
+            var before = emptySet<Screen>()
+            screens.collect { all ->
+                val now = all.toSet()
+                (before - now).forEach { gone -> _navigation.update { it.close(gone) } }
                 before = now
             }
         }

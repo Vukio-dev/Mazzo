@@ -94,6 +94,7 @@ fun App(mazzo: Mazzo) {
                         Tab.Decks -> DecksScreen(mazzo, padding)
                         is OpenDeck -> DeckScreen(mazzo, screen.id, padding)
                         Tab.Friends -> FriendsScreen(mazzo, padding)
+                        is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
                         Tab.Profile -> ProfileScreen(mazzo, padding)
                         else -> error("Nothing shows $screen")
                     }

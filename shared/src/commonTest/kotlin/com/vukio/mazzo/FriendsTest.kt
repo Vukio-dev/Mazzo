@@ -129,15 +129,7 @@ class FriendsTest {
     /** Ana and Luis, each one on their phone, with a name and their code. */
     private fun friendsTest(test: suspend TestScope.(Mazzo, Mazzo) -> Unit) = runTest {
         val databases = List(2) { testDatabase() }
-        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name ->
-            mazzo(database, server = server.device()).also {
-                it.signIn { GoogleToken(name.lowercase(), "") }
-                runCurrent()
-                it.changeName(name)
-                it.refreshFriends()
-                runCurrent()
-            }
-        }
+        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device()) }
         test(ana, luis)
         databases.forEach { it.close() }
     }

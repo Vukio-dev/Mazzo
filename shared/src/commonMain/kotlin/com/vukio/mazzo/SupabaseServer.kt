@@ -109,6 +109,11 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
 
     override suspend fun replaceCode(player: String): Friends = call(player, "replace_code").decodeAs()
 
+    override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {
+        val parameters = buildJsonObject { put("versions", Json.encodeToJsonElement(versions)) }
+        return clientOf(player).postgrest.rpc("get_friend_collections", parameters).decodeAs()
+    }
+
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
         clientOf(player).postgrest.rpc(function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
 

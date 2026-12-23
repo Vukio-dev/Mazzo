@@ -24,8 +24,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.add_version
+import com.vukio.mazzo.resources.back
 import com.vukio.mazzo.resources.black
 import com.vukio.mazzo.resources.blue
 import com.vukio.mazzo.resources.by_copies
@@ -61,6 +64,7 @@ import com.vukio.mazzo.resources.filter_and_sort
 import com.vukio.mazzo.resources.filters_on
 import com.vukio.mazzo.resources.green
 import com.vukio.mazzo.resources.hide_versions
+import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.playset
@@ -72,19 +76,51 @@ import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.undo
+import com.vukio.mazzo.resources.updated_on
 import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_version
 import com.vukio.mazzo.resources.yellow
+import com.vukio.mazzo.resources.you_have
+import com.vukio.mazzo.resources.you_still_need
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The player's Cards, as rows that open to correct each Printing or as a grid with every Printing. */
+/** The player's Cards, to browse and correct. */
 @Composable
 fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     val collection by mazzo.collection.collectAsState()
     val browsing by mazzo.browsing.collectAsState()
+    val sets by mazzo.ownedSets.collectAsState(emptyList())
+    Cards(mazzo, padding, friend = null, collection, browsing, mazzo::browse, sets)
+}
+
+/** The Cards of a Friend, only to look at, with how many of each the player has. */
+@Composable
+fun FriendCollectionScreen(mazzo: Mazzo, player: String, padding: PaddingValues) {
+    val friends by mazzo.friendList.collectAsState()
+    val friend = friends.find { it.player == player } ?: return
+    val collection by remember(player) { mazzo.friendCollection(player) }.collectAsState(null)
+    val browsing by mazzo.friendBrowsing.collectAsState()
+    val sets by remember(player) { mazzo.friendSets(player) }.collectAsState(emptyList())
+    Cards(mazzo, padding, friend, collection, browsing, mazzo::browseFriend, sets)
+}
+
+/**
+ * A [collection] as rows that open to each Printing or as a grid with every Printing. That of the player, without a
+ * [friend], can be corrected.
+ */
+@Composable
+private fun Cards(
+    mazzo: Mazzo,
+    padding: PaddingValues,
+    friend: Friend?,
+    collection: List<OwnedCard>?,
+    browsing: Browsing,
+    onBrowse: (Browsing) -> Unit,
+    sets: List<String>,
+) {
     // Kept here too, because a field that waits for the app to answer can lose letters.
     var text by remember { mutableStateOf(browsing.text) }
     var isGrid by rememberSaveable { mutableStateOf(false) }
@@ -97,7 +133,7 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     val syncState by mazzo.syncState.collectAsState()
 
     fun browse(change: Browsing) {
-        mazzo.browse(change)
+        onBrowse(change)
         gridState.requestScrollToItem(0)
     }
 
@@ -110,7 +146,26 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    PageTitle(stringResource(Res.string.collection))
+                    if (friend != null) {
+                        IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
+                            Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back))
+                        }
+                    }
+                    PageTitle(friend?.name ?: stringResource(Res.string.collection))
+                }
+            }
+            if (friend != null) {
+                // Stays at the top, over the rows.
+                stickyHeader {
+                    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
+                        SecondaryText(
+                            stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))),
+                        )
+                    }
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
                     SearchField(text, onQuery = {
                         text = it
                         browse(browsing.copy(text = it))
@@ -157,19 +212,19 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
                             onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
                             onClick = { opened = if (isOpen) opened - number else opened + number },
                         )
-                        if (isOpen) OwnedPrintings(row, mazzo, onAddAnother = { addingTo = number })
+                        if (isOpen) OwnedPrintings(row, mazzo, isReadOnly = friend != null, onAddAnother = { addingTo = number })
                     }
                 }
             }
         }
     }
     collection?.find { it.card.number == inSheet }?.let { row ->
-        OwnedCardSheet(row, mazzo, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
+        OwnedCardSheet(row, mazzo, isReadOnly = friend != null, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
     }
     collection?.find { it.card.number == addingTo }?.let { row ->
         OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
     }
-    if (isFiltering) BrowsingSheet(mazzo, browsing, ::browse, onClose = { isFiltering = false })
+    if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
 }
 
 /** Pulling [content] down calls [onRefresh]. */
@@ -206,14 +261,19 @@ private fun OwnedCardRow(
         onEnlarge = onEnlarge,
         onClickLabel = onClickLabel,
         onClick = onClick,
+        below = {
+            row.playerCopies?.let {
+                Text(stringResource(Res.string.you_have, it), style = MaterialTheme.typography.bodyMedium)
+            }
+        },
     ) {
         RowNumber(row.total)
     }
 }
 
-/** Each Printing of a Card in the Collection, to correct in place. */
+/** Each Printing of a Card in the Collection, to correct in place unless [isReadOnly]. */
 @Composable
-private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Unit) {
+private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, onAddAnother: () -> Unit) {
     Column(Modifier.padding(start = 20.dp)) {
         row.copiesByPrinting.forEach { copies ->
             CardRow(
@@ -225,14 +285,18 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Uni
                     if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
                 },
             ) {
-                Stepper(
-                    copies.quantity,
-                    onLess = { mazzo.removeOne(copies) }.takeIf { copies.quantity > 0 },
-                    onMore = { mazzo.addOne(copies) },
-                )
+                if (isReadOnly) {
+                    RowNumber("${copies.quantity}")
+                } else {
+                    Stepper(
+                        copies.quantity,
+                        onLess = { mazzo.removeOne(copies) }.takeIf { copies.quantity > 0 },
+                        onMore = { mazzo.addOne(copies) },
+                    )
+                }
             }
         }
-        if (row.otherPrintings.isNotEmpty()) {
+        if (!isReadOnly && row.otherPrintings.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 RowButton(stringResource(Res.string.add_version), onAddAnother)
             }
@@ -243,11 +307,11 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Uni
 /** The Printings of a Card opened from the grid. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Unit, onClose: () -> Unit) {
+private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, onAddAnother: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             OwnedCardRow(row, mazzo::enlarge)
-            OwnedPrintings(row, mazzo, onAddAnother)
+            OwnedPrintings(row, mazzo, isReadOnly, onAddAnother)
         }
     }
 }
@@ -275,7 +339,7 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
     }
 }
 
-/** A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card, to correct them. */
+/** A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card. */
 @Composable
 private fun GridPrinting(picture: CardPrinting, quantity: Int, onEnlarge: (Printing) -> Unit, onOpen: () -> Unit) {
     val quantityLabel = stringResource(Res.string.copies, quantity)
@@ -315,6 +379,8 @@ private val orderNames = mapOf(
     Order.Copies to Res.string.by_copies,
 )
 
+private val friendPlaysetFilterNames = mapOf(PlaysetFilter.Incomplete to Res.string.you_still_need)
+
 private val playsetFilterNames = mapOf(
     PlaysetFilter.Incomplete to Res.string.playset_incomplete,
     PlaysetFilter.Exceeded to Res.string.more_than_a_playset,
@@ -323,8 +389,14 @@ private val playsetFilterNames = mapOf(
 /** Every order and filter. A tap applies at once to the list behind. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BrowsingSheet(mazzo: Mazzo, browsing: Browsing, browse: (Browsing) -> Unit, onClose: () -> Unit) {
-    val ownedSets by mazzo.ownedSets.collectAsState(emptyList())
+private fun BrowsingSheet(
+    browsing: Browsing,
+    browse: (Browsing) -> Unit,
+    sets: List<String>,
+    isOfFriend: Boolean,
+    onClose: () -> Unit,
+) {
+    val playsetNames = if (isOfFriend) friendPlaysetFilterNames else playsetFilterNames
     ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
@@ -338,14 +410,14 @@ private fun BrowsingSheet(mazzo: Mazzo, browsing: Browsing, browse: (Browsing) -
             }
             Choices(
                 Res.string.playset,
-                playsetFilterNames.keys,
+                playsetNames.keys,
                 setOfNotNull(browsing.playset),
-                { stringResource(playsetFilterNames.getValue(it)) },
+                { stringResource(playsetNames.getValue(it)) },
             ) {
                 browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
             }
             // A chosen Set stays even without Copies, so that it can be turned off.
-            Choices(Res.string.card_set, (ownedSets + browsing.sets).distinct().sorted(), browsing.sets, { it }) {
+            Choices(Res.string.card_set, (sets + browsing.sets).distinct().sorted(), browsing.sets, { it }) {
                 browse(browsing.copy(sets = browsing.sets.toggle(it)))
             }
             if (browsing.filters > 0) {

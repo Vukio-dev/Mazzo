@@ -63,12 +63,14 @@ data class CardPrinting(val card: Card, val printing: Printing)
 /** How many Copies of [printing] the player owns. 0 for one just removed, which can still be undone. */
 data class PrintingCopies(val printing: Printing, val quantity: Int)
 
-/** A Card of the Collection, with the Copies that the player owns of each Printing. */
+/** A Card of a Collection, with the Copies that its player owns of each Printing. */
 data class OwnedCard(
     val card: Card,
     val copiesByPrinting: List<PrintingCopies>,
     /** The rest of its Printings that can be added. */
     val otherPrintings: List<Printing>,
+    /** In a Friend's Collection, how many Copies the player has. Null in their own. */
+    val playerCopies: Int? = null,
 ) {
     val printings = copiesByPrinting.count { it.quantity > 0 }
     val copies = copiesByPrinting.sumOf { it.quantity }
@@ -132,7 +134,8 @@ class Catalogue(
     fun withStandIns(unknown: Set<PrintingId>): Catalogue {
         if (unknown.isEmpty()) return this
         // As retired, because like those they show but are not offered.
-        val standIns = unknown.map { (language, id) ->
+        // Without those that have no card number, which a Friend's phone could send.
+        val standIns = unknown.filter { "-" in it.id.substringBefore("_") }.map { (language, id) ->
             val number = id.substringBefore("_")
             // The block of another Printing, because without one Standard would allow the Card.
             val block = printings.find { it.cardNumber == number }?.block
@@ -206,6 +209,18 @@ class Catalogue(
             Order.Cost -> rows.sortedBy { it.card.cost ?: Int.MAX_VALUE }
             Order.Copies -> rows.sortedByDescending { copies.getValue(it.card.number) }
         }
+    }
+
+    /**
+     * The rows of a Friend's Collection that [browsing] asks for, where an incomplete Playset is that of the player, who
+     * has [owned].
+     */
+    fun browseFriend(ofFriend: List<OwnedPrinting>, owned: List<OwnedPrinting>, browsing: Browsing): List<OwnedCard> {
+        val copies = ownedCopies(owned)
+        return browse(ofFriend, emptyMap(), browsing.copy(playset = null))
+            .map { it to (copies[it.card.number] ?: 0) }
+            .filter { (row, playerCopies) -> browsing.playset == null || playerCopies < (row.card.playset ?: 0) }
+            .map { (row, playerCopies) -> row.copy(playerCopies = playerCopies) }
     }
 
     /** The Printings of [card] that can be added, the original first. */

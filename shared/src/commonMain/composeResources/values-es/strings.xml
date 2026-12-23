@@ -169,4 +169,9 @@
     <string name="no_friends">Aún no tienes ningún Amigo.</string>
     <string name="friends_failed">Los Amigos necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
     <string name="try_again">Reintentar</string>
+    <string name="see_collection">Ver Colección</string>
+    <string name="you_still_need">Aún necesitas</string>
+    <string name="updated_on">Actualizada: %1$s</string>
+    <!-- El idioma de este archivo, para las fechas. -->
+    <string name="language">es</string>
 </resources>

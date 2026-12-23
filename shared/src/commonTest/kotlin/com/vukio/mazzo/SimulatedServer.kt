@@ -116,6 +116,14 @@ class SimulatedServer {
             friendsOf(player)
         }
 
+        override suspend fun friendCollections(player: String, versions: Map<String, Long>) = answer {
+            friendsOf(player).friends.map { (id, name) ->
+                val friend = players.getValue(id)
+                val changed = friend.owned.filterValues { it.second > (versions[id] ?: 0) }
+                DownloadedFriend(id, name, friend.version, changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) })
+            }
+        }
+
         /** Unlike the real one, it only takes the code as it is written, in any case. */
         private fun find(player: String, code: String): String? {
             player(player)

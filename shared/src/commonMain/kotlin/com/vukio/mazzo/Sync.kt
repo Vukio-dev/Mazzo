@@ -1,5 +1,6 @@
 package com.vukio.mazzo
 
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,12 @@ interface Server {
 
     /** Gives the player another code. The one before stops working. */
     suspend fun replaceCode(player: String): Friends
+
+    /**
+     * Every current Friend, with the quantities that changed after the version in [versions], which has the last one
+     * downloaded of each Friend, by id. Those that are not there come whole.
+     */
+    suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend>
 }
 
 /** What Google gives to prove who the player is, with the [nonce] that it was asked for. */
@@ -84,6 +91,10 @@ data class Download(
 @Serializable
 data class DownloadedDeck(val deck: String, val content: DeckContent?)
 
+/** A Friend and what changed in their Collection up to [version]. */
+@Serializable
+data class DownloadedFriend(val player: String, val name: String, val version: Long, val owned: List<OwnedPrinting>)
+
 class SessionExpired : Exception("The session expired")
 
 enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
@@ -96,13 +107,14 @@ data class JoinChoice(val phone: Amounts, val account: Amounts)
 
 data class Amounts(val copies: Int, val decks: Int)
 
-/** Keeps the Collection and the Decks on this phone and those in the account the same. */
+/** Keeps the Collection and the Decks on this phone and those in the account the same, and brings the Friends' Collections. */
 internal class Sync(
     database: MazzoDatabase,
     private val scope: CoroutineScope,
     private val server: Server,
     /** Whether the phone has a connection, starting with how it is now. */
     private val connection: Flow<Boolean>,
+    private val clock: Clock,
 ) {
     private val dao = database.sync()
 
@@ -154,7 +166,7 @@ internal class Sync(
         }
     }
 
-    /** Sends the pending changes and downloads what other phones changed. Without an account it does nothing. */
+    /** Sends the pending changes and downloads what other phones and the Friends changed. Without an account it does nothing. */
     suspend fun sync() = syncing.withLock { exchange() }
 
     private suspend fun exchange() {
@@ -172,7 +184,12 @@ internal class Sync(
                 inAccount.value = Amounts(all.owned.sumOf { it.quantity }, all.decks.count { it.content != null })
             }
             dao.finishSync(sent, download)
-            if (download.refused) SyncState.Refused else SyncState.Synced
+            if (download.refused) {
+                SyncState.Refused
+            } else {
+                dao.saveFriends(server.friendCollections(account.player, dao.friendVersions()), clock.now().toEpochMilliseconds())
+                SyncState.Synced
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: SessionExpired) {

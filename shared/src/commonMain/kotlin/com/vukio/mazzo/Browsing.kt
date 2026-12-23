@@ -1,6 +1,6 @@
 package com.vukio.mazzo
 
-/** Which Cards of the Collection to show and in what order. An empty filter lets every Card through. */
+/** Which Cards of a Collection to show and in what order. An empty filter lets every Card through. */
 data class Browsing(
     val text: String = "",
     val colours: Set<String> = emptySet(),
@@ -12,6 +12,7 @@ data class Browsing(
     val filters = colours.size + types.size + sets.size + if (playset == null) 0 else 1
 }
 
+/** In a Friend's Collection there is only [Incomplete], which means that the player still needs the Card. */
 enum class PlaysetFilter { Incomplete, Exceeded }
 
 /** [Copies] puts the most first. */

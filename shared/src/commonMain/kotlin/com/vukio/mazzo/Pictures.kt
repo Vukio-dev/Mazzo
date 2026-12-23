@@ -47,11 +47,11 @@ import coil3.compose.AsyncImage
 import coil3.disk.DiskCache
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.close
-import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.next_version
 import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.previous_version
 import com.vukio.mazzo.resources.see_large
+import com.vukio.mazzo.resources.you_have
 import okio.FileSystem
 import org.jetbrains.compose.resources.MissingResourceException
 import org.jetbrains.compose.resources.stringResource
@@ -212,7 +212,7 @@ fun LargeCardDialog(mazzo: Mazzo) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Arrow(MazzoIcons.Previous, stringResource(Res.string.previous_version), shown.previous, mazzo::enlarge)
                     Text(
-                        stringResource(Res.string.copies, shown.quantity),
+                        stringResource(Res.string.you_have, shown.quantity),
                         Modifier.weight(1f),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleLarge,

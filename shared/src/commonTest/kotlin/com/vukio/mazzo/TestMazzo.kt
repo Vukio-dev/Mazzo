@@ -31,6 +31,17 @@ fun TestScope.mazzo(
     download: suspend () -> String = { error("No connection") },
 ) = Mazzo(database, backgroundScope, download, server, connection, clock) { shipped }
 
+/** The app of a player with a [name], who can already add Friends. */
+@OptIn(ExperimentalCoroutinesApi::class)
+suspend fun TestScope.signedIn(database: MazzoDatabase, name: String, server: Server, clock: Clock = Clock.System) =
+    mazzo(database, server = server, clock = clock).also {
+        it.signIn { GoogleToken(name.lowercase(), "") }
+        runCurrent()
+        it.changeName(name)
+        it.refreshFriends()
+        runCurrent()
+    }
+
 /** Adds Copies as a player would, through the tray. */
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {

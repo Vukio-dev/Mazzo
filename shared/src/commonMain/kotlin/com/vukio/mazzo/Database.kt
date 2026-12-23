@@ -102,6 +102,21 @@ data class DeckContentCard(val section: Section, val card: String, val quantity:
 @Serializable
 data class DeckVersion(val id: String, val deck: String, val content: DeckContent?)
 
+/** A Friend as last downloaded. The [player] is Mazzo's own id. */
+@Entity(tableName = "friends")
+data class Friend(
+    @PrimaryKey val player: String,
+    val name: String,
+    /** The last version of their Collection that this phone has. */
+    val version: Long,
+    /** When it was downloaded, in milliseconds since 1970. */
+    val updated: Long,
+)
+
+/** How many Copies of a Printing a [friend] owns. */
+@Entity(tableName = "friend_owned", primaryKeys = ["friend", "language", "printing"])
+data class FriendCopies(val friend: String, val language: String, val printing: String, val quantity: Int)
+
 /** What a sync sends. */
 data class Outgoing(val account: Account, val changes: List<PendingChange>, val decks: List<DeckVersion>)
 
@@ -394,9 +409,58 @@ interface DecksDao {
     suspend fun deleteEmptyCards()
 }
 
-/** What concerns the Copies and the Decks at once, because they join an account, sync and leave together. */
+/** The Friends and their Collections, which only the server changes. */
 @Dao
-interface SyncDao : CopiesDao, DecksDao {
+interface FriendsDao {
+    @Query("SELECT * FROM friends ORDER BY name COLLATE NOCASE, player")
+    fun friends(): Flow<List<Friend>>
+
+    @Query("SELECT language, printing, quantity FROM friend_owned WHERE friend = :friend")
+    fun ownedBy(friend: String): Flow<List<OwnedPrinting>>
+
+    /** Every Printing that some Friend owns. */
+    @Query("SELECT DISTINCT language, printing AS id FROM friend_owned")
+    fun friendPrintings(): Flow<List<PrintingId>>
+
+    @Query("SELECT * FROM friends")
+    suspend fun readFriends(): List<Friend>
+
+    suspend fun friendVersions() = readFriends().associate { it.player to it.version }
+
+    /** Applies what the server answered [now]. Whoever is not in [download] is no longer a Friend. */
+    @Transaction
+    suspend fun saveFriends(download: List<DownloadedFriend>, now: Long) {
+        (readFriends().map { it.player } - download.map { it.player }.toSet()).forEach {
+            deleteFriend(it)
+            deleteOwnedBy(it)
+        }
+        download.forEach { (player, name, version, owned) ->
+            saveFriend(Friend(player, name, version, now))
+            val (some, none) = owned.map { FriendCopies(player, it.language, it.printing, it.quantity) }.partition { it.quantity > 0 }
+            saveFriendCopies(some)
+            deleteFriendCopies(none)
+        }
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveFriend(friend: Friend)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveFriendCopies(copies: List<FriendCopies>)
+
+    @Delete
+    suspend fun deleteFriendCopies(copies: List<FriendCopies>)
+
+    @Query("DELETE FROM friends WHERE player = :friend")
+    suspend fun deleteFriend(friend: String)
+
+    @Query("DELETE FROM friend_owned WHERE friend = :friend")
+    suspend fun deleteOwnedBy(friend: String)
+}
+
+/** What concerns the Copies, the Decks and the Friends at once, because they sync and leave together. */
+@Dao
+interface SyncDao : CopiesDao, DecksDao, FriendsDao {
     /** Null without an account. A phone that is not part of it yet sends all its Copies and Decks. */
     @Transaction
     suspend fun startSync(): Outgoing? {
@@ -473,6 +537,7 @@ interface SyncDao : CopiesDao, DecksDao {
         clearTray()
         deletePending(Long.MAX_VALUE)
         clearPendingDecks()
+        saveFriends(emptyList(), now = 0)
         deleteAccount()
     }
 
@@ -499,12 +564,13 @@ private fun pending(language: String, printing: String, change: Int) =
 @Database(
     entities = [
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
-        SavedDeck::class, SavedDeckCard::class, PendingDeck::class,
+        SavedDeck::class, SavedDeckCard::class, PendingDeck::class, Friend::class, FriendCopies::class,
     ],
-    version = 6,
+    version = 7,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -512,6 +578,7 @@ abstract class MazzoDatabase : RoomDatabase() {
     abstract fun copies(): CopiesDao
     abstract fun catalogue(): CatalogueDao
     abstract fun decks(): DecksDao
+    abstract fun friends(): FriendsDao
     abstract fun sync(): SyncDao
 }
 

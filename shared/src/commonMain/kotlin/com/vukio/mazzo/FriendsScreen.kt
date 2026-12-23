@@ -38,6 +38,7 @@ import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
 import com.vukio.mazzo.resources.requests_received
 import com.vukio.mazzo.resources.requests_sent
+import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.share_code
 import com.vukio.mazzo.resources.share_code_text
@@ -56,6 +57,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
     val friends by mazzo.friends.collectAsState()
+    val friendList by mazzo.friendList.collectAsState()
     val actions = rememberFriendActions(mazzo)
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     val hasName = account?.name != null
@@ -82,8 +84,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 return@Page
             }
             item { FriendsProblem(actions, syncState) }
-            val all = friends ?: return@Page
-            if (all.received.isNotEmpty()) {
+            val all = friends
+            if (all != null && all.received.isNotEmpty()) {
                 item { SectionTitle(stringResource(Res.string.requests_received)) }
                 items(all.received, key = { "received ${it.player}" }) { from ->
                     CardRow(from.name, stringResource(Res.string.wants_to_be_friend), below = {
@@ -95,8 +97,20 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
                 item { SectionTitle(stringResource(Res.string.friends)) }
             }
-            if (all.friends.isEmpty()) item { SecondaryText(stringResource(Res.string.no_friends)) }
-            items(all.friends, key = { "friend ${it.player}" }) { CardRow(it.name, details = null) {} }
+            // Their Collection is on its way, or waits for a connection.
+            val new = all?.friends.orEmpty().filter { friend -> friendList.none { it.player == friend.player } }
+            if (all != null && new.isEmpty() && friendList.isEmpty()) item { SecondaryText(stringResource(Res.string.no_friends)) }
+            items(friendList, key = { "friend ${it.player}" }) { friend ->
+                CardRow(
+                    friend.name,
+                    details = null,
+                    onClickLabel = stringResource(Res.string.see_collection),
+                    onClick = { mazzo.openFriend(friend) },
+                ) {}
+            }
+            items(new, key = { "new ${it.player}" }) { CardRow(it.name, details = null) {} }
+            // The rest needs a connection.
+            if (all == null) return@Page
             if (all.sent.isNotEmpty()) {
                 item { SectionTitle(stringResource(Res.string.requests_sent)) }
                 items(all.sent, key = { "sent ${it.player}" }) { to ->

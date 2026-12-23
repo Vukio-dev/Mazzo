@@ -11,13 +11,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 
-/** The personal [code] of the player, their [friends], and the requests [received] and [sent] that have no answer yet. */
+/** What the server says: the personal [code] of the player, their [friends], and the requests [received] and [sent] that have no answer yet. */
 @Serializable
 data class Friends(val code: String, val friends: List<OtherPlayer>, val received: List<OtherPlayer>, val sent: List<OtherPlayer>)
 
 /** A Friend, or someone with a request. The [player] is Mazzo's own id. */
 @Serializable
 data class OtherPlayer(val player: String, val name: String)
+
+/** The Collection of the Friend with that [player]. */
+data class OpenFriend(val player: String) : Screen
 
 /** Whose a code is. */
 sealed interface FoundPlayer {
@@ -31,13 +34,14 @@ sealed interface FoundPlayer {
 
 enum class RequestResult { Done, Nobody, Failed }
 
-// shortcut: only in memory, so without a connection the list is empty after closing the app. Store it with the Friends'
-// Collections (#43).
-/** The code and the Friends of the player. Everything needs a connection. */
+/** The code of the player, and how they become Friends with others. Everything needs a connection. */
 internal class Friendships(
     scope: CoroutineScope,
     private val account: StateFlow<Account?>,
     private val server: Server,
+    private val dao: FriendsDao,
+    /** The Friends on the phone are no longer those that the server says, or have another name. */
+    private val onChanged: () -> Unit,
     private val onExpired: (player: String) -> Unit,
 ) {
     /** What the server last said, and to which player. */
@@ -59,6 +63,7 @@ internal class Friendships(
         ask(ifFailed = RequestResult.Failed) { player ->
             val answer = action(player) ?: return@ask RequestResult.Nobody
             latest.value = player to answer
+            if (dao.readFriends().map { OtherPlayer(it.player, it.name) }.toSet() != answer.friends.toSet()) onChanged()
             RequestResult.Done
         }
     }

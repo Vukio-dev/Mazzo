@@ -169,4 +169,9 @@
     <string name="no_friends">You have no Friends yet.</string>
     <string name="friends_failed">Friends need a connection. Check yours and try again.</string>
     <string name="try_again">Try again</string>
+    <string name="see_collection">See Collection</string>
+    <string name="you_still_need">You still need</string>
+    <string name="updated_on">Updated: %1$s</string>
+    <!-- The language of this file, for the dates. -->
+    <string name="language">en</string>
 </resources>
