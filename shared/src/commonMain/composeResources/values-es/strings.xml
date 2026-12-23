@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="collection">Colección</string>
+    <string name="decks">Mazos</string>
+    <string name="friends">Amigos</string>
+    <string name="profile">Perfil</string>
+    <string name="add_cards">Añadir cartas</string>
+    <string name="close">Cerrar</string>
+    <string name="copies">Copias: %1$d</string>
+    <string name="friends_need_account">Con una cuenta puedes añadir Amigos, ver la Colección completa de cada uno y registrar Intercambios.</string>
+    <string name="profile_needs_account">Una cuenta guarda una copia de seguridad de tu Colección y tus Mazos y los lleva a tus otros dispositivos. También te permite añadir Amigos y registrar Intercambios.</string>
+</resources>

@@ -1,0 +1,39 @@
+package com.vukio.mazzo
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.unit.dp
+
+/** Outline icons on a 24 x 24 grid, with a filled version for the selected tab. */
+class MazzoIcon(private val path: String) {
+    val outline = vector(fill = null)
+    val filled = vector(fill = SolidColor(Color.Black))
+
+    private fun vector(fill: SolidColor?) =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(
+                pathData = addPathNodes(path),
+                fill = fill,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+            .build()
+}
+
+object MazzoIcons {
+    val Collection = MazzoIcon("M4 7h10v14H4zM8 7V3h12v14h-6")
+    val Decks = MazzoIcon("M7 4h10v5H7zM5 9h14v5H5zM3 14h18v6H3z")
+    val Friends = MazzoIcon(
+        "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6z" +
+            "M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3.5 2.5 3.5 5.5"
+    )
+    val Profile = MazzoIcon("M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7z")
+    val Plus = MazzoIcon("M12 5v14M5 12h14")
+    val Close = MazzoIcon("M6 6l12 12M18 6L6 18")
+}

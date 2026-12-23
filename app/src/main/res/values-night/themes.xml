@@ -1,3 +1,5 @@
 <resources>
-    <style name="Theme.Mazzo" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.Mazzo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1F0A11</item>
+    </style>
 </resources>

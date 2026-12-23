@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="collection">Collection</string>
+    <string name="decks">Decks</string>
+    <string name="friends">Friends</string>
+    <string name="profile">Profile</string>
+    <string name="add_cards">Add cards</string>
+    <string name="close">Close</string>
+    <string name="copies">Copies: %1$d</string>
+    <string name="friends_need_account">With an account you can add Friends, see each other's whole Collection and record Trades.</string>
+    <string name="profile_needs_account">An account backs up your Collection and Decks and brings them to your other devices. It also lets you add Friends and record Trades.</string>
+</resources>

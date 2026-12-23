@@ -1,0 +1,87 @@
+package com.vukio.mazzo
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.gabarito
+import org.jetbrains.compose.resources.Font
+
+private val Marigold = Color(0xFFFFAE1F)
+private val Ink = Color(0xFF33111C)
+private val Paper = Color(0xFFFFF7EA)
+private val Night = Color(0xFF1F0A11)
+
+private val lightColors = lightColorScheme(
+    primary = Marigold,
+    onPrimary = Ink,
+    background = Paper,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    onSurfaceVariant = Color(0xFF7A5A60),
+    // The bar.
+    inverseSurface = Ink,
+    inverseOnSurface = Paper,
+)
+
+private val darkColors = darkColorScheme(
+    primary = Marigold,
+    onPrimary = Ink,
+    background = Night,
+    onBackground = Paper,
+    surface = Night,
+    onSurface = Paper,
+    onSurfaceVariant = Color(0xFFC5A9A5),
+    // The bar.
+    inverseSurface = Color(0xFF4A2230),
+    inverseOnSurface = Paper,
+)
+
+@Composable
+fun MazzoTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (isSystemInDarkTheme()) darkColors else lightColors,
+        typography = gabaritoTypography(),
+        content = content,
+    )
+}
+
+@Composable
+private fun gabaritoTypography(): Typography {
+    val gabarito = FontFamily(
+        listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.Bold, FontWeight.ExtraBold)
+            .map { Font(Res.font.gabarito, it) }
+    )
+    return with(Typography()) {
+        Typography(
+            displayLarge = displayLarge.copy(fontFamily = gabarito),
+            displayMedium = displayMedium.copy(fontFamily = gabarito),
+            displaySmall = displaySmall.copy(fontFamily = gabarito),
+            headlineLarge = headlineLarge.copy(
+                fontFamily = gabarito,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.02).em,
+            ),
+            headlineMedium = headlineMedium.copy(fontFamily = gabarito),
+            headlineSmall = headlineSmall.copy(fontFamily = gabarito),
+            titleLarge = titleLarge.copy(fontFamily = gabarito),
+            titleMedium = titleMedium.copy(fontFamily = gabarito),
+            titleSmall = titleSmall.copy(fontFamily = gabarito),
+            bodyLarge = bodyLarge.copy(fontFamily = gabarito, letterSpacing = 0.sp),
+            bodyMedium = bodyMedium.copy(fontFamily = gabarito),
+            bodySmall = bodySmall.copy(fontFamily = gabarito),
+            labelLarge = labelLarge.copy(fontFamily = gabarito),
+            labelMedium = labelMedium.copy(fontFamily = gabarito),
+            labelSmall = labelSmall.copy(fontFamily = gabarito, letterSpacing = 0.sp),
+        )
+    }
+}

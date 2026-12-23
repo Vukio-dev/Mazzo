@@ -3,7 +3,12 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kotlin.multiplatform.library)
+    alias(libs.plugins.compose)
     alias(libs.plugins.compose.compiler)
+}
+
+compose.resources {
+    packageOfResClass = "com.vukio.mazzo.resources"
 }
 
 kotlin {
@@ -18,6 +23,7 @@ kotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_11)
         }
+        androidResources.enable = true
         withHostTest {}
     }
 
@@ -32,6 +38,8 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.resources)
+            implementation(libs.navigationevent.compose)
             api(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
