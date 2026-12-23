@@ -58,7 +58,8 @@ class Mazzo(
     /** Decides which Deck rules apply. */
     private val now = MutableStateFlow(clock.now())
 
-    private val sync = Sync(database, scope, server, connection, clock)
+    // The answers to requests arrive with a sync, so that the player notices them from any screen.
+    private val sync = Sync(database, scope, server, connection, clock, onSynced = { scope.launch { refreshFriends() } })
 
     /** The app came to the front. Applies the Deck rules of the day, syncs, and looks for a newer Catalogue at most once a day. */
     fun opened() {
@@ -132,7 +133,7 @@ class Mazzo(
     suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
 
     private val friendships = Friendships(
-        scope, sync.account, server, database.friends(), onChanged = { scope.launch { sync.sync() } }, onExpired = sync::expire,
+        scope, sync.account, server, database.sync(), onChanged = { scope.launch { sync.sync() } }, onExpired = sync::expire,
     )
 
     /** The Friends on this phone by name, also without a connection. Their Collections are as each one was last downloaded. */
@@ -163,6 +164,27 @@ class Mazzo(
 
     /** The player's code and requests, or null until [refreshFriends] brings them. To show the Friends there is [friendList]. */
     val friends: StateFlow<Friends?> = friendships.friends
+
+    /** What to tell the player about their Friends, also without a connection. */
+    val friendNews: StateFlow<FriendNews> = combine(database.sync().requests(), database.trades().unseenTrades()) { requests, trades ->
+        val unseen = requests.filter { it.isUnseen }
+        FriendNews(
+            requests = requests.count { it.state == RequestState.Received },
+            newRequests = unseen.count { it.state == RequestState.Received },
+            accepted = unseen.count { it.state == RequestState.Accepted },
+            trades = trades,
+        )
+    }.stateIn(scope, SharingStarted.Eagerly, FriendNews())
+
+    /** The player is looking at their Friends and requests. */
+    fun seeRequests() {
+        scope.launch { database.sync().seeRequests() }
+    }
+
+    /** The player is looking at the history of Trades. */
+    fun seeTrades() {
+        scope.launch { database.trades().seeTrades() }
+    }
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
     suspend fun refreshFriends(): Boolean = updateFriends { friends(it) }
@@ -436,6 +458,15 @@ class Mazzo(
 
     /** Goes to where the player was in [tab], or to its first screen if they are already in it. */
     fun selectTab(tab: Tab) = navigate { it.select(tab) }
+
+    /** Goes to the part of Friends that has what is new. With news in both, the badge of Trades says the rest. */
+    fun openFriends() {
+        val news = friendNews.value
+        navigate { it.openFriends(isShowingTrades = news.newRequests + news.accepted == 0) }
+    }
+
+    /** Moves to the Trades in Friends, or back to the Friends and requests. */
+    fun showTrades(isShowing: Boolean) = navigate { it.copy(isShowingTrades = isShowing) }
 
     /** Opens [screen] inside the current tab. */
     fun open(screen: Screen) = navigate { it.open(screen) }

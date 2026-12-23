@@ -11,6 +11,8 @@ data class Navigation(
     val tab: Tab = Tab.Collection,
     /** The add screen covers everything, bar included. */
     val isAdding: Boolean = false,
+    /** Which of its two parts Friends shows. */
+    val isShowingTrades: Boolean = false,
     private val opened: Map<Tab, List<Screen>> = emptyMap(),
 ) {
     val screen: Screen get() = opened[tab]?.lastOrNull() ?: tab
@@ -24,6 +26,10 @@ data class Navigation(
 
     internal fun select(tapped: Tab) =
         if (tapped == tab) copy(opened = opened - tab) else copy(tab = tapped)
+
+    /** Unlike [select], it never goes to another screen that was open there. */
+    internal fun openFriends(isShowingTrades: Boolean) =
+        copy(tab = Tab.Friends, isShowingTrades = isShowingTrades, opened = opened - Tab.Friends)
 
     internal fun open(screen: Screen) =
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))

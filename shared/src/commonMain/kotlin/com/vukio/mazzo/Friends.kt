@@ -34,12 +34,29 @@ sealed interface FoundPlayer {
 
 enum class RequestResult { Done, Nobody, Failed }
 
+/** What the player has not answered or seen. */
+data class FriendNews(
+    /** Those without an answer, seen or not. */
+    val requests: Int = 0,
+    val newRequests: Int = 0,
+    /** Requests of the player that became friendships. */
+    val accepted: Int = 0,
+    /** Those that a Friend recorded or undid. */
+    val trades: Int = 0,
+) {
+    /** What the badge of the tab says. */
+    val badge = requests + trades
+
+    /** Whether there is anything that the player has not seen. */
+    val hasUnseen = newRequests + accepted + trades > 0
+}
+
 /** The code of the player, and how they become Friends with others. Everything needs a connection. */
 internal class Friendships(
     scope: CoroutineScope,
     private val account: StateFlow<Account?>,
     private val server: Server,
-    private val dao: FriendsDao,
+    private val dao: SyncDao,
     /** The Friends on the phone are no longer those that the server says, or have another name. */
     private val onChanged: () -> Unit,
     private val onExpired: (player: String) -> Unit,
@@ -63,6 +80,7 @@ internal class Friendships(
         ask(ifFailed = RequestResult.Failed) { player ->
             val answer = action(player) ?: return@ask RequestResult.Nobody
             latest.value = player to answer
+            dao.saveRequests(player, answer)
             if (dao.readFriends().map { OtherPlayer(it.player, it.name) }.toSet() != answer.friends.toSet()) onChanged()
             RequestResult.Done
         }

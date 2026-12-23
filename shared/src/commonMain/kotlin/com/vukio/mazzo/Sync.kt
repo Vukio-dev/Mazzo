@@ -130,6 +130,8 @@ internal class Sync(
     /** Whether the phone has a connection, starting with how it is now. */
     private val connection: Flow<Boolean>,
     private val clock: Clock,
+    /** After each sync that worked. */
+    private val onSynced: () -> Unit,
 ) {
     private val dao = database.sync()
 
@@ -203,6 +205,7 @@ internal class Sync(
                 SyncState.Refused
             } else {
                 dao.saveFriends(server.friendCollections(account.player, dao.friendVersions()), clock.now().toEpochMilliseconds())
+                onSynced()
                 SyncState.Synced
             }
         } catch (e: CancellationException) {

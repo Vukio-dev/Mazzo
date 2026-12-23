@@ -122,7 +122,6 @@ class FriendsTest {
 
         ana.signIn { GoogleToken("eva", "") }
         runCurrent()
-        assertNull(ana.friends.value)
         assertEquals("", seen(ana))
     }
 

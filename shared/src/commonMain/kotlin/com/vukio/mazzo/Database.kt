@@ -54,8 +54,8 @@ data class Account(
     val googleName: String?,
     /** What other players see, or null until the player chooses it. */
     val name: String? = null,
-    /** The last version of the account's Collection and Decks that this phone has. */
-    val version: Long = 0,
+    /** The last version of the account's Collection, Decks and Trades that this phone has. Negative until the first download. */
+    val version: Long = -1,
     val stage: Stage = Stage.Apart,
     @PrimaryKey val row: Int = 0,
 )
@@ -123,6 +123,18 @@ data class Friend(
 @Entity(tableName = "friend_owned", primaryKeys = ["friend", "language", "printing"])
 data class FriendCopies(val friend: String, val language: String, val printing: String, val quantity: Int)
 
+/** A request between the player and another [player], as the server last said. */
+@Entity(tableName = "requests")
+data class SavedRequest(
+    @PrimaryKey val player: String,
+    val state: RequestState,
+    /** Whether it is new to the player. Never for a [RequestState.Sent] one. */
+    val isUnseen: Boolean,
+)
+
+/** An [Accepted] one was [Sent] before. Those that the player accepts are not kept. */
+enum class RequestState { Received, Sent, Accepted }
+
 /** A Trade as stored, seen by the player. */
 @Entity(tableName = "trades")
 data class SavedTrade(
@@ -141,6 +153,8 @@ data class SavedTrade(
     val heldBy: String? = null,
     /** The ids, with a space after each, of the Trades of the Friend that the player said are not this one. */
     @ColumnInfo(defaultValue = "") val toldApart: String = "",
+    /** Whether the Friend recorded it or undid it and the player has not opened the history since. */
+    @ColumnInfo(defaultValue = "0") val isUnseen: Boolean = false,
 )
 
 /** Copies that move in a [trade], of which the giver only had as many as [removed]. */
@@ -519,6 +533,12 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Query("SELECT * FROM trades ORDER BY date DESC, id")
     fun trades(): Flow<List<SavedTradeWithCopies>>
 
+    @Query("SELECT COUNT(*) FROM trades WHERE isUnseen")
+    fun unseenTrades(): Flow<Int>
+
+    @Query("UPDATE trades SET isUnseen = 0 WHERE isUnseen")
+    suspend fun seeTrades()
+
     /** Every Printing in some Trade. */
     @Query("SELECT DISTINCT language, printing AS id FROM trade_copies")
     fun tradedPrintings(): Flow<List<PrintingId>>
@@ -639,6 +659,7 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Query("UPDATE pending SET change = :change WHERE position = :position")
     suspend fun saveChange(position: Long, change: Int)
 
+    /** The next sync downloads everything, but not as the first one, so new Trades are still new to the player. */
     @Query("UPDATE account SET version = 0")
     suspend fun forgetVersion()
 
@@ -646,17 +667,23 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Query("SELECT * FROM trades")
     suspend fun readTrades(): List<SavedTradeWithCopies>
 
-    /** Replaces the one on the phone with what the server applied. */
+    /** Replaces the one on the phone with what the server applied. In the [isFirst] download nothing is new to the player. */
     @Transaction
-    suspend fun saveDownloaded(trade: DownloadedTrade) {
+    suspend fun saveDownloaded(trade: DownloadedTrade, isFirst: Boolean) {
         val undone = when (trade.isUndoneByMe) {
             true -> Undone.ByPlayer
             false -> Undone.ByFriend
             null -> Undone.NotSent.takeIf { readPending().any { it.isUndo && it.trade == trade.id } }
         }
-        val isRejected = readTrades().any { it.trade.id == trade.id && it.trade.isRejected }
+        val before = readTrades().find { it.trade.id == trade.id }?.trade
+        val isRejected = before?.isRejected == true
+        val isNew = if (undone == Undone.ByFriend) before?.undone != Undone.ByFriend else before == null && !trade.isMine
+        // To undo it, even on another phone, the player had to see it.
+        val isUnseen = undone != Undone.ByPlayer && (before?.isUnseen == true || isNew && !isFirst)
         saveTrade(
-            SavedTrade(trade.id, trade.friend, trade.friendName, trade.isMine, trade.date, isSent = true, undone, isRejected)
+            SavedTrade(
+                trade.id, trade.friend, trade.friendName, trade.isMine, trade.date, isSent = true, undone, isRejected, isUnseen = isUnseen,
+            )
         )
         saveTradeCopies(trade.copies.map { SavedTradeCopies(trade.id, it.isGiven, it.language, it.printing, it.quantity, it.removed) })
     }
@@ -689,6 +716,39 @@ interface TradesDao : CopiesDao, FriendsDao {
 /** What concerns the Copies, the Decks, the Friends and the Trades at once, because they sync and leave together. */
 @Dao
 interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
+    @Query("SELECT * FROM requests")
+    fun requests(): Flow<List<SavedRequest>>
+
+    /** Keeps the requests in [answer], unless [player] signed out meanwhile. */
+    @Transaction
+    suspend fun saveRequests(player: String, answer: Friends) {
+        if (readAccount()?.player != player) return
+        val before = readRequests().associateBy { it.player }
+        val received = answer.received.map {
+            before[it.player]?.takeIf { it.state == RequestState.Received } ?: SavedRequest(it.player, RequestState.Received, isUnseen = true)
+        }
+        val sent = answer.sent.map { SavedRequest(it.player, RequestState.Sent, isUnseen = false) }
+        val accepted = answer.friends.mapNotNull {
+            val request = before[it.player]
+            if (request?.state == RequestState.Sent) request.copy(state = RequestState.Accepted, isUnseen = true)
+            else request?.takeIf { it.state == RequestState.Accepted }
+        }
+        clearRequests()
+        addRequests(received + sent + accepted)
+    }
+
+    @Query("UPDATE requests SET isUnseen = 0 WHERE isUnseen")
+    suspend fun seeRequests()
+
+    @Query("SELECT * FROM requests")
+    suspend fun readRequests(): List<SavedRequest>
+
+    @Insert
+    suspend fun addRequests(requests: List<SavedRequest>)
+
+    @Query("DELETE FROM requests")
+    suspend fun clearRequests()
+
     /** Null without an account. A phone that is not part of it yet sends all its Copies and Decks. */
     @Transaction
     suspend fun startSync(): Outgoing? {
@@ -744,7 +804,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
             saveDeck(SavedDeck(deck, content.name, content.format))
             saveCards(content.cards.map { SavedDeckCard(deck, it.section, it.card, it.quantity) })
         }
-        download.trades.forEach { saveDownloaded(it) }
+        download.trades.forEach { saveDownloaded(it, isFirst = account.version < 0) }
         saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
     }
 
@@ -766,6 +826,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     @Transaction
     suspend fun leaveRefused(): Boolean {
         if (readAccount()?.stage != Stage.Apart) return false
+        clearRequests()
         deleteAccount()
         return true
     }
@@ -780,6 +841,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         saveFriends(emptyList(), now = 0)
         clearTrades()
         clearTradeCopies()
+        clearRequests()
         deleteAccount()
     }
 
@@ -807,14 +869,14 @@ private fun pending(language: String, printing: String, change: Int) =
     entities = [
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
         SavedDeck::class, SavedDeckCard::class, PendingDeck::class, Friend::class, FriendCopies::class,
-        SavedTrade::class, SavedTradeCopies::class,
+        SavedTrade::class, SavedTradeCopies::class, SavedRequest::class,
     ],
-    version = 10,
+    version = 11,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
         AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
