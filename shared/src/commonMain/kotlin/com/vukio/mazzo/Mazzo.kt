@@ -80,6 +80,40 @@ class Mazzo(
         return scope.async { sync.signIn(token) }.await()
     }
 
+    /** What to show when both the phone and the account have Copies, or null when there is nothing to choose. */
+    val joinChoice: StateFlow<JoinChoice?> = sync.joinChoice
+
+    /** Adds the Copies on this phone to those in the account. */
+    fun addToAccount() {
+        scope.launch { sync.join(isAdding = true) }
+    }
+
+    /** Deletes the Copies on this phone and brings those in the account. */
+    fun keepOnlyAccount() {
+        leaveNothingToUndo()
+        scope.launch { sync.join(isAdding = false) }
+    }
+
+    /** Leaves the phone as it was before signing in. */
+    fun cancelSignIn() {
+        scope.launch { sync.cancelSignIn() }
+    }
+
+    /** Whether signing out now would lose changes that have not reached the account. */
+    val hasUnsyncedChanges: StateFlow<Boolean> = sync.hasUnsyncedChanges
+
+    /** Removes the player's data from this phone, tray included. Cancelling works while it waits for a sync to end. */
+    suspend fun signOut() {
+        leaveNothingToUndo()
+        sync.signOut()
+    }
+
+    /** For when what undoing would change is no longer on the phone. */
+    private fun leaveNothingToUndo() {
+        forgetJustAdded()
+        corrected.value = emptyMap()
+    }
+
     /** Changes the name that other players see. False if it failed, because it needs a connection. */
     suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
 

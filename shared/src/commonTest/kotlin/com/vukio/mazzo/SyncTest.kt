@@ -195,11 +195,10 @@ class SyncTest {
         assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
         assertEquals(listOf("OP01-025 x2"), collection(second))
 
-        // Without Copies of its own there is nothing to lose.
-        repeat(2) { second.mazzo.removeOne(copies(second, "OP01-025")) }
-        second.mazzo.sync()
-        assertEquals(listOf("OP01-016 x2"), collection(second))
-        assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+        // Without Copies of its own there is nothing to choose.
+        val third = phone()
+        signIn(third)
+        assertEquals(listOf("OP01-016 x2"), collection(third))
     }
 
     @Test
@@ -214,7 +213,76 @@ class SyncTest {
         advanceTimeBy(60.seconds)
 
         assertEquals(SyncState.Refused, third.mazzo.syncState.value)
-        assertEquals(1, server.syncs - before)
+        // The refusal, and reading how many Copies the account has.
+        assertEquals(2, server.syncs - before)
+    }
+
+    @Test
+    fun withCopiesInBothPlacesThePlayerCanAddThemUp() = syncTest {
+        val (first, second) = twoPhonesWithDifferentCopies()
+        assertEquals(JoinChoice(phoneCopies = 4, accountCopies = 2), second.mazzo.joinChoice.value)
+
+        // Interrupted after the server counted them, and tapped twice.
+        server.losesAnswers = true
+        repeat(2) { second.mazzo.addToAccount() }
+        runCurrent()
+        assertNull(second.mazzo.joinChoice.value)
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x3"), collection(second))
+        server.losesAnswers = false
+        repeat(2) { second.mazzo.sync() }
+        first.mazzo.sync()
+
+        assertEquals(listOf("OP01-016 x3", "OP01-025 x3"), server.collection("ana"))
+        for (phone in listOf(first, second)) assertEquals(listOf("OP01-016 x3", "OP01-025 x3"), collection(phone))
+    }
+
+    @Test
+    fun nothingSyncsUntilThePlayerChoosesSoCancellingAlwaysWorks() = syncTest {
+        val (_, second) = twoPhonesWithDifferentCopies()
+        val before = server.syncs
+
+        server.isReachable = false
+        second.mazzo.opened()
+        second.mazzo.sync()
+        second.mazzo.cancelSignIn()
+        runCurrent()
+
+        assertEquals(0, server.syncs - before)
+        assertNull(second.mazzo.account.value)
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x3"), collection(second))
+    }
+
+    @Test
+    fun withCopiesInBothPlacesThePlayerCanKeepOnlyThoseOfTheAccount() = syncTest {
+        val (_, second) = twoPhonesWithDifferentCopies()
+
+        second.mazzo.keepOnlyAccount()
+        assertEquals(listOf("OP01-016 x2"), collection(second))
+        assertNull(second.mazzo.joinChoice.value)
+        // What was added before is gone, so undoing it would take Copies from the account.
+        second.mazzo.undoAdding()
+        second.mazzo.sync()
+
+        assertEquals(listOf("OP01-016 x2"), collection(second))
+        assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+        assertEquals(SyncState.Synced, second.mazzo.syncState.value)
+    }
+
+    @Test
+    fun cancellingTheChoiceCancelsTheSignInAndChangesNothing() = syncTest {
+        val (_, second) = twoPhonesWithDifferentCopies()
+
+        second.mazzo.cancelSignIn()
+        runCurrent()
+
+        assertNull(second.mazzo.account.value)
+        assertNull(second.mazzo.joinChoice.value)
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x3"), collection(second))
+        assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+
+        // It asks again.
+        signIn(second)
+        assertEquals(JoinChoice(phoneCopies = 4, accountCopies = 2), second.mazzo.joinChoice.value)
     }
 
     @Test
@@ -256,6 +324,116 @@ class SyncTest {
         assertEquals("Google ana", reopened.account.value?.googleName)
         assertEquals(listOf("OP01-016 x1"), server.collection("ana"))
         database.close()
+    }
+
+    @Test
+    fun signingOutLeavesNothingOfThePlayerOnThePhone() = syncTest {
+        val database = testDatabase().also { databases += it }
+        val device = server.device()
+        val phone = Phone(mazzo(database, server = device), device)
+        own(phone.mazzo, "OP01-016" to 2)
+        signIn(phone)
+        phone.mazzo.putInTray(phone.mazzo.search("OP01-025").first())
+        runCurrent()
+
+        phone.mazzo.signOut()
+        // What was added before signing out is gone too.
+        phone.mazzo.undoAdding()
+        runCurrent()
+
+        for (mazzo in listOf(phone.mazzo, mazzo(database, server = device))) {
+            runCurrent()
+            assertNull(mazzo.account.value)
+            assertNull(mazzo.syncState.value)
+            assertEquals(emptyList(), mazzo.collection.value)
+            assertEquals(emptyList(), mazzo.tray.value)
+        }
+        assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+
+        // Another player can use the phone, and the first one gets their Copies back.
+        assertEquals(SignInResult.Done, signIn(phone, "luis"))
+        assertEquals(emptyList(), collection(phone))
+        assertEquals(emptyList(), server.collection("luis"))
+        phone.mazzo.signOut()
+        signIn(phone)
+        assertEquals(listOf("OP01-016 x2"), collection(phone))
+    }
+
+    @Test
+    fun signingOutWaitsForASyncWhoseAnswerWouldBringTheCollectionBack() = syncTest {
+        val (phone) = twoPhonesWith("OP01-016" to 1)
+        server.whileAnswering = { delay(3.seconds) }
+
+        launch { phone.mazzo.sync() }
+        runCurrent()
+        phone.mazzo.signOut()
+
+        assertEquals(emptyList(), collection(phone))
+        assertNull(phone.mazzo.account.value)
+    }
+
+    @Test
+    fun aSignOutCancelledWhileItWaitsDoesNothing() = syncTest {
+        val (phone) = twoPhonesWith("OP01-016" to 1)
+        server.whileAnswering = { delay(3.seconds) }
+
+        val syncing = launch { phone.mazzo.sync() }
+        runCurrent()
+        val signingOut = launch { phone.mazzo.signOut() }
+        runCurrent()
+        signingOut.cancel()
+        syncing.join()
+        advanceTimeBy(5.seconds)
+
+        assertEquals(listOf("OP01-016 x1"), collection(phone))
+        assertEquals("ana", phone.mazzo.account.value?.player)
+    }
+
+    @Test
+    fun signingOutDuringASignInLeavesThePhoneClean() = syncTest {
+        val (phone) = twoPhonesWith("OP01-016" to 1)
+        phone.server.expire()
+        server.whileSigningIn = { delay(3.seconds) }
+
+        val signingIn = launch { signIn(phone) }
+        runCurrent()
+        phone.mazzo.signOut()
+        signingIn.join()
+
+        assertNull(phone.mazzo.account.value)
+        assertEquals(emptyList(), collection(phone))
+    }
+
+    @Test
+    fun thePlayerKnowsWhichChangesSigningOutWouldLose() = syncTest {
+        val phone = phone()
+        server.losesAnswers = true
+        own(phone.mazzo, "OP01-016" to 1)
+        signIn(phone)
+        assertTrue(phone.mazzo.hasUnsyncedChanges.value)
+
+        server.losesAnswers = false
+        phone.mazzo.sync()
+        runCurrent()
+        assertFalse(phone.mazzo.hasUnsyncedChanges.value)
+
+        server.isReachable = false
+        own(phone.mazzo, "OP01-016" to 1)
+        assertTrue(phone.mazzo.hasUnsyncedChanges.value)
+    }
+
+    @Test
+    fun aRefusalThatCannotSayHowManyCopiesThereAreKeepsThemUnsynced() = syncTest {
+        val (first, second) = List(2) { phone() }
+        own(first.mazzo, "OP01-016" to 2)
+        signIn(first)
+        own(second.mazzo, "OP01-025" to 1)
+        server.whileAnswering = { server.isReachable = false }
+
+        signIn(second)
+
+        assertNull(second.mazzo.joinChoice.value)
+        assertTrue(second.mazzo.hasUnsyncedChanges.value)
     }
 
     @Test
@@ -330,6 +508,15 @@ class SyncTest {
     private suspend fun TestScope.twoPhonesWith(vararg owned: Pair<String, Int>): List<Phone> {
         val phones = List(2) { phone() }
         if (owned.isNotEmpty()) own(phones.first().mazzo, *owned)
+        phones.forEach { signIn(it) }
+        return phones
+    }
+
+    /** A phone that shares its account and one that just signed in to it with other Copies. */
+    private suspend fun TestScope.twoPhonesWithDifferentCopies(): List<Phone> {
+        val phones = List(2) { phone() }
+        own(phones[0].mazzo, "OP01-016" to 2)
+        own(phones[1].mazzo, "OP01-016" to 1, "OP01-025" to 3)
         phones.forEach { signIn(it) }
         return phones
     }

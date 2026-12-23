@@ -139,7 +139,7 @@ interface CopiesDao {
     suspend fun startSync(): Outgoing? {
         val account = readAccount() ?: return null
         if (account.stage != Stage.Apart) return Outgoing(account, readPending())
-        readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
+        addAllToPending()
         val joining = account.copy(stage = Stage.Joining)
         saveAccount(joining)
         return Outgoing(joining, readPending())
@@ -162,6 +162,37 @@ interface CopiesDao {
             setOwned(row.copy(quantity = quantity))
         }
         saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
+    }
+
+    /**
+     * Makes the phone part of an account that refused its Copies, after adding them to it if [isAdding] or else deleting
+     * them. False if there is none.
+     */
+    @Transaction
+    suspend fun join(isAdding: Boolean): Boolean {
+        val account = readAccount()
+        if (account?.stage != Stage.Apart) return false
+        // Pending changes have an id, so adding them counts once however many times they are sent.
+        if (isAdding) addAllToPending() else clearOwned()
+        saveAccount(account.copy(stage = Stage.Joined))
+        return true
+    }
+
+    /** Forgets an account that refused the Copies on the phone, which stay. False if there is none. */
+    @Transaction
+    suspend fun leaveRefused(): Boolean {
+        if (readAccount()?.stage != Stage.Apart) return false
+        deleteAccount()
+        return true
+    }
+
+    /** Removes from the phone everything that belongs to the player, with the tray and what was not sent yet. */
+    @Transaction
+    suspend fun signOut() {
+        clearOwned()
+        clearTray()
+        deletePending(Long.MAX_VALUE)
+        deleteAccount()
     }
 
     /** By card number, so that a row stays in its place when its Printing changes. */
@@ -246,6 +277,12 @@ interface CopiesDao {
     @Query("SELECT quantity FROM owned WHERE language = :language AND printing = :printing")
     suspend fun quantityOwned(language: String, printing: String): Int?
 
+    @Query("DELETE FROM owned")
+    suspend fun clearOwned()
+
+    @Query("DELETE FROM account")
+    suspend fun deleteAccount()
+
     @Query("SELECT * FROM account")
     suspend fun readAccount(): Account?
 
@@ -257,6 +294,9 @@ interface CopiesDao {
 
     @Insert
     suspend fun addPending(change: PendingChange)
+
+    @Transaction
+    suspend fun addAllToPending() = readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
 
     @Query("DELETE FROM pending WHERE position <= :last")
     suspend fun deletePending(last: Long)

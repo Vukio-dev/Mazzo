@@ -3,18 +3,22 @@ package com.vukio.mazzo
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /** The accounts and Collections. Without an answer, every call fails. */
@@ -48,8 +52,11 @@ class SessionExpired : Exception("The session expired")
 
 enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
 
-/** How the last sync went. [Refused] is when both this phone and the account had Copies, so neither changes. */
+/** How the last sync went. [Refused] is when both this phone and the account had Copies, so the player has to choose. */
 enum class SyncState { Synced, Unreachable, Expired, Refused }
+
+/** How many Copies there are in each place when the player has to choose which ones to keep. */
+data class JoinChoice(val phoneCopies: Int, val accountCopies: Int)
 
 /** Keeps the Collection on this phone and the one in the account the same. */
 internal class Sync(
@@ -65,6 +72,17 @@ internal class Sync(
 
     /** Null until the first sync since the app started. */
     val state = MutableStateFlow<SyncState?>(null)
+
+    /** How many Copies the account had when it last refused those on the phone. */
+    private val accountCopies = MutableStateFlow(0)
+
+    /** Null unless the player has to choose. */
+    val joinChoice = combine(state, accountCopies, dao.owned()) { state, inAccount, owned ->
+        if (state == SyncState.Refused) JoinChoice(owned.sumOf { it.quantity }, inAccount) else null
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Whether the account may lack a change made on this phone. */
+    val hasUnsyncedChanges = dao.lastPending().map { it != null }.stateIn(scope, SharingStarted.Eagerly, false)
 
     /** Whether the player is looking at the app. */
     val isInFront = MutableStateFlow(false)
@@ -97,9 +115,16 @@ internal class Sync(
     suspend fun sync() = syncing.withLock { exchange() }
 
     private suspend fun exchange() {
+        // Until the player chooses, so that nothing changes under the question.
+        if (state.value == SyncState.Refused) return
         val (account, changes) = dao.startSync() ?: return
         state.value = try {
             val download = server.sync(account.player, changes, account.version, isJoining = account.stage == Stage.Joining)
+            if (download.refused) {
+                // Without changes it only reads. Before finishing, so that if it fails the changes still count as not sent.
+                val all = server.sync(account.player, emptyList(), since = 0, isJoining = false)
+                accountCopies.value = all.owned.sumOf { it.quantity }
+            }
             dao.finishSync(changes, download)
             if (download.refused) SyncState.Refused else SyncState.Synced
         } catch (e: CancellationException) {
@@ -112,7 +137,8 @@ internal class Sync(
         }
     }
 
-    suspend fun signIn(token: GoogleToken): SignInResult {
+    /** Never during a sign-out, which it would undo. */
+    suspend fun signIn(token: GoogleToken): SignInResult = syncing.withLock {
         val (player, googleName) = try {
             server.signIn(token)
         } catch (e: CancellationException) {
@@ -124,8 +150,34 @@ internal class Sync(
             server.signOut()
             return SignInResult.OtherAccount
         }
-        sync()
-        return SignInResult.Done
+        exchange()
+        SignInResult.Done
+    }
+
+    /** What the player chose when both places had Copies: to add those on the phone to the account, or to delete them. */
+    suspend fun join(isAdding: Boolean) = syncing.withLock {
+        if (!dao.join(isAdding)) return@withLock
+        state.value = null
+        exchange()
+    }
+
+    /** Undoes a sign-in to an account that refused the Copies on the phone. */
+    suspend fun cancelSignIn() = syncing.withLock {
+        if (!dao.leaveRefused()) return@withLock
+        state.value = null
+        server.signOut()
+    }
+
+    /**
+     * Removes the player's data from the phone. Never during a sync, whose answer could bring some back. Cancelling works
+     * while it waits for one, and not later.
+     */
+    suspend fun signOut() = syncing.withLock {
+        withContext(NonCancellable) {
+            dao.signOut()
+            state.value = null
+            server.signOut()
+        }
     }
 
     /** Says whether it worked, because it needs a connection. */

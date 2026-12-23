@@ -4,6 +4,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -12,20 +19,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
-import com.vukio.mazzo.resources.account_apart
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.account_unreachable
+import com.vukio.mazzo.resources.add_to_account
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
 import com.vukio.mazzo.resources.display_name
 import com.vukio.mazzo.resources.display_name_use
+import com.vukio.mazzo.resources.join_explained
+import com.vukio.mazzo.resources.join_title
+import com.vukio.mazzo.resources.keep_only_account
 import com.vukio.mazzo.resources.name_not_saved
 import com.vukio.mazzo.resources.other_account
 import com.vukio.mazzo.resources.profile
@@ -33,6 +44,12 @@ import com.vukio.mazzo.resources.profile_needs_account
 import com.vukio.mazzo.resources.save
 import com.vukio.mazzo.resources.sign_in_failed
 import com.vukio.mazzo.resources.sign_in_with_google
+import com.vukio.mazzo.resources.sign_out
+import com.vukio.mazzo.resources.sign_out_explained
+import com.vukio.mazzo.resources.sign_out_title
+import com.vukio.mazzo.resources.tray_will_be_lost
+import com.vukio.mazzo.resources.unsynced_will_be_lost
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -56,6 +73,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                     SyncNotice(syncState)
                     if (syncState == SyncState.Expired) SignInButton(mazzo)
                     DisplayName(account, mazzo)
+                    SignOut(mazzo)
                 }
             }
         }
@@ -68,8 +86,8 @@ fun SyncNotice(state: SyncState?) {
     val text = when (state) {
         SyncState.Unreachable -> Res.string.account_unreachable
         SyncState.Expired -> Res.string.account_expired
-        SyncState.Refused -> Res.string.account_apart
-        SyncState.Synced, null -> return
+        // A dialog asks what to do when the account refuses.
+        SyncState.Refused, SyncState.Synced, null -> return
     }
     SecondaryText(stringResource(text))
 }
@@ -129,6 +147,75 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
         Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.cancel), onDone) }
     }
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
+}
+
+@Composable
+private fun SignOut(mazzo: Mazzo) {
+    val scope = rememberCoroutineScope()
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf<Job?>(null) }
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        RowButton(stringResource(Res.string.sign_out)) { isAsking = true }
+    }
+    if (!isAsking) return
+    val tray by mazzo.tray.collectAsState()
+    val hasUnsyncedChanges by mazzo.hasUnsyncedChanges.collectAsState()
+    val waiting = tray.sumOf { it.quantity }
+    Question(
+        title = stringResource(Res.string.sign_out_title),
+        text = listOfNotNull(
+            stringResource(Res.string.sign_out_explained),
+            if (hasUnsyncedChanges) stringResource(Res.string.unsynced_will_be_lost) else null,
+            if (waiting > 0) stringResource(Res.string.tray_will_be_lost, waiting) else null,
+        ).joinToString("\n\n"),
+        onCancel = {
+            signingOut?.cancel()
+            signingOut = null
+            isAsking = false
+        },
+    ) {
+        // It may have to wait for a sync to end.
+        DialogButton(stringResource(Res.string.sign_out), isEnabled = signingOut == null, isDestructive = true) {
+            signingOut = scope.launch { mazzo.signOut() }
+        }
+    }
+}
+
+/** Asks which Copies to keep when both the phone and the account have some. */
+@Composable
+fun JoinDialog(mazzo: Mazzo) {
+    val choice = mazzo.joinChoice.collectAsState().value ?: return
+    Question(
+        title = stringResource(Res.string.join_title),
+        text = stringResource(Res.string.join_explained, choice.phoneCopies, choice.accountCopies),
+        onCancel = mazzo::cancelSignIn,
+    ) {
+        DialogButton(stringResource(Res.string.add_to_account), onClick = mazzo::addToAccount)
+        DialogButton(stringResource(Res.string.keep_only_account), isDestructive = true, onClick = mazzo::keepOnlyAccount)
+    }
+}
+
+/** A dialog with its [answers] one above the other, because they are long, and a way out. */
+@Composable
+private fun Question(title: String, text: String, onCancel: () -> Unit, answers: @Composable () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title) },
+        text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                answers()
+                DialogButton(stringResource(Res.string.cancel), onClick = onCancel)
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+    )
+}
+
+@Composable
+private fun DialogButton(text: String, isEnabled: Boolean = true, isDestructive: Boolean = false, onClick: () -> Unit) {
+    val colour = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    TextButton(onClick, enabled = isEnabled, colors = ButtonDefaults.textButtonColors(contentColor = colour)) { Text(text) }
 }
 
 /** What went wrong, which screen readers say as it appears. */

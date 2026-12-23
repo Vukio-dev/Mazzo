@@ -95,6 +95,7 @@ fun App(mazzo: Mazzo) {
             }
         }
         LargeCardDialog(mazzo)
+        JoinDialog(mazzo)
         LifecycleStartEffect(mazzo) {
             mazzo.opened()
             onStopOrDispose { mazzo.closed() }

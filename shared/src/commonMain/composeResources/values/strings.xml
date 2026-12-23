@@ -84,5 +84,13 @@
     <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
     <string name="account_unreachable">No connection to your account. Your changes will be sent later.</string>
     <string name="account_expired">Your session expired. Your Collection stays on this phone. To sync it, sign in again in Profile.</string>
-    <string name="account_apart">Your account already has cards, so the ones on this phone are not synced. Nothing was changed in either place.</string>
+    <string name="join_title">Your account already has cards</string>
+    <string name="join_explained">Cards on this phone: %1$d\nCards in your account: %2$d\n\nYou can add the ones on this phone to your account, which sums the quantities: a card recorded in both places counts twice. Or keep only your account's, which deletes the ones on this phone.</string>
+    <string name="add_to_account">Add this phone's cards</string>
+    <string name="keep_only_account">Keep only my account's cards</string>
+    <string name="sign_out">Sign out</string>
+    <string name="sign_out_title">Sign out?</string>
+    <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>
+    <string name="unsynced_will_be_lost">This phone has cards or changes that have not reached your account. They will be lost.</string>
+    <string name="tray_will_be_lost">Cards waiting in the tray, which will be lost: %1$d</string>
 </resources>

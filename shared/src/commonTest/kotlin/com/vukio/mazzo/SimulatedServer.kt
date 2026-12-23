@@ -19,6 +19,9 @@ class SimulatedServer {
     /** What happens between counting the changes and the answer arriving. */
     var whileAnswering: suspend () -> Unit = {}
 
+    /** What happens before a sign-in is answered. */
+    var whileSigningIn: suspend () -> Unit = {}
+
     /** How many times a device synced. */
     var syncs = 0
         private set
@@ -40,6 +43,7 @@ class SimulatedServer {
         }
 
         override suspend fun signIn(token: GoogleToken): SignedIn {
+            whileSigningIn()
             answer { session = token.idToken }
             return SignedIn(token.idToken, "Google ${token.idToken}")
         }

@@ -84,5 +84,13 @@
     <string name="name_not_saved">No se pudo guardar el nombre. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="account_unreachable">Sin conexión con tu cuenta. Tus cambios se enviarán más tarde.</string>
     <string name="account_expired">Tu sesión caducó. Tu Colección sigue en este teléfono. Para sincronizarla, inicia sesión de nuevo en Perfil.</string>
-    <string name="account_apart">Tu cuenta ya tiene cartas, así que las de este teléfono no se sincronizan. No se cambió nada en ninguno de los dos sitios.</string>
+    <string name="join_title">Tu cuenta ya tiene cartas</string>
+    <string name="join_explained">Cartas en este teléfono: %1$d\nCartas en tu cuenta: %2$d\n\nPuedes añadir las de este teléfono a tu cuenta, lo que suma las cantidades: una carta registrada en los dos sitios cuenta dos veces. O quedarte solo con las de tu cuenta, lo que borra las de este teléfono.</string>
+    <string name="add_to_account">Añadir las de este teléfono</string>
+    <string name="keep_only_account">Solo las de mi cuenta</string>
+    <string name="sign_out">Cerrar sesión</string>
+    <string name="sign_out_title">¿Cerrar sesión?</string>
+    <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>
+    <string name="unsynced_will_be_lost">Este teléfono tiene cartas o cambios que no han llegado a tu cuenta. Se perderán.</string>
+    <string name="tray_will_be_lost">Cartas que esperan en la bandeja y se perderán: %1$d</string>
 </resources>
