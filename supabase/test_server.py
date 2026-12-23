@@ -141,6 +141,17 @@ class SyncTest(unittest.TestCase):
 
         self.assertEqual({"OP01-016": 2}, self.ana.collection())
 
+    def test_a_refused_device_can_add_its_copies_once(self):
+        self.ana.sync(change("OP01-016", 2))
+        copies = [change("OP01-016", 1), change("OP01-025", 3)]
+        self.assertTrue(self.ana.sync(*copies, joining=True)["refused"])
+
+        # The player chose to add them, and the first answer got lost.
+        self.ana.sync(*copies)
+        answer = self.ana.sync(*copies)
+
+        self.assertEqual({"OP01-016": 3, "OP01-025": 3}, {row["printing"]: row["quantity"] for row in answer["owned"]})
+
     def test_a_device_without_copies_joins_any_account(self):
         self.ana.sync(change("OP01-016", 2))
 
