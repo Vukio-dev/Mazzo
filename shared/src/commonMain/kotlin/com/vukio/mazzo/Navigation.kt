@@ -1,0 +1,28 @@
+package com.vukio.mazzo
+
+/** Anything that can fill the space above the bar. */
+interface Screen
+
+/** A tab of the bar, which is also its own first screen. */
+enum class Tab : Screen { Collection, Decks, Friends, Profile }
+
+/** Where the player is, and where they were in every other tab. */
+data class Navigation(
+    val tab: Tab = Tab.Collection,
+    /** The add screen covers everything, bar included. */
+    val isAdding: Boolean = false,
+    private val opened: Map<Tab, List<Screen>> = emptyMap(),
+) {
+    val screen: Screen get() = opened[tab]?.lastOrNull() ?: tab
+    val canGoBack: Boolean get() = isAdding || screen != tab
+
+    internal fun select(tapped: Tab) =
+        if (tapped == tab) copy(opened = opened - tab) else copy(tab = tapped)
+
+    internal fun open(screen: Screen) =
+        copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
+
+    internal fun back() =
+        if (isAdding) copy(isAdding = false)
+        else copy(opened = opened + (tab to opened[tab].orEmpty().dropLast(1)))
+}
