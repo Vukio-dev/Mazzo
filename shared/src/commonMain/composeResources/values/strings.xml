@@ -14,6 +14,23 @@
     <string name="put_in_tray">Put in the tray</string>
     <string name="discard">Discard</string>
     <string name="add_to_collection">Add %1$d to Collection</string>
+    <string name="after_adding">After adding: %1$s</string>
+    <string name="more_than_a_playset">More than a Playset</string>
+    <string name="complete_playset">Playset: add %1$d</string>
+    <string name="choose_version">Choose version</string>
+    <string name="change_version">Change version</string>
+    <string name="which_version">Which version?</string>
+    <string name="copies_of_this_version">Copies of this version</string>
+    <string name="lower_to_split">Lower it to split them among versions</string>
+    <string name="not_sure">I'm not sure: use the original</string>
+    <string name="one_less">One less</string>
+    <string name="one_more">One more</string>
+    <string name="choose_versions_first">Choose the missing versions before adding.</string>
+    <string name="undo">Undo</string>
+    <plurals name="added">
+        <item quantity="one">%1$d card added to Collection</item>
+        <item quantity="other">%1$d cards added to Collection</item>
+    </plurals>
     <plurals name="versions">
         <item quantity="one">%1$d version</item>
         <item quantity="other">%1$d versions</item>

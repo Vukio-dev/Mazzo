@@ -14,6 +14,23 @@
     <string name="put_in_tray">Poner en la bandeja</string>
     <string name="discard">Descartar</string>
     <string name="add_to_collection">Añadir %1$d a la Colección</string>
+    <string name="after_adding">Tras añadir: %1$s</string>
+    <string name="more_than_a_playset">Más de un Playset</string>
+    <string name="complete_playset">Playset: añadir %1$d</string>
+    <string name="choose_version">Elegir versión</string>
+    <string name="change_version">Cambiar versión</string>
+    <string name="which_version">¿Qué versión es?</string>
+    <string name="copies_of_this_version">Copias de esta versión</string>
+    <string name="lower_to_split">Redúcelas para repartirlas entre versiones</string>
+    <string name="not_sure">No estoy seguro: usar la original</string>
+    <string name="one_less">Una menos</string>
+    <string name="one_more">Una más</string>
+    <string name="choose_versions_first">Elige las versiones que faltan antes de añadir.</string>
+    <string name="undo">Deshacer</string>
+    <plurals name="added">
+        <item quantity="one">%1$d carta añadida a la Colección</item>
+        <item quantity="other">%1$d cartas añadidas a la Colección</item>
+    </plurals>
     <plurals name="versions">
         <item quantity="one">%1$d versión</item>
         <item quantity="other">%1$d versiones</item>

@@ -48,13 +48,13 @@ class AddingCardsTest {
         mazzo.startAdding()
         mazzo.putInTray("OP01-016", "OP01-016", "OP01-016_p1")
 
-        assertEquals(mapOf("OP01-016" to 2, "OP01-016_p1" to 1), mazzo.trayById())
+        assertEquals(mapOf("OP01-016" to 2, "OP01-016_p1" to 1), trayById(mazzo))
         assertEquals(emptyList(), collection(mazzo))
 
         mazzo.addTray()
 
         assertEquals(listOf("Nami OP01-016: 2 versions, 3/4"), collection(mazzo))
-        assertEquals(emptyMap(), mazzo.trayById())
+        assertEquals(emptyMap(), trayById(mazzo))
         assertFalse(mazzo.navigation.value.isAdding)
     }
 
@@ -65,7 +65,7 @@ class AddingCardsTest {
         mazzo.discardTray()
         mazzo.addTray()
 
-        assertEquals(emptyMap(), mazzo.trayById())
+        assertEquals(emptyMap(), trayById(mazzo))
         assertEquals(emptyList(), collection(mazzo))
     }
 
@@ -103,7 +103,10 @@ class AddingCardsTest {
         putInTray(search(id.substringBefore("_")).single { it.printing.id == id })
     }
 
-    private fun Mazzo.trayById() = tray.value.mapKeys { it.key.printing.id }
+    private fun TestScope.trayById(mazzo: Mazzo): Map<String, Int> {
+        runCurrent()
+        return mazzo.tray.value.associate { it.printing!!.id to it.quantity }
+    }
 
     /** The rows as the screen shows them. */
     private fun TestScope.collection(mazzo: Mazzo): List<String>? {

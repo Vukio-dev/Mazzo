@@ -32,6 +32,8 @@ private val lightColors = lightColorScheme(
     // The bar.
     inverseSurface = Ink,
     inverseOnSurface = Paper,
+    // The action of a message, which has the bar's colours.
+    inversePrimary = Marigold,
 )
 
 private val darkColors = darkColorScheme(
@@ -46,6 +48,8 @@ private val darkColors = darkColorScheme(
     // The bar.
     inverseSurface = Color(0xFF4A2230),
     inverseOnSurface = Paper,
+    // The action of a message, which has the bar's colours.
+    inversePrimary = Marigold,
 )
 
 @Composable

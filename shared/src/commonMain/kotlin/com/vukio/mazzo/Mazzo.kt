@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -31,13 +32,19 @@ class Mazzo(
     /** The player's Cards by number, or null until they are read from the phone. */
     val collection: StateFlow<List<OwnedCard>?> = flow {
         val catalogue = catalogue.await()
-        emitAll(database.owned().all().map(catalogue::ownedCards))
+        emitAll(database.copies().owned().map(catalogue::ownedCards))
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    private val _tray = MutableStateFlow(emptyMap<CardPrinting, Int>())
+    /** Copies waiting to be added, by card number, which do not count as owned yet. */
+    val tray: StateFlow<List<TrayRow>> = flow {
+        val catalogue = catalogue.await()
+        emitAll(combine(database.copies().tray(), database.copies().owned(), catalogue::trayRows))
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Copies waiting to be added, which do not count as owned yet. */
-    val tray: StateFlow<Map<CardPrinting, Int>> = _tray.asStateFlow()
+    private val _justAdded = MutableStateFlow<AddedBatch?>(null)
+
+    /** The last tray added, while it can still be undone. */
+    val justAdded: StateFlow<AddedBatch?> = _justAdded.asStateFlow()
 
     private val _navigation = MutableStateFlow(Navigation())
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
@@ -58,23 +65,73 @@ class Mazzo(
     suspend fun search(query: String): List<CardPrinting> =
         withContext(Dispatchers.Default) { catalogue.await().search(query) }
 
-    /** Puts one Copy of [printing] in the tray. */
-    fun putInTray(printing: CardPrinting) = _tray.update { it + (printing to (it[printing] ?: 0) + 1) }
+    /** Puts one Copy of [cardPrinting] in the tray. */
+    fun putInTray(cardPrinting: CardPrinting) = changeTray(cardPrinting.card, cardPrinting.printing, 1)
 
-    fun discardTray() = _tray.update { emptyMap() }
-
-    /** Moves the whole tray to the Collection and closes the add screen. */
-    fun addTray() {
-        // Emptied at once, so that a second tap cannot add it twice.
-        val added = _tray.getAndUpdate { emptyMap() }
+    /** Puts one Copy of [card] in the tray. The player chooses its Printing later, unless there is only one. */
+    fun putInTray(card: Card) {
         scope.launch {
-            database.owned().add(added.map { (added, quantity) ->
-                OwnedPrinting(added.printing.language, added.printing.id, quantity)
-            })
+            val printings = catalogue.await().offered(card)
+            if (printings.isNotEmpty()) changeTray(card, printings.singleOrNull(), 1)
         }
-        _navigation.update { it.copy(isAdding = false) }
     }
+
+    fun addOne(row: TrayRow) = changeTray(row.card, row.printing, 1)
+
+    /** Takes one Copy out of [row], which goes when it has none left. */
+    fun removeOne(row: TrayRow) = changeTray(row.card, row.printing, -1)
+
+    private fun changeTray(card: Card, printing: Printing?, change: Int) {
+        scope.launch {
+            database.copies().changeTray(card.number, printing?.language.orEmpty(), printing?.id.orEmpty(), change)
+        }
+    }
+
+    /** Adds to [row] the Copies that its Card's Playset still lacks. */
+    fun completePlayset(row: TrayRow) {
+        scope.launch { database.copies().fillTray(row.toWaitingCopies(), row.cardCopiesInTray + row.lacking) }
+    }
+
+    /** Says that [copies] of the Copies in [row] are of [printing]. The others stay as they are. */
+    fun choose(row: TrayRow, printing: Printing, copies: Int) {
+        scope.launch { database.copies().moveInTray(row.toWaitingCopies(), printing.language, printing.id, copies) }
+    }
+
+    /** What "I'm not sure" does. */
+    fun chooseOriginal(row: TrayRow, copies: Int) = choose(row, row.printings.first(), copies)
+
+    fun discardTray() {
+        scope.launch { database.copies().clearTray() }
+    }
+
+    /** Moves the whole tray to the Collection and closes the add screen, if every row has its Printing. */
+    fun addTray() {
+        scope.launch {
+            val added = database.copies().addTrayToOwned()
+            // Empty on a second tap, which must not replace what Undo brings back.
+            if (added.isEmpty()) return@launch
+            _justAdded.value = AddedBatch(added)
+            _navigation.update { it.copy(isAdding = false) }
+        }
+    }
+
+    /** Takes the last tray added out of the Collection and puts it back in the tray. */
+    fun undoAdding() {
+        val batch = _justAdded.getAndUpdate { null } ?: return
+        scope.launch { database.copies().returnToTray(batch.rows) }
+    }
+
+    /** The time to undo is over. */
+    fun forgetJustAdded() = _justAdded.update { null }
 }
+
+/** A tray that was added. Not a data class: two equal ones in a row are still two. */
+class AddedBatch(internal val rows: List<WaitingCopies>) {
+    val copies = rows.sumOf { it.quantity }
+}
+
+private fun TrayRow.toWaitingCopies() =
+    WaitingCopies(card.number, printing?.language.orEmpty(), printing?.id.orEmpty(), quantity)
 
 /** The real app, with the player's data in [database] and the Catalogue that the build shipped. */
 internal fun openMazzo(database: RoomDatabase.Builder<MazzoDatabase>) =

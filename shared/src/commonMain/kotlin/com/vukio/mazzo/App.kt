@@ -17,10 +17,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +39,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.collection
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.decks
@@ -40,6 +47,7 @@ import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.friends_need_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
+import com.vukio.mazzo.resources.undo
 import com.vukio.mazzo.resources.versions
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -47,6 +55,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun App(mazzo: Mazzo) {
     val navigation by mazzo.navigation.collectAsState()
+    val tray by mazzo.tray.collectAsState()
     // Keeps how far each screen was scrolled while another one is showing.
     val screenStates = rememberSaveableStateHolder()
 
@@ -59,9 +68,10 @@ fun App(mazzo: Mazzo) {
     MazzoTheme {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { AddedMessage(mazzo) },
             bottomBar = {
                 if (navigation.isAdding) TrayActions(mazzo)
-                else Bar(navigation.tab, onTab = mazzo::selectTab, onAdd = mazzo::startAdding)
+                else Bar(navigation.tab, onTab = mazzo::selectTab, waiting = tray.sumOf { it.quantity }, onAdd = mazzo::startAdding)
             },
         ) { padding ->
             if (navigation.isAdding) {
@@ -83,6 +93,23 @@ fun App(mazzo: Mazzo) {
             }
         }
     }
+}
+
+/** Confirms that the tray was added and, for a while, offers to undo it. */
+@Composable
+private fun AddedMessage(mazzo: Mazzo) {
+    val batch by mazzo.justAdded.collectAsState()
+    val host = remember { SnackbarHostState() }
+    val message = pluralStringResource(Res.plurals.added, batch?.copies ?: 0, batch?.copies ?: 0)
+    val undo = stringResource(Res.string.undo)
+    LaunchedEffect(batch) {
+        if (batch == null) return@LaunchedEffect
+        when (host.showSnackbar(message, undo, duration = SnackbarDuration.Long)) {
+            SnackbarResult.ActionPerformed -> mazzo.undoAdding()
+            SnackbarResult.Dismissed -> mazzo.forgetJustAdded()
+        }
+    }
+    SnackbarHost(host)
 }
 
 @Composable
@@ -142,7 +169,13 @@ fun SecondaryText(text: String) {
 
 /** A card in any list, with a thin line below. */
 @Composable
-fun CardRow(name: String, details: String, modifier: Modifier = Modifier, end: @Composable () -> Unit) {
+fun CardRow(
+    name: String,
+    details: String,
+    modifier: Modifier = Modifier,
+    below: @Composable () -> Unit = {},
+    end: @Composable () -> Unit,
+) {
     Row(
         // First the caller's click, so that the whole row answers to it.
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 11.dp),
@@ -156,6 +189,7 @@ fun CardRow(name: String, details: String, modifier: Modifier = Modifier, end: @
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            below()
         }
         end()
     }

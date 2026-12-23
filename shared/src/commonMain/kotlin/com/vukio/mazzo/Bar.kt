@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,14 +44,16 @@ import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.collection
 import com.vukio.mazzo.resources.decks
 import com.vukio.mazzo.resources.friends
+import com.vukio.mazzo.resources.in_tray
 import com.vukio.mazzo.resources.profile
 import org.jetbrains.compose.resources.stringResource
 
 private val unselectedColor = Color(0xFFE6CFC8)
 
-/** The floating bar. */
+/** The floating bar. [waiting] is how many Copies are in the tray. */
 @Composable
-fun Bar(selected: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
+fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, onAdd: () -> Unit) {
+    val inTray = stringResource(Res.string.in_tray, waiting)
     Surface(
         modifier = Modifier
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
@@ -57,13 +65,17 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
         Row(Modifier.padding(6.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             BarTab(Tab.Collection, MazzoIcons.Collection, stringResource(Res.string.collection), selected, onTab)
             BarTab(Tab.Decks, MazzoIcons.Decks, stringResource(Res.string.decks), selected, onTab)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            BadgedBox(
+                badge = { if (waiting > 0) WaitingBadge(waiting) },
+                Modifier.weight(1f).wrapContentWidth(),
+            ) {
                 Box(
                     Modifier
                         .size(52.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
-                        .clickable(role = Role.Button, onClick = onAdd),
+                        .clickable(role = Role.Button, onClick = onAdd)
+                        .semantics { if (waiting > 0) stateDescription = inTray },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -76,6 +88,18 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
             BarTab(Tab.Friends, MazzoIcons.Friends, stringResource(Res.string.friends), selected, onTab)
             BarTab(Tab.Profile, MazzoIcons.Profile, stringResource(Res.string.profile), selected, onTab)
         }
+    }
+}
+
+@Composable
+private fun WaitingBadge(waiting: Int) {
+    Badge(
+        // The button says it.
+        Modifier.clearAndSetSemantics {},
+        containerColor = MaterialTheme.colorScheme.inverseOnSurface,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Text("$waiting", fontWeight = FontWeight.Bold)
     }
 }
 

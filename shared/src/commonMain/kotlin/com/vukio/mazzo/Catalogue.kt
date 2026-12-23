@@ -10,7 +10,10 @@ data class Card(
     val name: String,
     /** Null for a Card that a Deck may contain without limit. */
     @SerialName("copyLimit") val playset: Int?,
-)
+) {
+    /** [copies] against the Playset, such as `3/4`, or alone if the Card has none. */
+    fun total(copies: Int) = if (playset == null) "$copies" else "$copies/$playset"
+}
 
 @Serializable
 data class Printing(
@@ -29,8 +32,28 @@ data class CardPrinting(val card: Card, val printing: Printing)
 
 /** A Card of the Collection, with how many of its Printings and how many Copies the player owns. */
 data class OwnedCard(val card: Card, val printings: Int, val copies: Int) {
-    /** Against the Playset, such as `3/4`, or alone if the Card has none. */
-    val total = if (card.playset == null) "$copies" else "$copies/${card.playset}"
+    val total = card.total(copies)
+}
+
+/** Copies of one Printing of a Card in the tray. */
+data class TrayRow(
+    val card: Card,
+    /** Null until the player chooses it. */
+    val printing: Printing?,
+    val quantity: Int,
+    /** The Printings to choose from, the original first. */
+    val printings: List<Printing>,
+    /** Copies of the Card, of any Printing, in the whole tray. */
+    val cardCopiesInTray: Int,
+    /** Copies of the Card, of any Printing, that the player owns. */
+    private val ownedCopies: Int,
+) {
+    private val copiesAfterAdding = ownedCopies + cardCopiesInTray
+    val total = card.total(copiesAfterAdding)
+    val isOverPlayset = card.playset != null && copiesAfterAdding > card.playset
+
+    /** Copies that would complete the Playset. */
+    val lacking = if (card.playset == null) 0 else (card.playset - copiesAfterAdding).coerceAtLeast(0)
 }
 
 @Serializable
@@ -38,6 +61,11 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
     private val cardPrintings by lazy {
         val cardsByNumber = cards.associateBy { it.number }
         printings.map { CardPrinting(cardsByNumber.getValue(it.cardNumber), it) }
+    }
+
+    private val offeredByCard by lazy {
+        // The original has the card number as its id.
+        printings.filter { !it.isRetired }.sortedBy { it.id != it.cardNumber }.groupBy { it.cardNumber }
     }
 
     private val searchKeys by lazy { cards.associate { it.number to SearchKeys(it) } }
@@ -48,6 +76,24 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
         if (words.isEmpty()) return emptyList()
         return cardPrintings.filter { (card, printing) ->
             !printing.isRetired && words.all(searchKeys.getValue(card.number)::match)
+        }
+    }
+
+    /** The Printings of [card] that can be added, the original first. */
+    fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
+
+    /** What the tray shows, in the order of [waiting]. */
+    fun trayRows(waiting: List<WaitingCopies>, owned: List<OwnedPrinting>): List<TrayRow> {
+        val ownedCopies = ownedCards(owned).associate { it.card.number to it.copies }
+        return waiting.groupBy { it.card }.flatMap { (number, rows) ->
+            val card = cards.find { it.number == number } ?: return@flatMap emptyList()
+            val cardCopiesInTray = rows.sumOf { it.quantity }
+            rows.mapNotNull { row ->
+                val printing = printings.find { it.language == row.language && it.id == row.printing }
+                // Like in the Collection, a Printing that the Catalogue lacks is kept but not shown.
+                if (printing == null && row.printing.isNotEmpty()) return@mapNotNull null
+                TrayRow(card, printing, row.quantity, offered(card), cardCopiesInTray, ownedCopies[number] ?: 0)
+            }
         }
     }
 
