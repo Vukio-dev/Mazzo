@@ -259,10 +259,15 @@ val Printing.key get() = "$language/$id"
 private val TrayRow.key get() = listOf(card.number, printing?.language.orEmpty(), printing?.id.orEmpty())
 
 @Composable
-fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) = MazzoTextField(
+fun SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(Res.string.name_or_number),
+) = MazzoTextField(
     query,
     onQuery,
-    stringResource(Res.string.name_or_number),
+    label,
     modifier,
     KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
 )
@@ -333,15 +338,7 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
             val color = MaterialTheme.colorScheme.onSurfaceVariant
             val style = MaterialTheme.typography.bodyMedium
             Text(stringResource(Res.string.after_adding, row.total), color = color, style = style)
-            if (row.isOverPlayset) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(MazzoIcons.Info.outline, contentDescription = null, Modifier.size(16.dp), tint = color)
-                    Text(stringResource(Res.string.more_than_a_playset), color = color, style = style)
-                }
-            }
+            if (row.isOverPlayset) StateText(MazzoIcons.Info, stringResource(Res.string.more_than_a_playset))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (row.printing == null || printings > 1) {
                     RowButton(
@@ -357,6 +354,16 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
         },
     ) {
         Stepper(row.quantity, onLess = { mazzo.removeOne(row) }, onMore = { mazzo.addOne(row) })
+    }
+}
+
+/** A state, which is always an icon plus words. */
+@Composable
+fun StateText(icon: MazzoIcon, text: String) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon.outline, contentDescription = null, Modifier.size(16.dp), tint = color)
+        Text(text, color = color, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

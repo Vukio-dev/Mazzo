@@ -22,6 +22,9 @@ data class Card(
 ) {
     val set get() = number.substringBefore("-")
 
+    /** Where it goes in a Deck. */
+    val section get() = if (type == "Leader") Section.Leader else Section.Main
+
     /** Null for a Leader and for the few Cards printed without one. */
     val cost get() = costOrLife.takeIf { type != "Leader" }
 
@@ -136,8 +139,9 @@ class Catalogue(
         )
     }
 
+    private val cardsByNumber by lazy { cards.associateBy { it.number } }
+
     private val cardPrintings by lazy {
-        val cardsByNumber = cards.associateBy { it.number }
         printings.map { CardPrinting(cardsByNumber.getValue(it.cardNumber), it) }
     }
 
@@ -214,7 +218,7 @@ class Catalogue(
 
     /** What the tray shows, in the order of [waiting]. */
     fun trayRows(waiting: List<WaitingCopies>, owned: List<OwnedPrinting>): List<TrayRow> {
-        val ownedCopies = ownedCards(owned).associate { it.card.number to it.copies }
+        val ownedCopies = ownedCopies(owned)
         return waiting.groupBy { it.card }.flatMap { (number, rows) ->
             val card = cards.find { it.number == number } ?: return@flatMap emptyList()
             val cardCopiesInTray = rows.sumOf { it.quantity }
@@ -226,6 +230,50 @@ class Catalogue(
             }
         }
     }
+
+    /** The [saved] Decks as the screens show them. The Cards in [kept], by Deck, are there even without Copies. */
+    fun decks(saved: List<SavedDeckWithCards>, owned: List<OwnedPrinting>, kept: Set<Pair<String, String>>): List<Deck> {
+        val copies = ownedCopies(owned)
+        return saved.map { (deck, deckCards) ->
+            val keptCards = kept.filter { it.first == deck.id }.map { it.second } - deckCards.map { it.card }.toSet()
+            val rows = deckCards.mapNotNull { row ->
+                cardsByNumber[row.card]?.let { deckCard(it, row.section, deck.id, saved, copies) }
+            } + keptCards.mapNotNull { cardsByNumber[it] }.map { deckCard(it, it.section, deck.id, saved, copies) }
+            Deck(deck.id, deck.name, deck.format, rows.sortedBy { it.card.number })
+        }
+    }
+
+    /** The Cards that [query] finds, as they are in [deck], which is one of the [saved]. */
+    fun searchForDeck(
+        query: String,
+        deck: String,
+        saved: List<SavedDeckWithCards>,
+        owned: List<OwnedPrinting>,
+    ): List<DeckCard> {
+        val copies = ownedCopies(owned)
+        return search(query).map { it.card }.distinct().map { deckCard(it, it.section, deck, saved, copies) }
+    }
+
+    private fun deckCard(
+        card: Card,
+        section: Section,
+        deck: String,
+        saved: List<SavedDeckWithCards>,
+        ownedCopies: Map<String, Int>,
+    ): DeckCard {
+        val quantities = saved.associate { it.deck to it.cards.filter { row -> row.card == card.number }.sumOf { row -> row.quantity } }
+        val quantity = quantities.entries.find { it.key.id == deck }?.value ?: 0
+        val owned = ownedCopies[card.number] ?: 0
+        val others = quantities.filter { (other, needed) -> other.id != deck && needed > 0 }.keys.map { it.name }
+        val isShort = quantity > 0 && quantities.values.sum() > owned
+        return DeckCard(card, section, quantity, owned, if (isShort) others else emptyList(), picture(card))
+    }
+
+    private fun picture(card: Card) =
+        (offered(card).firstOrNull() ?: printings.find { it.cardNumber == card.number })?.let { CardPrinting(card, it) }
+
+    /** How many Copies of each Card, by its number, whatever their Printing. */
+    private fun ownedCopies(owned: List<OwnedPrinting>) = ownedCards(owned).associate { it.card.number to it.copies }
 
     /** One row per Card, by number. The Printings in [kept] are there even without Copies. */
     fun ownedCards(owned: List<OwnedPrinting>, kept: Set<PrintingId> = emptySet()): List<OwnedCard> {

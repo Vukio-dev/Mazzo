@@ -5,11 +5,13 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Delete
+import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
+import androidx.room3.Relation
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Transaction
@@ -68,6 +70,19 @@ data class PendingChange(
 ) {
     val identity get() = PrintingId(language, printing)
 }
+
+/** A Deck as stored. Its [id] is the same on every phone. */
+@Entity(tableName = "decks")
+data class SavedDeck(@PrimaryKey val id: String, val name: String, val format: Format = Format.Standard)
+
+/** How many Copies of a [card], by its number, a [deck] has in a [section]. */
+@Entity(tableName = "deck_cards", primaryKeys = ["deck", "section", "card"])
+data class SavedDeckCard(val deck: String, val section: Section, val card: String, val quantity: Int)
+
+data class SavedDeckWithCards(
+    @Embedded val deck: SavedDeck,
+    @Relation(parentColumns = ["id"], entityColumns = ["deck"]) val cards: List<SavedDeckCard>,
+)
 
 /** What a sync sends. */
 data class Outgoing(val account: Account, val changes: List<PendingChange>)
@@ -302,18 +317,75 @@ interface CopiesDao {
     suspend fun deletePending(last: Long)
 }
 
+@Dao
+interface DecksDao {
+    @Transaction
+    @Query("SELECT * FROM decks ORDER BY name COLLATE NOCASE, id")
+    fun decks(): Flow<List<SavedDeckWithCards>>
+
+    @Insert
+    suspend fun create(deck: SavedDeck)
+
+    @Query("UPDATE decks SET name = :name WHERE id = :deck")
+    suspend fun rename(deck: String, name: String)
+
+    @Transaction
+    suspend fun delete(deck: String) {
+        Section.entries.forEach { clear(deck, it) }
+        deleteDeck(deck)
+    }
+
+    /** Adds [change] Copies, or takes them away if negative. A Card without Copies goes. */
+    @Transaction
+    suspend fun changeCard(deck: String, section: Section, card: String, change: Int) {
+        addToCard(deck, section, card, change)
+        deleteEmptyCards()
+    }
+
+    /** Puts one Copy of [card] in the place of all that [section] had. */
+    @Transaction
+    suspend fun replaceSection(deck: String, section: Section, card: String) {
+        clear(deck, section)
+        addToCard(deck, section, card, 1)
+    }
+
+    @Query("DELETE FROM decks WHERE id = :deck")
+    suspend fun deleteDeck(deck: String)
+
+    @Query("DELETE FROM deck_cards WHERE deck = :deck AND section = :section")
+    suspend fun clear(deck: String, section: Section)
+
+    @Query(
+        """
+        INSERT INTO deck_cards (deck, section, card, quantity) VALUES (:deck, :section, :card, :quantity)
+        ON CONFLICT (deck, section, card) DO UPDATE SET quantity = quantity + excluded.quantity
+        """
+    )
+    suspend fun addToCard(deck: String, section: Section, card: String, quantity: Int)
+
+    @Query("DELETE FROM deck_cards WHERE quantity <= 0")
+    suspend fun deleteEmptyCards()
+}
+
 private fun pending(language: String, printing: String, change: Int) =
     PendingChange(Uuid.random().toString(), language, printing, change)
 
 @Database(
-    entities = [OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    entities = [
+        OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
+        SavedDeck::class, SavedDeckCard::class,
+    ],
+    version = 5,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+    ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
 abstract class MazzoDatabase : RoomDatabase() {
     abstract fun copies(): CopiesDao
     abstract fun catalogue(): CatalogueDao
+    abstract fun decks(): DecksDao
 }
 
 @Suppress("KotlinNoActualForExpect") // Room generates them.

@@ -25,6 +25,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,7 +48,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
-import com.vukio.mazzo.resources.decks
 import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.friends_need_account
 import com.vukio.mazzo.resources.see_large
@@ -81,15 +81,24 @@ fun App(mazzo: Mazzo) {
             if (navigation.isAdding) {
                 AddScreen(mazzo, padding)
             } else {
-                screenStates.SaveableStateProvider("${navigation.tab}/${navigation.screen}") {
-                    when (navigation.screen) {
+                val tab = navigation.tab
+                screenStates.SaveableStateProvider("$tab/${navigation.screen}") {
+                    val screen = navigation.screen
+                    DisposableEffect(screen) {
+                        // A screen that was closed opens again from the start.
+                        onDispose {
+                            if (screen !is Tab && !mazzo.navigation.value.isOpen(screen)) screenStates.removeState("$tab/$screen")
+                        }
+                    }
+                    when (screen) {
                         Tab.Collection -> CollectionScreen(mazzo, padding)
-                        Tab.Decks -> Page(stringResource(Res.string.decks), padding)
+                        Tab.Decks -> DecksScreen(mazzo, padding)
+                        is OpenDeck -> DeckScreen(mazzo, screen.id, padding)
                         Tab.Friends -> Page(stringResource(Res.string.friends), padding) {
                             item { SecondaryText(stringResource(Res.string.friends_need_account)) }
                         }
                         Tab.Profile -> ProfileScreen(mazzo, padding)
-                        else -> error("Nothing shows ${navigation.screen}")
+                        else -> error("Nothing shows $screen")
                     }
                 }
             }

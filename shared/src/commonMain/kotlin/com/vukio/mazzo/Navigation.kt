@@ -16,6 +16,9 @@ data class Navigation(
     val screen: Screen get() = opened[tab]?.lastOrNull() ?: tab
     val canGoBack: Boolean get() = isAdding || screen != tab
 
+    /** Whether [screen] is showing or is behind another one, in any tab. */
+    fun isOpen(screen: Screen) = opened.values.any { screen in it }
+
     internal fun select(tapped: Tab) =
         if (tapped == tab) copy(opened = opened - tab) else copy(tab = tapped)
 

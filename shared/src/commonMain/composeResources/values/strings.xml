@@ -93,4 +93,21 @@
     <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>
     <string name="unsynced_will_be_lost">This phone has cards or changes that have not reached your account. They will be lost.</string>
     <string name="tray_will_be_lost">Cards waiting in the tray, which will be lost: %1$d</string>
+    <string name="new_deck">New Deck</string>
+    <string name="no_decks">You have no Decks yet.</string>
+    <string name="deck_name">Deck name</string>
+    <string name="create">Create</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="delete_deck_title">Delete %1$s?</string>
+    <string name="delete_deck_explained">The cards stay in your Collection.</string>
+    <string name="deck_is_empty">This Deck is empty. Search for cards to add them, starting with its Leader.</string>
+    <string name="search_to_add">Add by name or number</string>
+    <string name="done">Done</string>
+    <string name="back">Back</string>
+    <string name="no_leader">No Leader</string>
+    <string name="you_have">You have %1$d</string>
+    <string name="missing">Missing: %1$d</string>
+    <string name="nothing_missing">Nothing missing so far</string>
+    <string name="also_in">Too few for all your Decks. Also in %1$s</string>
 </resources>

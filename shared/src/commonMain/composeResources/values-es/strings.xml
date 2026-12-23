@@ -93,4 +93,21 @@
     <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>
     <string name="unsynced_will_be_lost">Este teléfono tiene cartas o cambios que no han llegado a tu cuenta. Se perderán.</string>
     <string name="tray_will_be_lost">Cartas que esperan en la bandeja y se perderán: %1$d</string>
+    <string name="new_deck">Nuevo Mazo</string>
+    <string name="no_decks">Aún no tienes ningún Mazo.</string>
+    <string name="deck_name">Nombre del Mazo</string>
+    <string name="create">Crear</string>
+    <string name="rename">Cambiar nombre</string>
+    <string name="delete">Borrar</string>
+    <string name="delete_deck_title">¿Borrar %1$s?</string>
+    <string name="delete_deck_explained">Las cartas siguen en tu Colección.</string>
+    <string name="deck_is_empty">Este Mazo está vacío. Busca cartas para añadirlas, empezando por su Leader.</string>
+    <string name="search_to_add">Añadir por nombre o número</string>
+    <string name="done">Listo</string>
+    <string name="back">Volver</string>
+    <string name="no_leader">Sin Leader</string>
+    <string name="you_have">Tienes %1$d</string>
+    <string name="missing">Faltan: %1$d</string>
+    <string name="nothing_missing">Por ahora no falta nada</string>
+    <string name="also_in">No llegan para todos tus Mazos. También en %1$s</string>
 </resources>

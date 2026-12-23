@@ -1,7 +1,9 @@
 package com.vukio.mazzo
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +49,7 @@ import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.next_version
+import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.previous_version
 import com.vukio.mazzo.resources.see_large
 import okio.FileSystem
@@ -82,9 +87,6 @@ fun CardPicture(
     onClick: () -> Unit,
 ) {
     val (card, printing) = cardPrinting
-    var source by remember(printing) { mutableStateOf(shippedPicture(printing) ?: printing.picture) }
-    val isShipped = source != printing.picture
-    var hasPicture by remember(printing) { mutableStateOf(isShipped) }
     val shape = RoundedCornerShape(percent = 5)
     Box(
         modifier
@@ -94,21 +96,70 @@ fun CardPicture(
             .combinedClickable(onClickLabel = onClickLabel, onLongClick = onClick.takeIf { !isLarge }, onClick = onClick)
             .clearAndSetSemantics { contentDescription = "${card.name}, ${printing.id}" },
     ) {
-        if (!hasPicture) Placeholder(cardPrinting, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
+        PictureOr(printing, isLarge) {
+            Placeholder(cardPrinting, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
+        }
+    }
+}
+
+/** A wide crop of the upper part of a [leader]. Without a picture, a plain band with the Leader's name, if there is one. */
+@Composable
+fun LeaderArt(leader: CardPrinting?, modifier: Modifier = Modifier) {
+    val name = leader?.card?.name ?: stringResource(Res.string.no_leader)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 7f)
+            .clipToBounds()
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
+            .clearAndSetSemantics { contentDescription = name },
+    ) {
+        val band = @Composable {
+            Column(
+                Modifier.fillMaxSize().padding(12.dp),
+                Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                Alignment.CenterHorizontally,
+            ) {
+                val color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(MazzoIcons.Decks.outline, contentDescription = null, tint = color)
+                Text(name, color = color, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (leader == null) band() else PictureOr(leader.printing, isLarge = true, isCropped = true, band)
+    }
+}
+
+/** The picture of [printing], over a [placeholder] while there is none. [isCropped] fills the space from the top. */
+@Composable
+private fun PictureOr(printing: Printing, isLarge: Boolean, isCropped: Boolean = false, placeholder: @Composable () -> Unit) {
+    var source by remember(printing) { mutableStateOf(shippedPicture(printing) ?: printing.picture) }
+    val isShipped = source != printing.picture
+    var hasPicture by remember(printing) { mutableStateOf(isShipped) }
+    val alignment = if (isCropped) Alignment.TopCenter else Alignment.Center
+    val scale = if (isCropped) ContentScale.Crop else ContentScale.Fit
+    if (!hasPicture) placeholder()
+    AsyncImage(
+        source,
+        contentDescription = null,
+        Modifier.fillMaxSize(),
+        onSuccess = { hasPicture = true },
+        onError = {
+            hasPicture = false
+            source = printing.picture
+        },
+        alignment = alignment,
+        contentScale = scale,
+    )
+    // Covers the small one once it arrives. Offline it never does.
+    if (isLarge && isShipped) {
         AsyncImage(
-            source,
+            printing.picture,
             contentDescription = null,
             Modifier.fillMaxSize(),
             onSuccess = { hasPicture = true },
-            onError = {
-                hasPicture = false
-                source = printing.picture
-            },
+            alignment = alignment,
+            contentScale = scale,
         )
-        // Covers the small one once it arrives. Offline it never does.
-        if (isLarge && isShipped) {
-            AsyncImage(printing.picture, contentDescription = null, Modifier.fillMaxSize(), onSuccess = { hasPicture = true })
-        }
     }
 }
 

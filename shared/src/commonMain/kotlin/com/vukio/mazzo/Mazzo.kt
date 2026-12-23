@@ -6,6 +6,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlin.time.Clock
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -134,6 +136,56 @@ class Mazzo(
         catalogue.ownedCards(owned).map { it.card.set }.distinct()
     }
 
+    /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
+    private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, String>>())
+
+    /** The player's Decks by name, or null until they are read from the phone. */
+    val decks: StateFlow<List<Deck>?> =
+        combine(catalogue, database.decks().decks(), database.copies().owned(), takenFromDecks, Catalogue::decks)
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The Cards that match [query], as in [search], with what each one has in [deck] as it changes. */
+    fun searchForDeck(deck: String, query: String): Flow<List<DeckCard>> =
+        combine(catalogue, database.decks().decks(), database.copies().owned()) { catalogue, decks, owned ->
+            catalogue.searchForDeck(query, deck, decks, owned)
+        }.flowOn(Dispatchers.Default)
+
+    /** Creates an empty Deck and opens it, unless [name] is blank. */
+    fun createDeck(name: String) {
+        if (name.isBlank()) return
+        val deck = SavedDeck(Uuid.random().toString(), name.trim())
+        open(OpenDeck(deck.id))
+        scope.launch { database.decks().create(deck) }
+    }
+
+    /** Does nothing if [name] is blank. */
+    fun renameDeck(deck: String, name: String) {
+        if (name.isBlank()) return
+        scope.launch { database.decks().rename(deck, name.trim()) }
+    }
+
+    /** Deletes a Deck and closes it if it is open. */
+    fun deleteDeck(deck: String) {
+        _navigation.update { if (it.screen == OpenDeck(deck)) it.back() else it }
+        scope.launch { database.decks().delete(deck) }
+    }
+
+    /** Puts one more Copy of [card] in a Deck. A Leader takes the place of the one before. */
+    fun putInDeck(deck: String, card: Card) {
+        scope.launch {
+            when (card.section) {
+                Section.Leader -> database.decks().replaceSection(deck, card.section, card.number)
+                Section.Main -> database.decks().changeCard(deck, card.section, card.number, 1)
+            }
+        }
+    }
+
+    /** Takes one Copy of [card] out of a Deck. At 0 its row stays until the player leaves the screen. */
+    fun takeFromDeck(deck: String, card: Card) {
+        takenFromDecks.update { it + (deck to card.number) }
+        scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
+    }
+
     // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
     /** The numbers of the Cards put in the tray, the last one first. */
     private val lastPut = MutableStateFlow(emptyList<String>())
@@ -175,10 +227,11 @@ class Mazzo(
     private fun navigate(move: (Navigation) -> Navigation) {
         val now = _navigation.updateAndGet(move)
         if (now.isAdding || now.screen != Tab.Collection) corrected.value = emptyMap()
+        takenFromDecks.value = emptySet()
     }
 
     /** Closes the add screen, or else the last screen opened in the current tab. */
-    fun goBack() = _navigation.update { it.back() }
+    fun goBack() = navigate { it.back() }
 
     /** Opens [printing] at full width, or moves to it from another one. */
     fun enlarge(printing: Printing) {

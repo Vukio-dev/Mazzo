@@ -56,7 +56,7 @@ import org.jetbrains.compose.resources.stringResource
 /** The same limit as the server's. */
 private const val LONGEST_NAME = 40
 
-private val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
+val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
 
 @Composable
 fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
@@ -197,11 +197,15 @@ fun JoinDialog(mazzo: Mazzo) {
 
 /** A dialog with its [answers] one above the other, because they are long, and a way out. */
 @Composable
-private fun Question(title: String, text: String, onCancel: () -> Unit, answers: @Composable () -> Unit) {
+fun Question(title: String, text: String, onCancel: () -> Unit, answers: @Composable () -> Unit) =
+    Question(title, onCancel, content = { Text(text, Modifier.verticalScroll(rememberScrollState())) }, answers)
+
+@Composable
+fun Question(title: String, onCancel: () -> Unit, content: @Composable () -> Unit, answers: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(title) },
-        text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
+        text = content,
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 answers()
@@ -213,7 +217,7 @@ private fun Question(title: String, text: String, onCancel: () -> Unit, answers:
 }
 
 @Composable
-private fun DialogButton(text: String, isEnabled: Boolean = true, isDestructive: Boolean = false, onClick: () -> Unit) {
+fun DialogButton(text: String, isEnabled: Boolean = true, isDestructive: Boolean = false, onClick: () -> Unit) {
     val colour = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     TextButton(onClick, enabled = isEnabled, colors = ButtonDefaults.textButtonColors(contentColor = colour)) { Text(text) }
 }
