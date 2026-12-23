@@ -28,7 +28,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
+      # Not the cache of setup-java: that one starts from zero whenever a build file changes.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/**') }}
+          restore-keys: gradle-${{ runner.os }}-
       - run: ./gradlew :shared:testAndroidHostTest :app:assembleDebug
 
   iphone:
@@ -40,7 +47,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
+      # Not the cache of setup-java: that one starts from zero whenever a build file changes.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/**') }}
+          restore-keys: gradle-${{ runner.os }}-
       - run: >
           xcodebuild build
           -project iosApp/iosApp.xcodeproj
