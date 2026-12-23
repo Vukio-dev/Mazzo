@@ -285,7 +285,7 @@ fun DuplicateQuestion(mazzo: Mazzo) {
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                DialogButton(stringResource(Res.string.same_trade)) { mazzo.discardDuplicate(duplicate) }
+                DialogButton(stringResource(Res.string.same_trade), isDestructive = true) { mazzo.discardDuplicate(duplicate) }
                 DialogButton(stringResource(Res.string.two_trades)) { mazzo.keepBoth(duplicate) }
             }
         },
