@@ -107,6 +107,9 @@
     <string name="back">Back</string>
     <string name="no_leader">No Leader</string>
     <string name="you_have">You have %1$d</string>
+    <!-- A Friend and how many Copies they have for a Deck. -->
+    <string name="friend_copies">%1$s %2$d</string>
+    <string name="buy_copies">Buy %1$d</string>
     <string name="missing">Missing: %1$d</string>
     <string name="nothing_missing">Nothing missing so far</string>
     <string name="also_in">Too few for all your Decks. Also in %1$s</string>
@@ -131,6 +134,8 @@
     <string name="get">Get</string>
     <string name="buy">Buy</string>
     <string name="share_list">Share list</string>
+    <string name="ask_friend">Ask %1$s</string>
+    <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>

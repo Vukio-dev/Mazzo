@@ -28,6 +28,8 @@ private val lightColors = lightColorScheme(
     surface = Paper,
     onSurface = Ink,
     onSurfaceVariant = Color(0xFF7A5A60),
+    // Friends.
+    secondary = Color(0xFF0F5F73),
     // What is left to buy.
     tertiary = Color(0xFFA3380F),
     outlineVariant = Ink.copy(alpha = 0.13f),
@@ -46,6 +48,8 @@ private val darkColors = darkColorScheme(
     surface = Night,
     onSurface = Paper,
     onSurfaceVariant = Color(0xFFC5A9A5),
+    // Friends.
+    secondary = Color(0xFF7FD0E3),
     // What is left to buy.
     tertiary = Color(0xFFFFA98A),
     outlineVariant = Paper.copy(alpha = 0.15f),

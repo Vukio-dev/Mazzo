@@ -107,6 +107,9 @@
     <string name="back">Volver</string>
     <string name="no_leader">Sin Leader</string>
     <string name="you_have">Tienes %1$d</string>
+    <!-- Un Amigo y cuántas Copias tiene para un Mazo. -->
+    <string name="friend_copies">%1$s %2$d</string>
+    <string name="buy_copies">Comprar %1$d</string>
     <string name="missing">Faltan: %1$d</string>
     <string name="nothing_missing">Por ahora no falta nada</string>
     <string name="also_in">No llegan para todos tus Mazos. También en %1$s</string>
@@ -131,6 +134,8 @@
     <string name="get">Conseguir</string>
     <string name="buy">Comprar</string>
     <string name="share_list">Compartir lista</string>
+    <string name="ask_friend">Pedir a %1$s</string>
+    <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
