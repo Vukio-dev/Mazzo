@@ -7,10 +7,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
@@ -143,6 +147,39 @@ class Mazzo(
         }
     }
 
+    /** What the camera read, compared with the Catalogue one by one and in order. */
+    private val readings = Channel<Reading>(Channel.UNLIMITED)
+
+    private val _counted = MutableSharedFlow<Card>()
+
+    /** Each Card that the camera puts in the tray, as it happens. */
+    val counted: SharedFlow<Card> = _counted.asSharedFlow()
+
+    private val _isUnreadable = MutableStateFlow(false)
+
+    /** Whether the card in front of the camera is not recognised, so the player has to type it. */
+    val isUnreadable: StateFlow<Boolean> = _isUnreadable.asStateFlow()
+
+    init {
+        scope.launch {
+            val catalogue = catalogue.await()
+            val appearances = Appearances()
+            val unreadable = Unreadable()
+            for ((text, time) in readings) {
+                val card = catalogue.recognise(text)
+                _isUnreadable.value = unreadable.check(card, text, time)
+                if (card == null || !appearances.count(card, time)) continue
+                putInTray(card)
+                _counted.emit(card)
+            }
+        }
+    }
+
+    /** Takes all the [text] that the camera saw at [time], in milliseconds. A Card seen for long enough goes to the tray. */
+    fun read(text: String, time: Long) {
+        readings.trySend(Reading(text, time))
+    }
+
     fun addOne(row: TrayRow) = changeTray(row.card, row.printing, 1)
 
     /** Takes one Copy out of [row], which goes when it has none left. */
@@ -161,7 +198,16 @@ class Mazzo(
 
     /** Says that [copies] of the Copies in [row] are of [printing]. The others stay as they are. */
     fun choose(row: TrayRow, printing: Printing, copies: Int) {
-        scope.launch { database.copies().moveInTray(row.toWaitingCopies(), printing.language, printing.id, copies) }
+        scope.launch { database.copies().moveInTray(row.toWaitingCopies(), row.card.number, printing.language, printing.id, copies) }
+    }
+
+    /** What "Wrong card" does: every Copy in [row] becomes one of [right]. */
+    fun replace(row: TrayRow, right: CardPrinting) {
+        val (card, printing) = right
+        scope.launch {
+            // All that the row has by now, which may be more than the screen shows.
+            database.copies().moveInTray(row.toWaitingCopies(), card.number, printing.language, printing.id, Int.MAX_VALUE)
+        }
     }
 
     /** What "I'm not sure" does. */
@@ -191,6 +237,8 @@ class Mazzo(
     /** The time to undo is over. */
     fun forgetJustAdded() = _justAdded.update { null }
 }
+
+private data class Reading(val text: String, val time: Long)
 
 /** A tray that was added. Not a data class: two equal ones in a row are still two. */
 class AddedBatch(internal val rows: List<WaitingCopies>) {

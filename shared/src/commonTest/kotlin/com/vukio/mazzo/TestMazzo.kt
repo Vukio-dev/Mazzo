@@ -37,9 +37,9 @@ private val testCatalogue = parseCatalogue(
     """
     {
       "cards": [
-        {"game": "one-piece", "number": "OP01-001", "name": "Roronoa Zoro", "category": "Leader", "colors": ["Red"], "cost": 5, "copyLimit": 1},
-        {"game": "one-piece", "number": "OP01-016", "name": "Nami", "category": "Character", "colors": ["Red"], "cost": 1, "copyLimit": 4},
-        {"game": "one-piece", "number": "OP01-025", "name": "Roronoa Zoro", "category": "Character", "colors": ["Red"], "cost": 3, "copyLimit": 4},
+        {"game": "one-piece", "number": "OP01-001", "name": "Roronoa Zoro", "category": "Leader", "colors": ["Red"], "cost": 5, "copyLimit": 1, "effect": "[DON!! x1] [Your Turn] All of your Characters gain +1000 power.", "types": ["Supernovas", "Straw Hat Crew"]},
+        {"game": "one-piece", "number": "OP01-016", "name": "Nami", "category": "Character", "colors": ["Red"], "cost": 1, "copyLimit": 4, "effect": "[On Play] Look at 5 cards from the top of your deck; reveal up to 1 {Straw Hat Crew} type card other than [Nami] and add it to your hand. Then, place the rest at the bottom of your deck in any order.", "types": ["Straw Hat Crew"]},
+        {"game": "one-piece", "number": "OP01-025", "name": "Roronoa Zoro", "category": "Character", "colors": ["Red"], "cost": 3, "copyLimit": 4, "effect": "[Rush] (This card can attack on the turn in which it is played.)", "types": ["Supernovas", "Straw Hat Crew"]},
         {"game": "one-piece", "number": "OP01-075", "name": "Mr.1(Daz.Bonez)", "category": "Character", "colors": ["Blue"], "cost": 4, "copyLimit": null},
         {"game": "one-piece", "number": "OP01-040", "name": "Kin'emon", "category": "Character", "colors": ["Green"], "cost": 6, "copyLimit": 4},
         {"game": "one-piece", "number": "OP02-108", "name": "T-Bone", "category": "Character", "colors": ["Black"], "cost": 2, "copyLimit": 4},
@@ -48,7 +48,7 @@ private val testCatalogue = parseCatalogue(
         {"game": "one-piece", "number": "OP03-022", "name": "Arlong", "category": "Leader", "colors": ["Green", "Yellow"], "cost": 4, "copyLimit": 1},
         {"game": "one-piece", "number": "OP03-053", "name": "Bell-mère", "category": "Character", "colors": ["Blue"], "cost": 1, "copyLimit": 4},
         {"game": "one-piece", "number": "OP10-016", "name": "Monkey.D.Luffy", "category": "Character", "colors": ["Red"], "cost": 2, "copyLimit": 4},
-        {"game": "one-piece", "number": "P-001", "name": "Roronoa Zoro", "category": "Character", "colors": ["Red"], "cost": 6, "copyLimit": 4}
+        {"game": "one-piece", "number": "P-001", "name": "Roronoa Zoro", "category": "Character", "colors": ["Red"], "cost": 6, "copyLimit": 4, "effect": "[Rush] (This card can attack on the turn in which it is played.)", "types": ["Supernovas", "Straw Hat Crew"]}
       ],
       "printings": [
         {"language": "en", "id": "OP01-001", "card": "OP01-001", "product": "ROMANCE DAWN", "rarity": "Leader", "picture": "https://example.com/OP01-001.png", "retired": false},

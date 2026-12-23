@@ -15,11 +15,18 @@ data class Card(
     @SerialName("colors") val colours: List<String>,
     /** The source writes a Leader's life here. */
     @SerialName("cost") private val costOrLife: Int?,
+    private val effect: String? = null,
+    private val trigger: String? = null,
+    /** Such as Straw Hat Crew. */
+    @SerialName("types") private val groups: List<String> = emptyList(),
 ) {
     val set get() = number.substringBefore("-")
 
     /** Null for a Leader and for the few Cards printed without one. */
     val cost get() = costOrLife.takeIf { type != "Leader" }
+
+    /** What the card says, except for its number and its figures. */
+    val printedText get() = listOfNotNull(effect, trigger, name, groups.joinToString("/")).joinToString(" ")
 
     /** [copies] against the Playset, such as `3/4`, or alone if the Card has none. */
     fun total(copies: Int) = if (playset == null) "$copies" else "$copies/$playset"
@@ -102,6 +109,11 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
     }
 
     private val searchKeys by lazy { cards.associate { it.number to SearchKeys(it) } }
+
+    private val recogniser by lazy { Recogniser(cards) }
+
+    /** The Card that the camera sees, going by the [text] it read, or null if that is not clear. */
+    fun recognise(text: String): Card? = recogniser.recognise(text)
 
     /** Every word of [query] has to match the Card's name, Set or number. */
     fun search(query: String): List<CardPrinting> {

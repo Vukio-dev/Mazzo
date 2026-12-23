@@ -56,11 +56,11 @@ interface CopiesDao {
         if (missing > 0) addToTray(row.card, row.language, row.printing, missing)
     }
 
-    /** Gives another Printing to as many as [copies] of the Copies in [row]. */
+    /** Makes as many as [copies] of the Copies in [row] be of another Printing, of the same [card] or of another. */
     @Transaction
-    suspend fun moveInTray(row: WaitingCopies, language: String, printing: String, copies: Int) {
+    suspend fun moveInTray(row: WaitingCopies, card: String, language: String, printing: String, copies: Int) {
         val moved = minOf(copies, quantityInTray(row.card, row.language, row.printing) ?: 0)
-        addToTray(row.card, language, printing, moved)
+        addToTray(card, language, printing, moved)
         addToTray(row.card, row.language, row.printing, -moved)
         deleteEmptyTrayRows()
     }
