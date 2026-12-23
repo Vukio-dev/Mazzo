@@ -51,6 +51,8 @@ import com.vukio.mazzo.resources.banned
 import com.vukio.mazzo.resources.banned_pair
 import com.vukio.mazzo.resources.build
 import com.vukio.mazzo.resources.buy
+import com.vukio.mazzo.resources.buy_total
+import com.vukio.mazzo.resources.cards_without_price
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.deck_is_empty
@@ -60,6 +62,7 @@ import com.vukio.mazzo.resources.delete
 import com.vukio.mazzo.resources.delete_deck_explained
 import com.vukio.mazzo.resources.delete_deck_title
 import com.vukio.mazzo.resources.done
+import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.from_day
 import com.vukio.mazzo.resources.get
 import com.vukio.mazzo.resources.got_it
@@ -68,11 +71,13 @@ import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.new_deck
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_decks
+import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_in_standard
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.over_copy_limit
 import com.vukio.mazzo.resources.own_deck_rule
 import com.vukio.mazzo.resources.play_in
+import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.problems_title
 import com.vukio.mazzo.resources.rename
@@ -85,11 +90,13 @@ import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.see_problems
 import com.vukio.mazzo.resources.share_list
+import com.vukio.mazzo.resources.shipping_not_included
 import com.vukio.mazzo.resources.show_not_legal
 import com.vukio.mazzo.resources.too_many_cards
 import com.vukio.mazzo.resources.wrong_colour
 import com.vukio.mazzo.resources.you_have
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Every Deck, with the art of its Leader. */
@@ -161,6 +168,10 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     val results by produceState<List<DeckCard>?>(null, query, withIllegal) {
         if (isSearching) mazzo.searchForDeck(id, query, withIllegal).collect { value = it } else value = null
     }
+    // Only while the shopping list is open.
+    val prices by produceState(emptyMap<String, Int?>(), id, isGetting) {
+        if (isGetting) mazzo.buyPrices(id).collect { value = it } else value = emptyMap()
+    }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = isSearching,
@@ -225,7 +236,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
             }
         }
         if (isGetting) {
-            shoppingList(deck, mazzo, onGotIt = { choosing = it.number })
+            shoppingList(deck, prices, mazzo, onGotIt = { choosing = it.number })
         } else if (isSearching) {
             if (results?.isEmpty() == true) fullWidth { SecondaryText(stringResource(Res.string.no_cards_found)) }
             rows(results.orEmpty(), id, mazzo)
@@ -284,14 +295,16 @@ private fun DeckTabs(isGetting: Boolean, onTab: (isGetting: Boolean) -> Unit) {
     }
 }
 
-/** Every Missing card, with the Copies to buy. */
-private fun LazyGridScope.shoppingList(deck: Deck, mazzo: Mazzo, onGotIt: (Card) -> Unit) {
+/** Every Missing card, with the Copies to buy and, if there are any [prices], what they cost. */
+private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, mazzo: Mazzo, onGotIt: (Card) -> Unit) {
     if (deck.toBuy.isEmpty()) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+    val total = deck.buyTotal(prices)
     fullWidth {
         val share = rememberShare()
         Column {
             SectionTitle(stringResource(Res.string.buy), MaterialTheme.colorScheme.tertiary)
             Column(Modifier.padding(horizontal = 20.dp)) {
+                if (total != null) TotalText(total)
                 RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
             }
         }
@@ -306,6 +319,10 @@ private fun LazyGridScope.shoppingList(deck: Deck, mazzo: Mazzo, onGotIt: (Card)
                 picture = row.picture,
                 onEnlarge = mazzo::enlarge,
                 below = {
+                    if (total != null && row.card.number in prices) {
+                        val price = prices[row.card.number]
+                        SmallText(if (price == null) stringResource(Res.string.no_price) else stringResource(Res.string.price_from, euros(price)))
+                    }
                     row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
                     // Without Printings, all are retired and none can be added.
                     if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { onGotIt(row.card) }
@@ -316,6 +333,27 @@ private fun LazyGridScope.shoppingList(deck: Deck, mazzo: Mazzo, onGotIt: (Card)
         }
     }
 }
+
+@Composable
+private fun TotalText(total: BuyTotal) {
+    val about = stringResource(Res.string.buy_total, euros(total.cents))
+    val unpriced = total.cardsWithoutPrice
+    Text(
+        if (unpriced == 0) about else "$about · ${pluralStringResource(Res.plurals.cards_without_price, unpriced, unpriced)}",
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.Medium,
+    )
+    SmallText(stringResource(Res.string.shipping_not_included))
+}
+
+@Composable
+private fun SmallText(text: String) =
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+
+// shortcut: no thousands separator. Add one if lists of €1,000 or more turn out to be common.
+/** As the language of the app writes them, such as `€0.40`. */
+@Composable
+private fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "${cents % 100}".padStart(2, '0'))
 
 /** Everything that stops [deck] from being Legal and, apart, what will. */
 @OptIn(ExperimentalMaterial3Api::class)

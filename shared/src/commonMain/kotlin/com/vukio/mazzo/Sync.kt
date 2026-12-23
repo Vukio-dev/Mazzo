@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** The accounts and Collections. Without an answer, every call fails. */
+/** The accounts, Collections and prices. Without an answer, every call fails. */
 interface Server {
     suspend fun signIn(token: GoogleToken): SignedIn
 
@@ -37,6 +37,9 @@ interface Server {
      * Fails with [SessionExpired] if [player] is not the one signed in.
      */
     suspend fun sync(player: String, changes: List<PendingChange>, since: Long, isJoining: Boolean): Download
+
+    /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
+    suspend fun prices(cards: Set<String>): Map<String, Int>
 }
 
 /** What Google gives to prove who the player is, with the [nonce] that it was asked for. */

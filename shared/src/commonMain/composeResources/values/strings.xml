@@ -132,4 +132,14 @@
     <string name="buy">Buy</string>
     <string name="share_list">Share list</string>
     <string name="got_it">Got it</string>
+    <!-- Euros and cents. -->
+    <string name="euros">€%1$d.%2$s</string>
+    <string name="price_from">from %1$s · Cardmarket trend</string>
+    <string name="no_price">No price</string>
+    <string name="buy_total">About %1$s</string>
+    <plurals name="cards_without_price">
+        <item quantity="one">%1$d card without price</item>
+        <item quantity="other">%1$d cards without price</item>
+    </plurals>
+    <string name="shipping_not_included">Shipping is not included.</string>
 </resources>

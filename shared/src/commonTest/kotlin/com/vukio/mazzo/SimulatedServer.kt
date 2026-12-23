@@ -26,6 +26,12 @@ class SimulatedServer {
     var syncs = 0
         private set
 
+    /** In cents, by the number of the Card. */
+    var prices = emptyMap<String, Int>()
+
+    /** The Cards in each request for prices. */
+    val pricesAsked = mutableListOf<Set<String>>()
+
     fun name(player: String) = players[player]?.name
 
     /** The Copies in the account of [player], as `OP01-016 x2`. */
@@ -57,6 +63,11 @@ class SimulatedServer {
             whileAnswering()
             check(!losesAnswers) { "The connection was lost" }
             return download
+        }
+
+        override suspend fun prices(cards: Set<String>) = answer {
+            pricesAsked += cards
+            prices.filterKeys { it in cards }
         }
 
         private fun count(player: String, changes: List<PendingChange>, since: Long, isJoining: Boolean): Download {

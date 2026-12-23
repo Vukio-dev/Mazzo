@@ -23,9 +23,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -38,7 +41,7 @@ class Mazzo(
     private val scope: CoroutineScope,
     /** Gives the text of the published Catalogue, or fails. */
     downloadCatalogue: suspend () -> String,
-    server: Server,
+    private val server: Server,
     /** Whether the phone has a connection, starting with how it is now. */
     connection: Flow<Boolean>,
     private val clock: Clock = Clock.System,
@@ -196,6 +199,29 @@ class Mazzo(
     fun takeFromDeck(deck: String, card: Card) {
         takenFromDecks.update { it + (deck to card.number) }
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
+    }
+
+    /**
+     * What the Cards on the shopping list of [deck] cost, in cents of euro and by number. It asks for them when the list
+     * opens and for any Card that joins it later. Those without a price have null, and those without an answer are not there.
+     */
+    fun buyPrices(deck: String): Flow<Map<String, Int?>> = flow {
+        val prices = mutableMapOf<String, Int?>()
+        decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
+            .distinctUntilChanged()
+            .collect { toBuy ->
+                val new = toBuy - prices.keys
+                if (new.isEmpty()) return@collect
+                val found = try {
+                    server.prices(new)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@collect
+                }
+                prices += new.associateWith { found[it] }
+                emit(prices.toMap())
+            }
     }
 
     /** What "Got it" does: adds [copies] of a [printing] on a shopping list to the Collection. */

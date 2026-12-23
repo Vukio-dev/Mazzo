@@ -49,6 +49,12 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         }
     }
 
+    /** Knows nothing of the account, because the server refuses even public calls that carry an old session. */
+    private val anonymous = scope.async(start = CoroutineStart.LAZY) {
+        val config = serverConfig()
+        createSupabaseClient(config.url, config.publishableKey) { install(Postgrest) }
+    }
+
     override suspend fun signIn(token: GoogleToken): SignedIn {
         val auth = connecting.await().auth
         auth.signInWith(IDToken) {
@@ -73,6 +79,11 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
             put("joining", isJoining)
         }
         return clientOf(player).postgrest.rpc("sync_collection", parameters).decodeAs()
+    }
+
+    override suspend fun prices(cards: Set<String>): Map<String, Int> {
+        val parameters = buildJsonObject { put("cards", Json.encodeToJsonElement(cards)) }
+        return anonymous.await().postgrest.rpc("get_prices", parameters).decodeAs()
     }
 
     /** The client, once its session is that of [player] and is fresh. */

@@ -53,12 +53,21 @@ data class Deck(
     /** The Cards that the player lacks Copies of, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.missing > 0 }
 
+    /** What buying the Copies in [toBuy] costs with these [prices], by number, or null if none of its Cards has one. */
+    fun buyTotal(prices: Map<String, Int?>): BuyTotal? {
+        val costs = toBuy.mapNotNull { row -> prices[row.card.number]?.let { it * row.missing } }
+        return if (costs.isEmpty()) null else BuyTotal(costs.sum(), toBuy.size - costs.size)
+    }
+
     /** [toBuy] to send in any chat, with lines such as `2x Nico Robin (OP01-017)`. */
     val shoppingText get() = toBuy.joinToString("\n") { "${it.missing}x ${it.card.name} (${it.card.number})" }
 
     /** How far Main is from finished, such as `32/50`. */
     val counter = "${main.sumOf { it.quantity }}/${Section.Main.size}"
 }
+
+/** The [cents] of euro that a shopping list costs, without its Cards that have no price. */
+data class BuyTotal(val cents: Int, val cardsWithoutPrice: Int)
 
 /** The screen of a Deck. */
 data class OpenDeck(val id: String) : Screen
