@@ -54,6 +54,15 @@ def deck(name, id, change=None):
     return {"id": change or str(uuid.uuid4()), "deck": id, "content": content}
 
 
+def trade(friend, gives=None, gets=None, id=None, recorded=None):
+    """A Trade with that `friend`, as the app sends it: the Trade and the changes to the recorder's own Collection."""
+    id = id or str(uuid.uuid4())
+    recorded = recorded or datetime.now(timezone.utc) - timedelta(hours=1)
+    changes = [change(printing, -copies) for printing, copies in (gives or {}).items()]
+    changes += [change(printing, copies) for printing, copies in (gets or {}).items()]
+    return {"id": id, "friend": friend.id, "date": int(recorded.timestamp() * 1000)}, [{**row, "trade": id} for row in changes]
+
+
 class Player:
     """Someone with an account, or without one if there is no token."""
 
@@ -64,12 +73,20 @@ class Player:
     def call(self, function, **parameters):
         return request("POST", f"/rest/v1/rpc/{function}", parameters, token=self.token)
 
-    def sync(self, *changes, decks=(), since=0, joining=False):
+    def sync(self, *changes, decks=(), trades=(), since=0, joining=False):
         status, body = self.call(
-            "sync_collection", new_changes=list(changes), new_decks=list(decks), since=since, joining=joining,
+            "sync_collection", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), since=since,
+            joining=joining,
         )
         assert status == 200, body
         return body
+
+    def record(self, *trades, since=0):
+        """Sends each of the `trades`, made by the function of that name."""
+        return self.sync(*(row for _, changes in trades for row in changes), trades=[sent for sent, _ in trades], since=since)
+
+    def trades(self):
+        return self.sync()["trades"]
 
     def collection(self):
         return {row["printing"]: row["quantity"] for row in self.sync()["owned"] if row["quantity"]}
@@ -517,6 +534,159 @@ class FriendCollectionsTest(unittest.TestCase):
         self.assertEqual({"player", "name", "version", "owned"}, set(self.luis.friend_collections()["Ana"]))
 
 
+def moved(*copies):
+    """What a Trade moves, as (whether the player gives it, Printing, quantity, how many the giver lost)."""
+    return sorted((row["isGiven"], row["printing"], row["quantity"], row["removed"]) for row in copies)
+
+
+class TradesTest(unittest.TestCase):
+    def setUp(self):
+        self.ana, self.luis = named_player("Ana"), named_player("Luis")
+        make_friends(self.ana, self.luis)
+        self.ana.sync(change("OP01-016", 3))
+        self.luis.sync(change("OP01-025", 2))
+
+    def assert_collections(self, ana, luis):
+        self.assertEqual((ana, luis), (self.ana.collection(), self.luis.collection()))
+
+    def test_a_trade_changes_both_collections_and_is_in_both_histories(self):
+        answer = self.ana.record(trade(self.luis, gives={"OP01-016": 2}, gets={"OP01-025": 1}))
+
+        self.assertEqual([], answer["rejected"])
+        self.assert_collections({"OP01-016": 1, "OP01-025": 1}, {"OP01-016": 2, "OP01-025": 1})
+        (hers,), (his,) = answer["trades"], self.luis.trades()
+        self.assertEqual((self.luis.id, "Luis", True), (hers["friend"], hers["friendName"], hers["isMine"]))
+        self.assertEqual((self.ana.id, "Ana", False), (his["friend"], his["friendName"], his["isMine"]))
+        self.assertEqual((hers["id"], hers["date"]), (his["id"], his["date"]))
+        self.assertEqual([(False, "OP01-025", 1, 1), (True, "OP01-016", 2, 2)], moved(*hers["copies"]))
+        self.assertEqual([(False, "OP01-016", 2, 2), (True, "OP01-025", 1, 1)], moved(*his["copies"]))
+
+    def test_copies_can_move_in_only_one_direction(self):
+        self.ana.record(trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gets={"OP01-025": 2}))
+
+        self.assert_collections({"OP01-016": 2, "OP01-025": 2}, {"OP01-016": 1})
+
+    def test_a_retry_never_applies_twice(self):
+        sent = trade(self.luis, gives={"OP01-016": 1})
+        self.ana.record(sent)
+
+        # Even once they are no longer Friends, because it was applied before.
+        self.assertEqual([], self.ana.record(sent)["rejected"])
+        self.ana.call("end_friendship", friend=self.luis.id)
+        answer = self.ana.record(sent)
+
+        self.assertEqual(([], 1), (answer["rejected"], len(answer["trades"])))
+        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
+
+    def test_retries_at_the_same_time_apply_once(self):
+        sent = trade(self.luis, gives={"OP01-016": 1})
+
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda _: self.ana.record(sent), range(8)))
+
+        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
+
+    def test_trades_crossed_at_the_same_time_all_apply(self):
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda pair: pair[0].record(trade(pair[1], gives={"OP09-001": 1})), [(self.ana, self.luis), (self.luis, self.ana)] * 8))
+
+        self.assertEqual((16, 16), (len(self.ana.trades()), len(self.luis.trades())))
+
+    def test_the_receiver_gets_all_and_the_giver_stops_at_0(self):
+        self.ana.record(trade(self.luis, gives={"OP01-016": 4, "OP01-001": 1}, gets={"OP01-025": 5}))
+
+        self.assert_collections({"OP01-025": 5}, {"OP01-016": 4, "OP01-001": 1})
+        self.assertEqual(
+            [(False, "OP01-025", 5, 2), (True, "OP01-001", 1, 0), (True, "OP01-016", 4, 3)], moved(*self.ana.trades()[0]["copies"]),
+        )
+
+    def test_it_applies_in_its_place_among_the_other_changes(self):
+        sent, (given,) = trade(self.luis, gives={"OP01-001": 1})
+
+        # She had none when she recorded it, and added one later.
+        self.ana.sync(given, change("OP01-001", 1), trades=[sent])
+
+        self.assertEqual(1, self.ana.collection()["OP01-001"])
+
+    def test_only_new_trades_and_what_they_changed_are_downloaded(self):
+        self.ana.record(trade(self.luis, gives={"OP01-016": 1}))
+        before = self.luis.sync()["version"]
+        self.ana.record(trade(self.luis, gets={"OP01-025": 1}))
+
+        answer = self.luis.sync(since=before)
+
+        self.assertEqual([{"language": "en", "printing": "OP01-025", "quantity": 1}], answer["owned"])
+        self.assertEqual([(True, "OP01-025", 1, 1)], moved(*(copies for row in answer["trades"] for copies in row["copies"])))
+        self.assertEqual([], self.luis.sync(since=answer["version"])["trades"])
+
+    def test_a_trade_between_players_who_are_not_friends_is_rejected_and_the_rest_counts(self):
+        former, asked, stranger = named_player("Former"), named_player("Asked"), named_player("Stranger")
+        make_friends(self.ana, former)
+        self.ana.call("end_friendship", friend=former.id)
+        self.ana.call("request_friend", typed_code=asked.code())
+
+        for other in (former, asked, stranger, self.ana):
+            with self.subTest(other=other.friends()):
+                sent, changes = trade(other, gives={"OP01-016": 1})
+                answer = self.ana.sync(*changes, change("OP01-040", 1), trades=[sent])
+                self.assertEqual([sent["id"]], answer["rejected"])
+                self.assertEqual({}, other.collection() if other is not self.ana else {})
+        self.assertEqual({"OP01-016": 3, "OP01-040": 4}, self.ana.collection())
+        self.assertEqual([], self.ana.trades())
+
+    def test_a_trade_already_applied_cannot_change_anything_more(self):
+        sent, changes = trade(self.luis, gives={"OP01-016": 1})
+        self.ana.sync(*changes, trades=[sent])
+        self.ana.call("end_friendship", friend=self.luis.id)
+
+        for trades in ([], [sent]):
+            self.ana.sync({**change("OP01-025", 2), "trade": sent["id"]}, trades=trades)
+
+        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
+
+    def test_the_trade_of_another_player_cannot_be_changed_or_taken(self):
+        sent, changes = trade(self.luis, gives={"OP01-016": 1})
+        self.ana.sync(*changes, trades=[sent])
+
+        again, more = trade(self.ana, gives={"OP01-025": 1}, id=sent["id"])
+        self.assertEqual([sent["id"]], self.luis.sync(*more, trades=[again])["rejected"])
+
+        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
+        self.assertEqual([(True, "OP01-016", 1, 1)], moved(*self.ana.trades()[0]["copies"]))
+
+    def test_a_trade_moves_at_least_one_copy(self):
+        self.assertEqual(1, len(self.ana.record(trade(self.luis))["rejected"]))
+        sent, changes = trade(self.luis, gives={"OP01-016": 0})
+        status, _ = self.ana.call("sync_collection", new_changes=changes, new_trades=[sent], since=0, joining=False)
+
+        self.assertEqual(400, status)
+        self.assertEqual([], self.ana.trades())
+
+    def test_a_trade_whose_changes_were_already_counted_is_refused(self):
+        # As a changed app could send it. An empty Trade would stop the Friend's phone from reading any other.
+        counted = change("OP01-016", 1)
+        self.ana.sync(counted)
+        sent, _ = trade(self.luis)
+
+        status, _ = self.ana.call(
+            "sync_collection", new_changes=[{**counted, "trade": sent["id"]}], new_trades=[sent], since=0, joining=False,
+        )
+
+        self.assertEqual((400, []), (status, self.luis.trades()))
+
+    def test_a_trade_is_never_from_the_future(self):
+        self.ana.record(trade(self.luis, gives={"OP01-016": 1}, recorded=datetime.now(timezone.utc) + timedelta(days=9)))
+
+        self.assertLess(self.ana.trades()[0]["date"], (datetime.now(timezone.utc) + timedelta(days=1)).timestamp() * 1000)
+
+    def test_a_name_changed_after_the_friendship_does_not_reach_the_history(self):
+        self.ana.record(trade(self.luis, gives={"OP01-016": 1}))
+        self.ana.call("end_friendship", friend=self.luis.id)
+        self.ana.call("change_name", new_name="Anita")
+
+        self.assertEqual(["Ana"], [row["friendName"] for row in self.luis.trades()])
+
+
 class PricesTest(unittest.TestCase):
     """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
 
@@ -583,6 +753,8 @@ class AccessTest(unittest.TestCase):
             "decks": {"player": self.ana.id, "id": self.deck["deck"], "content": None, "version": 9},
             "prices": {"card": "OP01-016", "cents": 1, "day": "2026-12-23"},
             "friend_requests": {"sender": self.ana.id, "receiver": self.others["another player"].id},
+            "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
+            "trade_copies": {"trade": str(uuid.uuid4()), "is_given": True, "language": "en", "printing": "OP01-016", "quantity": 1},
         }
         # Not even Ana: only the functions touch them.
         for who, player in {**self.others, "Ana": self.ana}.items():
@@ -618,6 +790,13 @@ class AccessTest(unittest.TestCase):
     def test_nobody_can_make_codes(self):
         for player in self.others.values():
             self.assertIn(player.call("new_code")[0], (401, 403))
+
+    def test_nobody_can_change_a_collection_directly(self):
+        for player in self.others.values():
+            status, _ = player.call(
+                "change_owned", owner=self.ana.id, its_language="en", its_printing="OP01-016", copies=1, new_version=9,
+            )
+            self.assertIn(status, (401, 403))
 
     def test_another_player_only_reaches_their_own_collection(self):
         for who, name in (("another player", None), ("a Friend", "Luis")):
