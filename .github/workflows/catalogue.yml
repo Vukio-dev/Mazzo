@@ -28,6 +28,7 @@ jobs:
       - name: Download the published Catalogue
         # Storage answers 400 for a missing file and puts the real status in the body. Any other
         # error has to stop the job: publishing without the previous file loses retired Printings.
+        # For the same reason, only a run started by hand may publish the first file.
         run: |
           status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' \
             -H "apikey: $SUPABASE_SECRET_KEY" "$STORAGE/object/catalogue/catalogue.json")
@@ -36,6 +37,7 @@ jobs:
           else
             cat response.json
             jq -e '.statusCode == "404"' response.json
+            [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]
             if jq -e '.code == "NoSuchBucket"' response.json; then
               curl -sS --fail-with-body -H "apikey: $SUPABASE_SECRET_KEY" \
                 --json '{"id": "catalogue", "name": "catalogue", "public": true}' "$STORAGE/bucket"
