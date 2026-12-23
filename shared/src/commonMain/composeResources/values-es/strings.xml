@@ -26,6 +26,15 @@
     <string name="one_less">Una menos</string>
     <string name="one_more">Una más</string>
     <string name="choose_versions_first">Elige las versiones que faltan antes de añadir.</string>
+    <string name="wrong_card">No es esta carta</string>
+    <string name="which_card">¿Qué carta es?</string>
+    <string name="instead_of">En lugar de %1$s · %2$s</string>
+    <string name="use_this_card">Usar esta carta</string>
+    <string name="back_to_camera">Volver a la cámara</string>
+    <string name="cancel">Cancelar</string>
+    <string name="how_to_scan">Enseña las cartas de una en una y espera al destello.</string>
+    <string name="card_counted">En la bandeja: %1$s · %2$s</string>
+    <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
     <string name="add_version">Añadir otra versión</string>
     <string name="show_versions">Mostrar versiones</string>

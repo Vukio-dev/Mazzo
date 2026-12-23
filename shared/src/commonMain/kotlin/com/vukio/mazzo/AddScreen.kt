@@ -1,6 +1,10 @@
 package com.vukio.mazzo
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,18 +49,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_to_collection
 import com.vukio.mazzo.resources.after_adding
+import com.vukio.mazzo.resources.back_to_camera
+import com.vukio.mazzo.resources.cancel
+import com.vukio.mazzo.resources.card_counted
+import com.vukio.mazzo.resources.card_not_recognised
 import com.vukio.mazzo.resources.change_version
 import com.vukio.mazzo.resources.choose_version
 import com.vukio.mazzo.resources.choose_versions_first
@@ -64,7 +83,9 @@ import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.complete_playset
 import com.vukio.mazzo.resources.copies_of_this_version
 import com.vukio.mazzo.resources.discard
+import com.vukio.mazzo.resources.how_to_scan
 import com.vukio.mazzo.resources.in_tray
+import com.vukio.mazzo.resources.instead_of
 import com.vukio.mazzo.resources.lower_to_split
 import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.name_or_number
@@ -74,12 +95,16 @@ import com.vukio.mazzo.resources.one_less
 import com.vukio.mazzo.resources.one_more
 import com.vukio.mazzo.resources.put_in_tray
 import com.vukio.mazzo.resources.tray
+import com.vukio.mazzo.resources.use_this_card
 import com.vukio.mazzo.resources.versions
+import com.vukio.mazzo.resources.which_card
 import com.vukio.mazzo.resources.which_version
+import com.vukio.mazzo.resources.wrong_card
+import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The search and, while nothing is typed, the tray. */
+/** The camera, where the phone can scan, and the tray. Typing hides the camera and shows the search. */
 @Composable
 fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -92,13 +117,48 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     val listState = rememberLazyListState()
     LaunchedEffect(results) { listState.scrollToItem(0) }
 
+    val scanner = rememberScanner()
+    var isTyping by rememberSaveable { mutableStateOf(false) }
+    // Saved with the search, so that rotating the phone does not turn replacing a card into adding one.
+    var replacing by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    val wrong = tray.find { it.key == replacing }
+    val searchFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    fun stopTyping() {
+        focus.clearFocus()
+        query = ""
+        replacing = null
+        isTyping = false
+    }
+    val canStopTyping = wrong != null || (scanner != null && isTyping)
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = canStopTyping,
+        onBackCompleted = ::stopTyping,
+    )
+
     Column(Modifier.fillMaxSize().padding(padding)) {
         IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
             Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
         }
-        PageTitle(stringResource(Res.string.add_cards))
-        SearchField(query, onQuery = { query = it })
-        LazyColumn(Modifier.fillMaxSize(), listState) {
+        PageTitle(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card))
+        if (wrong != null) SecondaryText(stringResource(Res.string.instead_of, wrong.card.name, wrong.card.number))
+        if (scanner != null && !isTyping) ScannerView(scanner, mazzo, Modifier.weight(1f))
+        SearchField(
+            query,
+            onQuery = { query = it },
+            Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
+        )
+        if (canStopTyping) {
+            TextButton(
+                ::stopTyping,
+                Modifier.padding(horizontal = 8.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            ) {
+                Text(stringResource(if (scanner == null) Res.string.cancel else Res.string.back_to_camera))
+            }
+        }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), listState) {
             if (query.isNotBlank()) {
                 if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
                 items(results.orEmpty(), key = { it.printing.key }) { printing ->
@@ -106,9 +166,18 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                         printing,
                         inTray = tray.find { it.printing == printing.printing }?.quantity ?: 0,
                         mazzo,
+                        onClickLabel = stringResource(if (wrong == null) Res.string.put_in_tray else Res.string.use_this_card),
+                        onClick = {
+                            if (wrong == null) {
+                                mazzo.putInTray(printing)
+                            } else {
+                                mazzo.replace(wrong, printing)
+                                stopTyping()
+                            }
+                        },
                     )
                 }
-            } else if (tray.isNotEmpty()) {
+            } else if (tray.isNotEmpty() && wrong == null) {
                 item {
                     Text(
                         stringResource(Res.string.tray),
@@ -118,7 +187,15 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                     )
                 }
                 items(tray, key = { it.key.toString() }) { row ->
-                    WaitingRow(row, mazzo, onChoose = { choosing = row.key })
+                    WaitingRow(
+                        row,
+                        mazzo,
+                        onChoose = { choosing = row.key },
+                        onWrong = {
+                            replacing = row.key
+                            searchFocus.requestFocus()
+                        },
+                    )
                 }
             }
         }
@@ -128,16 +205,55 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     }
 }
 
+/** What the camera sees, with a flash and a vibration on each card that goes to the tray. */
+@Composable
+private fun ScannerView(scanner: Scanner, mazzo: Mazzo, modifier: Modifier) {
+    var last by remember { mutableStateOf<Card?>(null) }
+    val isUnreadable by mazzo.isUnreadable.collectAsState()
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(scanner) {
+        mazzo.counted.collectLatest { card ->
+            last = card
+            scanner.vibrate()
+            flash.snapTo(0.8f)
+            flash.animateTo(0f, tween(400))
+        }
+    }
+    val flashColor = MaterialTheme.colorScheme.primary
+    Box(modifier.fillMaxWidth().clipToBounds()) {
+        scanner.Camera(mazzo::read, Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            drawRect(flashColor, alpha = flash.value)
+        })
+        val card = last
+        Text(
+            when {
+                isUnreadable -> stringResource(Res.string.card_not_recognised)
+                card != null -> stringResource(Res.string.card_counted, card.name, card.number)
+                else -> stringResource(Res.string.how_to_scan)
+            },
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(12.dp)
+                .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
 val Printing.key get() = "$language/$id"
 private val TrayRow.key get() = listOf(card.number, printing?.language.orEmpty(), printing?.id.orEmpty())
 
 @Composable
-fun SearchField(query: String, onQuery: (String) -> Unit) {
+fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
     val background = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     TextField(
         value = query,
         onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
         label = { Text(stringResource(Res.string.name_or_number)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
@@ -154,7 +270,7 @@ fun SearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo) {
+private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo, onClickLabel: String, onClick: () -> Unit) {
     val (card, printing) = cardPrinting
     val inTrayLabel = stringResource(Res.string.in_tray, inTray)
     CardRow(
@@ -162,8 +278,8 @@ private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo) {
         details = "${printing.id} · ${printing.details}",
         picture = cardPrinting,
         onEnlarge = mazzo::enlarge,
-        onClickLabel = stringResource(Res.string.put_in_tray),
-        onClick = { mazzo.putInTray(cardPrinting) },
+        onClickLabel = onClickLabel,
+        onClick = onClick,
     ) {
         if (inTray > 0) RowNumber("$inTray", Modifier.semantics { contentDescription = inTrayLabel })
     }
@@ -176,7 +292,7 @@ private val wordStart = Regex("(?<=[a-z])(?=[A-Z])")
 
 /** A row of the tray, to check and correct before adding it. */
 @Composable
-private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit) {
+private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong: () -> Unit) {
     val printings = row.printings.size
     CardRow(
         name = row.card.name,
@@ -208,6 +324,7 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit) {
                 if (row.lacking > 0) {
                     RowButton(stringResource(Res.string.complete_playset, row.lacking)) { mazzo.completePlayset(row) }
                 }
+                RowButton(stringResource(Res.string.wrong_card), onWrong)
             }
         },
     ) {

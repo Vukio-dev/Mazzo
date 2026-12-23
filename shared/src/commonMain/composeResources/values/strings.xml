@@ -26,6 +26,15 @@
     <string name="one_less">One less</string>
     <string name="one_more">One more</string>
     <string name="choose_versions_first">Choose the missing versions before adding.</string>
+    <string name="wrong_card">Wrong card</string>
+    <string name="which_card">Which card is it?</string>
+    <string name="instead_of">Instead of %1$s · %2$s</string>
+    <string name="use_this_card">Use this card</string>
+    <string name="back_to_camera">Back to camera</string>
+    <string name="cancel">Cancel</string>
+    <string name="how_to_scan">Show one card at a time and wait for the flash.</string>
+    <string name="card_counted">In the tray: %1$s · %2$s</string>
+    <string name="card_not_recognised">This card is not recognised. Tilt it, or type it below.</string>
     <string name="undo">Undo</string>
     <string name="add_version">Add another version</string>
     <string name="show_versions">Show versions</string>

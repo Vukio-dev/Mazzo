@@ -214,7 +214,11 @@ kotlin {
             api(libs.kotlinx.coroutines.core)
         }
         androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.camera.camera2)
+            implementation(libs.androidx.camera.view)
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.mlkit.text.recognition)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
