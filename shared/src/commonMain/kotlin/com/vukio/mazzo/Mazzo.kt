@@ -262,9 +262,14 @@ class Mazzo(
 
     /** Starts recording a Trade with [friend], who gives a Copy of [printing] if there is one. */
     fun startTrade(friend: Friend, printing: Printing? = null) {
-        val empty = TradeEntries(friend.player)
-        entries.value = if (printing == null) empty else empty.change(isGiven = false, printing, 1)
-        open(OpenTrade(friend.player))
+        startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })))
+    }
+
+    /** What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. */
+    fun startTrade(asked: AskedCopies) {
+        val player = asked.friend.player
+        entries.value = asked.copies.fold(TradeEntries(player)) { all, (printing, quantity) -> all.change(isGiven = false, printing, quantity) }
+        open(OpenTrade(player))
     }
 
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
@@ -328,9 +333,12 @@ class Mazzo(
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, String>>())
 
+    private val holdings =
+        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
+
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =
-        combine(catalogue, database.decks().decks(), database.copies().owned(), takenFromDecks, now, Catalogue::decks)
+        combine(catalogue, database.decks().decks(), holdings, takenFromDecks, now, Catalogue::decks)
             .stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
@@ -338,8 +346,8 @@ class Mazzo(
      * Leader, those that would not be Legal in it are there only [withIllegal].
      */
     fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
-        combine(catalogue, database.decks().decks(), database.copies().owned(), now) { catalogue, decks, owned, now ->
-            catalogue.searchForDeck(query, withIllegal, deck, decks, owned, now)
+        combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
+            catalogue.searchForDeck(query, withIllegal, deck, decks, holdings, now)
         }.flowOn(Dispatchers.Default)
 
     /** Creates an empty Deck and opens it, unless [name] is blank. */
@@ -380,6 +388,24 @@ class Mazzo(
     fun takeFromDeck(deck: String, card: Card) {
         takenFromDecks.update { it + (deck to card.number) }
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
+    }
+
+    /** Asks the Friend [to] for what a Deck asks another one for in [row]. Only for that Card and in that Deck. */
+    fun switchFriend(deck: String, row: AskedCard, to: Friend) {
+        // The rest who are asked for the Card stay, or else one of them could leave instead.
+        val others = row.row.asked.map { it.friend } - row.copies.friend
+        val friends = (listOf(to) + others).map { it.player }.distinct()
+        scope.launch { database.decks().chooseFriends(deck, row.row.card.number, friends) }
+    }
+
+    /** Stops counting on a [friend] for a [card] of a Deck. Another Friend may cover it. */
+    fun buyInstead(deck: String, card: Card, friend: Friend) = refuse(deck, card, friend, isRefused = true)
+
+    /** Undoes [buyInstead]. */
+    fun askAgain(deck: String, card: Card, friend: Friend) = refuse(deck, card, friend, isRefused = false)
+
+    private fun refuse(deck: String, card: Card, friend: Friend, isRefused: Boolean) {
+        scope.launch { database.decks().refuseFriend(deck, card.number, friend.player, isRefused) }
     }
 
     /**

@@ -1,0 +1,282 @@
+package com.vukio.mazzo
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+/** What Friends can cover of a Deck, at the app seam, with a simulated server. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class FriendsInDeckTest {
+    private val server = SimulatedServer()
+
+    @Test
+    fun ownedCopiesCountFirstThenFriendsThenBuy() = deckTest("Ana", "Luis") { eva, (ana, luis) ->
+        own(eva, "OP01-016" to 1)
+        give(ana, "OP01-016_p1" to 1)
+        give(luis, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 4)
+
+        assertEquals(listOf("OP01-016: 1 · Ana 1 · Luis 1 · Buy 1"), sources(eva))
+        assertEquals(sources(eva), eva.searchForDeck(deck, "nami").first().map { it.asText() })
+        assertEquals("1x Nami (OP01-016)", decks(eva).single().shoppingText)
+        // The Deck still lacks them all.
+        assertEquals(3, decks(eva).single().missing)
+    }
+
+    @Test
+    fun theFewestFriendsAreAskedAcrossTheWholeDeck() = deckTest("Ana", "Bea", "Cleo") { eva, (ana, bea, cleo) ->
+        // Ana has the most Cards, but with her all three would be needed.
+        give(ana, "OP01-016" to 1, "OP01-025" to 1, "OP02-024" to 1, "OP02-068" to 1)
+        give(bea, "OP01-016" to 1, "OP01-025" to 1, "OP01-040" to 1)
+        give(cleo, "OP02-024" to 1, "OP02-068" to 1, "OP02-108" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1, "OP01-025" to 1, "OP01-040" to 1, "OP02-024" to 1, "OP02-068" to 1, "OP02-108" to 1)
+
+        assertEquals(
+            listOf(
+                "OP01-016: 0 · Bea 1 · Buy 0", "OP01-025: 0 · Bea 1 · Buy 0", "OP01-040: 0 · Bea 1 · Buy 0",
+                "OP02-024: 0 · Cleo 1 · Buy 0", "OP02-068: 0 · Cleo 1 · Buy 0", "OP02-108: 0 · Cleo 1 · Buy 0",
+            ),
+            sources(eva),
+        )
+    }
+
+    @Test
+    fun askingFewerFriendsNeverMeansBuyingMore() = deckTest("Ana", "Bea", "Cleo") { eva, (ana, bea, cleo) ->
+        give(ana, "OP01-016" to 1, "OP01-025" to 1)
+        give(bea, "OP01-016" to 3)
+        give(cleo, "OP01-025" to 4)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 4, "OP01-025" to 4)
+
+        // Ana is needed for one Card, but not for the other.
+        assertEquals(listOf("OP01-016: 0 · Bea 3 · Ana 1 · Buy 0", "OP01-025: 0 · Cleo 4 · Buy 0"), sources(eva))
+    }
+
+    @Test
+    fun tappingAnotherFriendOfARowSwitchesToThem() = deckTest("Ana", "Bea", "Cleo") { eva, friends ->
+        friends.forEach { give(it, "OP01-016" to 1) }
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 2)
+        assertEquals(listOf("Ana: 1x Nami (OP01-016), or Cleo", "Bea: 1x Nami (OP01-016), or Cleo"), toAsk(eva))
+
+        switch(eva, "Ana", to = "Cleo")
+        // Bea stays, because the player did not touch her row.
+        assertEquals(listOf("Bea: 1x Nami (OP01-016), or Ana", "Cleo: 1x Nami (OP01-016), or Ana"), toAsk(eva))
+
+        switch(eva, "Bea", to = "Ana")
+        assertEquals(listOf("Ana: 1x Nami (OP01-016), or Bea", "Cleo: 1x Nami (OP01-016), or Bea"), toAsk(eva))
+    }
+
+    @Test
+    fun aFriendChosenForACardIsAskedForOthersTooIfThatMeansFewerFriends() = deckTest("Ana", "Bea") { eva, friends ->
+        friends.forEach { give(it, "OP01-016" to 1, "OP01-025" to 1) }
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1, "OP01-025" to 1)
+        assertEquals(listOf("Ana: 1x Nami (OP01-016), or Bea; 1x Roronoa Zoro (OP01-025), or Bea"), toAsk(eva))
+
+        switch(eva, "Ana", to = "Bea")
+
+        assertEquals(listOf("Bea: 1x Nami (OP01-016), or Ana; 1x Roronoa Zoro (OP01-025), or Ana"), toAsk(eva))
+    }
+
+    @Test
+    fun aFriendWithFewerCopiesCoversThoseAndTheRestStays() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        give(ana, "OP01-016" to 3)
+        give(bea, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 3)
+
+        switch(eva, "Ana", to = "Bea")
+
+        assertEquals(listOf("OP01-016: 0 · Bea 1 · Ana 2 · Buy 0"), sources(eva))
+    }
+
+    @Test
+    fun buyInsteadStopsCountingOnThatFriendForThatCardUntilItIsUndone() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        give(ana, "OP01-016" to 1, "OP01-025" to 1)
+        give(bea, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1, "OP01-025" to 1)
+        val nami = decks(eva).single().main.first().card
+
+        // Bea can still cover it, and Ana the other Card.
+        eva.buyInstead(deck, nami, friend(eva, "Ana"))
+        assertEquals(listOf("OP01-016: 0 · Bea 1 · Buy 0", "OP01-025: 0 · Ana 1 · Buy 0"), sources(eva))
+        eva.buyInstead(deck, nami, friend(eva, "Bea"))
+        assertEquals("OP01-016: 0 · Buy 1", sources(eva).first())
+        // Whom the row offers to ask again.
+        assertEquals(listOf("Ana", "Bea"), decks(eva).single().toBuy.single().otherFriends.map { it.name })
+
+        eva.askAgain(deck, nami, friend(eva, "Bea"))
+        assertEquals("OP01-016: 0 · Bea 1 · Buy 0", sources(eva).first())
+        // Switching to someone counts on them again too.
+        switch(eva, "Bea", to = "Ana")
+        assertEquals("OP01-016: 0 · Ana 1 · Buy 0", sources(eva).first())
+    }
+
+    @Test
+    fun undoingBuyInsteadKeepsTheFriendThatWasChosen() = deckTest("Ana", "Bea") { eva, friends ->
+        friends.forEach { give(it, "OP01-016" to 1) }
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1)
+        val nami = decks(eva).single().main.single().card
+        switch(eva, "Ana", to = "Bea")
+
+        eva.buyInstead(deck, nami, friend(eva, "Bea"))
+        eva.askAgain(deck, nami, friend(eva, "Bea"))
+
+        assertEquals(listOf("OP01-016: 0 · Bea 1 · Buy 0"), sources(eva))
+    }
+
+    @Test
+    fun theChoicesSyncWithTheirDeckAndOnlyThatOne() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        listOf(ana, bea).forEach { give(it, "OP01-016" to 1, "OP01-025" to 1) }
+        val deck = create(eva, "Zoro")
+        val other = create(eva, "Another")
+        listOf(deck, other).forEach { put(eva, it, "OP01-016" to 1, "OP01-025" to 1) }
+        val (nami, zoro) = decks(eva).first().main.map { it.card }
+        eva.sync()
+        runCurrent()
+        val row = decks(eva).single { it.id == deck }.toAsk.single().cards.first()
+        eva.switchFriend(deck, row, friend(eva, "Bea"))
+        listOf("Ana", "Bea").forEach { eva.buyInstead(deck, zoro, friend(eva, it)) }
+        runCurrent()
+        eva.sync()
+
+        val database = testDatabase()
+        val tablet = signedIn(database, "Eva", server.device())
+
+        for (phone in listOf(eva, tablet)) {
+            assertEquals(
+                listOf(
+                    "OP01-016: 0 · Ana 1 · Buy 0", "OP01-025: 0 · Ana 1 · Buy 0",
+                    "OP01-016: 0 · Bea 1 · Buy 0", "OP01-025: 0 · Buy 1",
+                ),
+                decks(phone).flatMap { it.main }.map { it.asText() },
+            )
+        }
+        // From the other phone back to this one.
+        tablet.buyInstead(deck, nami, friend(tablet, "Bea"))
+        runCurrent()
+        tablet.sync()
+        eva.sync()
+        assertEquals("OP01-016: 0 · Ana 1 · Buy 0", decks(eva).last().main.first().asText())
+        // Friends get no Deck, and so none of its choices.
+        ana.sync()
+        assertEquals(emptyList(), decks(ana))
+        database.close()
+    }
+
+    @Test
+    fun whatAFormerFriendCoveredMovesAndTheChoicesWorkAgainIfTheyReturn() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        listOf(ana, bea).forEach { give(it, "OP01-016" to 1) }
+        give(bea, "OP01-025" to 1, "OP02-024" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1, "OP01-025" to 1, "OP02-024" to 1)
+        // Ana by default would need two Friends, so what puts her here is the choice.
+        assertEquals("OP01-016: 0 · Bea 1 · Buy 0", sources(eva).first())
+        switch(eva, "Bea", to = "Ana")
+        eva.buyInstead(deck, decks(eva).single().main.last().card, friend(eva, "Bea"))
+        val chosen = listOf("OP01-016: 0 · Ana 1 · Buy 0", "OP01-025: 0 · Bea 1 · Buy 0", "OP02-024: 0 · Buy 1")
+        assertEquals(chosen, sources(eva))
+
+        listOf("Ana", "Bea").forEach { eva.endFriendship(friend(eva, it)) }
+        assertEquals(listOf("OP01-016: 0 · Buy 1", "OP01-025: 0 · Buy 1", "OP02-024: 0 · Buy 1"), sources(eva))
+        assertEquals(emptyList(), decks(eva).single().toBuy.flatMap { it.otherFriends })
+
+        befriend(eva, bea)
+        assertEquals(listOf("OP01-016: 0 · Bea 1 · Buy 0") + chosen.drop(1), sources(eva))
+        befriend(eva, ana)
+        assertEquals(chosen, sources(eva))
+    }
+
+    @Test
+    fun gotItOpensATradeWithTheFriendAndTheirCopiesFilledIn() = deckTest("Ana") { eva, (ana) ->
+        give(ana, "OP01-016" to 1, "OP01-016_p1" to 3)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 3)
+        eva.sync()
+
+        eva.startTrade(decks(eva).single().toAsk.single().cards.single().copies)
+        runCurrent()
+
+        val draft = eva.tradeDraft.value!!
+        assertEquals("Ana", draft.friend.name)
+        assertEquals(listOf("OP01-016 x1", "OP01-016_p1 x2"), draft.received.map { "${it.printing.id} x${it.quantity}" })
+        assertEquals(emptyList(), draft.given)
+
+        eva.recordTrade()
+        assertEquals(listOf("OP01-016: 3 · Buy 0"), sources(eva))
+        assertEquals(OpenDeck(deck), eva.navigation.value.screen)
+    }
+
+    @Test
+    fun withoutAConnectionTheFriendsCountAsLastDownloaded() = deckTest("Ana") { eva, (ana) ->
+        give(ana, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 2)
+        eva.sync()
+        runCurrent()
+        val updated = friend(eva, "Ana").updated
+
+        server.isReachable = false
+
+        assertEquals(listOf("OP01-016: 0 · Ana 1 · Buy 1"), sources(eva))
+        assertEquals(updated, decks(eva).single().toAsk.single().friend.updated)
+    }
+
+    private fun friend(eva: Mazzo, name: String) = eva.friendList.value.single { it.name == name }
+
+    /** Taps [to] on the first row of the Friend [from]. */
+    private fun TestScope.switch(eva: Mazzo, from: String, to: String) {
+        val deck = decks(eva).single()
+        eva.switchFriend(deck.id, deck.toAsk.single { it.friend.name == from }.cards.first(), friend(eva, to))
+        runCurrent()
+    }
+
+    /** The section of each Friend, as its shared text and, for each row, the others who have the Card. */
+    private suspend fun TestScope.toAsk(eva: Mazzo): List<String> {
+        eva.sync()
+        return decks(eva).single().toAsk.map { section ->
+            val rows = section.text.lines().zip(section.cards) { line, row -> "$line, or ${row.others.joinToString { it.name }}" }
+            "${section.friend.name}: ${rows.joinToString("; ")}"
+        }
+    }
+
+    /** Eva with a phone and a Friend with each of the [names]. */
+    private fun deckTest(vararg names: String, test: suspend TestScope.(Mazzo, List<Mazzo>) -> Unit) = runTest {
+        val databases = List(names.size + 1) { testDatabase() }
+        val eva = signedIn(databases.first(), "Eva", server.device())
+        val friends = databases.drop(1).zip(names) { database, name -> signedIn(database, name, server.device()) }
+        friends.forEach { befriend(eva, it) }
+        test(eva, friends)
+        databases.forEach { it.close() }
+    }
+
+    private suspend fun TestScope.befriend(eva: Mazzo, other: Mazzo) {
+        other.requestFriend(eva.friends.value!!.code)
+        eva.requestFriend(other.friends.value!!.code)
+        runCurrent()
+    }
+
+    /** What a Friend adds to their Collection, which Eva gets with her next sync. */
+    private suspend fun TestScope.give(friend: Mazzo, vararg quantities: Pair<String, Int>) {
+        own(friend, *quantities)
+        friend.sync()
+    }
+
+    /** Every Card of the only Deck, as `OP01-016: 1 · Ana 1 · Buy 1`. */
+    private suspend fun TestScope.sources(eva: Mazzo): List<String> {
+        eva.sync()
+        return decks(eva).single().let { it.leaderRows + it.main }.map { it.asText() }
+    }
+
+    private fun DeckCard.asText() =
+        (listOf("${card.number}: $owned") + asked.map { "${it.friend.name} ${it.quantity}" } + "Buy $toBuy").joinToString(" · ")
+}

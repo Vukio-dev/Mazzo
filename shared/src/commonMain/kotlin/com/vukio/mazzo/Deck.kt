@@ -21,9 +21,31 @@ data class DeckCard(
     val printings: List<Printing>,
     /** What is wrong with it in the Deck or, if it has no Copies there, what would be with one. */
     val problems: List<DeckProblem>,
+    /** The Friends that the Deck counts on for the Copies that the player lacks. */
+    val asked: List<AskedCopies>,
+    /** Those who have more Copies than they are asked for. While there are some [toBuy], only those the player does not count on. */
+    val otherFriends: List<Friend>,
 ) {
     val missing = (quantity - owned).coerceAtLeast(0)
+
+    /** The [missing] Copies that no Friend covers. */
+    val toBuy = missing - asked.sumOf { it.quantity }
 }
+
+/** What a Deck asks a [friend] for. */
+data class FriendToAsk(val friend: Friend, val cards: List<AskedCard>) {
+    /** To send in any chat. */
+    val text get() = cards.joinToString("\n") { shoppingLine(it.copies.quantity, it.row.card) }
+}
+
+/** The part of a [row] that a Friend covers with their [copies]. */
+data class AskedCard(val row: DeckCard, val copies: AskedCopies) {
+    /** The other Friends that the player can switch to. */
+    val others = row.otherFriends.filter { it.player != copies.friend.player }
+}
+
+/** Such as `2x Nico Robin (OP01-017)`. */
+private fun shoppingLine(copies: Int, card: Card) = "${copies}x ${card.name} (${card.number})"
 
 data class Deck(
     val id: String,
@@ -50,17 +72,22 @@ data class Deck(
     /** Copies that the player lacks, Leader included. */
     val missing = cards.sumOf { it.missing }
 
-    /** The Cards that the player lacks Copies of, the Leader first. */
-    val toBuy = (leaderRows + main).filter { it.missing > 0 }
+    /** What to ask each Friend for, by their name and with the Leader first. */
+    val toAsk = (leaderRows + main).flatMap { row -> row.asked.map { AskedCard(row, it) } }
+        .groupBy { it.copies.friend }.map { (friend, cards) -> FriendToAsk(friend, cards) }
+        .sortedBy { it.friend.name.lowercase() }
+
+    /** The Cards with Copies that neither the player nor their Friends have, the Leader first. */
+    val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
 
     /** What buying the Copies in [toBuy] costs with these [prices], by number, or null if none of its Cards has one. */
     fun buyTotal(prices: Map<String, Int?>): BuyTotal? {
-        val costs = toBuy.mapNotNull { row -> prices[row.card.number]?.let { it * row.missing } }
+        val costs = toBuy.mapNotNull { row -> prices[row.card.number]?.let { it * row.toBuy } }
         return if (costs.isEmpty()) null else BuyTotal(costs.sum(), toBuy.size - costs.size)
     }
 
-    /** [toBuy] to send in any chat, with lines such as `2x Nico Robin (OP01-017)`. */
-    val shoppingText get() = toBuy.joinToString("\n") { "${it.missing}x ${it.card.name} (${it.card.number})" }
+    /** [toBuy] to send in any chat. */
+    val shoppingText get() = toBuy.joinToString("\n") { shoppingLine(it.toBuy, it.card) }
 
     /** How far Main is from finished, such as `32/50`. */
     val counter = "${main.sumOf { it.quantity }}/${Section.Main.size}"

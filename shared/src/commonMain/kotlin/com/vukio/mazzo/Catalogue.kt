@@ -303,22 +303,23 @@ class Catalogue(
      * The [saved] Decks as the screens show them, with the rules of [now]. The Cards in [kept], by Deck, are there even
      * without Copies.
      */
-    fun decks(
+    internal fun decks(
         saved: List<SavedDeckWithCards>,
-        owned: List<OwnedPrinting>,
+        holdings: Holdings,
         kept: Set<Pair<String, String>>,
         now: Instant,
-    ): List<Deck> {
-        val copies = ownedCopies(owned)
-        return saved.map { (deck, deckCards) ->
+    ): List<Deck> =
+        saved.map { open ->
+            val (deck, deckCards) = open
+            val sources = sources(open, holdings)
             val keptCards = kept.filter { it.first == deck.id }.map { it.second } - deckCards.map { it.card }.toSet()
             val quantities = quantities(deckCards)
             val problems = checker.problems(quantities, deck.format, now)
             val rows = deckCards.mapNotNull { row ->
                 cardsByNumber[row.card]?.let { card ->
-                    deckCard(card, row.section, deck.id, saved, copies, problems.filter { it.card == card })
+                    deckCard(card, row.section, deck.id, saved, holdings, sources, problems.filter { it.card == card })
                 }
-            } + keptCards.mapNotNull { cardsByNumber[it] }.map { deckCard(it, it.section, deck.id, saved, copies, emptyList()) }
+            } + keptCards.mapNotNull { cardsByNumber[it] }.map { deckCard(it, it.section, deck.id, saved, holdings, sources, emptyList()) }
             Deck(
                 deck.id,
                 deck.name,
@@ -329,7 +330,16 @@ class Catalogue(
                 leaderRule = quantities.keys.find { it.section == Section.Leader && checker.hasOwnRule(it) }?.effect,
             )
         }
-    }
+
+    private fun sources(deck: SavedDeckWithCards, holdings: Holdings) =
+        sources(deck.cards.associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }, holdings.friends, deck.choices)
+
+    /** What the player has [owned] and what their [friends] have, to build Decks. */
+    internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>) =
+        Holdings(ownedCopies(owned), friends.map { (friend, copies) ->
+            val cards = ownedCards(copies.map { OwnedPrinting(it.language, it.printing, it.quantity) })
+            FriendCards(friend, cards.associate { it.card.number to it.copiesByPrinting })
+        })
 
     /** By number. Without the Cards that this Catalogue does not know. */
     private fun quantities(deckCards: List<SavedDeckCard>) =
@@ -339,23 +349,23 @@ class Catalogue(
      * The Cards that [query] finds, as they are in [deck], which is one of the [saved]. Once it has a Leader, those that
      * would not be Legal in it are there only [withIllegal].
      */
-    fun searchForDeck(
+    internal fun searchForDeck(
         query: String,
         withIllegal: Boolean,
         deck: String,
         saved: List<SavedDeckWithCards>,
-        owned: List<OwnedPrinting>,
+        holdings: Holdings,
         now: Instant,
     ): List<DeckCard> {
-        val copies = ownedCopies(owned)
         val open = saved.find { it.deck.id == deck } ?: return emptyList()
+        val sources = sources(open, holdings)
         val quantities = quantities(open.cards)
         val hasLeader = quantities.keys.any { it.section == Section.Leader }
         fun problems(card: Card, quantity: Int) = checker.problems(card, quantity, quantities.keys, open.deck.format, now)
         return search(query).map { it.card }.distinct()
             // With one Copy, so that a Card does not go when the player puts too many.
             .filter { withIllegal || !hasLeader || problems(it, 1).isEmpty() }
-            .map { deckCard(it, it.section, deck, saved, copies, problems(it, quantities[it] ?: 1)) }
+            .map { deckCard(it, it.section, deck, saved, holdings, sources, problems(it, quantities[it] ?: 1)) }
     }
 
     private fun deckCard(
@@ -363,16 +373,18 @@ class Catalogue(
         section: Section,
         deck: String,
         saved: List<SavedDeckWithCards>,
-        ownedCopies: Map<String, Int>,
+        holdings: Holdings,
+        sources: Map<String, Sources>,
         problems: List<DeckProblem>,
     ): DeckCard {
         val quantities = saved.associate { it.deck to it.cards.filter { row -> row.card == card.number }.sumOf { row -> row.quantity } }
         val quantity = quantities.entries.find { it.key.id == deck }?.value ?: 0
-        val owned = ownedCopies[card.number] ?: 0
+        val owned = holdings.owned[card.number] ?: 0
         val others = quantities.filter { (other, needed) -> other.id != deck && needed > 0 }.keys.map { it.name }
         val isShort = quantity > 0 && quantities.values.sum() > owned
         val alsoIn = if (isShort) others else emptyList()
-        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems)
+        val (asked, otherFriends) = (sources[card.number] ?: Sources()).let { it.asked to it.others }
+        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems, asked, otherFriends)
     }
 
     private fun picture(card: Card) =

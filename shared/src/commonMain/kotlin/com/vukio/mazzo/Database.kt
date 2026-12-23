@@ -92,17 +92,39 @@ data class SavedDeck(@PrimaryKey val id: String, val name: String, val format: F
 @Entity(tableName = "deck_cards", primaryKeys = ["deck", "section", "card"])
 data class SavedDeckCard(val deck: String, val section: Section, val card: String, val quantity: Int)
 
+/** What the player says about asking a [friend] for a [card] of a [deck]. It stays when the friendship ends, in case it returns. */
+@Entity(tableName = "deck_choices", primaryKeys = ["deck", "card", "friend"])
+data class SavedDeckChoice(
+    val deck: String,
+    val card: String,
+    val friend: String,
+    /** The first one is asked first, and all of them before anyone else. Null if the player has not chosen this one. */
+    val place: Int?,
+    /** Whether the player prefers to buy what this Friend would cover. */
+    val isRefused: Boolean,
+)
+
 data class SavedDeckWithCards(
     @Embedded val deck: SavedDeck,
     @Relation(parentColumns = ["id"], entityColumns = ["deck"]) val cards: List<SavedDeckCard>,
+    @Relation(parentColumns = ["id"], entityColumns = ["deck"]) val choices: List<SavedDeckChoice>,
 )
 
 /** A whole Deck as it travels to the server and back. */
 @Serializable
-data class DeckContent(val name: String, val format: Format, val cards: List<DeckContentCard>)
+data class DeckContent(
+    val name: String,
+    val format: Format,
+    val cards: List<DeckContentCard>,
+    /** Not in the Decks saved before there were any. */
+    val choices: List<DeckContentChoice> = emptyList(),
+)
 
 @Serializable
 data class DeckContentCard(val section: Section, val card: String, val quantity: Int)
+
+@Serializable
+data class DeckContentChoice(val card: String, val friend: String, val place: Int?, val isRefused: Boolean)
 
 /** What a [deck] is after a change, or null if it was deleted. The [id] of the change lets it count only once. */
 @Serializable
@@ -122,6 +144,11 @@ data class Friend(
 /** How many Copies of a Printing a [friend] owns. */
 @Entity(tableName = "friend_owned", primaryKeys = ["friend", "language", "printing"])
 data class FriendCopies(val friend: String, val language: String, val printing: String, val quantity: Int)
+
+data class FriendWithCopies(
+    @Embedded val friend: Friend,
+    @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val copies: List<FriendCopies>,
+)
 
 /** A request between the player and another [player], as the server last said. */
 @Entity(tableName = "requests")
@@ -398,6 +425,21 @@ interface DecksDao {
         markChanged(deck)
     }
 
+    /** Asks these [friends], in order, for a [card] before any other. They take the place of those chosen before. */
+    @Transaction
+    suspend fun chooseFriends(deck: String, card: String, friends: List<String>) {
+        clearPlaces(deck, card)
+        saveChoices(friends.mapIndexed { place, friend -> SavedDeckChoice(deck, card, friend, place, isRefused = false) })
+        markChanged(deck)
+    }
+
+    /** Stops counting on a [friend] for a [card], or counts on them again as before. */
+    @Transaction
+    suspend fun refuseFriend(deck: String, card: String, friend: String, isRefused: Boolean) {
+        setRefused(deck, card, friend, isRefused)
+        markChanged(deck)
+    }
+
     /** Apart from an account it does nothing, because joining it sends every Deck. */
     @Transaction
     suspend fun markChanged(deck: String) {
@@ -437,6 +479,20 @@ interface DecksDao {
     @Insert
     suspend fun saveCards(cards: List<SavedDeckCard>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveChoices(choices: List<SavedDeckChoice>)
+
+    @Query("UPDATE deck_choices SET place = NULL WHERE deck = :deck AND card = :card")
+    suspend fun clearPlaces(deck: String, card: String)
+
+    @Query(
+        """
+        INSERT INTO deck_choices (deck, card, friend, place, isRefused) VALUES (:deck, :card, :friend, NULL, :isRefused)
+        ON CONFLICT (deck, card, friend) DO UPDATE SET isRefused = excluded.isRefused
+        """
+    )
+    suspend fun setRefused(deck: String, card: String, friend: String, isRefused: Boolean)
+
     @Query("UPDATE decks SET name = :name WHERE id = :deck")
     suspend fun setName(deck: String, name: String)
 
@@ -447,6 +503,7 @@ interface DecksDao {
     @Transaction
     suspend fun removeFromPhone(deck: String) {
         Section.entries.forEach { clear(deck, it) }
+        deleteChoices(deck)
         deleteDeck(deck)
     }
 
@@ -455,6 +512,12 @@ interface DecksDao {
 
     @Query("DELETE FROM deck_cards")
     suspend fun clearDeckCards()
+
+    @Query("DELETE FROM deck_choices")
+    suspend fun clearDeckChoices()
+
+    @Query("DELETE FROM deck_choices WHERE deck = :deck")
+    suspend fun deleteChoices(deck: String)
 
     @Query("DELETE FROM decks WHERE id = :deck")
     suspend fun deleteDeck(deck: String)
@@ -479,6 +542,10 @@ interface DecksDao {
 interface FriendsDao {
     @Query("SELECT * FROM friends ORDER BY name COLLATE NOCASE, player")
     fun friends(): Flow<List<Friend>>
+
+    @Transaction
+    @Query("SELECT * FROM friends ORDER BY name COLLATE NOCASE, player")
+    fun friendsWithCopies(): Flow<List<FriendWithCopies>>
 
     @Query("SELECT language, printing, quantity FROM friend_owned WHERE friend = :friend")
     fun ownedBy(friend: String): Flow<List<OwnedPrinting>>
@@ -803,6 +870,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
             if (content == null) return@forEach
             saveDeck(SavedDeck(deck, content.name, content.format))
             saveCards(content.cards.map { SavedDeckCard(deck, it.section, it.card, it.quantity) })
+            saveChoices(content.choices.map { SavedDeckChoice(deck, it.card, it.friend, it.place, it.isRefused) })
         }
         download.trades.forEach { saveDownloaded(it, isFirst = account.version < 0) }
         saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
@@ -850,6 +918,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         clearOwned()
         clearDecks()
         clearDeckCards()
+        clearDeckChoices()
     }
 
     @Transaction
@@ -860,7 +929,12 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
 }
 
 private fun SavedDeckWithCards.toContent() =
-    DeckContent(deck.name, deck.format, cards.map { DeckContentCard(it.section, it.card, it.quantity) })
+    DeckContent(
+        deck.name,
+        deck.format,
+        cards.map { DeckContentCard(it.section, it.card, it.quantity) },
+        choices.map { DeckContentChoice(it.card, it.friend, it.place, it.isRefused) },
+    )
 
 private fun pending(language: String, printing: String, change: Int) =
     PendingChange(Uuid.random().toString(), language, printing, change)
@@ -868,15 +942,15 @@ private fun pending(language: String, printing: String, change: Int) =
 @Database(
     entities = [
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
-        SavedDeck::class, SavedDeckCard::class, PendingDeck::class, Friend::class, FriendCopies::class,
-        SavedTrade::class, SavedTradeCopies::class, SavedRequest::class,
+        SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
+        FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class,
     ],
-    version = 11,
+    version = 12,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
         AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
