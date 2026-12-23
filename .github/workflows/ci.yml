@@ -8,6 +8,8 @@ permissions:
 env:
   # Where the build fetches the Catalogue from.
   SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+  # The pictures are more than 1 GB to download, and nothing here needs them.
+  ORG_GRADLE_PROJECT_pictures: "false"
 
 jobs:
   catalogue:

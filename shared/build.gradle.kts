@@ -1,4 +1,18 @@
+import groovy.json.JsonSlurper
+import java.awt.Color
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import javax.imageio.IIOImage
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -43,11 +57,120 @@ val fetchCatalogue = tasks.register<FetchCatalogue>("fetchCatalogue") {
     onlyIf { !isOffline || !downloaded.get().asFile.exists() }
 }
 
+/**
+ * Downloads a picture of every Printing and shrinks it to 200 px wide. The first run downloads more than 1 GB. It can
+ * be stopped: the next one only downloads what is missing.
+ */
+// shortcut: a picture that the source replaces is not downloaded again, until its file or `build` is deleted.
+abstract class FetchPictures : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val catalogue: RegularFileProperty
+
+    /** Not declared as an output, because Gradle empties those after a run that was stopped. */
+    @get:Internal
+    abstract val pictures: DirectoryProperty
+
+    @TaskAction
+    fun fetch() {
+        ImageIO.setUseCache(false)
+        @Suppress("UNCHECKED_CAST")
+        val printings = (JsonSlurper().parse(catalogue.get().asFile) as Map<String, List<Map<String, Any>>>).getValue("printings")
+        val missing = printings
+            .associate { pictures.file("${it["language"]}/${it["id"]}.jpg").get().asFile to "${it["picture"]}" }
+            .filterKeys { !it.exists() }
+        val pool = Executors.newFixedThreadPool(16)
+        val problems = try {
+            pool.invokeAll(missing.map { (file, url) -> Callable { problemFetching(url, file) } }).mapNotNull { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+        if (problems.isNotEmpty()) {
+            throw GradleException("${problems.size} pictures failed. Run it again to retry only those.\n${problems.joinToString("\n")}")
+        }
+    }
+
+    private fun problemFetching(url: String, file: File): String? {
+        var problem: IOException? = null
+        repeat(3) {
+            try {
+                val original = download(url)
+                file.parentFile.mkdirs()
+                val unfinished = File(temporaryDir, "${file.parentFile.name}-${file.name}")
+                writeSmall(original, unfinished)
+                Files.move(unfinished.toPath(), file.toPath(), ATOMIC_MOVE)
+                return null
+            } catch (_: FileNotFoundException) {
+                // The app shows a placeholder.
+                logger.warn("The source has no picture at $url")
+                return null
+            } catch (e: IOException) {
+                problem = e
+            }
+        }
+        return "$url: $problem"
+    }
+
+    private fun download(url: String): BufferedImage {
+        val connection = URI(url).toURL().openConnection()
+        connection.connectTimeout = 30_000
+        connection.readTimeout = 30_000
+        val bytes = connection.getInputStream().use { it.readBytes() }
+        return ImageIO.read(bytes.inputStream()) ?: throw IOException("Not a picture")
+    }
+
+    private fun writeSmall(original: BufferedImage, file: File) {
+        // In two steps, because one that shrinks to less than half skips pixels.
+        val small = listOf(400, 200).fold(original) { image, width ->
+            val height = original.height * width / original.width
+            BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).apply {
+                val graphics = createGraphics()
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                graphics.drawImage(image, 0, 0, width, height, Color.WHITE, null)
+                graphics.dispose()
+            }
+        }
+        val writer = ImageIO.getImageWritersByFormatName("jpg").next()
+        val quality = writer.defaultWriteParam.apply {
+            compressionMode = ImageWriteParam.MODE_EXPLICIT
+            compressionQuality = 0.7f
+        }
+        file.outputStream().use { stream ->
+            ImageIO.createImageOutputStream(stream).use {
+                writer.output = it
+                writer.write(null, IIOImage(small, null, null), quality)
+            }
+        }
+        writer.dispose()
+    }
+}
+
+val fetchPictures = tasks.register<FetchPictures>("fetchPictures") {
+    catalogue = layout.file(fetchCatalogue.map { it.resources.file("files/catalogue.json").get().asFile })
+    pictures = layout.buildDirectory.dir("pictures")
+    val isOffline = gradle.startParameter.isOffline
+    onlyIf { !isOffline }
+}
+
+/** What the app ships and the repo lacks. With `-Ppictures=false` it leaves the pictures out. */
+val downloadedResources = tasks.register<Sync>("downloadedResources") {
+    from(fetchCatalogue)
+    if (providers.gradleProperty("pictures").orNull != "false") {
+        from(fetchPictures.map { it.pictures }) { into("files/pictures") }
+    }
+    into(layout.buildDirectory.dir("downloadedResources"))
+}
+
 compose.resources {
     packageOfResClass = "com.vukio.mazzo.resources"
     for (sourceSet in listOf("androidMain", "iosMain")) {
-        customDirectory(sourceSet, fetchCatalogue.flatMap { it.resources })
+        customDirectory(sourceSet, layout.dir(downloadedResources.map { it.destinationDir }))
     }
+}
+
+// It never deletes what is gone, so pictures from an earlier build would ship in one made without them.
+tasks.matching { it.name == "copyAndroidMainComposeResourcesToAndroidAssets" }.configureEach {
+    doFirst { outputs.files.forEach { it.deleteRecursively() } }
 }
 
 room3 {
