@@ -21,6 +21,8 @@ import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.account_apart
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.account_unreachable
+import com.vukio.mazzo.resources.cancel
+import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
 import com.vukio.mazzo.resources.display_name
 import com.vukio.mazzo.resources.display_name_use
@@ -93,24 +95,38 @@ private fun SignInButton(mazzo: Mazzo) {
     }
 }
 
+/** The name that other players see, with a button to change it. Until there is one, it asks for it. */
 @Composable
 private fun DisplayName(account: Account, mazzo: Mazzo) {
-    val scope = rememberCoroutineScope()
-    var name by rememberSaveable(account.name) {
-        mutableStateOf((account.name ?: account.googleName.orEmpty()).take(LONGEST_NAME))
+    var isChanging by rememberSaveable { mutableStateOf(false) }
+    val name = account.name
+    SecondaryText(stringResource(if (name == null) Res.string.choose_display_name else Res.string.display_name_use))
+    if (name != null && !isChanging) {
+        CardRow(name, details = stringResource(Res.string.display_name)) {
+            RowButton(stringResource(Res.string.change)) { isChanging = true }
+        }
+    } else {
+        NameField(name ?: account.googleName.orEmpty(), mazzo, onDone = { isChanging = false }, canCancel = name != null)
     }
+}
+
+@Composable
+private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCancel: Boolean) {
+    val scope = rememberCoroutineScope()
+    var name by rememberSaveable(current) { mutableStateOf(current.take(LONGEST_NAME)) }
     var isSaving by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
-    SecondaryText(stringResource(if (account.name == null) Res.string.choose_display_name else Res.string.display_name_use))
     MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name))
-    if (name.trim() != account.name) {
-        MainButton(stringResource(Res.string.save), mainButtonPlace, isEnabled = name.isNotBlank() && !isSaving) {
-            isSaving = true
-            scope.launch {
-                hasFailed = !mazzo.changeName(name)
-                isSaving = false
-            }
+    MainButton(stringResource(Res.string.save), mainButtonPlace, isEnabled = name.isNotBlank() && !isSaving) {
+        isSaving = true
+        scope.launch {
+            hasFailed = !mazzo.changeName(name)
+            isSaving = false
+            if (!hasFailed) onDone()
         }
+    }
+    if (canCancel) {
+        Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.cancel), onDone) }
     }
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
 }

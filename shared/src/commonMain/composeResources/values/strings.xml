@@ -79,6 +79,7 @@
     <string name="display_name">Display name</string>
     <string name="choose_display_name">Choose the name that Friends will see. They never see your email or photo.</string>
     <string name="display_name_use">Friends see this name, never your email or photo.</string>
+    <string name="change">Change</string>
     <string name="save">Save</string>
     <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
     <string name="account_unreachable">No connection to your account. Your changes will be sent later.</string>

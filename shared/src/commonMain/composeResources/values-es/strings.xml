@@ -79,6 +79,7 @@
     <string name="display_name">Nombre visible</string>
     <string name="choose_display_name">Elige el nombre que verán tus Amigos. Nunca ven tu correo ni tu foto.</string>
     <string name="display_name_use">Tus Amigos ven este nombre, nunca tu correo ni tu foto.</string>
+    <string name="change">Cambiar</string>
     <string name="save">Guardar</string>
     <string name="name_not_saved">No se pudo guardar el nombre. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="account_unreachable">Sin conexión con tu cuenta. Tus cambios se enviarán más tarde.</string>
