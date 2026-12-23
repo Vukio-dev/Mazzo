@@ -834,8 +834,8 @@ class DuplicatesTest(unittest.TestCase):
         self.ana, self.luis = named_player("Ana"), named_player("Luis")
         make_friends(self.ana, self.luis)
         self.ana.sync(change("OP01-016", 5))
-        self.now = datetime.now(timezone.utc) - timedelta(hours=1)
-        self.his = trade(self.ana, gets={"OP01-016": 2}, recorded=self.now)
+        self.recorded = datetime.now(timezone.utc) - timedelta(hours=1)
+        self.his = trade(self.ana, gets={"OP01-016": 2}, recorded=self.recorded)
         self.his_id = self.his[0]["id"]
         self.luis.record(self.his)
 
@@ -860,6 +860,16 @@ class DuplicatesTest(unittest.TestCase):
         self.assertEqual(([], []), (seen["owned"], seen["trades"]))
         self.assertEqual([self.his_id], [row["id"] for row in self.ana.trades()])
 
+    def test_later_changes_to_what_it_moves_wait_with_it(self):
+        sent, changes = trade(self.luis, gives={"OP01-016": 1}, gets={"OP01-025": 1})
+        earlier, later = change("OP01-025", 1), change("OP01-025", -2)
+
+        self.ana.sync(earlier, *changes, later, trades=[sent])
+        self.assertEqual(1, self.ana.collection()["OP01-025"])
+
+        self.ana.sync(*changes, later, trades=[{**sent, "toldApart": [self.his_id]}])
+        self.assertNotIn("OP01-025", self.ana.collection())
+
     def test_it_applies_once_told_apart(self):
         sent = trade(self.luis, gives={"OP01-016": 1})
         self.assertEqual([self.his_id], self.held(sent))
@@ -870,21 +880,21 @@ class DuplicatesTest(unittest.TestCase):
         self.assert_collections(2, 3)
 
     def test_each_one_that_may_be_the_same_is_told_apart(self):
-        second = trade(self.ana, gets={"OP01-016": 1}, recorded=self.now - timedelta(days=1))
+        second = trade(self.ana, gets={"OP01-016": 1}, recorded=self.recorded - timedelta(days=1))
         self.luis.record(second)
 
         # The one closest in time first.
-        self.assertEqual([self.his_id], self.held(trade(self.luis, gives={"OP01-016": 1}, recorded=self.now)))
-        sent = trade(self.luis, gives={"OP01-016": 1}, recorded=self.now, told_apart=[self.his_id])
+        self.assertEqual([self.his_id], self.held(trade(self.luis, gives={"OP01-016": 1}, recorded=self.recorded)))
+        sent = trade(self.luis, gives={"OP01-016": 1}, recorded=self.recorded, told_apart=[self.his_id])
         self.assertEqual([second[0]["id"]], self.held(sent))
         both = [self.his_id, second[0]["id"]]
-        self.assertEqual([], self.held(trade(self.luis, gives={"OP01-016": 1}, recorded=self.now, told_apart=both)))
+        self.assertEqual([], self.held(trade(self.luis, gives={"OP01-016": 1}, recorded=self.recorded, told_apart=both)))
 
     def test_other_trades_are_not_held(self):
         for name, sent in {
             "the other direction": trade(self.luis, gets={"OP01-016": 1}),
             "another Printing": trade(self.luis, gives={"OP01-016_p1": 1}),
-            "days later": trade(self.luis, gives={"OP01-016": 1}, recorded=self.now - timedelta(days=3, minutes=1)),
+            "days before": trade(self.luis, gives={"OP01-016": 1}, recorded=self.recorded - timedelta(days=3, minutes=1)),
         }.items():
             with self.subTest(name):
                 self.assertEqual([], self.held(sent))
@@ -892,7 +902,7 @@ class DuplicatesTest(unittest.TestCase):
         self.assertEqual([], self.luis.record(trade(self.ana, gets={"OP01-016": 1}))["held"])
 
     def test_the_days_count_between_the_two_trades_and_not_until_they_arrive(self):
-        long_ago = self.now - timedelta(days=60)
+        long_ago = self.recorded - timedelta(days=60)
         his = trade(self.ana, gets={"OP01-016": 1}, recorded=long_ago)
         self.luis.record(his)
 

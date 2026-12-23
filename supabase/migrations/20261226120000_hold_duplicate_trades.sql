@@ -8,7 +8,9 @@
 -- Those `rejected`, which are the ones with someone who is not a Friend, change nothing.
 -- Nor do those `held`, which may be the same as an `other` one that the Friend recorded. Only the device of the recorder
 -- keeps them, and sends them again each time. They apply once their `toldApart` has every one like that, which is what the
--- recorder said are not the same, or once those are undone.
+-- recorder said are not the same, or once those are undone. The changes to a Printing that come after one of a held Trade
+-- wait with it, because they may depend on it: with fewer Copies here they would stop at 0.
+-- shortcut: a later Trade or undo of the same Printing does not wait. Hold it too if that leaves wrong quantities.
 -- The changes with `isUndo` ask to undo the Trade in `trade`, all of it with the first one. The server knows what it moved,
 -- so their Copies do not matter. An undo is `rejected` too if they are no longer Friends, but not if it was undone before.
 -- Apps from before the Decks or the Trades do not send `new_decks` or `new_trades`. Those that cannot ask do not send
@@ -27,6 +29,8 @@ declare
     rejected uuid[] := '{}';
     held jsonb := '[]';
     same uuid;
+    -- The Printings that the held ones move.
+    waiting jsonb := '[]';
     traded_with uuid;
     version_there bigint;
     lost integer;
@@ -153,6 +157,11 @@ begin
             group by is_recorder, language, printing;
             continue;
         end if;
+        if held @> jsonb_build_array(jsonb_build_object('trade', new_change.trade)) then
+            waiting := waiting || jsonb_build_array(jsonb_build_array(new_change.language, new_change.printing));
+        end if;
+        continue when new_change.trade is null
+            and waiting @> jsonb_build_array(jsonb_build_array(new_change.language, new_change.printing));
         -- Only those of a Trade accepted just now, so that nothing is ever added to an older one.
         continue when new_change.trade is not null and new_change.trade <> all (accepted);
         insert into public.collection_changes (player, id) values (me, new_change.id) on conflict do nothing;

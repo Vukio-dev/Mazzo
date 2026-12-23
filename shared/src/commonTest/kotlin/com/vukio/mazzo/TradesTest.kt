@@ -560,6 +560,37 @@ class TradesTest {
     }
 
     @Test
+    fun anEditThatDependsOnADiscardedTradeIsNotLost() = editAfterAHeldTrade(isSame = true, "OP01-016 x2")
+
+    @Test
+    fun anEditThatDependsOnATradeKeptApartIsNotLost() = editAfterAHeldTrade(isSame = false, "OP01-016 x1")
+
+    private fun editAfterAHeldTrade(isSame: Boolean, left: String) = tradeTest { ana, luis ->
+        luis.startTrade(luis.friendList.value.single())
+        receive(luis, "OP01-016", 1)
+        luis.recordTrade()
+        syncAll(luis)
+        server.isReachable = false
+        ana.startTrade(ana.friendList.value.single())
+        give(ana, "OP01-016", 1)
+        receive(ana, "OP01-025", 1)
+        ana.recordTrade()
+        runCurrent()
+        // She passes on what she got.
+        ana.removeOne(ana.collection.value!!.flatMap { it.copiesByPrinting }.single { it.printing.id == "OP01-025" })
+        runCurrent()
+        server.isReachable = true
+        syncAll(ana)
+        assertEquals(listOf("OP01-016 x1"), collection(ana))
+
+        ana.possibleDuplicate.value!!.let { if (isSame) ana.discardDuplicate(it) else ana.keepBoth(it) }
+        runCurrent()
+        syncAll(ana)
+        assertEquals(listOf(left), collection(ana))
+        assertEquals(listOf(left), server.collection("ana"))
+    }
+
+    @Test
     fun theAnswerWaitsForAConnection() = tradeTest { ana, luis ->
         bothRecord(ana, luis)
         server.isReachable = false

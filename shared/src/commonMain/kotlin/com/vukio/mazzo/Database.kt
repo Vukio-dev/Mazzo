@@ -323,8 +323,17 @@ interface CopiesDao {
     @Insert
     suspend fun addPending(change: PendingChange)
 
-    /** All those up to the [last] one, except what the Trades in [held] move. */
-    @Query("DELETE FROM pending WHERE position <= :last AND (trade IS NULL OR trade NOT IN (:held))")
+    /** All those up to the [last] one, except what the Trades in [held] move and the later edits of it, as the server does. */
+    @Query(
+        """
+        DELETE FROM pending WHERE position <= :last AND (trade IS NULL OR trade NOT IN (:held)) AND NOT (
+            trade IS NULL AND EXISTS (
+                SELECT 1 FROM pending AS moved WHERE moved.trade IN (:held) AND moved.position < pending.position
+                    AND moved.language = pending.language AND moved.printing = pending.printing
+            )
+        )
+        """
+    )
     suspend fun deletePending(last: Long, held: List<String>)
 }
 

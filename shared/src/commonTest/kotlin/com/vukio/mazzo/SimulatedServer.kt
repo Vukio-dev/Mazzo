@@ -198,11 +198,14 @@ class SimulatedServer {
                     trades[id] = AppliedTrade(player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version))
                 }
                 val rejectedUndos = mutableSetOf<String>()
+                val waiting = mutableSetOf<PrintingId>()
                 for (change in changes) {
                     if (change.isUndo) {
                         if (!undo(player, change.trade!!)) rejectedUndos += change.trade!!
                         continue
                     }
+                    if (held.any { it.trade == change.trade }) waiting += change.identity
+                    if (change.trade == null && change.identity in waiting) continue
                     if (change.trade != null && accepted.none { it.id == change.trade }) continue
                     if (!counted.add(change.id)) continue
                     val lost = move(change.identity, change.change)
