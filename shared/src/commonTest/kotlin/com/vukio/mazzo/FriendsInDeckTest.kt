@@ -217,6 +217,30 @@ class FriendsInDeckTest {
     }
 
     @Test
+    fun whatAFriendGaveInATradeThatWasNotSentIsNotAskedForAgain() = deckTest("Ana") { eva, (ana) ->
+        give(ana, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 2)
+        eva.sync()
+        server.isReachable = false
+
+        eva.startTrade(decks(eva).single().toAsk.single().cards.single().copies)
+        runCurrent()
+        eva.recordTrade()
+        assertEquals(listOf("OP01-016: 1 · Buy 1"), sources(eva))
+
+        // Neither once it is sent, nor lost if it is deleted instead.
+        eva.deleteTrade(eva.trades.value!!.single())
+        assertEquals(listOf("OP01-016: 0 · Ana 1 · Buy 1"), sources(eva))
+        eva.startTrade(decks(eva).single().toAsk.single().cards.single().copies)
+        runCurrent()
+        eva.recordTrade()
+        runCurrent()
+        server.isReachable = true
+        assertEquals(listOf("OP01-016: 1 · Buy 1"), sources(eva))
+    }
+
+    @Test
     fun withoutAConnectionTheFriendsCountAsLastDownloaded() = deckTest("Ana") { eva, (ana) ->
         give(ana, "OP01-016" to 1)
         val deck = create(eva, "Zoro")
@@ -240,12 +264,12 @@ class FriendsInDeckTest {
         runCurrent()
     }
 
-    /** The section of each Friend, as its shared text and, for each row, the others who have the Card. */
+    /** What to ask each Friend for, as its shared text and, for each row, the others who have the Card. */
     private suspend fun TestScope.toAsk(eva: Mazzo): List<String> {
         eva.sync()
-        return decks(eva).single().toAsk.map { section ->
-            val rows = section.text.lines().zip(section.cards) { line, row -> "$line, or ${row.others.joinToString { it.name }}" }
-            "${section.friend.name}: ${rows.joinToString("; ")}"
+        return decks(eva).single().toAsk.map { toAsk ->
+            val rows = toAsk.text.lines().zip(toAsk.cards) { line, row -> "$line, or ${row.others.joinToString { it.name }}" }
+            "${toAsk.friend.name}: ${rows.joinToString("; ")}"
         }
     }
 

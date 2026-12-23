@@ -268,7 +268,9 @@ class Mazzo(
     /** What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. */
     fun startTrade(asked: AskedCopies) {
         val player = asked.friend.player
-        entries.value = asked.copies.fold(TradeEntries(player)) { all, (printing, quantity) -> all.change(isGiven = false, printing, quantity) }
+        entries.value = asked.copies.fold(TradeEntries(player)) { all, (printing, quantity) ->
+            all.change(isGiven = false, printing, quantity)
+        }
         open(OpenTrade(player))
     }
 
@@ -333,8 +335,9 @@ class Mazzo(
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, String>>())
 
-    private val holdings =
-        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
+    private val holdings = combine(
+        catalogue, database.copies().owned(), database.friends().friendsWithCopies(), database.trades().trades(), Catalogue::holdings,
+    )
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =
@@ -390,12 +393,12 @@ class Mazzo(
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
     }
 
-    /** Asks the Friend [to] for what a Deck asks another one for in [row]. Only for that Card and in that Deck. */
-    fun switchFriend(deck: String, row: AskedCard, to: Friend) {
-        // The rest who are asked for the Card stay, or else one of them could leave instead.
-        val others = row.row.asked.map { it.friend } - row.copies.friend
+    /** Asks the Friend [to] for the Copies that a Deck counts on another one for, which are [asked]. Only in that Deck. */
+    fun switchFriend(deck: String, asked: AskedCard, to: Friend) {
+        // The rest who are asked for the Card go right after, or else one of them could leave instead.
+        val others = asked.row.asked.map { it.friend } - asked.copies.friend
         val friends = (listOf(to) + others).map { it.player }.distinct()
-        scope.launch { database.decks().chooseFriends(deck, row.row.card.number, friends) }
+        scope.launch { database.decks().chooseFriends(deck, asked.row.card.number, friends) }
     }
 
     /** Stops counting on a [friend] for a [card] of a Deck. Another Friend may cover it. */

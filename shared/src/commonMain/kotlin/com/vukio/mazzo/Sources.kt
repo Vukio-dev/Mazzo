@@ -43,7 +43,7 @@ internal fun sources(missing: Map<String, Int>, friends: List<FriendCards>, choi
     val needs = missing.mapValues { (card, copies) ->
         val ofCard = choices.filter { it.card == card }
         val refused = ofCard.filter { it.isRefused }.map { it.friend }.toSet()
-        val available = friends.associate { it.player to it.quantity(card) }.filter { (player, quantity) -> quantity > 0 && player !in refused }
+        val available = friends.filter { it.player !in refused }.associate { it.player to it.quantity(card) }.filterValues { it > 0 }
         Need(copies, available, ofCard.filter { it.place != null }.sortedBy { it.place }.map { it.friend })
     }
     val group = fewest(friends.map { it.player }, needs.values)
@@ -75,9 +75,13 @@ private fun fewest(players: List<String>, needs: Collection<Need>): Set<String> 
     val sure = needs.flatMap { it.fromChosen.keys }.toMutableSet()
     for (player in pool.sortedBy { player -> needs.sumOf { minOf(it.copies, it.available[player] ?: 0) } }) {
         if (player in sure) continue
-        if (!covers(pool - player)) sure += player
-        // shortcut: those with the least leave until few are left, which may miss the smallest group. Search better if anyone has that many Friends.
-        else if ((pool - sure).size > MOST_TO_COMPARE) pool = pool - player
+        if (!covers(pool - player)) {
+            sure += player
+        } else if ((pool - sure).size > MOST_TO_COMPARE) {
+            // shortcut: those with the least leave until few are left, which may miss the smallest group. Search better if
+            // anyone has that many Friends.
+            pool = pool - player
+        }
     }
     val open = (pool - sure).toList()
     // Each number is a group: its bits say who is in it.
