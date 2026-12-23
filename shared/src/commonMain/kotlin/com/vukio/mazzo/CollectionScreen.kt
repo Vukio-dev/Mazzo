@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.accepted_requests
 import com.vukio.mazzo.resources.add_version
 import com.vukio.mazzo.resources.back
 import com.vukio.mazzo.resources.black
@@ -69,6 +72,8 @@ import com.vukio.mazzo.resources.green
 import com.vukio.mazzo.resources.hide_versions
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.more_than_a_playset
+import com.vukio.mazzo.resources.new_requests
+import com.vukio.mazzo.resources.new_trades
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
@@ -156,6 +161,8 @@ private fun Cards(
                         IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
                             Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back))
                         }
+                    } else {
+                        NewsStrip(mazzo)
                     }
                     PageTitle(friend?.name ?: stringResource(Res.string.collection))
                 }
@@ -245,6 +252,33 @@ private fun Cards(
         }
     }
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
+}
+
+/** Says what is new from Friends, and leads there. */
+@Composable
+private fun NewsStrip(mazzo: Mazzo) {
+    val news by mazzo.friendNews.collectAsState()
+    if (!news.hasUnseen) return
+    Surface(
+        onClick = mazzo::openFriends,
+        Modifier.fillMaxWidth().padding(start = 20.dp, top = 14.dp, end = 20.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.primary,
+    ) {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(MazzoIcons.Friends.outline, contentDescription = null)
+            Column(Modifier.weight(1f)) {
+                if (news.newRequests > 0) Text(stringResource(Res.string.new_requests, news.newRequests))
+                if (news.accepted > 0) Text(stringResource(Res.string.accepted_requests, news.accepted))
+                if (news.trades > 0) Text(stringResource(Res.string.new_trades, news.trades))
+            }
+            Icon(MazzoIcons.Next.outline, contentDescription = null)
+        }
+    }
 }
 
 /** Pulling [content] down calls [onRefresh]. */

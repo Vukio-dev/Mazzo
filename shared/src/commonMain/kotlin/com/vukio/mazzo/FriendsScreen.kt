@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,12 +64,21 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val actions = rememberFriendActions(mazzo)
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     val trades by mazzo.trades.collectAsState()
-    var isShowingTrades by rememberSaveable { mutableStateOf(false) }
+    val isShowingTrades = mazzo.navigation.collectAsState().value.isShowingTrades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var undoing by rememberSaveable { mutableStateOf<String?>(null) }
+    val news by mazzo.friendNews.collectAsState()
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
+
+    // Again if something arrives while the player is looking.
+    LaunchedEffect(hasName, isShowingTrades, news, friends) {
+        if (!hasName) return@LaunchedEffect
+        if (isShowingTrades) mazzo.seeTrades()
+        // Until then the requests are not on the screen.
+        else if (friends != null) mazzo.seeRequests()
+    }
 
     val refresh: suspend () -> Unit = if (isShowingTrades) mazzo::sync else actions::refresh
     Refreshable(isEnabled = hasName, refresh, Modifier.padding(top = padding.calculateTopPadding())) {
@@ -93,7 +103,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             }
             item {
                 TwoTabs(
-                    stringResource(Res.string.friends), stringResource(Res.string.trades), isShowingTrades, onTab = { isShowingTrades = it },
+                    stringResource(Res.string.friends), stringResource(Res.string.trades), isShowingTrades, onTab = mazzo::showTrades,
+                    firstNews = news.requests, secondNews = news.trades,
                 )
             }
             if (isShowingTrades) {

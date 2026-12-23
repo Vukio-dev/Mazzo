@@ -204,6 +204,10 @@
     <string name="duplicate_explained">You and %1$s each recorded a Trade with some of the same cards. If it is the same one, yours is discarded and what it changed in your Collection is reversed.</string>
     <string name="same_trade">It is the same</string>
     <string name="two_trades">They are two Trades</string>
+    <string name="waiting_for_you">New or waiting for you: %1$d</string>
+    <string name="new_requests">New requests: %1$d</string>
+    <string name="accepted_requests">New Friends who accepted your request: %1$d</string>
+    <string name="new_trades">Trades that Friends recorded or undid: %1$d</string>
     <!-- The language of this file, for the dates. -->
     <string name="language">en</string>
 </resources>

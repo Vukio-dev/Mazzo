@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -286,15 +287,30 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TwoTabs(first: String, second: String, isSecond: Boolean, onTab: (isSecond: Boolean) -> Unit) {
+fun TwoTabs(
+    first: String,
+    second: String,
+    isSecond: Boolean,
+    onTab: (isSecond: Boolean) -> Unit,
+    firstNews: Int = 0,
+    secondNews: Int = 0,
+) {
     SecondaryTabRow(
         selectedTabIndex = if (isSecond) 1 else 0,
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        TopTab(!isSecond, onClick = { onTab(false) }, text = { Text(first) })
-        TopTab(isSecond, onClick = { onTab(true) }, text = { Text(second) })
+        TopTab(!isSecond, onClick = { onTab(false) }, text = { TabText(first, firstNews) })
+        TopTab(isSecond, onClick = { onTab(true) }, text = { TabText(second, secondNews) })
+    }
+}
+
+@Composable
+private fun TabText(text: String, news: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text)
+        NewsBadge(news)
     }
 }
 

@@ -59,6 +59,7 @@ fun App(mazzo: Mazzo) {
     setSingletonImageLoaderFactory(::pictureLoader)
     val navigation by mazzo.navigation.collectAsState()
     val tray by mazzo.tray.collectAsState()
+    val news by mazzo.friendNews.collectAsState()
     // Keeps how far each screen was scrolled while another one is showing.
     val screenStates = rememberSaveableStateHolder()
 
@@ -74,7 +75,9 @@ fun App(mazzo: Mazzo) {
             snackbarHost = { AddedMessage(mazzo) },
             bottomBar = {
                 if (navigation.isAdding) TrayActions(mazzo)
-                else if (navigation.hasBar) Bar(navigation.tab, onTab = mazzo::selectTab, waiting = tray.sumOf { it.quantity }, onAdd = mazzo::startAdding)
+                else if (navigation.hasBar) {
+                    Bar(navigation.tab, onTab = mazzo::selectTab, waiting = tray.sumOf { it.quantity }, news = news.badge, onAdd = mazzo::startAdding)
+                }
             },
         ) { padding ->
             if (navigation.isAdding) {

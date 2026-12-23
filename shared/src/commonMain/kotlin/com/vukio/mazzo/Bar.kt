@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -46,13 +47,14 @@ import com.vukio.mazzo.resources.decks
 import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.in_tray
 import com.vukio.mazzo.resources.profile
+import com.vukio.mazzo.resources.waiting_for_you
 import org.jetbrains.compose.resources.stringResource
 
 private val unselectedColor = Color(0xFFE6CFC8)
 
-/** The floating bar. [waiting] is how many Copies are in the tray. */
+/** The floating bar. [waiting] is how many Copies are in the tray, and [news] what the badge of Friends says. */
 @Composable
-fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, onAdd: () -> Unit) {
+fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () -> Unit) {
     val inTray = stringResource(Res.string.in_tray, waiting)
     Surface(
         modifier = Modifier
@@ -66,7 +68,10 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, onAdd: () -> Unit) {
             BarTab(Tab.Collection, MazzoIcons.Collection, stringResource(Res.string.collection), selected, onTab)
             BarTab(Tab.Decks, MazzoIcons.Decks, stringResource(Res.string.decks), selected, onTab)
             BadgedBox(
-                badge = { if (waiting > 0) WaitingBadge(waiting) },
+                badge = {
+                    // The button says it.
+                    if (waiting > 0) CountBadge(waiting, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.inverseOnSurface)
+                },
                 Modifier.weight(1f).wrapContentWidth(),
             ) {
                 Box(
@@ -85,26 +90,29 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, onAdd: () -> Unit) {
                     )
                 }
             }
-            BarTab(Tab.Friends, MazzoIcons.Friends, stringResource(Res.string.friends), selected, onTab)
+            BarTab(Tab.Friends, MazzoIcons.Friends, stringResource(Res.string.friends), selected, onTab, news)
             BarTab(Tab.Profile, MazzoIcons.Profile, stringResource(Res.string.profile), selected, onTab)
         }
     }
 }
 
 @Composable
-private fun WaitingBadge(waiting: Int) {
-    Badge(
-        // The button says it.
-        Modifier.clearAndSetSemantics {},
-        containerColor = MaterialTheme.colorScheme.inverseOnSurface,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-    ) {
-        Text("$waiting", fontWeight = FontWeight.Bold)
+private fun CountBadge(count: Int, modifier: Modifier, colour: Color) {
+    Badge(modifier, containerColor = colour, contentColor = MaterialTheme.colorScheme.onPrimary) {
+        Text("$count", fontWeight = FontWeight.Bold)
     }
 }
 
+/** How many things wait for the player in a tab. Nothing if there are none. */
 @Composable
-private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: Tab, onTab: (Tab) -> Unit) {
+fun NewsBadge(count: Int) {
+    if (count == 0) return
+    val label = stringResource(Res.string.waiting_for_you, count)
+    CountBadge(count, Modifier.clearAndSetSemantics { contentDescription = label }, MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: Tab, onTab: (Tab) -> Unit, news: Int = 0) {
     val isSelected = tab == selected
     val color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else unselectedColor
     Column(
@@ -116,7 +124,9 @@ private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
-        Icon(if (isSelected) icon.filled else icon.outline, contentDescription = null, tint = color)
+        BadgedBox(badge = { NewsBadge(news) }) {
+            Icon(if (isSelected) icon.filled else icon.outline, contentDescription = null, tint = color)
+        }
         Text(
             label,
             color = color,
