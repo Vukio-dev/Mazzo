@@ -7,31 +7,32 @@ import kotlin.math.ln
  * decides between Cards that the text cannot separate, or for a Card that prints almost no text.
  */
 internal class Recogniser(private val cards: List<Card>) {
-    /** The Cards that print each group of characters, by position in [cards]. */
+    /** The Cards that print each fragment, by position in [cards]. */
     private val cardsWith = mutableMapOf<String, MutableList<Int>>()
     private val totalWeights: List<Double>
     private val hasLittleText: List<Boolean>
     private val positions = cards.indices.associateBy { likeDigits(cards[it].number) }
 
     init {
-        val printed = cards.map { groups(it.printedText) }
-        printed.forEachIndexed { card, groups -> groups.forEach { cardsWith.getOrPut(it, ::mutableListOf) += card } }
+        val printed = cards.map { fragments(it.printedText) }
+        printed.forEachIndexed { card, fragments -> fragments.forEach { cardsWith.getOrPut(it, ::mutableListOf) += card } }
         totalWeights = printed.map { it.sumOf(::weight) }
         hasLittleText = printed.map { it.size < 20 }
     }
 
     fun recognise(text: String): Card? {
-        val read = groups(text.replace(numberLike, "")).filter { it in cardsWith }
+        val read = fragments(text.replace(numberLike, "")).filter { it in cardsWith }
         val readWeight = read.sumOf(::weight)
         val sharedWeights = mutableMapOf<Int, Double>()
-        for (group in read) {
-            val weight = weight(group)
-            for (card in cardsWith.getValue(group)) sharedWeights[card] = (sharedWeights[card] ?: 0.0) + weight
+        for (fragment in read) {
+            val weight = weight(fragment)
+            for (card in cardsWith.getValue(fragment)) sharedWeights[card] = (sharedWeights[card] ?: 0.0) + weight
         }
         // From 0, nothing in common, to 1, the same text.
         val scores = sharedWeights.mapValues { (card, shared) -> 2 * shared / (totalWeights[card] + readWeight) }
         fun score(card: Int) = scores[card] ?: 0.0
 
+        // These limits come from the test with real cards in issue #17.
         val best = scores.keys.maxByOrNull(::score)
         val second = scores.filterKeys { it != best }.values.maxOrNull() ?: 0.0
         val card = if (best != null && text.length >= 80 && score(best) >= 0.5 && score(best) - second >= 0.1) best
@@ -39,8 +40,8 @@ internal class Recogniser(private val cards: List<Card>) {
         return card?.let(cards::get)
     }
 
-    /** The rarer a group is among the Cards, the more it says. */
-    private fun weight(group: String) = ln(cards.size.toDouble() / cardsWith.getValue(group).size)
+    /** The rarer a fragment is among the Cards, the more it says. */
+    private fun weight(fragment: String) = ln(cards.size.toDouble() / cardsWith.getValue(fragment).size)
 
     private fun numbersIn(text: String) = text.lines()
         .flatMap { line -> number.findAll(likeDigits(line)) }
@@ -49,8 +50,16 @@ internal class Recogniser(private val cards: List<Card>) {
 }
 
 /** Every four letters or digits in a row, with those that the camera confuses made equal. */
-private fun groups(text: String): Set<String> = text.lowercase()
-    .map { if (it in "0158") "oisb"["0158".indexOf(it)] else it }
+private fun fragments(text: String): Set<String> = text.lowercase()
+    .map {
+        when (it) {
+            '0' -> 'o'
+            '1' -> 'i'
+            '5' -> 's'
+            '8' -> 'b'
+            else -> it
+        }
+    }
     .filter { it in 'a'..'z' || it in '0'..'9' }
     .joinToString("").windowed(4).toSet()
 
@@ -78,9 +87,15 @@ internal class Appearances {
 
     /** The Cards already counted, with the last time each one was recognised. */
     private val counted = mutableMapOf<Card, Long>()
+    private var lastReading = 0L
 
-    /** Whether [card], recognised at [time], counts now. */
-    fun count(card: Card, time: Long): Boolean {
+    /** Whether the [card] recognised at [time], if any, counts now. */
+    fun count(card: Card?, time: Long): Boolean {
+        // While the camera is closed nobody knows whether a card left, so that time does not count as out of view.
+        val pause = time - lastReading
+        if (pause > 1_000) counted.keys.forEach { counted[it] = counted.getValue(it) + pause }
+        lastReading = time
+        if (card == null) return false
         val lastSeen = counted[card]
         if (lastSeen != null && time - lastSeen <= 1_000) {
             counted[card] = time

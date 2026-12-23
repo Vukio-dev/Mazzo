@@ -80,9 +80,9 @@ private class AndroidScanner(private val context: Context) : Scanner {
         AndroidView(
             factory = {
                 PreviewView(it).apply {
-                    // So that it is clipped and covered like the rest of the screen.
                     // All that is read is in view, so that a card is not held too far away to fit.
                     scaleType = PreviewView.ScaleType.FIT_CENTER
+                    // So that it is clipped and covered like the rest of the screen.
                     implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     controller = camera
                     keepScreenOn = true

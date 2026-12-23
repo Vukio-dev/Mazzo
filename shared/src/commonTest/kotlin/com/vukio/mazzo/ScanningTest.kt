@@ -79,6 +79,18 @@ class ScanningTest {
     }
 
     @Test
+    fun aCardLeftInFrontWhileThePlayerTypesDoesNotCountAgain() = mazzoTest { mazzo ->
+        mazzo.show(NAMI, 0, 200)
+        // The camera is closed for a while.
+        mazzo.show(NAMI, 30_000, 30_200, 30_400)
+        assertEquals(mapOf("OP01-016" to 1), scanned(mazzo))
+
+        mazzo.show("", 30_600, 31_000, 31_401)
+        mazzo.show(NAMI, 31_600, 31_800)
+        assertEquals(mapOf("OP01-016" to 2), scanned(mazzo))
+    }
+
+    @Test
     fun thePlayerIsToldWhenACardInViewIsNotRecognised() = mazzoTest { mazzo ->
         val unreadable = "Blurred text of some card"
         fun isUnreadable(): Boolean {

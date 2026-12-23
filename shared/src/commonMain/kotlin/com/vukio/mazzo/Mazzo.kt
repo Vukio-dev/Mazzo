@@ -168,7 +168,7 @@ class Mazzo(
             for ((text, time) in readings) {
                 val card = catalogue.recognise(text)
                 _isUnreadable.value = unreadable.check(card, text, time)
-                if (card == null || !appearances.count(card, time)) continue
+                if (!appearances.count(card, time) || card == null) continue
                 putInTray(card)
                 _counted.emit(card)
             }

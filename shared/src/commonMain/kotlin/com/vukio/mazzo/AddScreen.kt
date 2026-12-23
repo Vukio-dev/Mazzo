@@ -100,6 +100,7 @@ import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_card
 import com.vukio.mazzo.resources.which_version
 import com.vukio.mazzo.resources.wrong_card
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -143,7 +144,13 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
         }
         PageTitle(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card))
         if (wrong != null) SecondaryText(stringResource(Res.string.instead_of, wrong.card.name, wrong.card.number))
-        if (scanner != null && !isTyping) ScannerView(scanner, mazzo, Modifier.weight(1f))
+        if (scanner != null && !isTyping) {
+            // Behind a version picker or a large card nothing counts.
+            val onText = { text: String, time: Long ->
+                if (choosing == null && mazzo.large.value == null) mazzo.read(text, time)
+            }
+            ScannerView(scanner, mazzo, onText, Modifier.weight(1f))
+        }
         SearchField(
             query,
             onQuery = { query = it },
@@ -207,7 +214,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
 
 /** What the camera sees, with a flash and a vibration on each card that goes to the tray. */
 @Composable
-private fun ScannerView(scanner: Scanner, mazzo: Mazzo, modifier: Modifier) {
+private fun ScannerView(scanner: Scanner, mazzo: Mazzo, onText: (String, Long) -> Unit, modifier: Modifier) {
     var last by remember { mutableStateOf<Card?>(null) }
     val isUnreadable by mazzo.isUnreadable.collectAsState()
     val flash = remember { Animatable(0f) }
@@ -216,12 +223,14 @@ private fun ScannerView(scanner: Scanner, mazzo: Mazzo, modifier: Modifier) {
             last = card
             scanner.vibrate()
             flash.snapTo(0.8f)
+            // So that it is seen even with the system animations off.
+            delay(150)
             flash.animateTo(0f, tween(400))
         }
     }
     val flashColor = MaterialTheme.colorScheme.primary
     Box(modifier.fillMaxWidth().clipToBounds()) {
-        scanner.Camera(mazzo::read, Modifier.fillMaxSize().drawWithContent {
+        scanner.Camera(onText, Modifier.fillMaxSize().drawWithContent {
             drawContent()
             drawRect(flashColor, alpha = flash.value)
         })

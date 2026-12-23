@@ -112,8 +112,8 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
 
     private val recogniser by lazy { Recogniser(cards) }
 
-    /** The Card that the camera sees, going by the [text] it read, or null if that is not clear. */
-    fun recognise(text: String): Card? = recogniser.recognise(text)
+    /** The Card that the camera sees, going by the [text] it read, or null if that is not clear or it cannot be added. */
+    fun recognise(text: String): Card? = recogniser.recognise(text)?.takeIf { offered(it).isNotEmpty() }
 
     /** Every word of [query] has to match the Card's name, Set or number. */
     fun search(query: String): List<CardPrinting> {
