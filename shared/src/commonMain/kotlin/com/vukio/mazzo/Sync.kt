@@ -48,8 +48,8 @@ class SessionExpired : Exception("The session expired")
 
 enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
 
-/** How the last sync went. [Apart] is when both this phone and the account have cards, so neither changes. */
-enum class SyncState { Synced, Unreachable, Expired, Apart }
+/** How the last sync went. [Refused] is when both this phone and the account had Copies, so neither changes. */
+enum class SyncState { Synced, Unreachable, Expired, Refused }
 
 /** Keeps the Collection on this phone and the one in the account the same. */
 internal class Sync(
@@ -85,18 +85,23 @@ internal class Sync(
                 if (last == null) return@collectLatest
                 // So that several taps in a row travel together.
                 delay(1.seconds)
-                scope.launch { sync() }
+                scope.launch {
+                    // Another sync may have taken them while this one waited.
+                    syncing.withLock { if (dao.readPending().isNotEmpty()) exchange() }
+                }
             }
         }
     }
 
     /** Sends the pending changes and downloads what other phones changed. Without an account it does nothing. */
-    suspend fun sync() = syncing.withLock {
-        val (account, changes) = dao.startSync() ?: return@withLock
+    suspend fun sync() = syncing.withLock { exchange() }
+
+    private suspend fun exchange() {
+        val (account, changes) = dao.startSync() ?: return
         state.value = try {
             val download = server.sync(account.player, changes, account.version, isJoining = account.stage == Stage.Joining)
             dao.finishSync(changes, download)
-            if (download.refused) SyncState.Apart else SyncState.Synced
+            if (download.refused) SyncState.Refused else SyncState.Synced
         } catch (e: CancellationException) {
             throw e
         } catch (_: SessionExpired) {
@@ -124,9 +129,10 @@ internal class Sync(
     }
 
     /** Says whether it worked, because it needs a connection. */
-    suspend fun changeName(name: String): Boolean {
+    suspend fun changeName(name: String): Boolean = syncing.withLock {
         val player = account.value?.player ?: return false
-        return try {
+        // Never during a sync, whose answer could bring the old name back.
+        try {
             server.changeName(player, name.trim())
             dao.saveName(name.trim())
             true

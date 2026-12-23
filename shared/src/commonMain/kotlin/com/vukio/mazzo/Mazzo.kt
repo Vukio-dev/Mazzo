@@ -312,16 +312,18 @@ private fun TrayRow.toWaitingCopies() =
 internal fun openMazzo(
     database: RoomDatabase.Builder<MazzoDatabase>,
     connection: Flow<Boolean>,
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-) = Mazzo(
-    database.open(Dispatchers.IO),
-    scope,
-    server = SupabaseServer(scope),
-    connection = connection,
-    downloadCatalogue = {
-        val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
-        HttpClient { expectSuccess = true }.use { it.get(url).bodyAsText() }
-    },
-) {
-    parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())
+): Mazzo {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    return Mazzo(
+        database.open(Dispatchers.IO),
+        scope,
+        server = SupabaseServer(scope),
+        connection = connection,
+        downloadCatalogue = {
+            val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
+            HttpClient { expectSuccess = true }.use { it.get(url).bodyAsText() }
+        },
+    ) {
+        parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())
+    }
 }

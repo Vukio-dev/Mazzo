@@ -128,20 +128,20 @@ class SyncTest(unittest.TestCase):
         first = change("OP01-016", 2)
         self.assertFalse(self.ana.sync(first, joining=True)["refused"])
 
-        # The answer got lost, so it asks to join an account that by now has its own cards.
+        # The answer got lost, so it asks to join an account that by now has its own Copies.
         retry = self.ana.sync(first, change("OP01-016", 1), joining=True)
 
         self.assertFalse(retry["refused"])
         self.assertEqual({"OP01-016": 3}, self.ana.collection())
 
-    def test_a_device_with_cards_does_not_join_an_account_with_cards(self):
+    def test_a_device_with_copies_does_not_join_an_account_with_copies(self):
         self.ana.sync(change("OP01-016", 2))
 
         self.assertTrue(self.ana.sync(change("OP01-025", 1), joining=True)["refused"])
 
         self.assertEqual({"OP01-016": 2}, self.ana.collection())
 
-    def test_a_device_without_cards_joins_any_account(self):
+    def test_a_device_without_copies_joins_any_account(self):
         self.ana.sync(change("OP01-016", 2))
 
         answer = self.ana.sync(joining=True)

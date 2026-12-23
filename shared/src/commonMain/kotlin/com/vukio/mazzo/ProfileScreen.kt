@@ -3,11 +3,7 @@ package com.vukio.mazzo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -20,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.account_apart
@@ -41,6 +36,8 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The same limit as the server's. */
 private const val LONGEST_NAME = 40
+
+private val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
 
 @Composable
 fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
@@ -69,7 +66,7 @@ fun SyncNotice(state: SyncState?) {
     val text = when (state) {
         SyncState.Unreachable -> Res.string.account_unreachable
         SyncState.Expired -> Res.string.account_expired
-        SyncState.Apart -> Res.string.account_apart
+        SyncState.Refused -> Res.string.account_apart
         SyncState.Synced, null -> return
     }
     SecondaryText(stringResource(text))
@@ -81,7 +78,7 @@ private fun SignInButton(mazzo: Mazzo) {
     val scope = rememberCoroutineScope()
     var isSigningIn by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<SignInResult?>(null) }
-    MainButton(stringResource(Res.string.sign_in_with_google), isEnabled = !isSigningIn) {
+    MainButton(stringResource(Res.string.sign_in_with_google), mainButtonPlace, isEnabled = !isSigningIn) {
         isSigningIn = true
         result = null
         scope.launch {
@@ -107,7 +104,7 @@ private fun DisplayName(account: Account, mazzo: Mazzo) {
     SecondaryText(stringResource(if (account.name == null) Res.string.choose_display_name else Res.string.display_name_use))
     MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name))
     if (name.trim() != account.name) {
-        MainButton(stringResource(Res.string.save), isEnabled = name.isNotBlank() && !isSaving) {
+        MainButton(stringResource(Res.string.save), mainButtonPlace, isEnabled = name.isNotBlank() && !isSaving) {
             isSaving = true
             scope.launch {
                 hasFailed = !mazzo.changeName(name)
@@ -116,18 +113,6 @@ private fun DisplayName(account: Account, mazzo: Mazzo) {
         }
     }
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
-}
-
-@Composable
-private fun MainButton(text: String, isEnabled: Boolean, onClick: () -> Unit) {
-    Button(
-        onClick,
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp).heightIn(min = 52.dp),
-        enabled = isEnabled,
-        shape = RoundedCornerShape(12.dp),
-    ) {
-        Text(text, fontWeight = FontWeight.Bold)
-    }
 }
 
 /** What went wrong, which screen readers say as it appears. */

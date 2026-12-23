@@ -372,6 +372,13 @@ fun RowButton(text: String, onClick: () -> Unit) {
     }
 }
 
+@Composable
+fun MainButton(text: String, modifier: Modifier = Modifier, isEnabled: Boolean, onClick: () -> Unit) {
+    Button(onClick, modifier.heightIn(min = 52.dp), enabled = isEnabled, shape = RoundedCornerShape(12.dp)) {
+        Text(text, fontWeight = FontWeight.Bold)
+    }
+}
+
 /** A button is off when its action is null. */
 @Composable
 fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
@@ -470,13 +477,11 @@ private fun TrayButtons(mazzo: Mazzo, copies: Int, isReady: Boolean) {
         ) {
             Text(stringResource(Res.string.discard))
         }
-        Button(
-            mazzo::addTray,
-            Modifier.weight(1f).heightIn(min = 52.dp),
-            enabled = isReady,
-            shape = RoundedCornerShape(12.dp),
-        ) {
-            Text(stringResource(Res.string.add_to_collection, copies), fontWeight = FontWeight.Bold)
-        }
+        MainButton(
+            stringResource(Res.string.add_to_collection, copies),
+            Modifier.weight(1f),
+            isEnabled = isReady,
+            onClick = mazzo::addTray,
+        )
     }
 }

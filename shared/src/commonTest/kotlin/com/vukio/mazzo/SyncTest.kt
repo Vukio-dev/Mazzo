@@ -7,7 +7,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -177,7 +179,7 @@ class SyncTest {
     }
 
     @Test
-    fun withCardsInBothPlacesNothingIsUploadedOrDeleted() = syncTest {
+    fun withCopiesInBothPlacesNothingIsUploadedOrDeleted() = syncTest {
         val first = phone()
         own(first.mazzo, "OP01-016" to 2)
         signIn(first)
@@ -189,15 +191,30 @@ class SyncTest {
         advanceTimeBy(5.seconds)
         second.mazzo.sync()
 
-        assertEquals(SyncState.Apart, second.mazzo.syncState.value)
+        assertEquals(SyncState.Refused, second.mazzo.syncState.value)
         assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
         assertEquals(listOf("OP01-025 x2"), collection(second))
 
-        // Without cards of its own there is nothing to lose.
+        // Without Copies of its own there is nothing to lose.
         repeat(2) { second.mazzo.removeOne(copies(second, "OP01-025")) }
         second.mazzo.sync()
         assertEquals(listOf("OP01-016 x2"), collection(second))
         assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+    }
+
+    @Test
+    fun aSlowRefusalIsNotAskedForAgain() = syncTest {
+        twoPhonesWith("OP01-016" to 2)
+        val third = phone()
+        own(third.mazzo, "OP01-025" to 1)
+        server.whileAnswering = { delay(3.seconds) }
+
+        val before = server.syncs
+        signIn(third)
+        advanceTimeBy(60.seconds)
+
+        assertEquals(SyncState.Refused, third.mazzo.syncState.value)
+        assertEquals(1, server.syncs - before)
     }
 
     @Test
@@ -259,6 +276,20 @@ class SyncTest {
         assertFalse(first.mazzo.changeName("Anita"))
         runCurrent()
         assertEquals("Ana", first.mazzo.account.value?.name)
+    }
+
+    @Test
+    fun aNameChangedDuringASyncStays() = syncTest {
+        val (phone) = twoPhonesWith()
+        server.whileAnswering = { delay(3.seconds) }
+
+        val syncing = launch { phone.mazzo.sync() }
+        runCurrent()
+        phone.mazzo.changeName("Ana")
+        syncing.join()
+        runCurrent()
+
+        assertEquals("Ana", phone.mazzo.account.value?.name)
     }
 
     @Test
