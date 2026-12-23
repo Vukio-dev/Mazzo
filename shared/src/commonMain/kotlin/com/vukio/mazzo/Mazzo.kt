@@ -41,16 +41,21 @@ class Mazzo(
     server: Server,
     /** Whether the phone has a connection, starting with how it is now. */
     connection: Flow<Boolean>,
-    clock: Clock = Clock.System,
+    private val clock: Clock = Clock.System,
     loadShippedCatalogue: suspend () -> Catalogue,
 ) {
     private val latestCatalogue = LatestCatalogue(database, scope, loadShippedCatalogue, downloadCatalogue, clock)
     private val catalogue = latestCatalogue.shown
 
+    // shortcut: a rule that starts while the app is in front waits until it comes back there. Use a timer if that matters.
+    /** Decides which Deck rules apply. */
+    private val now = MutableStateFlow(clock.now())
+
     private val sync = Sync(database, scope, server, connection)
 
-    /** The app came to the front. Syncs, and looks for a newer Catalogue at most once a day. */
+    /** The app came to the front. Applies the Deck rules of the day, syncs, and looks for a newer Catalogue at most once a day. */
     fun opened() {
+        now.value = clock.now()
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
     }
@@ -141,13 +146,16 @@ class Mazzo(
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =
-        combine(catalogue, database.decks().decks(), database.copies().owned(), takenFromDecks, Catalogue::decks)
+        combine(catalogue, database.decks().decks(), database.copies().owned(), takenFromDecks, now, Catalogue::decks)
             .stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** The Cards that match [query], as in [search], with what each one has in [deck] as it changes. */
-    fun searchForDeck(deck: String, query: String): Flow<List<DeckCard>> =
-        combine(catalogue, database.decks().decks(), database.copies().owned()) { catalogue, decks, owned ->
-            catalogue.searchForDeck(query, deck, decks, owned)
+    /**
+     * The Cards that match [query], as in [search], with what each one has in [deck] as it changes. Once the Deck has a
+     * Leader, those that would not be Legal in it are there only [withIllegal].
+     */
+    fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
+        combine(catalogue, database.decks().decks(), database.copies().owned(), now) { catalogue, decks, owned, now ->
+            catalogue.searchForDeck(query, withIllegal, deck, decks, owned, now)
         }.flowOn(Dispatchers.Default)
 
     /** Creates an empty Deck and opens it, unless [name] is blank. */
@@ -162,6 +170,10 @@ class Mazzo(
     fun renameDeck(deck: String, name: String) {
         if (name.isBlank()) return
         scope.launch { database.decks().rename(deck, name.trim()) }
+    }
+
+    fun changeFormat(deck: String, format: Format) {
+        scope.launch { database.decks().changeFormat(deck, format) }
     }
 
     /** Deletes a Deck and closes it if it is open. */

@@ -2,14 +2,11 @@ package com.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /** Building Decks and comparing them with the Collection, at the app seam. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class DecksTest {
     @Test
     fun aNewDeckOpensAndStaysAfterClosingTheApp() = runTest {
@@ -141,27 +138,6 @@ class DecksTest {
     private fun TestScope.sharing(mazzo: Mazzo, deck: String) =
         decks(mazzo).single { it.id == deck }.main.map { "${it.card.number} ${it.alsoIn}" }
 
-    private suspend fun TestScope.put(mazzo: Mazzo, deck: String, vararg quantities: Pair<String, Int>) {
-        for ((number, quantity) in quantities) {
-            val card = mazzo.search(number).first().card
-            repeat(quantity) { mazzo.putInDeck(deck, card) }
-        }
-    }
-
     private fun TestScope.main(mazzo: Mazzo, deck: String) =
         decks(mazzo).single { it.id == deck }.main.map { "${it.card.number} x${it.quantity}" }
-
-    private fun TestScope.decks(mazzo: Mazzo): List<Deck> {
-        runCurrent()
-        return mazzo.decks.value!!
-    }
-
-    /** Leaves the new Deck open and returns its id. */
-    private fun TestScope.create(mazzo: Mazzo, name: String): String {
-        mazzo.selectTab(Tab.Decks)
-        // A second tap, in case another Deck was open.
-        mazzo.selectTab(Tab.Decks)
-        mazzo.createDeck(name)
-        return decks(mazzo).single { it.name == name }.id
-    }
 }

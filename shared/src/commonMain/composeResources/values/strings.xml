@@ -110,4 +110,21 @@
     <string name="missing">Missing: %1$d</string>
     <string name="nothing_missing">Nothing missing so far</string>
     <string name="also_in">Too few for all your Decks. Also in %1$s</string>
+    <string name="problems">Problems: %1$d</string>
+    <string name="rule_changes_soon">Rule changes soon: %1$d</string>
+    <string name="see_problems">See problems and changes</string>
+    <string name="problems_title">Not Legal in %1$s</string>
+    <string name="rule_changes">Coming rule changes</string>
+    <string name="from_day">From %1$s: %2$s</string>
+    <string name="play_in">Change to %1$s</string>
+    <string name="show_not_legal">Show cards that are not Legal</string>
+    <string name="hide_not_legal">Hide cards that are not Legal</string>
+    <string name="own_deck_rule">This Leader has its own deck rule</string>
+    <string name="too_many_cards">More than %1$d cards in Main</string>
+    <string name="wrong_colour">Not a colour of the Leader</string>
+    <string name="over_copy_limit">Copies allowed: %1$d</string>
+    <string name="banned">Banned</string>
+    <string name="restricted">Restricted to 1 Copy</string>
+    <string name="banned_pair">Banned together with %1$s</string>
+    <string name="not_in_standard">Its block is not in Standard</string>
 </resources>

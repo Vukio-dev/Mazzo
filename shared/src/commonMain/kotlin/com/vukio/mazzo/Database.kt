@@ -329,6 +329,9 @@ interface DecksDao {
     @Query("UPDATE decks SET name = :name WHERE id = :deck")
     suspend fun rename(deck: String, name: String)
 
+    @Query("UPDATE decks SET format = :format WHERE id = :deck")
+    suspend fun changeFormat(deck: String, format: Format)
+
     @Transaction
     suspend fun delete(deck: String) {
         Section.entries.forEach { clear(deck, it) }

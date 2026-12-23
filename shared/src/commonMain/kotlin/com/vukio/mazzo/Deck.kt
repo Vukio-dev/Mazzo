@@ -17,6 +17,8 @@ data class DeckCard(
     val alsoIn: List<String>,
     /** The original, or null for a Card without Printings. */
     val picture: CardPrinting?,
+    /** What is wrong with it in the Deck or, if it has no Copies there, what would be with one. */
+    val problems: List<DeckProblem>,
 ) {
     val missing = (quantity - owned).coerceAtLeast(0)
 }
@@ -27,6 +29,12 @@ data class Deck(
     val format: Format,
     /** By number. */
     private val cards: List<DeckCard>,
+    /** What stops it from being Legal, except for what it still lacks. A banned pair counts once. */
+    val problems: List<DeckProblem>,
+    /** What rules about to start will add to [problems]. */
+    val notices: List<Notice>,
+    /** The text of a Leader with its own deck rule, which Mazzo does not check. */
+    val leaderRule: String?,
 ) {
     /** Null until the player chooses one. */
     val leader = cards.find { it.section == Section.Leader && it.quantity > 0 }

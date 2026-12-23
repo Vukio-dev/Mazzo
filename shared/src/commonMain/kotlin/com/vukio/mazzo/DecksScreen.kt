@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -16,9 +17,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -41,6 +44,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.also_in
 import com.vukio.mazzo.resources.back
+import com.vukio.mazzo.resources.banned
+import com.vukio.mazzo.resources.banned_pair
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.deck_is_empty
@@ -50,16 +55,31 @@ import com.vukio.mazzo.resources.delete
 import com.vukio.mazzo.resources.delete_deck_explained
 import com.vukio.mazzo.resources.delete_deck_title
 import com.vukio.mazzo.resources.done
+import com.vukio.mazzo.resources.from_day
+import com.vukio.mazzo.resources.hide_not_legal
 import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.new_deck
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_decks
+import com.vukio.mazzo.resources.not_in_standard
 import com.vukio.mazzo.resources.nothing_missing
+import com.vukio.mazzo.resources.over_copy_limit
+import com.vukio.mazzo.resources.own_deck_rule
+import com.vukio.mazzo.resources.play_in
+import com.vukio.mazzo.resources.problems
+import com.vukio.mazzo.resources.problems_title
 import com.vukio.mazzo.resources.rename
+import com.vukio.mazzo.resources.restricted
+import com.vukio.mazzo.resources.rule_changes
+import com.vukio.mazzo.resources.rule_changes_soon
 import com.vukio.mazzo.resources.save
 import com.vukio.mazzo.resources.search_to_add
 import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
+import com.vukio.mazzo.resources.see_problems
+import com.vukio.mazzo.resources.show_not_legal
+import com.vukio.mazzo.resources.too_many_cards
+import com.vukio.mazzo.resources.wrong_colour
 import com.vukio.mazzo.resources.you_have
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -96,7 +116,7 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
     }
 }
 
-/** The Format, how far the Deck is from finished and what is missing. */
+/** The Format, how far the Deck is from finished, what is missing and whether it breaks a rule or soon will. */
 @Composable
 private fun DeckSummary(deck: Deck) {
     States {
@@ -109,6 +129,8 @@ private fun DeckSummary(deck: Deck) {
             deck.missing > 0 -> StateText(MazzoIcons.Info, stringResource(Res.string.missing, deck.missing))
             !deck.isEmpty -> StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
         }
+        if (deck.problems.isNotEmpty()) StateText(MazzoIcons.Warning, stringResource(Res.string.problems, deck.problems.size))
+        if (deck.notices.isNotEmpty()) StateText(MazzoIcons.Info, stringResource(Res.string.rule_changes_soon, deck.notices.size))
     }
 }
 
@@ -121,11 +143,13 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     var isGrid by rememberSaveable { mutableStateOf(false) }
     var isRenaming by rememberSaveable { mutableStateOf(false) }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
+    var isShowingProblems by rememberSaveable { mutableStateOf(false) }
+    var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val isSearching = query.isNotBlank()
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
-    val results by produceState<List<DeckCard>?>(null, query) {
-        if (isSearching) mazzo.searchForDeck(id, query).collect { value = it } else value = null
+    val results by produceState<List<DeckCard>?>(null, query, withIllegal) {
+        if (isSearching) mazzo.searchForDeck(id, query, withIllegal).collect { value = it } else value = null
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -147,7 +171,18 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                 // Out of the way of the results.
                 if (!isSearching) LeaderArt(deck.leader?.picture)
                 PageTitle(deck.name)
-                Column(Modifier.padding(horizontal = 20.dp)) { DeckSummary(deck) }
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    DeckSummary(deck)
+                    if (deck.problems.isNotEmpty() || deck.notices.isNotEmpty()) {
+                        RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true }
+                    }
+                }
+                deck.leaderRule?.takeIf { !isSearching }?.let { rule ->
+                    Column(Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp)) {
+                        StateText(MazzoIcons.Info, stringResource(Res.string.own_deck_rule))
+                    }
+                    SecondaryText(rule)
+                }
                 SearchField(
                     query,
                     onQuery = {
@@ -159,9 +194,17 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                 FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isSearching) {
                         RowButton(stringResource(Res.string.done)) { query = "" }
+                        if (deck.leader != null) {
+                            RowButton(stringResource(if (withIllegal) Res.string.hide_not_legal else Res.string.show_not_legal)) {
+                                withIllegal = !withIllegal
+                            }
+                        }
                     } else {
                         RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
                             isGrid = !isGrid
+                        }
+                        Format.entries.filter { it != deck.format }.forEach { other ->
+                            RowButton(stringResource(Res.string.play_in, other.name)) { mazzo.changeFormat(id, other) }
                         }
                         RowButton(stringResource(Res.string.rename)) { isRenaming = true }
                         RowButton(stringResource(Res.string.delete)) { isDeleting = true }
@@ -178,6 +221,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
             section(Section.Main, deck.main, isGrid, id, mazzo)
         }
     }
+    if (isShowingProblems) ProblemsSheet(deck, onClose = { isShowingProblems = false })
     if (isRenaming) {
         NameDialog(
             Res.string.rename,
@@ -196,6 +240,44 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
             DialogButton(stringResource(Res.string.delete), isDestructive = true) { mazzo.deleteDeck(id) }
         }
     }
+}
+
+/** Everything that stops [deck] from being Legal and, apart, what will. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProblemsSheet(deck: Deck, onClose: () -> Unit) {
+    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+        LazyColumn {
+            if (deck.problems.isNotEmpty()) item { PageTitle(stringResource(Res.string.problems_title, deck.format.name)) }
+            items(deck.problems) { ProblemRow(it, MazzoIcons.Warning, reason(it)) }
+            if (deck.notices.isNotEmpty()) item { PageTitle(stringResource(Res.string.rule_changes)) }
+            items(deck.notices) { (problem, from) ->
+                ProblemRow(problem, MazzoIcons.Info, stringResource(Res.string.from_day, from, reason(problem)))
+            }
+        }
+    }
+}
+
+/** The Card, unless the [problem] is about the whole Deck, and what is wrong. */
+@Composable
+private fun ProblemRow(problem: DeckProblem, icon: MazzoIcon, text: String) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 11.dp)) {
+        problem.card?.let {
+            Text("${it.name} · ${it.number}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+        }
+        StateText(icon, text)
+    }
+}
+
+@Composable
+private fun reason(problem: DeckProblem) = when (problem.reason) {
+    Reason.TooManyCards -> stringResource(Res.string.too_many_cards, Section.Main.size)
+    Reason.Colour -> stringResource(Res.string.wrong_colour)
+    Reason.CopyLimit -> stringResource(Res.string.over_copy_limit, problem.card?.playset ?: 0)
+    Reason.Banned -> stringResource(Res.string.banned)
+    Reason.Restricted -> stringResource(Res.string.restricted)
+    Reason.BannedPair -> stringResource(Res.string.banned_pair, problem.with?.let { "${it.name} (${it.number})" }.orEmpty())
+    Reason.Block -> stringResource(Res.string.not_in_standard)
 }
 
 private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
@@ -226,7 +308,7 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
                 details = row.card.number,
                 picture = row.picture,
                 onEnlarge = mazzo::enlarge,
-                below = { Ownership(row) },
+                below = { CardStates(row) },
             ) {
                 Stepper(
                     row.quantity,
@@ -247,14 +329,15 @@ private fun GridCard(row: DeckCard, mazzo: Mazzo) {
             CardPicture(picture, Modifier.fillMaxWidth(), onClick = { mazzo.enlarge(picture.printing) })
         }
         RowNumber("${row.quantity}", Modifier.semantics { contentDescription = quantityLabel })
-        Ownership(row)
+        CardStates(row)
     }
 }
 
-/** How many Copies the player owns and lacks, and which other Decks need them. */
+/** What is wrong with the Card in the Deck, how many Copies the player owns and lacks, and which other Decks need them. */
 @Composable
-private fun Ownership(row: DeckCard) {
+private fun CardStates(row: DeckCard) {
     States {
+        row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
         StateText(if (row.owned > 0) MazzoIcons.Check else MazzoIcons.Close, stringResource(Res.string.you_have, row.owned))
         if (row.missing > 0) StateText(MazzoIcons.Info, stringResource(Res.string.missing, row.missing))
         if (row.alsoIn.isNotEmpty()) StateText(MazzoIcons.Decks, stringResource(Res.string.also_in, row.alsoIn.joinToString(", ")))

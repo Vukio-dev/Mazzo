@@ -43,6 +43,31 @@ suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
     runCurrent()
 }
 
+/** Puts Copies in a Deck, by the numbers of their Cards. */
+@OptIn(ExperimentalCoroutinesApi::class)
+suspend fun TestScope.put(mazzo: Mazzo, deck: String, vararg quantities: Pair<String, Int>) {
+    for ((number, quantity) in quantities) {
+        val card = mazzo.search(number).first().card
+        repeat(quantity) { mazzo.putInDeck(deck, card) }
+    }
+    runCurrent()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+fun TestScope.decks(mazzo: Mazzo): List<Deck> {
+    runCurrent()
+    return mazzo.decks.value!!
+}
+
+/** Leaves the new Deck open and returns its id. */
+fun TestScope.create(mazzo: Mazzo, name: String): String {
+    mazzo.selectTab(Tab.Decks)
+    // A second tap, in case another Deck was open.
+    mazzo.selectTab(Tab.Decks)
+    mazzo.createDeck(name)
+    return decks(mazzo).single { it.name == name }.id
+}
+
 const val testCatalogue =
     """
     {

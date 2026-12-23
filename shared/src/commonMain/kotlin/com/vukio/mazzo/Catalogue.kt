@@ -1,5 +1,6 @@
 package com.vukio.mazzo
 
+import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -15,7 +16,7 @@ data class Card(
     @SerialName("colors") val colours: List<String>,
     /** The source writes a Leader's life here. */
     @SerialName("cost") private val costOrLife: Int?,
-    private val effect: String? = null,
+    val effect: String? = null,
     private val trigger: String? = null,
     /** Such as Straw Hat Crew. */
     @SerialName("types") private val groups: List<String> = emptyList(),
@@ -50,6 +51,8 @@ data class Printing(
     val picture: String,
     /** No longer in the official card list. */
     @SerialName("retired") val isRetired: Boolean,
+    /** Null if it has none, which Standard always allows. */
+    val block: Int? = null,
 ) {
     val identity get() = PrintingId(language, id)
 }
@@ -110,6 +113,7 @@ class Catalogue(
     private val printings: List<Printing>,
     /** When its content last changed, in a form that sorts as text. Empty in a file from before there were dates. */
     val published: String = "",
+    private val rules: Rules = Rules(),
 ) {
     init {
         // The search splits every number at its dash.
@@ -129,13 +133,17 @@ class Catalogue(
         if (unknown.isEmpty()) return this
         // As retired, because like those they show but are not offered.
         val standIns = unknown.map { (language, id) ->
-            Printing(language, id, id.substringBefore("_"), product = "", rarity = "", picture = "", isRetired = true)
+            val number = id.substringBefore("_")
+            // The block of another Printing, because without one Standard would allow the Card.
+            val block = printings.find { it.cardNumber == number }?.block
+            Printing(language, id, number, product = "", rarity = "", picture = "", isRetired = true, block)
         }
         val unknownCards = standIns.map { it.cardNumber }.toSet() - cards.map { it.number }.toSet()
         return Catalogue(
             cards + unknownCards.map { Card(it, name = it, playset = null, type = "", colours = emptyList(), costOrLife = null) },
             printings + standIns,
             published,
+            rules,
         )
     }
 
@@ -151,6 +159,8 @@ class Catalogue(
     }
 
     private val searchKeys by lazy { cards.associate { it.number to SearchKeys(it) } }
+
+    private val checker by lazy { DeckChecker(rules, printings.groupBy({ it.cardNumber }, { it.block })) }
 
     private val recogniser by lazy { Recogniser(cards) }
 
@@ -231,27 +241,63 @@ class Catalogue(
         }
     }
 
-    /** The [saved] Decks as the screens show them. The Cards in [kept], by Deck, are there even without Copies. */
-    fun decks(saved: List<SavedDeckWithCards>, owned: List<OwnedPrinting>, kept: Set<Pair<String, String>>): List<Deck> {
+    /**
+     * The [saved] Decks as the screens show them, with the rules of [now]. The Cards in [kept], by Deck, are there even
+     * without Copies.
+     */
+    fun decks(
+        saved: List<SavedDeckWithCards>,
+        owned: List<OwnedPrinting>,
+        kept: Set<Pair<String, String>>,
+        now: Instant,
+    ): List<Deck> {
         val copies = ownedCopies(owned)
         return saved.map { (deck, deckCards) ->
             val keptCards = kept.filter { it.first == deck.id }.map { it.second } - deckCards.map { it.card }.toSet()
+            val quantities = quantities(deckCards)
+            val problems = checker.problems(quantities, deck.format, now)
             val rows = deckCards.mapNotNull { row ->
-                cardsByNumber[row.card]?.let { deckCard(it, row.section, deck.id, saved, copies) }
-            } + keptCards.mapNotNull { cardsByNumber[it] }.map { deckCard(it, it.section, deck.id, saved, copies) }
-            Deck(deck.id, deck.name, deck.format, rows.sortedBy { it.card.number })
+                cardsByNumber[row.card]?.let { card ->
+                    deckCard(card, row.section, deck.id, saved, copies, problems.filter { it.card == card })
+                }
+            } + keptCards.mapNotNull { cardsByNumber[it] }.map { deckCard(it, it.section, deck.id, saved, copies, emptyList()) }
+            Deck(
+                deck.id,
+                deck.name,
+                deck.format,
+                rows.sortedBy { it.card.number },
+                problems.filterNot { it.isRepeated },
+                checker.notices(quantities, deck.format, now).filterNot { it.problem.isRepeated },
+                leaderRule = quantities.keys.find { it.section == Section.Leader && checker.hasOwnRule(it) }?.effect,
+            )
         }
     }
 
-    /** The Cards that [query] finds, as they are in [deck], which is one of the [saved]. */
+    /** By number. Without the Cards that this Catalogue does not know. */
+    private fun quantities(deckCards: List<SavedDeckCard>) =
+        deckCards.sortedBy { it.card }.mapNotNull { row -> cardsByNumber[row.card]?.let { it to row.quantity } }.toMap()
+
+    /**
+     * The Cards that [query] finds, as they are in [deck], which is one of the [saved]. Once it has a Leader, those that
+     * would not be Legal in it are there only [withIllegal].
+     */
     fun searchForDeck(
         query: String,
+        withIllegal: Boolean,
         deck: String,
         saved: List<SavedDeckWithCards>,
         owned: List<OwnedPrinting>,
+        now: Instant,
     ): List<DeckCard> {
         val copies = ownedCopies(owned)
-        return search(query).map { it.card }.distinct().map { deckCard(it, it.section, deck, saved, copies) }
+        val open = saved.find { it.deck.id == deck } ?: return emptyList()
+        val quantities = quantities(open.cards)
+        val hasLeader = quantities.keys.any { it.section == Section.Leader }
+        fun problems(card: Card, quantity: Int) = checker.problems(card, quantity, quantities.keys, open.deck.format, now)
+        return search(query).map { it.card }.distinct()
+            // With one Copy, so that a Card does not go when the player puts too many.
+            .filter { withIllegal || !hasLeader || problems(it, 1).isEmpty() }
+            .map { deckCard(it, it.section, deck, saved, copies, problems(it, quantities[it] ?: 1)) }
     }
 
     private fun deckCard(
@@ -260,13 +306,14 @@ class Catalogue(
         deck: String,
         saved: List<SavedDeckWithCards>,
         ownedCopies: Map<String, Int>,
+        problems: List<DeckProblem>,
     ): DeckCard {
         val quantities = saved.associate { it.deck to it.cards.filter { row -> row.card == card.number }.sumOf { row -> row.quantity } }
         val quantity = quantities.entries.find { it.key.id == deck }?.value ?: 0
         val owned = ownedCopies[card.number] ?: 0
         val others = quantities.filter { (other, needed) -> other.id != deck && needed > 0 }.keys.map { it.name }
         val isShort = quantity > 0 && quantities.values.sum() > owned
-        return DeckCard(card, section, quantity, owned, if (isShort) others else emptyList(), picture(card))
+        return DeckCard(card, section, quantity, owned, if (isShort) others else emptyList(), picture(card), problems)
     }
 
     private fun picture(card: Card) =
