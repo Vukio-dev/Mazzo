@@ -21,5 +21,7 @@ fun openMazzo(context: Context): Mazzo {
 
 private fun compress(picture: ByteArray): ByteArray {
     val bitmap = checkNotNull(BitmapFactory.decodeByteArray(picture, 0, picture.size)) { "Not a picture" }
-    return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 80, it) }.toByteArray()
+    val compressed = ByteArrayOutputStream()
+    check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 80, compressed)) { "Not compressed" }
+    return compressed.toByteArray()
 }
