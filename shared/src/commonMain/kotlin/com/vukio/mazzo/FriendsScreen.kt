@@ -142,13 +142,18 @@ class FriendActions(private val mazzo: Mazzo, private val scope: CoroutineScope)
     var hasFailed by mutableStateOf(false)
         private set
 
+    /** What [retry] repeats, so that the problem never goes away without doing what the player asked. */
+    private var last: suspend () -> Boolean = mazzo::refreshFriends
+
     fun run(action: suspend () -> Boolean) {
+        last = action
         scope.launch { hasFailed = !action() }
     }
 
-    fun retry() = run(mazzo::refreshFriends)
+    fun retry() = run(last)
 
     suspend fun refresh() {
+        last = mazzo::refreshFriends
         hasFailed = !mazzo.refreshFriends()
     }
 }
