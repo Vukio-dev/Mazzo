@@ -105,8 +105,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                     }
                 }
             }
-            // With a key, so that what the player typed stays when the rows above change.
-            item(key = "add") { AddFriend(mazzo, all.code) }
+            // With a key, so that what the player typed stays when the rows above change, but not for another account.
+            item(key = "add ${player.player}") { AddFriend(mazzo, all.code) }
         }
     }
     friends?.received?.find { it.player == accepting }?.let { from ->
