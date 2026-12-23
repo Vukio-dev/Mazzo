@@ -100,7 +100,10 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 // An expired session is above.
                 if (syncState != SyncState.Expired) item { SyncNotice(syncState) }
                 if (friendList.isEmpty()) item { SecondaryText(stringResource(Res.string.trades_need_friends)) }
-                tradeHistory(trades, mazzo, canRecord = friendList.isNotEmpty(), { isChoosingFriend = true }, { deleting = it.id }, { undoing = it.id })
+                tradeHistory(
+                    trades, mazzo, canRecord = friendList.isNotEmpty(), onRecord = { isChoosingFriend = true },
+                    onDelete = { deleting = it.id }, onUndo = { undoing = it.id },
+                )
                 return@Page
             }
             item { FriendsProblem(actions, syncState) }

@@ -195,7 +195,7 @@ class Mazzo(
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
-     * A Trade that the server rejected because its Friend no longer is one, or whose undo it did if it [Trade.isSent].
+     * A Trade that the server rejected or, if it [Trade.isSent], whose undo it rejected: its Friend no longer is one.
      * Null if there is none, and the next one after [closeRejection].
      */
     val rejection: StateFlow<Trade?> =
