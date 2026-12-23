@@ -38,7 +38,17 @@ class BuildTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        self.corrections = {"copyLimits": {}}
+        self.corrections = {
+            "copyLimits": {},
+            "rules": {
+                "standardBlocks": [],
+                "blockExceptions": [],
+                "banned": [],
+                "restricted": [],
+                "bannedPairs": [],
+                "leadersWithOwnRule": [],
+            },
+        }
         self.published = self.folder / "catalogue.json"
 
     def run_job(self, rows, previous=None):
@@ -114,6 +124,7 @@ class BuildTest(unittest.TestCase):
                     "retired": False,
                 },
             ],
+            "rules": self.corrections["rules"],
         })
 
     def test_a_printing_the_source_lists_in_two_products_is_published_once(self):
@@ -146,6 +157,37 @@ class BuildTest(unittest.TestCase):
 
         self.assertIsNone(self.run_job([row("OP01-016")]))
         self.assertIn("OP01-999", self.result.stderr)
+
+    def test_the_rules_are_published_and_changing_them_changes_the_date(self):
+        first = self.run_job([row("OP01-016")])
+        self.corrections["rules"]["banned"] = [{"from": "2026-11-27", "cards": ["OP01-016"]}]
+
+        second = self.run_job([row("OP01-016")], first)
+        # The file published before there were rules.
+        updated = self.run_job([row("OP01-016")], {k: v for k, v in first.items() if k != "rules"})
+
+        self.assertEqual(second["rules"], self.corrections["rules"])
+        self.assertGreater(second["published"], first["published"])
+        self.assertGreater(updated["published"], first["published"])
+
+    def test_malformed_rules_publish_nothing(self):
+        malformed = {
+            "unknown card": {"banned": [{"from": "2026-11-27", "cards": ["OP01-999"]}]},
+            "unknown leader": {"leadersWithOwnRule": ["OP01-999"]},
+            "not a date": {"restricted": [{"from": "2026-11-31", "cards": ["OP01-016"]}]},
+            "a date that does not sort as text": {"banned": [{"from": "20261127", "cards": ["OP01-016"]}]},
+            "a pair of one": {"bannedPairs": [{"from": "2026-11-27", "cards": ["OP01-016"]}]},
+            "a pair with itself": {"bannedPairs": [{"from": "2026-11-27", "cards": ["OP01-016", "OP01-016"]}]},
+            "block as text": {"blockExceptions": [{"from": "2026-04-01", "block": "4", "cards": ["OP01-016"]}]},
+            "exception without its block": {"blockExceptions": [{"from": "2026-04-01", "cards": ["OP01-016"]}]},
+            "no blocks": {"standardBlocks": [{"from": "2026-04-01", "blocks": []}]},
+            "unknown rule": {"bans": []},
+        }
+        normal = self.corrections["rules"]
+        for what, rules in malformed.items():
+            with self.subTest(what):
+                self.corrections["rules"] = {**normal, **rules}
+                self.assertIsNone(self.run_job([row("OP01-016")]))
 
     def retired(self, catalogue):
         return {printing["id"]: printing["retired"] for printing in catalogue["printings"]}

@@ -8,7 +8,7 @@ Usage: build.py <punk-records/english> <corrections.json> <previous.json> <outpu
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 
@@ -67,6 +67,30 @@ def read_rows(source, packs):
     return rows
 
 
+def rule_cards(rules):
+    """Checks the hand-kept rules, because the app rejects a whole file that it cannot read. Returns the Cards they name.
+
+    A rule applies from the day in "from". An exception counts a Card as of its "block", or as always allowed if null.
+    """
+    if rules.keys() != {"standardBlocks", "blockExceptions", "banned", "restricted", "bannedPairs", "leadersWithOwnRule"}:
+        sys.exit(f"Missing or unknown rules: {', '.join(rules)}")
+    about_cards = [*rules["blockExceptions"], *rules["banned"], *rules["restricted"], *rules["bannedPairs"]]
+    for rule in [*rules["standardBlocks"], *about_cards]:
+        # The app compares the dates as text.
+        if date.fromisoformat(rule["from"]).isoformat() != rule["from"]:
+            sys.exit(f"Malformed date in {json.dumps(rule)}")
+    for rule in rules["standardBlocks"]:
+        if not rule["blocks"] or not all(type(block) is int for block in rule["blocks"]):
+            sys.exit(f"Malformed blocks in {json.dumps(rule)}")
+    for rule in rules["blockExceptions"]:
+        if not is_number_or_none(rule["block"]):
+            sys.exit(f"Malformed block in {json.dumps(rule)}")
+    for rule in rules["bannedPairs"]:
+        if len(rule["cards"]) != 2 or len(set(rule["cards"])) != 2:
+            sys.exit(f"Not a pair: {json.dumps(rule)}")
+    return {number for rule in about_cards for number in rule["cards"]}.union(rules["leadersWithOwnRule"])
+
+
 def build(source, corrections, previous):
     packs = json.loads((source / "packs.json").read_text())
     rows = read_rows(source, packs)
@@ -110,8 +134,8 @@ def build(source, corrections, previous):
     for printing in gone:
         printings[printing["id"]] = {**printing, "retired": True}
 
-    limits = corrections["copyLimits"]
-    if unknown := limits.keys() - cards.keys():
+    limits, rules = corrections["copyLimits"], corrections["rules"]
+    if unknown := (limits.keys() | rule_cards(rules)) - cards.keys():
         sys.exit(f"The corrections name unknown Cards: {', '.join(sorted(unknown))}")
     for number, card in cards.items():
         card["copyLimit"] = limits.get(number, 1 if card["category"] == "Leader" else 4)
@@ -119,10 +143,11 @@ def build(source, corrections, previous):
     content = {
         "cards": sorted(cards.values(), key=lambda card: card["number"]),
         "printings": sorted(printings.values(), key=lambda printing: printing["id"]),
+        "rules": rules,
     }
     # The app replaces its Catalogue only with one of a later date, which it compares as text.
     published = previous.get("published")
-    if published is None or any(previous[part] != content[part] for part in content):
+    if published is None or any(previous.get(part) != content[part] for part in content):
         published = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     return {"published": published, **content}
 
