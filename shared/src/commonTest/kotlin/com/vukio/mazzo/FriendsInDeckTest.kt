@@ -273,6 +273,16 @@ class FriendsInDeckTest {
         }
     }
 
+    @Test
+    fun friendsAskedForAsManyCopiesGoByName() = deckTest("Ana", "Luis") { eva, (ana, luis) ->
+        give(ana, "OP01-016" to 1, "OP01-025" to 4)
+        give(luis, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 2, "OP01-025" to 4)
+
+        assertEquals("OP01-016: 0 · Ana 1 · Luis 1 · Buy 0", sources(eva).first())
+    }
+
     /** Eva with a phone and a Friend with each of the [names]. */
     private fun deckTest(vararg names: String, test: suspend TestScope.(Mazzo, List<Mazzo>) -> Unit) = runTest {
         val databases = List(names.size + 1) { testDatabase() }

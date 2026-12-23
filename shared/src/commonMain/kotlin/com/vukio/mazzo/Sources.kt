@@ -46,7 +46,10 @@ internal fun sources(missing: Map<String, Int>, friends: List<FriendCards>, choi
         val available = friends.filter { it.player !in refused }.associate { it.player to it.quantity(card) }.filterValues { it > 0 }
         Need(copies, available, ofCard.filter { it.place != null }.sortedBy { it.place }.map { it.friend })
     }
-    val group = fewest(friends.map { it.player }, needs.values)
+    val players = friends.map { it.player }
+    val fewest = fewest(players, needs.values)
+    // In the order of the friends, for those who have as many.
+    val group = players.filter { it in fewest }
     return needs.mapValues { (card, need) ->
         // After the chosen ones, whoever has the most, so that no more of them than needed are asked for the same Card.
         val order = need.chosen + group.sortedByDescending { need.available[it] ?: 0 }
