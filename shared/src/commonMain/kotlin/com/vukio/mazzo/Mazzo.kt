@@ -51,7 +51,7 @@ class Mazzo(
     val browsing: StateFlow<Browsing> = _browsing.asStateFlow()
 
     /** The identities of the Printings corrected since the list last changed, with the quantity each one had. */
-    private val corrected = MutableStateFlow(emptyMap<Pair<String, String>, Int>())
+    private val corrected = MutableStateFlow(emptyMap<PrintingId, Int>())
 
     /** The player's Cards that match [browsing], or null until they are read from the phone. */
     val collection: StateFlow<List<OwnedCard>?> =
@@ -121,11 +121,11 @@ class Mazzo(
         val before = _browsing.getAndUpdate { browsing }
         if (browsing == before) return
         val isSameList = browsing.copy(order = before.order) == before
-        val withRowAtZero = collection.value.orEmpty()
+        val kept = collection.value.orEmpty()
             .filter { card -> card.copiesByPrinting.any { it.quantity == 0 } }
             .flatMap { card -> card.copiesByPrinting.map { it.printing.identity } }.toSet()
         // Another order keeps the rows at 0, which only leave with another search or filter.
-        corrected.update { all -> if (isSameList) all.filterKeys { it in withRowAtZero } else emptyMap() }
+        corrected.update { all -> if (isSameList) all.filterKeys { it in kept } else emptyMap() }
     }
 
     fun addOne(copies: PrintingCopies) = correct(copies, 1)
@@ -232,8 +232,8 @@ class Mazzo(
         }
     }
 
-    /** What "I'm not sure" does. */
-    fun chooseOriginal(row: TrayRow, copies: Int) = choose(row, row.printings.first(), copies)
+    /** What "I'm not sure" does, unless every Printing is retired. */
+    fun chooseOriginal(row: TrayRow, copies: Int) = row.printings.firstOrNull()?.let { choose(row, it, copies) }
 
     fun discardTray() {
         scope.launch { database.copies().clearTray() }

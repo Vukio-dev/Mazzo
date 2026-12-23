@@ -140,6 +140,54 @@ class CatalogueUpdateTest {
     }
 
     @Test
+    fun anUnknownPrintingIsLookedForAgainAfterABadDownload() = updateTest { database ->
+        published = "<html>"
+        val mazzo = open(database)
+        database.copies().changeOwned("en", "OP99-001_p1", 1)
+        runCurrent()
+
+        published = catalogue("2026-12-23", newCard)
+        mazzo.checkCatalogue()
+        runCurrent()
+        assertEquals(listOf("Shiki 1/4: OP99-001_p1"), rows(mazzo))
+    }
+
+    @Test
+    fun aCardInViewIsNotCountedAgainWhenItsDataChanges() = updateTest { database ->
+        val mazzo = open(database)
+        fun see(time: Long) {
+            mazzo.read("Bell-mère OP03-053", time)
+            runCurrent()
+        }
+        see(0)
+        see(500)
+        assertEquals(1, mazzo.tray.value.single().quantity)
+
+        published = catalogue("2026-12-23").replace(""""name": "Bell-mère"""", """"name": "Bellemere"""")
+        mazzo.checkCatalogue()
+        runCurrent()
+        see(1_000)
+        see(1_500)
+        assertEquals("Bellemere 1", mazzo.tray.value.single().let { "${it.card.name} ${it.quantity}" })
+    }
+
+    @Test
+    fun notBeingSureChangesNothingOnceEveryPrintingIsRetired() = updateTest { database ->
+        val mazzo = open(database)
+        // Without a Printing chosen, as the camera leaves a Card with several.
+        database.copies().changeTray("OP01-025", "", "", 1)
+        published = catalogue("2026-12-23").replace(
+            """OP01-025.png", "retired": false""", """OP01-025.png", "retired": true""",
+        )
+        mazzo.checkCatalogue()
+        runCurrent()
+
+        mazzo.chooseOriginal(mazzo.tray.value.single(), 1)
+        runCurrent()
+        assertEquals(null, mazzo.tray.value.single().printing)
+    }
+
+    @Test
     fun anUnknownPrintingInTheTrayIsShownToo() = updateTest { database ->
         val mazzo = open(database)
         database.copies().changeTray("OP99-001", "en", "OP99-001_p1", 2)

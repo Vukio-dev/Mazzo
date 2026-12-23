@@ -394,7 +394,7 @@ private fun PrintingPicker(row: TrayRow, mazzo: Mazzo, onClose: () -> Unit) {
                     }
                 }
             }
-            if (row.printing == null) {
+            if (row.printing == null && row.printings.isNotEmpty()) {
                 item {
                     TextButton(
                         {

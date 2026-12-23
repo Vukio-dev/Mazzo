@@ -16,11 +16,16 @@ import kotlinx.coroutines.flow.Flow
 
 /** How many Copies of a Printing the player owns. */
 @Entity(tableName = "owned", primaryKeys = ["language", "printing"])
-data class OwnedPrinting(val language: String, val printing: String, val quantity: Int)
+data class OwnedPrinting(val language: String, val printing: String, val quantity: Int) {
+    val identity get() = PrintingId(language, printing)
+}
 
 /** Copies in the tray. [printing] and its [language] are empty until the player chooses a Printing of the [card]. */
 @Entity(tableName = "tray", primaryKeys = ["card", "language", "printing"])
-data class WaitingCopies(val card: String, val language: String, val printing: String, val quantity: Int)
+data class WaitingCopies(val card: String, val language: String, val printing: String, val quantity: Int) {
+    /** Null until the player chooses the Printing. */
+    val identity get() = if (printing.isEmpty()) null else PrintingId(language, printing)
+}
 
 /** The last Catalogue downloaded, if any was newer, and the day of the last check, counted from 1970. A single row. */
 @Entity(tableName = "downloaded")

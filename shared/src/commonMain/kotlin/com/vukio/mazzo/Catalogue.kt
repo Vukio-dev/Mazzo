@@ -32,6 +32,9 @@ data class Card(
     fun total(copies: Int) = if (playset == null) "$copies" else "$copies/$playset"
 }
 
+/** What tells a Printing from any other, even when the rest of its data changes. */
+data class PrintingId(val language: String, val id: String)
+
 @Serializable
 data class Printing(
     val language: String,
@@ -45,8 +48,7 @@ data class Printing(
     /** No longer in the official card list. */
     @SerialName("retired") val isRetired: Boolean,
 ) {
-    /** What tells it from any other, even when the rest of its data changes. */
-    val identity get() = language to id
+    val identity get() = PrintingId(language, id)
 }
 
 /** A Printing together with its Card. */
@@ -107,6 +109,7 @@ class Catalogue(
     val published: String = "",
 ) {
     init {
+        // The search splits every number at its dash.
         val numbers = cards.map { it.number }.toSet()
         require(printings.isNotEmpty() && numbers.all { "-" in it } && printings.all { it.cardNumber in numbers }) {
             "Malformed Catalogue"
@@ -115,12 +118,13 @@ class Catalogue(
 
     private val identities by lazy { printings.map { it.identity }.toSet() }
 
-    /** Those of [copies], each a language and an id, that are not here. */
-    fun lacking(copies: Set<Pair<String, String>>) = copies - identities
+    /** Those of [held] that are not here. */
+    fun lacking(held: Set<PrintingId>) = held - identities
 
-    /** This Catalogue with something to show for each of the [unknown] Printings: its number. They cannot be added. */
-    fun withStandIns(unknown: Set<Pair<String, String>>): Catalogue {
+    /** This Catalogue with something to show for each of the [unknown] Printings: its number. */
+    fun withStandIns(unknown: Set<PrintingId>): Catalogue {
         if (unknown.isEmpty()) return this
+        // As retired, because like those they show but are not offered.
         val standIns = unknown.map { (language, id) ->
             Printing(language, id, id.substringBefore("_"), product = "", rarity = "", picture = "", isRetired = true)
         }
@@ -162,7 +166,7 @@ class Catalogue(
      * The rows of the Collection that [browsing] asks for. The Printings in [corrected] count there with the quantity
      * they had, so that no row moves or goes while the player corrects it.
      */
-    fun browse(owned: List<OwnedPrinting>, corrected: Map<Pair<String, String>, Int>, browsing: Browsing): List<OwnedCard> {
+    fun browse(owned: List<OwnedPrinting>, corrected: Map<PrintingId, Int>, browsing: Browsing): List<OwnedCard> {
         val words = words(browsing.text)
         val cards = ownedCards(owned, corrected.keys)
         val copies = cards.associate { row ->
@@ -198,7 +202,7 @@ class Catalogue(
         // It may have been opened before a newer Catalogue changed its data.
         val printing = printings.find { it.identity == opened.identity } ?: return null
         val card = cards.find { it.number == printing.cardNumber } ?: return null
-        val quantities = owned.associate { (it.language to it.printing) to it.quantity }
+        val quantities = owned.associate { it.identity to it.quantity }
         fun quantity(of: Printing) = quantities[of.identity] ?: 0
         val retired = printings.filter {
             it.isRetired && it.cardNumber == card.number && (it == printing || quantity(it) > 0)
@@ -215,7 +219,8 @@ class Catalogue(
             val card = cards.find { it.number == number } ?: return@flatMap emptyList()
             val cardCopiesInTray = rows.sumOf { it.quantity }
             rows.mapNotNull { row ->
-                val printing = printings.find { it.language == row.language && it.id == row.printing }
+                val printing = printings.find { it.identity == row.identity }
+                // Not here for the moment that its stand-in takes to arrive.
                 if (printing == null && row.printing.isNotEmpty()) return@mapNotNull null
                 TrayRow(card, printing, row.quantity, offered(card), cardCopiesInTray, ownedCopies[number] ?: 0)
             }
@@ -223,8 +228,8 @@ class Catalogue(
     }
 
     /** One row per Card, by number. The Printings in [kept] are there even without Copies. */
-    fun ownedCards(owned: List<OwnedPrinting>, kept: Set<Pair<String, String>> = emptySet()): List<OwnedCard> {
-        val quantities = owned.associate { (it.language to it.printing) to it.quantity }
+    fun ownedCards(owned: List<OwnedPrinting>, kept: Set<PrintingId> = emptySet()): List<OwnedCard> {
+        val quantities = owned.associate { it.identity to it.quantity }
         return cardPrintings
             .filter { (_, printing) -> printing.identity in quantities || printing.identity in kept }
             .groupBy({ it.card }, { (_, printing) ->

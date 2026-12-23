@@ -29,19 +29,18 @@ internal class LatestCatalogue(
     private val dao = database.catalogue()
     private val latest = MutableStateFlow<Catalogue?>(null)
 
-    /** The language and id of every Printing in the Collection or the tray. */
-    private val copies = combine(database.copies().owned(), database.copies().tray()) { owned, tray ->
-        owned.map { it.language to it.printing }.toSet() +
-            tray.filter { it.printing.isNotEmpty() }.map { it.language to it.printing }
+    /** Every Printing in the Collection or the tray. */
+    private val held = combine(database.copies().owned(), database.copies().tray()) { owned, tray ->
+        owned.map { it.identity }.toSet() + tray.mapNotNull { it.identity }
     }
 
-    private val unknown = combine(latest.filterNotNull(), copies, Catalogue::lacking)
+    private val unknown = combine(latest.filterNotNull(), held, Catalogue::lacking)
 
     /** The Catalogue to show, which stands in for the Printings it does not know yet. */
     val shown: Flow<Catalogue> = combine(
         latest.filterNotNull(),
         // Also those gone since the app opened, because removing the last Copy can be undone.
-        copies.runningReduce { all, now -> all + now },
+        held.runningReduce { all, now -> all + now },
     ) { catalogue, all -> catalogue to catalogue.lacking(all) }
         .distinctUntilChanged()
         .map { (catalogue, lacking) -> catalogue.withStandIns(lacking) }
@@ -52,7 +51,7 @@ internal class LatestCatalogue(
 
     // shortcut: forgotten when the app closes, so one that stays unknown is looked for each time it starts. Store it if that happens.
     /** The unknown Printings already looked for in the published file. */
-    private val lookedFor = mutableSetOf<Pair<String, String>>()
+    private val lookedFor = mutableSetOf<PrintingId>()
 
     init {
         scope.launch {
@@ -72,18 +71,19 @@ internal class LatestCatalogue(
         val today = clock.now().epochSeconds / (24 * 60 * 60)
         val isDue = isOpening && dao.checkedOn() != today
         if (!isDue && lookedFor.containsAll(unknown)) return@withLock
-        val file = try {
-            download()
+        try {
+            val file = download()
+            val published = parseOrNull(file)
+            // A bad file says nothing about them, so they are looked for again.
+            if (published != null) lookedFor += unknown
+            val newer = published?.takeIf { it.published > current.published }
+            dao.save(today, file.takeIf { newer != null })
+            if (newer != null) latest.value = newer
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // Without a file the day does not count, so the next opening tries again.
-            return@withLock
+            // Without a file, or without room for it, the day does not count and the next opening tries again.
         }
-        lookedFor += unknown
-        val newer = parseOrNull(file)?.takeIf { it.published > current.published }
-        dao.save(today, file.takeIf { newer != null })
-        if (newer != null) latest.value = newer
     }
 }
 

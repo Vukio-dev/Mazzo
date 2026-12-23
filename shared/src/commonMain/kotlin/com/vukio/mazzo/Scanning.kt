@@ -83,10 +83,10 @@ private val space = Regex("\\s")
 
 /** Counts each Card once while it stays in view. Times are in milliseconds. */
 internal class Appearances {
-    private val recognisedOnce = mutableMapOf<Card, Long>()
+    private val recognisedOnce = mutableMapOf<String, Long>()
 
-    /** The Cards already counted, with the last time each one was recognised. */
-    private val counted = mutableMapOf<Card, Long>()
+    /** The numbers of the Cards already counted, with the last time each one was recognised. */
+    private val counted = mutableMapOf<String, Long>()
     private var lastReading = 0L
 
     /** Whether the [card] recognised at [time], if any, counts now. */
@@ -96,15 +96,17 @@ internal class Appearances {
         if (pause > 1_000) counted.keys.forEach { counted[it] = counted.getValue(it) + pause }
         lastReading = time
         if (card == null) return false
-        val lastSeen = counted[card]
+        // By number, because a newer Catalogue may change the rest of the Card while it is in view.
+        val number = card.number
+        val lastSeen = counted[number]
         if (lastSeen != null && time - lastSeen <= 1_000) {
-            counted[card] = time
+            counted[number] = time
             return false
         }
-        val before = recognisedOnce.put(card, time)
+        val before = recognisedOnce.put(number, time)
         if (before == null || time - before > 1_500) return false
-        recognisedOnce.remove(card)
-        counted[card] = time
+        recognisedOnce.remove(number)
+        counted[number] = time
         return true
     }
 }

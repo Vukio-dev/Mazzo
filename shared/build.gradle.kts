@@ -54,9 +54,9 @@ val fetchCatalogue = tasks.register<FetchCatalogue>("fetchCatalogue") {
     resources = layout.buildDirectory.dir("catalogue")
     outputs.upToDateWhen { false }
     // With --offline, the last one downloaded is good enough.
-    val downloaded = resources.file("files/catalogue-url.txt")
+    val lastWritten = resources.file("files/catalogue-url.txt")
     val isOffline = gradle.startParameter.isOffline
-    onlyIf { !isOffline || !downloaded.get().asFile.exists() }
+    onlyIf { !isOffline || !lastWritten.get().asFile.exists() }
 }
 
 /**
