@@ -1,14 +1,14 @@
 package com.vukio.mazzo
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -35,13 +34,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.add_version
@@ -134,10 +132,11 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
         if (isGrid) {
             val pictures = collection.orEmpty().flatMap { row -> row.copiesByPrinting.map { row.card to it } }
             items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
-                PrintingPicture(
-                    card,
-                    copies,
-                    Modifier.clickable(onClickLabel = stringResource(Res.string.show_versions)) { inSheet = card.number },
+                GridPrinting(
+                    CardPrinting(card, copies.printing),
+                    copies.quantity,
+                    mazzo::enlarge,
+                    onOpen = { inSheet = card.number },
                 )
             }
         } else {
@@ -147,9 +146,9 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
                 Column {
                     OwnedCardRow(
                         row,
-                        Modifier.clickable(
-                            onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
-                        ) { opened = if (isOpen) opened - number else opened + number },
+                        mazzo::enlarge,
+                        onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
+                        onClick = { opened = if (isOpen) opened - number else opened + number },
                     )
                     if (isOpen) OwnedPrintings(row, mazzo, onAddAnother = { addingTo = number })
                 }
@@ -166,11 +165,19 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
 }
 
 @Composable
-private fun OwnedCardRow(row: OwnedCard, modifier: Modifier = Modifier) {
+private fun OwnedCardRow(
+    row: OwnedCard,
+    onEnlarge: (Printing) -> Unit,
+    onClickLabel: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
     CardRow(
         name = row.card.name,
         details = "${row.card.number} · ${pluralStringResource(Res.plurals.versions, row.printings, row.printings)}",
-        modifier,
+        picture = CardPrinting(row.card, row.copiesByPrinting.first().printing),
+        onEnlarge = onEnlarge,
+        onClickLabel = onClickLabel,
+        onClick = onClick,
     ) {
         RowNumber(row.total)
     }
@@ -184,6 +191,8 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Uni
             CardRow(
                 name = copies.printing.id,
                 details = copies.printing.details,
+                picture = CardPrinting(row.card, copies.printing),
+                onEnlarge = mazzo::enlarge,
                 below = {
                     if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
                 },
@@ -209,7 +218,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Uni
 private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            OwnedCardRow(row)
+            OwnedCardRow(row, mazzo::enlarge)
             OwnedPrintings(row, mazzo, onAddAnother)
         }
     }
@@ -226,7 +235,9 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
                 CardRow(
                     name = printing.id,
                     details = printing.details,
-                    Modifier.clickable {
+                    picture = CardPrinting(row.card, printing),
+                    onEnlarge = mazzo::enlarge,
+                    onClick = {
                         mazzo.addPrinting(printing)
                         onClose()
                     },
@@ -236,39 +247,21 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
     }
 }
 
-/** Stands for the picture of a Printing, in the shape of a card. */
-// shortcut: words instead of the picture, until the app ships the pictures (#31).
+/** A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card, to correct them. */
 @Composable
-private fun PrintingPicture(card: Card, copies: PrintingCopies, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(8.dp)
-    val quantity = stringResource(Res.string.copies, copies.quantity)
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(
-        Modifier
-            .padding(4.dp)
-            .aspectRatio(63f / 88f)
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-            .then(modifier)
-            .semantics(mergeDescendants = true) {}
-            .padding(8.dp),
-    ) {
-        Text(
-            card.name,
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            card.colours.map { colourName(it) }.joinToString(" · "),
-            color = secondary,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(copies.printing.id, color = secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-        RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantity })
+private fun GridPrinting(picture: CardPrinting, quantity: Int, onEnlarge: (Printing) -> Unit, onOpen: () -> Unit) {
+    val quantityLabel = stringResource(Res.string.copies, quantity)
+    Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        CardPicture(picture, Modifier.fillMaxWidth(), onClick = { onEnlarge(picture.printing) })
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(Res.string.show_versions), onClick = onOpen)
+                .heightIn(min = 48.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            RowNumber("$quantity", Modifier.semantics { contentDescription = quantityLabel })
+        }
     }
 }
 
@@ -282,7 +275,7 @@ private val colourNames = mapOf(
 )
 
 @Composable
-private fun colourName(colour: String) = colourNames[colour]?.let { stringResource(it) } ?: colour
+fun colourName(colour: String) = colourNames[colour]?.let { stringResource(it) } ?: colour
 
 /** In English in every language, as printed on the cards. */
 private val cardTypes = listOf("Leader", "Character", "Event", "Stage")

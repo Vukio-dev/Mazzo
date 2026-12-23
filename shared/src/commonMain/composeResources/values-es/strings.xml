@@ -30,6 +30,9 @@
     <string name="add_version">Añadir otra versión</string>
     <string name="show_versions">Mostrar versiones</string>
     <string name="hide_versions">Ocultar versiones</string>
+    <string name="see_large">Ver en grande</string>
+    <string name="previous_version">Versión anterior</string>
+    <string name="next_version">Versión siguiente</string>
     <string name="see_as_grid">Ver en cuadrícula</string>
     <string name="see_as_list">Ver en lista</string>
     <string name="filter_and_sort">Filtrar y ordenar</string>

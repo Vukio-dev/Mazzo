@@ -57,6 +57,14 @@ class Mazzo(
         emitAll(combine(database.copies().tray(), database.copies().owned(), catalogue::trayRows))
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    private val enlarged = MutableStateFlow<Printing?>(null)
+
+    /** The card open at full width, or null. */
+    val large: StateFlow<LargeCard?> = flow {
+        val catalogue = catalogue.await()
+        emitAll(combine(enlarged, database.copies().owned()) { printing, owned -> printing?.let { catalogue.large(it, owned) } })
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
     private val _justAdded = MutableStateFlow<AddedBatch?>(null)
 
     /** The last tray added, while it can still be undone. */
@@ -81,6 +89,15 @@ class Mazzo(
 
     /** Closes the add screen, or else the last screen opened in the current tab. */
     fun goBack() = _navigation.update { it.back() }
+
+    /** Opens [printing] at full width, or moves to it from another one. */
+    fun enlarge(printing: Printing) {
+        enlarged.value = printing
+    }
+
+    fun closeLarge() {
+        enlarged.value = null
+    }
 
     fun browse(browsing: Browsing) {
         val before = _browsing.getAndUpdate { browsing }

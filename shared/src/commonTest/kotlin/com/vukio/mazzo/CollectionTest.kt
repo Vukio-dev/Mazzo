@@ -180,17 +180,6 @@ class CollectionTest {
         assertEquals(emptyList(), row(mazzo, "OP01-016").otherPrintings)
     }
 
-    /** Adds Copies as a player would, through the tray. */
-    private suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
-        for ((id, quantity) in quantities) {
-            val found = mazzo.search(id.substringBefore("_")).single { it.printing.id == id }
-            repeat(quantity) { mazzo.putInTray(found) }
-        }
-        runCurrent()
-        mazzo.addTray()
-        runCurrent()
-    }
-
     private fun TestScope.cards(mazzo: Mazzo): List<OwnedCard> {
         runCurrent()
         return mazzo.collection.value!!

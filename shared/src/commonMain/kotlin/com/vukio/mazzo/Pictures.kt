@@ -1,0 +1,181 @@
+package com.vukio.mazzo
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.compose.AsyncImage
+import coil3.disk.DiskCache
+import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.close
+import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.next_version
+import com.vukio.mazzo.resources.previous_version
+import com.vukio.mazzo.resources.see_large
+import okio.FileSystem
+import org.jetbrains.compose.resources.MissingResourceException
+import org.jetbrains.compose.resources.stringResource
+
+/** Keeps up to 100 MB of the pictures that came from the internet. */
+fun pictureLoader(context: PlatformContext) = ImageLoader.Builder(context)
+    .diskCache {
+        DiskCache.Builder()
+            .directory(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pictures")
+            .maxSizeBytes(100L * 1024 * 1024)
+            .build()
+    }
+    .build()
+
+/**
+ * The small picture that the app ships, or null if it was built without it or before the Printing came out. On iPhone
+ * it is never null, and a missing picture only fails when it loads.
+ */
+private fun shippedPicture(printing: Printing) = try {
+    Res.getUri("files/pictures/${printing.language}/${printing.id}.jpg")
+} catch (_: MissingResourceException) {
+    null
+}
+
+/** The small picture of a Printing or, while there is none, words in the shape of a card. */
+@Composable
+fun CardPicture(
+    cardPrinting: CardPrinting,
+    modifier: Modifier = Modifier,
+    onClickLabel: String = stringResource(Res.string.see_large),
+    /** Also loads the picture from the internet, which is larger. */
+    isLarge: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val (card, printing) = cardPrinting
+    var source by remember(printing) { mutableStateOf(shippedPicture(printing) ?: printing.picture) }
+    val isShipped = source != printing.picture
+    var hasPicture by remember(printing) { mutableStateOf(isShipped) }
+    val shape = RoundedCornerShape(percent = 5)
+    Box(
+        modifier
+            .aspectRatio(600f / 838f)
+            .clip(shape)
+            // The picture takes the touch from its row, so it answers to holding too.
+            .combinedClickable(onClickLabel = onClickLabel, onLongClick = onClick.takeIf { !isLarge }, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "${card.name}, ${printing.id}" },
+    ) {
+        if (!hasPicture) Placeholder(cardPrinting, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
+        AsyncImage(
+            source,
+            contentDescription = null,
+            Modifier.fillMaxSize(),
+            onSuccess = { hasPicture = true },
+            onError = {
+                hasPicture = false
+                source = printing.picture
+            },
+        )
+        // Covers the small one once it arrives. Offline it never does.
+        if (isLarge && isShipped) {
+            AsyncImage(printing.picture, contentDescription = null, Modifier.fillMaxSize(), onSuccess = { hasPicture = true })
+        }
+    }
+}
+
+@Composable
+private fun Placeholder(cardPrinting: CardPrinting, modifier: Modifier) {
+    val (card, printing) = cardPrinting
+    Column(modifier.fillMaxSize().padding(4.dp)) {
+        PlaceholderText(card.name, Modifier.weight(1f), maxLines = 4, FontWeight.Medium)
+        PlaceholderText(card.colours.map { colourName(it) }.joinToString(" · "))
+        // The card number and, after it, what tells its Printings apart.
+        PlaceholderText(printing.id)
+    }
+}
+
+/** Shrinks to fit from the width of a screen to that of a row. */
+@Composable
+private fun PlaceholderText(text: String, modifier: Modifier = Modifier, maxLines: Int = 1, weight: FontWeight? = null) {
+    Text(
+        text,
+        modifier,
+        fontWeight = weight,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 14.sp),
+    )
+}
+
+/** The card that the player opened, at full width, over whatever was on the screen. */
+@Composable
+fun LargeCardDialog(mazzo: Mazzo) {
+    val large by mazzo.large.collectAsState()
+    val shown = large ?: return
+    val (card, printing) = shown
+    Dialog(mazzo::closeLarge, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.safeDrawingPadding()) {
+                IconButton(mazzo::closeLarge, Modifier.padding(start = 8.dp)) {
+                    Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    CardPicture(
+                        CardPrinting(card, printing),
+                        Modifier.fillMaxWidth(),
+                        onClickLabel = stringResource(Res.string.close),
+                        isLarge = true,
+                        onClick = mazzo::closeLarge,
+                    )
+                    SecondaryText("${card.name} · ${printing.id} · ${printing.details}")
+                }
+                Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Arrow(MazzoIcons.Previous, stringResource(Res.string.previous_version), shown.previous, mazzo::enlarge)
+                    Text(
+                        stringResource(Res.string.copies, shown.quantity),
+                        Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Arrow(MazzoIcons.Next, stringResource(Res.string.next_version), shown.next, mazzo::enlarge)
+                }
+            }
+        }
+    }
+}
+
+/** Off when there is nothing on that side. */
+@Composable
+private fun Arrow(icon: MazzoIcon, label: String, to: Printing?, onMove: (Printing) -> Unit) {
+    IconButton({ to?.let(onMove) }, enabled = to != null) { Icon(icon.outline, contentDescription = label) }
+}

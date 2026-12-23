@@ -1,6 +1,5 @@
 package com.vukio.mazzo
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -48,9 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -107,9 +105,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                     PrintingRow(
                         printing,
                         inTray = tray.find { it.printing == printing.printing }?.quantity ?: 0,
-                        Modifier.clickable(onClickLabel = stringResource(Res.string.put_in_tray)) {
-                            mazzo.putInTray(printing)
-                        },
+                        mazzo,
                     )
                 }
             } else if (tray.isNotEmpty()) {
@@ -158,13 +154,16 @@ fun SearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, modifier: Modifier = Modifier) {
+private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo) {
     val (card, printing) = cardPrinting
     val inTrayLabel = stringResource(Res.string.in_tray, inTray)
     CardRow(
         name = card.name,
         details = "${printing.id} · ${printing.details}",
-        modifier = modifier,
+        picture = cardPrinting,
+        onEnlarge = mazzo::enlarge,
+        onClickLabel = stringResource(Res.string.put_in_tray),
+        onClick = { mazzo.putInTray(cardPrinting) },
     ) {
         if (inTray > 0) RowNumber("$inTray", Modifier.semantics { contentDescription = inTrayLabel })
     }
@@ -183,6 +182,9 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit) {
         name = row.card.name,
         details = row.printing?.let { "${it.id} · ${it.details}" }
             ?: "${row.card.number} · ${pluralStringResource(Res.plurals.versions, printings, printings)}",
+        // Without a Printing yet, the original stands for the Card.
+        picture = (row.printing ?: row.printings.firstOrNull())?.let { CardPrinting(row.card, it) },
+        onEnlarge = mazzo::enlarge,
         below = {
             val color = MaterialTheme.colorScheme.onSurfaceVariant
             val style = MaterialTheme.typography.bodyMedium
@@ -280,7 +282,10 @@ private fun PrintingPicker(row: TrayRow, mazzo: Mazzo, onClose: () -> Unit) {
                 CardRow(
                     name = printing.id,
                     details = printing.details,
-                    Modifier.selectable(selected = printing == row.printing, role = Role.Button) {
+                    Modifier.semantics { selected = printing == row.printing },
+                    picture = CardPrinting(row.card, printing),
+                    onEnlarge = mazzo::enlarge,
+                    onClick = {
                         if (printing != row.printing) mazzo.choose(row, printing, copies)
                         onClose()
                     },

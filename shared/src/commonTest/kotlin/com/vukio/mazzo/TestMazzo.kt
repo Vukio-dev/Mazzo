@@ -1,8 +1,10 @@
 package com.vukio.mazzo
 
 import androidx.room3.RoomDatabase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 expect fun inMemoryDatabase(): RoomDatabase.Builder<MazzoDatabase>
@@ -18,6 +20,18 @@ fun TestScope.testDatabase() =
 
 /** The app as it opens over [database], so a second one stands for closing and opening the app. */
 fun TestScope.mazzo(database: MazzoDatabase) = Mazzo(database, backgroundScope) { testCatalogue }
+
+/** Adds Copies as a player would, through the tray. */
+@OptIn(ExperimentalCoroutinesApi::class)
+suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
+    for ((id, quantity) in quantities) {
+        val found = mazzo.search(id.substringBefore("_")).single { it.printing.id == id }
+        repeat(quantity) { mazzo.putInTray(found) }
+    }
+    runCurrent()
+    mazzo.addTray()
+    runCurrent()
+}
 
 private val testCatalogue = parseCatalogue(
     """
@@ -37,20 +51,20 @@ private val testCatalogue = parseCatalogue(
         {"game": "one-piece", "number": "P-001", "name": "Roronoa Zoro", "category": "Character", "colors": ["Red"], "cost": 6, "copyLimit": 4}
       ],
       "printings": [
-        {"language": "en", "id": "OP01-001", "card": "OP01-001", "product": "ROMANCE DAWN", "rarity": "Leader", "retired": false},
-        {"language": "en", "id": "OP01-016", "card": "OP01-016", "product": "ROMANCE DAWN", "rarity": "Rare", "retired": false},
-        {"language": "en", "id": "OP01-016_p1", "card": "OP01-016", "product": "ROMANCE DAWN", "rarity": "Rare", "retired": false},
-        {"language": "en", "id": "OP01-016_p2", "card": "OP01-016", "product": "HEROINES", "rarity": "Special", "retired": true},
-        {"language": "en", "id": "OP01-025", "card": "OP01-025", "product": "ROMANCE DAWN", "rarity": "SuperRare", "retired": false},
-        {"language": "en", "id": "OP01-075", "card": "OP01-075", "product": "ROMANCE DAWN", "rarity": "Common", "retired": false},
-        {"language": "en", "id": "OP01-040", "card": "OP01-040", "product": "Booster", "rarity": "Common", "retired": false},
-        {"language": "en", "id": "OP02-108", "card": "OP02-108", "product": "Booster", "rarity": "Common", "retired": false},
-        {"language": "en", "id": "OP02-024", "card": "OP02-024", "product": "PARAMOUNT WAR", "rarity": "Common", "retired": false},
-        {"language": "en", "id": "OP02-068", "card": "OP02-068", "product": "PARAMOUNT WAR", "rarity": "Common", "retired": false},
-        {"language": "en", "id": "OP03-022", "card": "OP03-022", "product": "PILLARS OF STRENGTH", "rarity": "Leader", "retired": false},
-        {"language": "en", "id": "OP03-053", "card": "OP03-053", "product": "Booster", "rarity": "Common", "retired": false},
-        {"language": "en", "id": "OP10-016", "card": "OP10-016", "product": "ROYAL BLOOD", "rarity": "Rare", "retired": false},
-        {"language": "en", "id": "P-001", "card": "P-001", "product": "Promotion card", "rarity": "Promo", "retired": false}
+        {"language": "en", "id": "OP01-001", "card": "OP01-001", "product": "ROMANCE DAWN", "rarity": "Leader", "picture": "https://example.com/OP01-001.png", "retired": false},
+        {"language": "en", "id": "OP01-016", "card": "OP01-016", "product": "ROMANCE DAWN", "rarity": "Rare", "picture": "https://example.com/OP01-016.png", "retired": false},
+        {"language": "en", "id": "OP01-016_p1", "card": "OP01-016", "product": "ROMANCE DAWN", "rarity": "Rare", "picture": "https://example.com/OP01-016_p1.png", "retired": false},
+        {"language": "en", "id": "OP01-016_p2", "card": "OP01-016", "product": "HEROINES", "rarity": "Special", "picture": "https://example.com/OP01-016_p2.png", "retired": true},
+        {"language": "en", "id": "OP01-025", "card": "OP01-025", "product": "ROMANCE DAWN", "rarity": "SuperRare", "picture": "https://example.com/OP01-025.png", "retired": false},
+        {"language": "en", "id": "OP01-075", "card": "OP01-075", "product": "ROMANCE DAWN", "rarity": "Common", "picture": "https://example.com/OP01-075.png", "retired": false},
+        {"language": "en", "id": "OP01-040", "card": "OP01-040", "product": "Booster", "rarity": "Common", "picture": "https://example.com/OP01-040.png", "retired": false},
+        {"language": "en", "id": "OP02-108", "card": "OP02-108", "product": "Booster", "rarity": "Common", "picture": "https://example.com/OP02-108.png", "retired": false},
+        {"language": "en", "id": "OP02-024", "card": "OP02-024", "product": "PARAMOUNT WAR", "rarity": "Common", "picture": "https://example.com/OP02-024.png", "retired": false},
+        {"language": "en", "id": "OP02-068", "card": "OP02-068", "product": "PARAMOUNT WAR", "rarity": "Common", "picture": "https://example.com/OP02-068.png", "retired": false},
+        {"language": "en", "id": "OP03-022", "card": "OP03-022", "product": "PILLARS OF STRENGTH", "rarity": "Leader", "picture": "https://example.com/OP03-022.png", "retired": false},
+        {"language": "en", "id": "OP03-053", "card": "OP03-053", "product": "Booster", "rarity": "Common", "picture": "https://example.com/OP03-053.png", "retired": false},
+        {"language": "en", "id": "OP10-016", "card": "OP10-016", "product": "ROYAL BLOOD", "rarity": "Rare", "picture": "https://example.com/OP10-016.png", "retired": false},
+        {"language": "en", "id": "P-001", "card": "P-001", "product": "Promotion card", "rarity": "Promo", "picture": "https://example.com/P-001.png", "retired": false}
       ]
     }
     """

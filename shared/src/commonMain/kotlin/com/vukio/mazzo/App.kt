@@ -1,5 +1,7 @@
 package com.vukio.mazzo
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.decks
@@ -44,12 +51,14 @@ import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.friends_need_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
+import com.vukio.mazzo.resources.see_large
 import com.vukio.mazzo.resources.undo
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun App(mazzo: Mazzo) {
+    setSingletonImageLoaderFactory(::pictureLoader)
     val navigation by mazzo.navigation.collectAsState()
     val tray by mazzo.tray.collectAsState()
     // Keeps how far each screen was scrolled while another one is showing.
@@ -88,6 +97,7 @@ fun App(mazzo: Mazzo) {
                 }
             }
         }
+        LargeCardDialog(mazzo)
     }
 }
 
@@ -147,21 +157,43 @@ fun SecondaryText(text: String) {
     )
 }
 
-/** A card in any list, with a thin line below. */
+/** A card in any list, with a thin line below. Holding the row or tapping [picture] calls [onEnlarge]. */
 @Composable
 fun CardRow(
     name: String,
     details: String,
     modifier: Modifier = Modifier,
+    picture: CardPrinting? = null,
+    onEnlarge: (Printing) -> Unit = {},
+    onClickLabel: String? = null,
+    onClick: (() -> Unit)? = null,
     below: @Composable () -> Unit = {},
     end: @Composable () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
+    val touch = when {
+        onClick != null -> Modifier.combinedClickable(
+            onClickLabel = onClickLabel,
+            onLongClickLabel = stringResource(Res.string.see_large).takeIf { picture != null },
+            onLongClick = picture?.let { { onEnlarge(it.printing) } },
+            onClick = onClick,
+        )
+        // Not clickable, so that screen readers do not offer a tap that does nothing.
+        picture != null -> Modifier.pointerInput(picture) {
+            detectTapGestures(onLongPress = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onEnlarge(picture.printing)
+            })
+        }
+        else -> Modifier
+    }
     Row(
-        // First the caller's click, so that the whole row answers to it.
-        modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 11.dp),
+        // First the touch, so that the whole row answers to it.
+        modifier.then(touch).fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 11.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (picture != null) CardPicture(picture, Modifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Text(

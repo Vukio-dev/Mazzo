@@ -38,5 +38,7 @@ object MazzoIcons {
     val Minus = MazzoIcon("M5 12h14")
     val Info = MazzoIcon("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01")
     val Check = MazzoIcon("M5 13l4 4L19 7")
+    val Previous = MazzoIcon("M15 5l-7 7 7 7")
+    val Next = MazzoIcon("M9 5l7 7-7 7")
     val Close = MazzoIcon("M6 6l12 12M18 6L6 18")
 }

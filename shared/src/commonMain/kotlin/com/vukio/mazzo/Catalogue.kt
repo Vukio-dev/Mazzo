@@ -33,6 +33,8 @@ data class Printing(
     /** What it was sold in. */
     val product: String,
     val rarity: String,
+    /** Where its picture is on the internet, 600 px wide. */
+    val picture: String,
     /** No longer in the official card list. */
     @SerialName("retired") val isRetired: Boolean,
 )
@@ -54,6 +56,17 @@ data class OwnedCard(
     val copies = copiesByPrinting.sumOf { it.quantity }
     val total = card.total(copies)
 }
+
+/** A Printing open at full width. */
+data class LargeCard(
+    val card: Card,
+    val printing: Printing,
+    /** How many Copies of [printing] the player owns. */
+    val quantity: Int,
+    /** The Card's other Printings that the arrows lead to, or null at the end. */
+    val previous: Printing?,
+    val next: Printing?,
+)
 
 /** Copies of one Printing of a Card in the tray. */
 data class TrayRow(
@@ -133,6 +146,19 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
 
     /** The Printings of [card] that can be added, the original first. */
     fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
+
+    /** [printing] at full width, among the Printings of its Card that can be added or that the player owns. */
+    fun large(printing: Printing, owned: List<OwnedPrinting>): LargeCard? {
+        val card = cards.find { it.number == printing.cardNumber } ?: return null
+        val quantities = owned.associate { (it.language to it.printing) to it.quantity }
+        fun quantity(of: Printing) = quantities[of.language to of.id] ?: 0
+        val retired = printings.filter {
+            it.isRetired && it.cardNumber == card.number && (it == printing || quantity(it) > 0)
+        }
+        val all = offered(card) + retired
+        val position = all.indexOf(printing)
+        return LargeCard(card, printing, quantity(printing), all.getOrNull(position - 1), all.getOrNull(position + 1))
+    }
 
     /** What the tray shows, in the order of [waiting]. */
     fun trayRows(waiting: List<WaitingCopies>, owned: List<OwnedPrinting>): List<TrayRow> {
