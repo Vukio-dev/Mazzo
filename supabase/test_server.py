@@ -48,6 +48,12 @@ def change(printing, copies, id=None):
     return {"id": id or str(uuid.uuid4()), "language": "en", "printing": printing, "change": copies}
 
 
+def deck(name, id, change=None):
+    """A version of the Deck with that `id`. Without a name, its deletion."""
+    content = name and {"name": name, "format": "Standard", "cards": [{"section": "Main", "card": "OP01-016", "quantity": 4}]}
+    return {"id": change or str(uuid.uuid4()), "deck": id, "content": content}
+
+
 class Player:
     """Someone with an account, or without one if there is no token."""
 
@@ -58,13 +64,18 @@ class Player:
     def call(self, function, **parameters):
         return request("POST", f"/rest/v1/rpc/{function}", parameters, token=self.token)
 
-    def sync(self, *changes, since=0, joining=False):
-        status, body = self.call("sync_collection", new_changes=list(changes), since=since, joining=joining)
+    def sync(self, *changes, decks=(), since=0, joining=False):
+        status, body = self.call(
+            "sync_collection", new_changes=list(changes), new_decks=list(decks), since=since, joining=joining,
+        )
         assert status == 200, body
         return body
 
     def collection(self):
         return {row["printing"]: row["quantity"] for row in self.sync()["owned"] if row["quantity"]}
+
+    def decks(self):
+        return {row["deck"]: row["content"]["name"] for row in self.sync()["decks"] if row["content"]}
 
 
 def new_player():
@@ -177,6 +188,72 @@ class SyncTest(unittest.TestCase):
         self.assertEqual("Ana", self.ana.sync()["name"])
 
 
+class DecksTest(unittest.TestCase):
+    def setUp(self):
+        self.ana = new_player()
+        self.id = str(uuid.uuid4())
+
+    def test_a_deck_comes_back_whole(self):
+        sent = deck("Zoro", self.id)
+
+        answer = self.ana.sync(decks=[sent])
+
+        self.assertEqual([{"deck": self.id, "content": sent["content"]}], answer["decks"])
+        self.assertEqual([], self.ana.sync(since=answer["version"])["decks"])
+
+    def test_the_last_version_to_arrive_wins(self):
+        first = deck("Zoro", self.id)
+        self.ana.sync(decks=[first])
+        self.ana.sync(decks=[deck("Nami", self.id)])
+
+        # A retry is not a later version.
+        answer = self.ana.sync(decks=[first])
+
+        self.assertEqual(["Nami"], [row["content"]["name"] for row in answer["decks"]])
+
+    def test_a_deletion_beats_an_edit(self):
+        before = self.ana.sync(decks=[deck("Zoro", self.id)])
+        self.ana.sync(decks=[deck(None, self.id)])
+
+        answer = self.ana.sync(decks=[deck("Nami", self.id)], since=before["version"])
+
+        self.assertEqual([{"deck": self.id, "content": None}], answer["decks"])
+
+    def test_a_device_with_decks_joins_only_an_account_without_data(self):
+        first = deck("Zoro", self.id)
+        self.assertFalse(self.ana.sync(decks=[first], joining=True)["refused"])
+        # The answer got lost and the player edited the Deck, so both changes travel with what it is now.
+        retry = [deck("Nami", self.id, change=first["id"]), deck("Nami", self.id)]
+        self.assertFalse(self.ana.sync(decks=retry, joining=True)["refused"])
+
+        other = deck("Luffy", str(uuid.uuid4()))
+        self.assertTrue(self.ana.sync(decks=[other], joining=True)["refused"])
+        self.assertTrue(self.ana.sync(change("OP01-016", 1), joining=True)["refused"])
+        # Nor one whose data was copied from another device, with the same Deck.
+        self.assertTrue(self.ana.sync(decks=[deck("Old", self.id)], joining=True)["refused"])
+        self.assertEqual({self.id: "Nami"}, self.ana.decks())
+
+        # The player chose to add it, and the first answer got lost.
+        for _ in range(2):
+            self.ana.sync(decks=[other])
+        self.assertEqual({self.id: "Nami", other["deck"]: "Luffy"}, self.ana.decks())
+
+    def test_deleted_decks_do_not_count_as_data(self):
+        self.ana.sync(decks=[deck("Zoro", self.id), deck(None, self.id)])
+        other = str(uuid.uuid4())
+
+        self.assertFalse(self.ana.sync(decks=[deck("Nami", other)], joining=True)["refused"])
+        # Nor on the device.
+        self.assertFalse(self.ana.sync(decks=[deck(None, str(uuid.uuid4()))], joining=True)["refused"])
+
+        self.assertEqual({other: "Nami"}, self.ana.decks())
+
+    def test_an_app_from_before_decks_still_syncs(self):
+        status, answer = self.ana.call("sync_collection", new_changes=[change("OP01-016", 1)], since=0, joining=True)
+
+        self.assertEqual((200, 1), (status, len(answer["owned"])))
+
+
 class PricesTest(unittest.TestCase):
     """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
 
@@ -217,17 +294,19 @@ class PricesTest(unittest.TestCase):
 
 
 class AccessTest(unittest.TestCase):
-    """No other player, and nobody without an account, reads or changes a Collection."""
+    """No other player, and nobody without an account, reads or changes a Collection or a Deck."""
 
     def setUp(self):
         self.ana = new_player()
         self.ana.call("change_name", new_name="Ana")
         self.change = change("OP01-016", 2)
-        self.ana.sync(self.change)
+        self.deck = deck("Zoro", str(uuid.uuid4()))
+        self.ana.sync(self.change, decks=[self.deck])
         self.others = {"another player": new_player(), "nobody": Player()}
 
     def tearDown(self):
         self.assertEqual({"OP01-016": 2}, self.ana.collection())
+        self.assertEqual({self.deck["deck"]: "Zoro"}, self.ana.decks())
         self.assertEqual("Ana", self.ana.sync()["name"])
 
     def test_the_tables_are_closed(self):
@@ -235,6 +314,7 @@ class AccessTest(unittest.TestCase):
             "players": {"id": self.ana.id, "name": "Eve"},
             "owned": {"player": self.ana.id, "language": "en", "printing": "OP01-016", "quantity": 9, "version": 9},
             "collection_changes": {"player": self.ana.id, "id": str(uuid.uuid4())},
+            "decks": {"player": self.ana.id, "id": self.deck["deck"], "content": None, "version": 9},
             "prices": {"card": "OP01-016", "cents": 1, "day": "2026-12-23"},
         }
         # Not even Ana: only the functions touch them.
@@ -266,6 +346,12 @@ class AccessTest(unittest.TestCase):
         answer = eve.sync({**self.change, "change": -1}, change("OP01-025", 1))
 
         self.assertEqual({"OP01-025": 1}, eve.collection())
+        self.assertEqual([], answer["decks"])
+
+        # With the id of Ana's Deck she gets one of her own.
+        eve.sync(decks=[deck("Eve", self.deck["deck"], change=self.deck["id"])])
+
+        self.assertEqual({self.deck["deck"]: "Eve"}, eve.decks())
         self.assertIsNone(answer["name"])
 
 
