@@ -1,6 +1,7 @@
 package com.vukio.mazzo
 
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.days
 
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases. */
 class SimulatedServer {
@@ -183,13 +184,15 @@ class SimulatedServer {
                 val phoneHasData = changes.isNotEmpty() || newDecks.any { it.content != null }
                 val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null }
                 if (isJoining && phoneHasData && accountHasData && !isRetry) {
-                    return Download(refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList())
+                    return Download(refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
                 }
                 if (changes.isNotEmpty() || newDecks.isNotEmpty()) version++
                 val new = newTrades.filter { it.id !in trades }
-                val (accepted, rejected) = new.partition { trade ->
+                val (allowed, rejected) = new.partition { trade ->
                     friendsOf(player).friends.any { it.player == trade.friend } && changes.any { it.trade == trade.id }
                 }
+                val held = allowed.mapNotNull { trade -> sameAs(player, trade, changes)?.let { HeldTrade(trade.id, it) } }
+                val accepted = allowed.filter { trade -> held.none { it.trade == trade.id } }
                 for ((id, friend, date) in accepted) {
                     val names = listOf(player, friend).associateWith { players.getValue(it).name.orEmpty() }
                     trades[id] = AppliedTrade(player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version))
@@ -224,8 +227,20 @@ class SimulatedServer {
                         DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.undoneBy?.let { it == player }, trade.date, copies)
                     },
                     rejected.map { it.id } + rejectedUndos,
+                    held,
                 )
             }
+        }
+
+        /** The id of the Trade of the Friend that a new one may be the same as. */
+        private fun sameAs(player: String, new: NewTrade, changes: List<PendingChange>): String? {
+            val moved = changes.filter { it.trade == new.id }.map { it.identity to (it.change > 0) }
+            return trades.filter { (id, trade) ->
+                trade.recorder == new.friend && trade.friend == player && trade.undoneBy == null && id !in new.toldApart &&
+                    abs(trade.date - new.date) <= 3.days.inWholeMilliseconds &&
+                    trade.copies.any { PrintingId(it.language, it.printing) to it.isGiven in moved } &&
+                    changes.none { it.isUndo && it.trade == id }
+            }.minByOrNull { (_, trade) -> abs(trade.date - new.date) }?.key
         }
 
         /** False if it is rejected. */

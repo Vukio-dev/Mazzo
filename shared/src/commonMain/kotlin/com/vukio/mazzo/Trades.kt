@@ -38,7 +38,12 @@ data class Trade(
     val undone: Undone?,
     /** Only by a Friend, and once. */
     val canBeUndone: Boolean,
+    /** The id of the Trade of the Friend that it may be the same as, or null. It is not applied until the player says. */
+    val heldBy: String?,
 )
+
+/** A Trade of the player and the one of their Friend that may be the same. */
+data class PossibleDuplicate(val mine: Trade, val other: Trade)
 
 /** Who undid a Trade. With [NotSent] it was the player, and the Friend knows nothing of it yet. */
 enum class Undone { NotSent, ByPlayer, ByFriend }
@@ -56,7 +61,17 @@ internal data class TradeEntries(val friend: String, val quantities: Map<Pair<Bo
 
 /** A Trade recorded on this phone as it travels to the server. What it moves travels among the changes, in their order. */
 @Serializable
-data class NewTrade(val id: String, val friend: String, val date: Long)
+data class NewTrade(
+    val id: String,
+    val friend: String,
+    val date: Long,
+    /** The ids of the Trades of the Friend that the player said are not this one. */
+    val toldApart: List<String>,
+)
+
+/** A [trade] that the server did not apply, because it may be the same as the [other], which the Friend recorded. */
+@Serializable
+data class HeldTrade(val trade: String, val other: String)
 
 /** A Trade as the server applied it, seen by the player who downloads it. */
 @Serializable

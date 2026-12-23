@@ -200,6 +200,10 @@
     <string name="trade_rejected_explained">You and %1$s are no longer Friends. What the Trade changed in your Collection is reversed. If you did trade, correct these cards by hand:</string>
     <string name="undo_rejected_title">The Trade was not undone</string>
     <string name="undo_rejected_explained">You and %1$s are no longer Friends. The Trade stays as it was, with these cards:</string>
+    <string name="duplicate_title">Is it the same Trade?</string>
+    <string name="duplicate_explained">You and %1$s each recorded a Trade with some of the same cards. If it is the same one, yours is discarded and what it changed in your Collection is reversed.</string>
+    <string name="same_trade">It is the same</string>
+    <string name="two_trades">They are two Trades</string>
     <!-- The language of this file, for the dates. -->
     <string name="language">en</string>
 </resources>

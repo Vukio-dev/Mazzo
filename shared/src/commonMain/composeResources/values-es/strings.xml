@@ -200,6 +200,10 @@
     <string name="trade_rejected_explained">Tú y %1$s ya no sois Amigos. Se ha deshecho lo que el Intercambio cambió en tu Colección. Si lo hicisteis de verdad, corrige estas cartas a mano:</string>
     <string name="undo_rejected_title">El Intercambio no se ha deshecho</string>
     <string name="undo_rejected_explained">Tú y %1$s ya no sois Amigos. El Intercambio se queda como estaba, con estas cartas:</string>
+    <string name="duplicate_title">¿Es el mismo Intercambio?</string>
+    <string name="duplicate_explained">Tú y %1$s habéis registrado cada uno un Intercambio con algunas cartas iguales. Si es el mismo, el tuyo se descarta y se deshace lo que cambió en tu Colección.</string>
+    <string name="same_trade">Es el mismo</string>
+    <string name="two_trades">Son dos Intercambios</string>
     <!-- El idioma de este archivo, para las fechas. -->
     <string name="language">es</string>
 </resources>

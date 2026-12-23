@@ -201,6 +201,22 @@ class Mazzo(
     val rejection: StateFlow<Trade?> =
         savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** What to ask, or null when there is nothing to. The next one comes after [discardDuplicate] or [keepBoth]. */
+    val possibleDuplicate: StateFlow<PossibleDuplicate?> = trades.map { all ->
+        all?.firstNotNullOfOrNull { mine -> all.find { it.id == mine.heldBy }?.let { PossibleDuplicate(mine, it) } }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** They are the same Trade, so only the one of the Friend counts. */
+    fun discardDuplicate(duplicate: PossibleDuplicate) = deleteTrade(duplicate.mine)
+
+    /** They are two Trades, so both count. */
+    fun keepBoth(duplicate: PossibleDuplicate) {
+        scope.launch {
+            database.trades().tellApart(duplicate.mine.id, duplicate.other.id)
+            sync.sync()
+        }
+    }
+
     private fun savedTrades(which: (SavedTrade) -> Boolean) =
         combine(catalogue, database.trades().trades(), database.friends().friends()) { catalogue, trades, friends ->
             catalogue.trades(trades.filter { which(it.trade) }, friends)

@@ -137,6 +137,10 @@ data class SavedTrade(
     val undone: Undone? = null,
     /** Whether the player has yet to see that the server rejected it or, if it was sent, its undo. */
     @ColumnInfo(defaultValue = "0") val isRejected: Boolean = false,
+    /** The Trade of the Friend that it may be the same as, until the player says. The server has not applied it. */
+    val heldBy: String? = null,
+    /** The ids, with a space after each, of the Trades of the Friend that the player said are not this one. */
+    @ColumnInfo(defaultValue = "") val toldApart: String = "",
 )
 
 /** Copies that move in a [trade], of which the giver only had as many as [removed]. */
@@ -319,8 +323,9 @@ interface CopiesDao {
     @Insert
     suspend fun addPending(change: PendingChange)
 
-    @Query("DELETE FROM pending WHERE position <= :last")
-    suspend fun deletePending(last: Long)
+    /** All those up to the [last] one, except what the Trades in [held] move. */
+    @Query("DELETE FROM pending WHERE position <= :last AND (trade IS NULL OR trade NOT IN (:held))")
+    suspend fun deletePending(last: Long, held: List<String>)
 }
 
 /** Every change by the player to a Deck ends in [markChanged], so that it reaches their account. */
@@ -576,6 +581,14 @@ interface TradesDao : CopiesDao, FriendsDao {
         if (rejected.isSent) saveTrade(rejected.copy(isRejected = false)) else removeTrade(trade)
     }
 
+    /** The player said that a held [trade] is not the same as the [other]. The next sync sends it again. */
+    @Query("UPDATE trades SET heldBy = NULL, toldApart = toldApart || :other || ' ' WHERE id = :trade AND heldBy = :other")
+    suspend fun tellApart(trade: String, other: String)
+
+    /** Unless the player told them apart while the server answered. */
+    @Query("UPDATE trades SET heldBy = :other WHERE id = :trade AND instr(toldApart, :other) = 0")
+    suspend fun hold(trade: String, other: String)
+
     /** From the phone, with its Copies. */
     @Transaction
     suspend fun removeTrade(trade: String) {
@@ -685,7 +698,9 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
             account,
             readPending(),
             readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) },
-            readTrades().map { it.trade }.filter { !it.isSent && !it.isRejected }.map { NewTrade(it.id, it.friend, it.date) },
+            readTrades().map { it.trade }.filter { !it.isSent && !it.isRejected }.map {
+                NewTrade(it.id, it.friend, it.date, it.toldApart.split(' ').filter(String::isNotEmpty))
+            },
         )
     }
 
@@ -694,14 +709,15 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     suspend fun finishSync(sent: Outgoing, download: Download) {
         val account = readAccount() ?: return
         if (download.refused) {
-            deletePending(Long.MAX_VALUE)
+            deletePending(Long.MAX_VALUE, held = emptyList())
             clearPendingDecks()
             saveAccount(account.copy(name = download.name, stage = Stage.Apart))
             return
         }
         // Before the quantities of the server, which has none of what they changed on the phone.
         reject(download.rejected)
-        sent.changes.lastOrNull()?.let { deletePending(it.position) }
+        sent.changes.lastOrNull()?.let { deletePending(it.position, held = download.held.map(HeldTrade::trade)) }
+        download.held.forEach { hold(it.trade, it.other) }
         sent.decks.forEach { deletePendingDeck(it.id) }
         // An undo made in the meantime of a Trade already undone changes nothing there, and what the first one did comes below.
         download.trades.filter { it.isUndoneByMe != null }.forEach { deletePendingOf(it.id) }
@@ -750,7 +766,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     suspend fun signOut() {
         clearData()
         clearTray()
-        deletePending(Long.MAX_VALUE)
+        deletePending(Long.MAX_VALUE, held = emptyList())
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
         clearTrades()
@@ -784,11 +800,12 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, PendingDeck::class, Friend::class, FriendCopies::class,
         SavedTrade::class, SavedTradeCopies::class,
     ],
-    version = 9,
+    version = 10,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
         AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

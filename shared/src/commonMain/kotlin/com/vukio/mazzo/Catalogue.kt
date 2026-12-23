@@ -261,6 +261,7 @@ class Catalogue(
                 trade.id, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
                 side(isGiven = true), side(isGiven = false), trade.undone,
                 canBeUndone = trade.isSent && trade.undone == null && trade.friend in names,
+                trade.heldBy,
             )
         }
     }

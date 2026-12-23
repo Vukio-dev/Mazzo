@@ -35,8 +35,8 @@ interface Server {
 
     /**
      * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. Each of the
-     * [trades] applies to both Collections with the changes that name it, or is rejected if they are not Friends. So is
-     * an undo, which is only among the changes. If
+     * [trades] applies to both Collections with the changes that name it, is rejected if they are not Friends, or is held
+     * if the Friend recorded one that may be the same. An undo, which is only among the changes, can be rejected too. If
      * [isJoining], these are all the Copies and Decks on a phone that is not part of the account yet, and an account with
      * any of either refuses them.
      *
@@ -98,6 +98,8 @@ data class Download(
     val trades: List<DownloadedTrade>,
     /** The ids of the Trades sent that changed nothing, and of those whose undo did not. */
     val rejected: List<String>,
+    /** They changed nothing either, but they are sent again until they apply or the player discards them. */
+    val held: List<HeldTrade>,
 )
 
 /** The last version of a [deck], or null if it was deleted. */

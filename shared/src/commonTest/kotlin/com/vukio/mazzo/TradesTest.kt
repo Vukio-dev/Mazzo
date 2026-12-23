@@ -517,6 +517,141 @@ class TradesTest {
     }
 
     @Test
+    fun theSameTradeRecordedByBothCountsOnce() = tradeTest { ana, luis ->
+        val before = bothRecord(ana, luis)
+
+        assertEquals("gave OP01-016 x1, got OP01-025 x1 / Luis: gave OP01-016 x1, got ", duplicate(ana))
+        assertNull(duplicate(luis))
+        assertEquals(before, history(luis))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), collection(luis))
+        // What she edits meanwhile syncs.
+        own(ana, "OP01-040" to 1)
+        syncAll(ana)
+        assertEquals(listOf("OP01-016 x2", "OP01-040 x1"), server.collection("ana"))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x1", "OP01-040 x1"), collection(ana))
+
+        ana.discardDuplicate(ana.possibleDuplicate.value!!)
+        assertEquals(listOf("OP01-016 x2", "OP01-040 x1"), collection(ana))
+        syncAll(ana, luis, ana)
+
+        assertNull(duplicate(ana))
+        assertFalse(ana.hasUnsyncedChanges.value)
+        assertEquals(listOf("Luis 2026-12-23 by them: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-040 x1"), collection(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-040 x1"), server.collection("ana"))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), collection(luis))
+    }
+
+    @Test
+    fun aTradeThatIsNotTheSameAppliesToo() = tradeTest { ana, luis ->
+        bothRecord(ana, luis)
+
+        // No need to sync by hand.
+        ana.keepBoth(ana.possibleDuplicate.value!!)
+        runCurrent()
+        assertNull(duplicate(ana))
+        syncAll(luis)
+
+        assertFalse(ana.hasUnsyncedChanges.value)
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x1"), collection(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), collection(luis))
+        assertEquals(2, history(ana).size)
+        assertEquals(2, history(luis).size)
+    }
+
+    @Test
+    fun theAnswerWaitsForAConnection() = tradeTest { ana, luis ->
+        bothRecord(ana, luis)
+        server.isReachable = false
+        ana.keepBoth(ana.possibleDuplicate.value!!)
+        syncAll(ana)
+        assertNull(duplicate(ana))
+
+        server.isReachable = true
+        syncAll(ana, luis)
+
+        assertNull(duplicate(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), collection(luis))
+    }
+
+    @Test
+    fun anAnswerDuringASyncIsNotAskedAgain() = tradeTest { ana, luis ->
+        bothRecord(ana, luis)
+        server.whileAnswering = {
+            server.whileAnswering = {}
+            ana.keepBoth(ana.possibleDuplicate.value!!)
+            runCurrent()
+            // The sync that sends the answer waits for this one.
+            server.isReachable = false
+        }
+        syncAll(ana)
+
+        assertNull(duplicate(ana))
+        server.isReachable = true
+        syncAll(ana, luis)
+        assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), collection(luis))
+    }
+
+    @Test
+    fun aTradeIsAskedAboutForEachOneItMayBe() = tradeTest { ana, luis ->
+        luis.startTrade(luis.friendList.value.single())
+        receive(luis, "OP01-016", 2)
+        luis.recordTrade()
+        runCurrent()
+        now += 1.minutes
+        bothRecord(ana, luis)
+
+        assertEquals("gave OP01-016 x1 of 0, got OP01-025 x1 / Luis: gave OP01-016 x1, got ", duplicate(ana))
+        ana.keepBoth(ana.possibleDuplicate.value!!)
+        assertEquals("gave OP01-016 x1 of 0, got OP01-025 x1 / Luis: gave OP01-016 x2, got ", duplicate(ana))
+        ana.keepBoth(ana.possibleDuplicate.value!!)
+        assertNull(duplicate(ana))
+        assertEquals(3, history(ana).size)
+        assertTrue(ana.trades.value!!.all { it.isSent })
+    }
+
+    @Test
+    fun aHeldTradeAppliesOnceTheOtherIsUndone() = tradeTest { ana, luis ->
+        bothRecord(ana, luis)
+        luis.undoTrade(luis.trades.value!!.single())
+        syncAll(luis, ana, luis)
+
+        assertNull(duplicate(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), collection(ana))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x1"), collection(luis))
+    }
+
+    @Test
+    fun aHeldTradeIsRejectedOnceTheyAreNotFriends() = tradeTest { ana, luis ->
+        bothRecord(ana, luis)
+        luis.endFriendship(luis.friendList.value.single())
+        syncAll(ana)
+
+        assertNull(duplicate(ana))
+        assertEquals("Trade with Luis: gave OP01-016 x1, got OP01-025 x1", rejection(ana))
+        assertEquals(listOf("OP01-016 x2"), collection(ana))
+    }
+
+    @Test
+    fun aHeldTradeWaitsUntilTheAppOpensAgain() = runTest {
+        val databases = List(2) { testDatabase() }
+        val device = server.device()
+        val ana = signedIn(databases[0], "Ana", device, clock)
+        val luis = signedIn(databases[1], "Luis", server.device(), clock)
+        own(ana, "OP01-016" to 3)
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.requestFriend(luis.friends.value!!.code)
+        syncAll(ana, luis, ana)
+        bothRecord(ana, luis)
+        server.isReachable = false
+
+        val reopened = mazzo(databases[0], server = device, clock = clock)
+        assertEquals("gave OP01-016 x1, got OP01-025 x1 of 0 / Luis: gave OP01-016 x1, got ", duplicate(reopened))
+        assertEquals(1, history(luis).size)
+        databases.forEach { it.close() }
+    }
+
+    @Test
     fun theSearchStartsWithTheCollectionOfTheGiverAndFindsAnyOther() = tradeTest { ana, _ ->
         ana.addPrinting(ana.retired("OP01-016_p2"))
         ana.startTrade(ana.friendList.value.single())
@@ -596,6 +731,23 @@ class TradesTest {
         runCurrent()
     }
 
+    /**
+     * Luis records that Ana gave him a Copy, and so does Ana, with one that she got too. She syncs last. Returns the
+     * history of Luis.
+     */
+    private suspend fun TestScope.bothRecord(ana: Mazzo, luis: Mazzo): List<String> {
+        luis.startTrade(luis.friendList.value.single())
+        receive(luis, "OP01-016", 1)
+        luis.recordTrade()
+        syncAll(luis)
+        ana.startTrade(ana.friendList.value.single())
+        give(ana, "OP01-016", 1)
+        receive(ana, "OP01-025", 1)
+        ana.recordTrade()
+        syncAll(ana, luis)
+        return history(luis)
+    }
+
     private suspend fun Mazzo.retired(id: String): Printing =
         search("OP01-016").first().printing.copy(id = id, isRetired = true)
 
@@ -615,6 +767,13 @@ class TradesTest {
         return mazzo.rejection.value?.let {
             "${if (it.isSent) "Undo" else "Trade"} with ${it.friendName}: gave ${text(it.given)}, got ${text(it.received)}"
         }
+    }
+
+    /** What Ana recorded and what the Friend did. */
+    private fun TestScope.duplicate(mazzo: Mazzo): String? {
+        runCurrent()
+        fun moved(trade: Trade) = "gave ${text(trade.given)}, got ${text(trade.received)}"
+        return mazzo.possibleDuplicate.value?.let { (mine, other) -> "${moved(mine)} / ${other.friendName}: ${moved(other)}" }
     }
 
     private fun TestScope.history(mazzo: Mazzo): List<String> {

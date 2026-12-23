@@ -25,8 +25,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,8 @@ import com.vukio.mazzo.resources.delete
 import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.done
+import com.vukio.mazzo.resources.duplicate_explained
+import com.vukio.mazzo.resources.duplicate_title
 import com.vukio.mazzo.resources.giver_has_fewer
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
@@ -50,9 +54,11 @@ import com.vukio.mazzo.resources.not_sent
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
+import com.vukio.mazzo.resources.same_trade
 import com.vukio.mazzo.resources.trade_rejected_explained
 import com.vukio.mazzo.resources.trade_rejected_title
 import com.vukio.mazzo.resources.trade_with
+import com.vukio.mazzo.resources.two_trades
 import com.vukio.mazzo.resources.undo
 import com.vukio.mazzo.resources.undo_rejected_explained
 import com.vukio.mazzo.resources.undo_rejected_title
@@ -250,8 +256,7 @@ fun RejectionDialog(mazzo: Mazzo) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val explanation = if (trade.isSent) Res.string.undo_rejected_explained else Res.string.trade_rejected_explained
                 Text(stringResource(explanation, trade.friendName))
-                RejectedSide(stringResource(Res.string.you_gave), trade.given)
-                RejectedSide(stringResource(Res.string.you_got), trade.received)
+                DialogSides(trade)
             }
         },
         confirmButton = { DialogButton(stringResource(Res.string.close)) { mazzo.closeRejection(trade) } },
@@ -259,8 +264,47 @@ fun RejectionDialog(mazzo: Mazzo) {
     )
 }
 
+/** Asks whether a Trade of the player is the same as one that their Friend recorded, and shows both. */
 @Composable
-private fun RejectedSide(title: String, side: List<TradedCopies>) {
+fun DuplicateQuestion(mazzo: Mazzo) {
+    val duplicate = mazzo.possibleDuplicate.collectAsState().value ?: return
+    val (mine, other) = duplicate
+    AlertDialog(
+        // Only with an answer, because until then the Collection may count the Trade twice.
+        onDismissRequest = {},
+        title = { Text(stringResource(Res.string.duplicate_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(Res.string.duplicate_explained, other.friendName))
+                val language = stringResource(Res.string.language)
+                DialogHeading("${stringResource(Res.string.recorded_by, other.friendName)} · ${dateText(other.date, language)}")
+                DialogSides(other)
+                DialogHeading("${stringResource(Res.string.recorded_by_you)} · ${dateText(mine.date, language)}")
+                DialogSides(mine)
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                DialogButton(stringResource(Res.string.same_trade)) { mazzo.discardDuplicate(duplicate) }
+                DialogButton(stringResource(Res.string.two_trades)) { mazzo.keepBoth(duplicate) }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+    )
+}
+
+@Composable
+private fun DialogHeading(text: String) =
+    Text(text, Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+
+@Composable
+private fun DialogSides(trade: Trade) {
+    DialogSide(stringResource(Res.string.you_gave), trade.given)
+    DialogSide(stringResource(Res.string.you_got), trade.received)
+}
+
+@Composable
+private fun DialogSide(title: String, side: List<TradedCopies>) {
     if (side.isEmpty()) return
     Text(title, Modifier.padding(top = 12.dp), fontWeight = FontWeight.Bold)
     side.forEach { Text("${it.quantity}x ${it.card.name} (${it.printing.idAndDetails})") }
