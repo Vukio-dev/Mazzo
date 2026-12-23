@@ -8,6 +8,7 @@ Usage: build.py <punk-records/english> <corrections.json> <previous.json> <outpu
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -115,10 +116,15 @@ def build(source, corrections, previous):
     for number, card in cards.items():
         card["copyLimit"] = limits.get(number, 1 if card["category"] == "Leader" else 4)
 
-    return {
+    content = {
         "cards": sorted(cards.values(), key=lambda card: card["number"]),
         "printings": sorted(printings.values(), key=lambda printing: printing["id"]),
     }
+    # The app replaces its Catalogue only with one of a later date, which it compares as text.
+    published = previous.get("published")
+    if published is None or any(previous[part] != content[part] for part in content):
+        published = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    return {"published": published, **content}
 
 
 if __name__ == "__main__":

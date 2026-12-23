@@ -76,6 +76,7 @@ class BuildTest(unittest.TestCase):
         ])
 
         self.assertEqual(catalogue, {
+            "published": catalogue["published"],
             "cards": [{
                 "game": "one-piece",
                 "number": "OP01-016",
@@ -175,7 +176,7 @@ class BuildTest(unittest.TestCase):
 
         third = self.run_job([row("OP01-016"), row("OP01-017")], second)
 
-        self.assertEqual(third, first)
+        self.assertEqual(third["printings"], first["printings"])
 
     def test_a_card_keeps_its_data_when_its_regular_printing_is_dropped(self):
         first = self.run_job([row("OP01-016"), row("OP01-016_p1", effect="A misprint.")])
@@ -203,6 +204,18 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sum(self.retired(second).values()), 20)
         # Printings that were already retired do not count again.
         self.assertIsNotNone(self.run_job(rows[40:], second))
+
+    def test_the_date_only_changes_when_something_else_does(self):
+        first = self.run_job([row("OP01-016")])
+        same = self.run_job([row("OP01-016")], first)
+        changed = self.run_job([row("OP01-016", cost=2)], same)
+        # The file published before there were dates.
+        undated = self.run_job([row("OP01-016")], {k: v for k, v in first.items() if k != "published"})
+
+        self.assertEqual(same["published"], first["published"])
+        # The app compares the dates as text.
+        self.assertGreater(changed["published"], first["published"])
+        self.assertGreater(undated["published"], first["published"])
 
     def test_malformed_data_publishes_nothing(self):
         without_name = row("OP01-016")
