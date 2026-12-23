@@ -467,6 +467,8 @@ private fun NameDialog(title: StringResource, action: StringResource, name: Stri
     ) {
         DialogButton(stringResource(action), isEnabled = text.isNotBlank()) {
             onName(text)
+            // Creating a Deck opens it at once, so the list would save the name and show it in the next dialog.
+            text = ""
             onClose()
         }
     }
