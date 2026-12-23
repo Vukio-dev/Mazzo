@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -155,6 +156,17 @@ fun PageTitle(title: String) {
         title,
         Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.headlineLarge,
+    )
+}
+
+@Composable
+fun SectionTitle(title: String, color: Color = Color.Unspecified) {
+    Text(
+        title,
+        Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 6.dp).semantics { heading() },
+        color = color,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
     )
 }
 

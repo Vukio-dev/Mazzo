@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -187,14 +186,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                     )
                 }
             } else if (tray.isNotEmpty() && wrong == null) {
-                item {
-                    Text(
-                        stringResource(Res.string.tray),
-                        Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 6.dp).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                item { SectionTitle(stringResource(Res.string.tray)) }
                 items(tray, key = { it.key.toString() }) { row ->
                     WaitingRow(
                         row,
@@ -210,7 +202,17 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
         }
     }
     tray.find { it.key == choosing }?.let { row ->
-        PrintingPicker(row, mazzo, onClose = { choosing = null })
+        PrintingPicker(
+            row.card,
+            row.printings,
+            row.quantity,
+            chosen = row.printing,
+            onEnlarge = mazzo::enlarge,
+            onChoose = { printing, copies -> if (printing != row.printing) mazzo.choose(row, printing, copies) },
+            onNotSure = { copies: Int -> mazzo.chooseOriginal(row, copies); Unit }
+                .takeIf { row.printing == null && row.printings.isNotEmpty() },
+            onClose = { choosing = null },
+        )
     }
 }
 
@@ -400,16 +402,28 @@ fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
     }
 }
 
-/** Gives a Printing to the Copies of [row]: all of them, or fewer to split them. */
+/** Gives one of the [printings] of [card] to [quantity] Copies: all of them, or fewer to split them. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrintingPicker(row: TrayRow, mazzo: Mazzo, onClose: () -> Unit) {
-    var copies by remember { mutableStateOf(row.quantity) }
+fun PrintingPicker(
+    card: Card,
+    printings: List<Printing>,
+    quantity: Int,
+    onEnlarge: (Printing) -> Unit,
+    onChoose: (Printing, copies: Int) -> Unit,
+    /** Null when there is nothing to doubt. */
+    onNotSure: ((copies: Int) -> Unit)?,
+    onClose: () -> Unit,
+    /** The one they have now, if any. */
+    chosen: Printing? = null,
+) {
+    // Starts again if a sync changes the quantity, so that it never gives more Copies than there are.
+    var copies by remember(quantity) { mutableStateOf(quantity) }
     ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_version)) }
-            item { SecondaryText("${row.card.name} · ${row.card.number}") }
-            if (row.quantity > 1) {
+            item { SecondaryText("${card.name} · ${card.number}") }
+            if (quantity > 1) {
                 item {
                     CardRow(
                         name = stringResource(Res.string.copies_of_this_version),
@@ -418,16 +432,16 @@ private fun PrintingPicker(row: TrayRow, mazzo: Mazzo, onClose: () -> Unit) {
                         Stepper(
                             copies,
                             onLess = { copies -= 1 }.takeIf { copies > 1 },
-                            onMore = { copies += 1 }.takeIf { copies < row.quantity },
+                            onMore = { copies += 1 }.takeIf { copies < quantity },
                         )
                     }
                 }
             }
-            if (row.printing == null && row.printings.isNotEmpty()) {
+            if (onNotSure != null) {
                 item {
                     TextButton(
                         {
-                            mazzo.chooseOriginal(row, copies)
+                            onNotSure(copies)
                             onClose()
                         },
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 52.dp),
@@ -437,19 +451,19 @@ private fun PrintingPicker(row: TrayRow, mazzo: Mazzo, onClose: () -> Unit) {
                     }
                 }
             }
-            items(row.printings, key = { it.key }) { printing ->
+            items(printings, key = { it.key }) { printing ->
                 CardRow(
                     name = printing.id,
                     details = printing.details,
-                    Modifier.semantics { selected = printing == row.printing },
-                    picture = CardPrinting(row.card, printing),
-                    onEnlarge = mazzo::enlarge,
+                    Modifier.semantics { selected = printing == chosen },
+                    picture = CardPrinting(card, printing),
+                    onEnlarge = onEnlarge,
                     onClick = {
-                        if (printing != row.printing) mazzo.choose(row, printing, copies)
+                        onChoose(printing, copies)
                         onClose()
                     },
                 ) {
-                    if (printing == row.printing) RowNumber("${row.quantity}")
+                    if (printing == chosen) RowNumber("$quantity")
                 }
             }
         }
