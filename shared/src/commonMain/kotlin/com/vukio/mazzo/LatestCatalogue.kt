@@ -29,11 +29,12 @@ internal class LatestCatalogue(
     private val dao = database.catalogue()
     private val latest = MutableStateFlow<Catalogue?>(null)
 
-    /** Every Printing in the Collection, the tray or a Friend's Collection. */
+    /** Every Printing in the Collection, the tray, a Friend's Collection or a Trade. */
     private val held = combine(
         database.copies().owned(), database.copies().tray(), database.friends().friendPrintings(),
-    ) { owned, tray, ofFriends ->
-        owned.map { it.identity }.toSet() + tray.mapNotNull { it.identity } + ofFriends
+        database.trades().tradedPrintings(),
+    ) { owned, tray, ofFriends, traded ->
+        owned.map { it.identity }.toSet() + tray.mapNotNull { it.identity } + ofFriends + traded
     }
 
     private val unknown = combine(latest.filterNotNull(), held, Catalogue::lacking)

@@ -73,6 +73,7 @@ import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
 import com.vukio.mazzo.resources.purple
+import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.red
 import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
@@ -99,7 +100,7 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     Cards(mazzo, padding, friend = null, collection, browsing, mazzo::browse, sets)
 }
 
-/** The Cards of a Friend, only to look at, with how many of each the player has. */
+/** The Cards of a Friend, to look at and to start a Trade, with how many of each the player has. */
 @Composable
 fun FriendCollectionScreen(mazzo: Mazzo, player: String, padding: PaddingValues) {
     val friends by mazzo.friendList.collectAsState()
@@ -219,14 +220,14 @@ private fun Cards(
                             onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
                             onClick = { opened = if (isOpen) opened - number else opened + number },
                         )
-                        if (isOpen) OwnedPrintings(row, mazzo, isReadOnly = friend != null, onAddAnother = { addingTo = number })
+                        if (isOpen) OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
                     }
                 }
             }
         }
     }
     collection?.find { it.card.number == inSheet }?.let { row ->
-        OwnedCardSheet(row, mazzo, isReadOnly = friend != null, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
+        OwnedCardSheet(row, mazzo, friend, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
     }
     collection?.find { it.card.number == addingTo }?.let { row ->
         OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
@@ -290,9 +291,9 @@ private fun OwnedCardRow(
     }
 }
 
-/** Each Printing of a Card in the Collection, to correct in place unless [isReadOnly]. */
+/** Each Printing of a Card in the Collection, to correct in place, or to trade if it is that of a [friend]. */
 @Composable
-private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, onAddAnother: () -> Unit) {
+private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddAnother: () -> Unit) {
     Column(Modifier.padding(start = 20.dp)) {
         row.copiesByPrinting.forEach { copies ->
             CardRow(
@@ -301,10 +302,11 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, on
                 picture = CardPrinting(row.card, copies.printing),
                 onEnlarge = mazzo::enlarge,
                 below = {
-                    if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
+                    if (friend != null) RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
+                    else if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
                 },
             ) {
-                if (isReadOnly) {
+                if (friend != null) {
                     RowNumber("${copies.quantity}")
                 } else {
                     Stepper(
@@ -315,7 +317,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, on
                 }
             }
         }
-        if (!isReadOnly && row.otherPrintings.isNotEmpty()) {
+        if (friend == null && row.otherPrintings.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 RowButton(stringResource(Res.string.add_version), onAddAnother)
             }
@@ -326,11 +328,11 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, on
 /** The Printings of a Card opened from the grid. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, isReadOnly: Boolean, onAddAnother: () -> Unit, onClose: () -> Unit) {
+private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddAnother: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             OwnedCardRow(row, mazzo::enlarge)
-            OwnedPrintings(row, mazzo, isReadOnly, onAddAnother)
+            OwnedPrintings(row, mazzo, friend, onAddAnother)
         }
     }
 }

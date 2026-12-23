@@ -74,11 +74,17 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     }
 
     override suspend fun sync(
-        player: String, changes: List<PendingChange>, decks: List<DeckVersion>, since: Long, isJoining: Boolean,
+        player: String,
+        changes: List<PendingChange>,
+        decks: List<DeckVersion>,
+        trades: List<NewTrade>,
+        since: Long,
+        isJoining: Boolean,
     ): Download {
         val parameters = buildJsonObject {
             put("new_changes", Json.encodeToJsonElement(changes))
             put("new_decks", Json.encodeToJsonElement(decks))
+            put("new_trades", Json.encodeToJsonElement(trades))
             put("since", since)
             put("joining", isJoining)
         }

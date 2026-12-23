@@ -14,6 +14,9 @@ data class Navigation(
     private val opened: Map<Tab, List<Screen>> = emptyMap(),
 ) {
     val screen: Screen get() = opened[tab]?.lastOrNull() ?: tab
+
+    /** While adding cards or recording a Trade there is only the way back. */
+    val hasBar: Boolean get() = !isAdding && screen !is OpenTrade
     val canGoBack: Boolean get() = isAdding || screen != tab
 
     /** Whether [screen] is showing or is behind another one, in any tab. */

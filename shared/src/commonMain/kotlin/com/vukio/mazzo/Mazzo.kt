@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -24,8 +25,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -187,6 +191,63 @@ class Mazzo(
     private suspend fun updateFriends(ask: suspend Server.(player: String) -> Friends) =
         scope.async { friendships.update(ask) }.await()
 
+    /** The history, the last Trade first, or null until it is read from the phone. */
+    val trades: StateFlow<List<Trade>?> =
+        combine(catalogue, database.trades().trades(), database.friends().friends(), Catalogue::trades)
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    // shortcut: forgotten when the app closes or the player goes back. Store it if that bothers anyone.
+    private val entries = MutableStateFlow<TradeEntries?>(null)
+
+    /** The Trade that the player is filling in, or null. Only while its Friend is one. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val tradeDraft: StateFlow<TradeDraft?> = entries.flatMapLatest { entries ->
+        if (entries == null) return@flatMapLatest flowOf(null)
+        combine(
+            catalogue, database.friends().friends(), database.copies().owned(), database.friends().ownedBy(entries.friend),
+        ) { catalogue, friends, owned, ofFriend ->
+            friends.find { it.player == entries.friend }?.let {
+                TradeDraft(it, catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend))
+            }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Starts recording a Trade with [friend], who gives a Copy of [printing] if there is one. */
+    fun startTrade(friend: Friend, printing: Printing? = null) {
+        val empty = TradeEntries(friend.player)
+        entries.value = if (printing == null) empty else empty.change(isGiven = false, printing, 1)
+        open(OpenTrade(friend.player))
+    }
+
+    /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
+        val ofGiver = if (isGiven) database.copies().owned() else database.friends().ownedBy(entries.friend)
+        combine(catalogue, ofGiver) { catalogue, ofGiver -> catalogue.searchForTrade(query, entries.of(isGiven), ofGiver) }
+    }.flowOn(Dispatchers.Default)
+
+    /** Adds [change] Copies of [printing] to the Trade being filled in, or takes them away if negative. */
+    fun changeTrade(isGiven: Boolean, printing: Printing, change: Int) =
+        entries.update { it?.change(isGiven, printing, change) }
+
+    /** Records the Trade being filled in and closes it. Without a Copy it does nothing. */
+    fun recordTrade() {
+        // It may lag behind the last tap, even with another Friend.
+        val friend = tradeDraft.value?.friend ?: return
+        fun isReady(entries: TradeEntries?) = entries?.friend == friend.player && entries.quantities.isNotEmpty()
+        // Null on a second tap.
+        val entries = entries.getAndUpdate { if (isReady(it)) null else it }?.takeIf(::isReady) ?: return
+        _navigation.update { it.close(OpenTrade(entries.friend)) }
+        scope.launch {
+            database.trades().record(friend, entries.of(isGiven = true), entries.of(isGiven = false), clock.now().toEpochMilliseconds())
+        }
+    }
+
+    /** Deletes a Trade that was not sent yet and reverses what it changed. If it did reach the server, a sync brings it back. */
+    fun deleteTrade(trade: Trade) {
+        scope.launch { database.trades().deleteUnsent(listOf(trade.id)) }
+    }
+
     private val _browsing = MutableStateFlow(Browsing())
 
     /** What the player looks for in their Collection. */
@@ -323,7 +384,7 @@ class Mazzo(
     init {
         // A sync or a sign-out can take away a Deck or a Friend that is open.
         closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
-        closeGone(friendList.map { all -> all.map { OpenFriend(it.player) } })
+        closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
     }
 
     private fun closeGone(screens: Flow<List<Screen>>) {

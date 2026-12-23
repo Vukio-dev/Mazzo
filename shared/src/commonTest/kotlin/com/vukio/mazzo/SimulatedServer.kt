@@ -1,5 +1,7 @@
 package com.vukio.mazzo
 
+import kotlin.math.abs
+
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases. */
 class SimulatedServer {
     private class Player(var code: String) {
@@ -8,12 +10,29 @@ class SimulatedServer {
         val counted = mutableSetOf<String>()
         val owned = mutableMapOf<PrintingId, Pair<Int, Long>>()
         val decks = mutableMapOf<String, Pair<DeckContent?, Long>>()
+
+        /** Returns how many Copies it took away. */
+        fun move(of: PendingChange, change: Int): Int {
+            val before = owned[of.identity]?.first ?: 0
+            val after = maxOf(0, before + change)
+            owned[of.identity] = after to version
+            return maxOf(0, before - after)
+        }
     }
 
     private val players = mutableMapOf<String, Player>()
 
     /** Who asked whom. Two players who asked each other are Friends. */
     private val requests = mutableSetOf<Pair<String, String>>()
+
+    private class AppliedTrade(
+        val recorder: String, val friend: String, val names: Map<String, String>, val date: Long, val versions: Map<String, Long>,
+    ) {
+        /** As the recorder sees them. */
+        val copies = mutableListOf<DownloadedTradeCopies>()
+    }
+
+    private val trades = mutableMapOf<String, AppliedTrade>()
 
     private var codes = 0
 
@@ -71,9 +90,14 @@ class SimulatedServer {
         override suspend fun changeName(player: String, name: String) = answer { player(player).name = name.trim() }
 
         override suspend fun sync(
-            player: String, changes: List<PendingChange>, decks: List<DeckVersion>, since: Long, isJoining: Boolean,
+            player: String,
+            changes: List<PendingChange>,
+            decks: List<DeckVersion>,
+            trades: List<NewTrade>,
+            since: Long,
+            isJoining: Boolean,
         ): Download {
-            val download = answer { count(player, changes, decks, since, isJoining) }
+            val download = answer { count(player, changes, decks, trades, since, isJoining) }
             whileAnswering()
             check(!losesAnswers) { "The connection was lost" }
             return download
@@ -145,7 +169,12 @@ class SimulatedServer {
         }
 
         private fun count(
-            player: String, changes: List<PendingChange>, newDecks: List<DeckVersion>, since: Long, isJoining: Boolean,
+            player: String,
+            changes: List<PendingChange>,
+            newDecks: List<DeckVersion>,
+            newTrades: List<NewTrade>,
+            since: Long,
+            isJoining: Boolean,
         ): Download {
             syncs++
             with(player(player)) {
@@ -153,13 +182,24 @@ class SimulatedServer {
                 val phoneHasData = changes.isNotEmpty() || newDecks.any { it.content != null }
                 val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null }
                 if (isJoining && phoneHasData && accountHasData && !isRetry) {
-                    return Download(refused = true, name, version = 0, owned = emptyList(), decks = emptyList())
+                    return Download(refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList())
                 }
                 if (changes.isNotEmpty() || newDecks.isNotEmpty()) version++
+                val new = newTrades.filter { it.id !in trades }
+                val (accepted, rejected) = new.partition { trade ->
+                    friendsOf(player).friends.any { it.player == trade.friend } && changes.any { it.trade == trade.id }
+                }
+                for ((id, friend, date) in accepted) {
+                    val names = listOf(player, friend).associateWith { players.getValue(it).name.orEmpty() }
+                    trades[id] = AppliedTrade(player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version))
+                }
                 for (change in changes) {
+                    if (change.trade != null && accepted.none { it.id == change.trade }) continue
                     if (!counted.add(change.id)) continue
-                    val before = owned[change.identity]?.first ?: 0
-                    owned[change.identity] = maxOf(0, before + change.change) to version
+                    val lost = move(change, change.change)
+                    val trade = trades[change.trade] ?: continue
+                    val removed = lost + players.getValue(trade.friend).move(change, -change.change)
+                    trade.copies += DownloadedTradeCopies(change.change < 0, change.language, change.printing, abs(change.change), removed)
                 }
                 for (new in newDecks) {
                     if (!counted.add(new.id)) continue
@@ -171,6 +211,13 @@ class SimulatedServer {
                     refused = false, name, version,
                     changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
                     decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
+                    trades.filterValues { (it.versions[player] ?: 0) > since }.map { (id, trade) ->
+                        val isMine = trade.recorder == player
+                        val other = if (isMine) trade.friend else trade.recorder
+                        val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
+                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.date, copies)
+                    },
+                    rejected.map { it.id },
                 )
             }
         }

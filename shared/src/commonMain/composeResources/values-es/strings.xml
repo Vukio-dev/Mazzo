@@ -175,6 +175,23 @@
     <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Para volver a ser Amigos hará falta otra solicitud.</string>
     <string name="you_still_need">Aún necesitas</string>
     <string name="updated_on">Actualizada: %1$s</string>
+    <string name="trades">Intercambios</string>
+    <string name="record_trade">Registrar Intercambio</string>
+    <string name="no_trades">Aún no tienes ningún Intercambio.</string>
+    <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo.</string>
+    <string name="which_friend">¿Con qué Amigo?</string>
+    <string name="trade_with">Intercambio con %1$s</string>
+    <string name="you_give">Das</string>
+    <string name="you_receive">Recibes</string>
+    <string name="you_gave">Diste</string>
+    <string name="you_got">Recibiste</string>
+    <string name="giver_has_fewer">Más que en la Colección de quien la da: %1$d. Puedes registrarlo igualmente.</string>
+    <string name="collection_had">En la Colección de quien la dio solo había %1$d</string>
+    <string name="recorded_by_you">Registrado por ti</string>
+    <string name="recorded_by">Registrado por %1$s</string>
+    <string name="not_sent">Aún sin enviar</string>
+    <string name="delete_trade_title">¿Borrar este Intercambio?</string>
+    <string name="delete_trade_explained">Aún no se ha enviado. Se deshace lo que cambió en tu Colección.</string>
     <!-- El idioma de este archivo, para las fechas. -->
     <string name="language">es</string>
 </resources>

@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** The accounts, Collections, Decks, Friends and prices. Without an answer, every call fails. */
+/** The accounts, Collections, Decks, Friends, Trades and prices. Without an answer, every call fails. */
 interface Server {
     suspend fun signIn(token: GoogleToken): SignedIn
 
@@ -34,14 +34,20 @@ interface Server {
     suspend fun changeName(player: String, name: String)
 
     /**
-     * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. If
+     * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. Each of the
+     * [trades] applies to both Collections with the changes that name it, or is rejected if they are not Friends. If
      * [isJoining], these are all the Copies and Decks on a phone that is not part of the account yet, and an account with
      * any of either refuses them.
      *
      * Fails with [SessionExpired] if [player] is not the one signed in.
      */
     suspend fun sync(
-        player: String, changes: List<PendingChange>, decks: List<DeckVersion>, since: Long, isJoining: Boolean,
+        player: String,
+        changes: List<PendingChange>,
+        decks: List<DeckVersion>,
+        trades: List<NewTrade>,
+        since: Long,
+        isJoining: Boolean,
     ): Download
 
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
@@ -88,6 +94,9 @@ data class Download(
     val version: Long,
     val owned: List<OwnedPrinting>,
     val decks: List<DownloadedDeck>,
+    val trades: List<DownloadedTrade>,
+    /** The ids of the Trades sent that changed nothing. */
+    val rejected: List<String>,
 )
 
 /** The last version of a [deck], or null if it was deleted. */
@@ -110,7 +119,7 @@ data class JoinChoice(val phone: Amounts, val account: Amounts)
 
 data class Amounts(val copies: Int, val decks: Int)
 
-/** Keeps the Collection and the Decks on this phone and those in the account the same, and brings the Friends' Collections. */
+/** Keeps the Collection, the Decks and the Trades on this phone and those in the account the same, and brings the Friends' Collections. */
 internal class Sync(
     database: MazzoDatabase,
     private val scope: CoroutineScope,
@@ -179,11 +188,11 @@ internal class Sync(
         val account = sent.account
         state.value = try {
             val download = server.sync(
-                account.player, sent.changes, sent.decks, account.version, isJoining = account.stage == Stage.Joining,
+                account.player, sent.changes, sent.decks, sent.trades, account.version, isJoining = account.stage == Stage.Joining,
             )
             if (download.refused) {
                 // Without changes it only reads. Before finishing, so that if it fails the changes still count as not sent.
-                val all = server.sync(account.player, emptyList(), emptyList(), since = 0, isJoining = false)
+                val all = server.sync(account.player, emptyList(), emptyList(), emptyList(), since = 0, isJoining = false)
                 inAccount.value = Amounts(all.owned.sumOf { it.quantity }, all.decks.count { it.content != null })
             }
             dao.finishSync(sent, download)

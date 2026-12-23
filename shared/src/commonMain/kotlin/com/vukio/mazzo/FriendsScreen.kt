@@ -42,6 +42,8 @@ import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.share_code
 import com.vukio.mazzo.resources.share_code_text
+import com.vukio.mazzo.resources.trades
+import com.vukio.mazzo.resources.trades_need_friends
 import com.vukio.mazzo.resources.try_again
 import com.vukio.mazzo.resources.waiting_for_answer
 import com.vukio.mazzo.resources.wants_to_be_friend
@@ -51,7 +53,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The player's Friends and requests, and how to add more. Without an account, it explains what they are for. */
+/** The player's Friends and requests, how to add more, and the Trades with them. Without an account, it explains what they are for. */
 @Composable
 fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val account by mazzo.account.collectAsState()
@@ -60,10 +62,15 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val friendList by mazzo.friendList.collectAsState()
     val actions = rememberFriendActions(mazzo)
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
+    val trades by mazzo.trades.collectAsState()
+    var isShowingTrades by rememberSaveable { mutableStateOf(false) }
+    var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
 
-    Refreshable(isEnabled = hasName, actions::refresh, Modifier.padding(top = padding.calculateTopPadding())) {
+    val refresh: suspend () -> Unit = if (isShowingTrades) mazzo::sync else actions::refresh
+    Refreshable(isEnabled = hasName, refresh, Modifier.padding(top = padding.calculateTopPadding())) {
         Page(stringResource(Res.string.friends), padding.withoutTop()) {
             val player = account
             if (player == null) {
@@ -81,6 +88,18 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             }
             if (player.name == null) {
                 item { DisplayName(player, mazzo) }
+                return@Page
+            }
+            item {
+                TwoTabs(
+                    stringResource(Res.string.friends), stringResource(Res.string.trades), isShowingTrades, onTab = { isShowingTrades = it },
+                )
+            }
+            if (isShowingTrades) {
+                // An expired session is above.
+                if (syncState != SyncState.Expired) item { SyncNotice(syncState) }
+                if (friendList.isEmpty()) item { SecondaryText(stringResource(Res.string.trades_need_friends)) }
+                tradeHistory(trades, mazzo, canRecord = friendList.isNotEmpty(), { isChoosingFriend = true }, { deleting = it.id })
                 return@Page
             }
             item { FriendsProblem(actions, syncState) }
@@ -122,6 +141,16 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             // With a key, so that what the player typed stays when the rows above change, but not for another account.
             item(key = "add ${player.player}") { AddFriend(mazzo, all.code) }
         }
+    }
+    if (isChoosingFriend) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })
+    trades?.find { it.id == deleting && !it.isSent }?.let { trade ->
+        DeleteTradeQuestion(
+            onDelete = {
+                deleting = null
+                mazzo.deleteTrade(trade)
+            },
+            onCancel = { deleting = null },
+        )
     }
     friends?.received?.find { it.player == accepting }?.let { from ->
         Question(

@@ -207,7 +207,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                     }
                     SecondaryText(rule)
                 }
-                if (!isSearching) DeckTabs(isGetting, onTab = { isGetting = it })
+                if (!isSearching) TwoTabs(stringResource(Res.string.build), stringResource(Res.string.get), isGetting, onTab = { isGetting = it })
                 if (isGetting) return@Column
                 SearchField(
                     query,
@@ -286,15 +286,15 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DeckTabs(isGetting: Boolean, onTab: (isGetting: Boolean) -> Unit) {
+fun TwoTabs(first: String, second: String, isSecond: Boolean, onTab: (isSecond: Boolean) -> Unit) {
     SecondaryTabRow(
-        selectedTabIndex = if (isGetting) 1 else 0,
+        selectedTabIndex = if (isSecond) 1 else 0,
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        TopTab(!isGetting, onClick = { onTab(false) }, text = { Text(stringResource(Res.string.build)) })
-        TopTab(isGetting, onClick = { onTab(true) }, text = { Text(stringResource(Res.string.get)) })
+        TopTab(!isSecond, onClick = { onTab(false) }, text = { Text(first) })
+        TopTab(isSecond, onClick = { onTab(true) }, text = { Text(second) })
     }
 }
 
@@ -350,7 +350,7 @@ private fun TotalText(total: BuyTotal) {
 }
 
 @Composable
-private fun SmallText(text: String) =
+fun SmallText(text: String) =
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
 // shortcut: no thousands separator. Add one if lists of €1,000 or more turn out to be common.

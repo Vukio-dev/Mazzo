@@ -175,6 +175,23 @@
     <string name="end_friendship_explained">You will stop seeing each other's Collection. Becoming Friends again takes a new request.</string>
     <string name="you_still_need">You still need</string>
     <string name="updated_on">Updated: %1$s</string>
+    <string name="trades">Trades</string>
+    <string name="record_trade">Record Trade</string>
+    <string name="no_trades">You have no Trades yet.</string>
+    <string name="trades_need_friends">To record a Trade you need a Friend first.</string>
+    <string name="which_friend">With which Friend?</string>
+    <string name="trade_with">Trade with %1$s</string>
+    <string name="you_give">You give</string>
+    <string name="you_receive">You receive</string>
+    <string name="you_gave">You gave</string>
+    <string name="you_got">You received</string>
+    <string name="giver_has_fewer">More than in the giver's Collection: %1$d. You can record it anyway.</string>
+    <string name="collection_had">The giver's Collection had only %1$d</string>
+    <string name="recorded_by_you">Recorded by you</string>
+    <string name="recorded_by">Recorded by %1$s</string>
+    <string name="not_sent">Not sent yet</string>
+    <string name="delete_trade_title">Delete this Trade?</string>
+    <string name="delete_trade_explained">It has not been sent yet. What it changed in your Collection is reversed.</string>
     <!-- The language of this file, for the dates. -->
     <string name="language">en</string>
 </resources>

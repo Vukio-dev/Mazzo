@@ -20,6 +20,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
@@ -70,6 +71,8 @@ data class PendingChange(
     val printing: String,
     val change: Int,
     @Transient @PrimaryKey(autoGenerate = true) val position: Long = 0,
+    /** The Trade that it is part of, if any. */
+    val trade: String? = null,
 ) {
     val identity get() = PrintingId(language, printing)
 }
@@ -117,8 +120,36 @@ data class Friend(
 @Entity(tableName = "friend_owned", primaryKeys = ["friend", "language", "printing"])
 data class FriendCopies(val friend: String, val language: String, val printing: String, val quantity: Int)
 
+/** A Trade as stored, seen by the player. */
+@Entity(tableName = "trades")
+data class SavedTrade(
+    @PrimaryKey val id: String,
+    val friend: String,
+    /** As it was then, because the history outlives the friendship. */
+    val friendName: String,
+    val isMine: Boolean,
+    /** In milliseconds since 1970. */
+    val date: Long,
+    val isSent: Boolean,
+)
+
+/** Copies that move in a [trade], of which the giver only had as many as [removed]. */
+@Entity(tableName = "trade_copies", primaryKeys = ["trade", "isGiven", "language", "printing"])
+data class SavedTradeCopies(
+    val trade: String, val isGiven: Boolean, val language: String, val printing: String, val quantity: Int, val removed: Int,
+) {
+    val identity get() = PrintingId(language, printing)
+}
+
+data class SavedTradeWithCopies(
+    @Embedded val trade: SavedTrade,
+    @Relation(parentColumns = ["id"], entityColumns = ["trade"]) val copies: List<SavedTradeCopies>,
+)
+
 /** What a sync sends. */
-data class Outgoing(val account: Account, val changes: List<PendingChange>, val decks: List<DeckVersion>)
+data class Outgoing(
+    val account: Account, val changes: List<PendingChange>, val decks: List<DeckVersion>, val trades: List<NewTrade>,
+)
 
 @Dao
 interface CatalogueDao {
@@ -422,6 +453,9 @@ interface FriendsDao {
     @Query("SELECT DISTINCT language, printing AS id FROM friend_owned")
     fun friendPrintings(): Flow<List<PrintingId>>
 
+    @Query("SELECT quantity FROM friend_owned WHERE friend = :friend AND language = :language AND printing = :printing")
+    suspend fun quantityOwnedBy(friend: String, language: String, printing: String): Int?
+
     @Query("SELECT * FROM friends")
     suspend fun readFriends(): List<Friend>
 
@@ -458,9 +492,120 @@ interface FriendsDao {
     suspend fun deleteOwnedBy(friend: String)
 }
 
-/** What concerns the Copies, the Decks and the Friends at once, because they sync and leave together. */
+/** The history of Trades. Those not sent yet also wait among the pending changes. */
 @Dao
-interface SyncDao : CopiesDao, DecksDao, FriendsDao {
+interface TradesDao : CopiesDao, FriendsDao {
+    @Transaction
+    @Query("SELECT * FROM trades ORDER BY date DESC, id")
+    fun trades(): Flow<List<SavedTradeWithCopies>>
+
+    /** Every Printing in some Trade. */
+    @Query("SELECT DISTINCT language, printing AS id FROM trade_copies")
+    fun tradedPrintings(): Flow<List<PrintingId>>
+
+    /**
+     * Records a Trade with [friend] of the quantities [given] and [received], and changes the player's Collection. The
+     * Friend's changes once the server applies it.
+     */
+    @Transaction
+    suspend fun record(friend: Friend, given: Map<PrintingId, Int>, received: Map<PrintingId, Int>, now: Long) {
+        // It may have ended while the player filled in the Trade.
+        if (readFriends().none { it.player == friend.player }) return
+        val trade = SavedTrade(Uuid.random().toString(), friend.player, friend.name, isMine = true, now, isSent = false)
+        saveTrade(trade)
+        saveTradeCopies(
+            given.map { (id, quantity) -> move(trade.id, id, -quantity, had = quantityOwned(id.language, id.id)) } +
+                received.map { (id, quantity) -> move(trade.id, id, quantity, had = quantityOwnedBy(friend.player, id.language, id.id)) }
+        )
+    }
+
+    /** Moves the Copies on the player's side of a [trade], whose giver [had] that many. */
+    @Transaction
+    suspend fun move(trade: String, id: PrintingId, change: Int, had: Int?): SavedTradeCopies {
+        // Only on the phone, unlike [changeOwned].
+        setOwned(OwnedPrinting(id.language, id.id, maxOf(0, (quantityOwned(id.language, id.id) ?: 0) + change)))
+        // All of them, even if the player had fewer, because the Friend gets them all.
+        addPending(pending(id.language, id.id, change).copy(trade = trade))
+        val quantity = abs(change)
+        return SavedTradeCopies(trade, isGiven = change < 0, id.language, id.id, quantity, removed = minOf(quantity, had ?: 0))
+    }
+
+    /** Deletes those of the [trades] not sent yet, and leaves the Collection as if they had never been recorded. */
+    @Transaction
+    suspend fun deleteUnsent(trades: Collection<String>) {
+        val unsent = readTrades().filter { !it.trade.isSent }
+        val (deleted, kept) = unsent.partition { it.trade.id in trades }
+        if (deleted.isEmpty()) return
+        val removed = (deleted + kept).flatMap { it.copies }.filter { it.isGiven }.associate { (it.trade to it.identity) to it.removed }
+        val pending = readPending().groupBy { it.identity }
+        for (id in deleted.flatMap { it.copies }.map { it.identity }.toSet()) {
+            val changes = pending[id].orEmpty()
+            // Adding a quantity back is not enough, because a later change may have depended on it.
+            val changed = changes.sumOf { change -> removed[change.trade to id]?.takeIf { change.change < 0 }?.let { -it } ?: change.change }
+            val before = (quantityOwned(id.language, id.id) ?: 0) - changed
+            replay(id, before, changes.filter { it.trade !in trades })
+        }
+        for ((trade) in deleted) {
+            deletePendingOf(trade.id)
+            deleteCopiesOf(trade.id)
+            deleteTrade(trade.id)
+        }
+        // The next sync downloads everything, in case the server has one of them or what was sent did not fit there.
+        forgetVersion()
+    }
+
+    /** Leaves the Copies that there are after the pending [changes] to a Printing that had the [quantity]. */
+    @Transaction
+    suspend fun replay(id: PrintingId, quantity: Int, changes: List<PendingChange>) {
+        val after = changes.fold(quantity) { copies, (_, language, printing, change, _, trade) ->
+            if (trade != null && change < 0) saveRemoved(trade, language, printing, minOf(copies, -change))
+            maxOf(0, copies + change)
+        }
+        setOwned(OwnedPrinting(id.language, id.id, after))
+    }
+
+    @Query("UPDATE trade_copies SET removed = :removed WHERE trade = :trade AND isGiven AND language = :language AND printing = :printing")
+    suspend fun saveRemoved(trade: String, language: String, printing: String, removed: Int)
+
+    @Query("UPDATE account SET version = 0")
+    suspend fun forgetVersion()
+
+    @Transaction
+    @Query("SELECT * FROM trades")
+    suspend fun readTrades(): List<SavedTradeWithCopies>
+
+    /** Replaces the one on the phone with what the server applied. */
+    @Transaction
+    suspend fun saveDownloaded(trade: DownloadedTrade) {
+        saveTrade(SavedTrade(trade.id, trade.friend, trade.friendName, trade.isMine, trade.date, isSent = true))
+        saveTradeCopies(trade.copies.map { SavedTradeCopies(trade.id, it.isGiven, it.language, it.printing, it.quantity, it.removed) })
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveTrade(trade: SavedTrade)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveTradeCopies(copies: List<SavedTradeCopies>)
+
+    @Query("DELETE FROM pending WHERE trade = :trade")
+    suspend fun deletePendingOf(trade: String)
+
+    @Query("DELETE FROM trade_copies WHERE trade = :trade")
+    suspend fun deleteCopiesOf(trade: String)
+
+    @Query("DELETE FROM trades WHERE id = :trade")
+    suspend fun deleteTrade(trade: String)
+
+    @Query("DELETE FROM trades")
+    suspend fun clearTrades()
+
+    @Query("DELETE FROM trade_copies")
+    suspend fun clearTradeCopies()
+}
+
+/** What concerns the Copies, the Decks, the Friends and the Trades at once, because they sync and leave together. */
+@Dao
+interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     /** Null without an account. A phone that is not part of it yet sends all its Copies and Decks. */
     @Transaction
     suspend fun startSync(): Outgoing? {
@@ -475,7 +620,12 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao {
     @Transaction
     suspend fun outgoing(account: Account): Outgoing {
         val decks = readDecks().associateBy { it.deck.id }
-        return Outgoing(account, readPending(), readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) })
+        return Outgoing(
+            account,
+            readPending(),
+            readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) },
+            readTrades().map { it.trade }.filter { !it.isSent }.map { NewTrade(it.id, it.friend, it.date) },
+        )
     }
 
     /** Applies what the server answered after counting [sent]. */
@@ -488,13 +638,14 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao {
             saveAccount(account.copy(name = download.name, stage = Stage.Apart))
             return
         }
+        // Before the quantities of the server, which has none of what they changed on the phone.
+        deleteUnsent(download.rejected)
         sent.changes.lastOrNull()?.let { deletePending(it.position) }
         sent.decks.forEach { deletePendingDeck(it.id) }
         // Those the player made in the meantime, which the server does not know.
         val pending = readPending().groupBy { it.identity }
         download.owned.forEach { row ->
-            val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
-            setOwned(row.copy(quantity = quantity))
+            replay(row.identity, row.quantity, pending[row.identity].orEmpty())
         }
         val changedDecks = readPendingDecks().map { it.deck }.toSet()
         download.decks.forEach { (deck, content) ->
@@ -505,6 +656,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao {
             saveDeck(SavedDeck(deck, content.name, content.format))
             saveCards(content.cards.map { SavedDeckCard(deck, it.section, it.card, it.quantity) })
         }
+        download.trades.forEach { saveDownloaded(it) }
         saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
     }
 
@@ -538,6 +690,8 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao {
         deletePending(Long.MAX_VALUE)
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
+        clearTrades()
+        clearTradeCopies()
         deleteAccount()
     }
 
@@ -565,12 +719,13 @@ private fun pending(language: String, printing: String, change: Int) =
     entities = [
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
         SavedDeck::class, SavedDeckCard::class, PendingDeck::class, Friend::class, FriendCopies::class,
+        SavedTrade::class, SavedTradeCopies::class,
     ],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
-        AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -579,6 +734,7 @@ abstract class MazzoDatabase : RoomDatabase() {
     abstract fun catalogue(): CatalogueDao
     abstract fun decks(): DecksDao
     abstract fun friends(): FriendsDao
+    abstract fun trades(): TradesDao
     abstract fun sync(): SyncDao
 }
 

@@ -223,6 +223,47 @@ class Catalogue(
             .map { (row, playerCopies) -> row.copy(playerCopies = playerCopies) }
     }
 
+    /** The Copies in [quantities], by number, given from a Collection with [ofGiver]. */
+    fun traded(quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>): List<TradedCopies> {
+        val inCollection = ofGiver.associate { it.identity to it.quantity }
+        return cardPrintings.filter { it.printing.identity in quantities }
+            .map { it.traded(quantities, inCollection) }
+            .sortedBy { it.card.number }
+    }
+
+    private fun CardPrinting.traded(quantities: Map<PrintingId, Int>, inCollection: Map<PrintingId, Int>) =
+        TradedCopies(card, printing, quantities[printing.identity] ?: 0, inCollection[printing.identity] ?: 0)
+
+    /**
+     * What the owner of a Collection with [ofGiver] can give that matches [query], with the [quantities] so far. First what
+     * they have, even if it is retired, and then the rest, because a Collection may lack Copies that its owner did have.
+     * Without a query, only what they have.
+     */
+    fun searchForTrade(query: String, quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>): List<TradedCopies> {
+        val words = words(query)
+        val inCollection = ofGiver.associate { it.identity to it.quantity }
+        return cardPrintings
+            .filter { (card, printing) ->
+                (printing.identity in inCollection || (words.isNotEmpty() && !printing.isRetired)) && matches(card, words)
+            }
+            .map { it.traded(quantities, inCollection) }
+            .sortedWith(compareBy({ it.inCollection == 0 }, { it.card.number }))
+    }
+
+    /** The [saved] Trades as the screens show them, where [friends] have the name of now. */
+    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>): List<Trade> {
+        val names = friends.associate { it.player to it.name }
+        return saved.map { (trade, copies) ->
+            fun side(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.let { side ->
+                traded(side.associate { it.identity to it.quantity }, side.map { OwnedPrinting(it.language, it.printing, it.removed) })
+            }
+            Trade(
+                trade.id, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
+                side(isGiven = true), side(isGiven = false),
+            )
+        }
+    }
+
     /** The Printings of [card] that can be added, the original first. */
     fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
 
