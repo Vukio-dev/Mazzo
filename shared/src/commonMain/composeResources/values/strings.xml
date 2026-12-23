@@ -192,6 +192,14 @@
     <string name="not_sent">Not sent yet</string>
     <string name="delete_trade_title">Delete this Trade?</string>
     <string name="delete_trade_explained">It has not been sent yet. What it changed in your Collection is reversed.</string>
+    <string name="undo_trade_title">Undo this Trade?</string>
+    <string name="undo_trade_explained">What it changed is reversed in your Collection and in that of %1$s. An undo is final.</string>
+    <string name="undone_by_you">Undone by you</string>
+    <string name="undone_by">Undone by %1$s</string>
+    <string name="trade_rejected_title">The Trade was not recorded</string>
+    <string name="trade_rejected_explained">You and %1$s are no longer Friends. What the Trade changed in your Collection is reversed. If you did trade, correct these cards by hand:</string>
+    <string name="undo_rejected_title">The Trade was not undone</string>
+    <string name="undo_rejected_explained">You and %1$s are no longer Friends. The Trade stays as it was, with these cards:</string>
     <!-- The language of this file, for the dates. -->
     <string name="language">en</string>
 </resources>

@@ -9,11 +9,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -45,7 +50,16 @@ import com.vukio.mazzo.resources.not_sent
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
+import com.vukio.mazzo.resources.trade_rejected_explained
+import com.vukio.mazzo.resources.trade_rejected_title
 import com.vukio.mazzo.resources.trade_with
+import com.vukio.mazzo.resources.undo
+import com.vukio.mazzo.resources.undo_rejected_explained
+import com.vukio.mazzo.resources.undo_rejected_title
+import com.vukio.mazzo.resources.undo_trade_explained
+import com.vukio.mazzo.resources.undo_trade_title
+import com.vukio.mazzo.resources.undone_by
+import com.vukio.mazzo.resources.undone_by_you
 import com.vukio.mazzo.resources.which_friend
 import com.vukio.mazzo.resources.you_gave
 import com.vukio.mazzo.resources.you_give
@@ -144,7 +158,7 @@ private fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () 
 }
 
 /** Every Trade, the last one first, and the button to record another. */
-fun LazyListScope.tradeHistory(trades: List<Trade>?, mazzo: Mazzo, canRecord: Boolean, onRecord: () -> Unit, onDelete: (Trade) -> Unit) {
+fun LazyListScope.tradeHistory(trades: List<Trade>?, mazzo: Mazzo, canRecord: Boolean, onRecord: () -> Unit, onDelete: (Trade) -> Unit, onUndo: (Trade) -> Unit) {
     item {
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
@@ -159,6 +173,11 @@ fun LazyListScope.tradeHistory(trades: List<Trade>?, mazzo: Mazzo, canRecord: Bo
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))
                     RowButton(stringResource(Res.string.delete)) { onDelete(trade) }
                 }
+                trade.undone?.let {
+                    val undoer = if (it == Undone.ByFriend) stringResource(Res.string.undone_by, trade.friendName) else stringResource(Res.string.undone_by_you)
+                    StateText(MazzoIcons.Info, if (it == Undone.NotSent) "$undoer · ${stringResource(Res.string.not_sent)}" else undoer)
+                }
+                if (trade.canBeUndone) RowButton(stringResource(Res.string.undo)) { onUndo(trade) }
             }
             HistorySide(stringResource(Res.string.you_gave), trade.given, mazzo)
             HistorySide(stringResource(Res.string.you_got), trade.received, mazzo)
@@ -206,4 +225,43 @@ fun DeleteTradeQuestion(onDelete: () -> Unit, onCancel: () -> Unit) {
     ) {
         DialogButton(stringResource(Res.string.delete), isDestructive = true, onClick = onDelete)
     }
+}
+
+@Composable
+fun UndoTradeQuestion(friendName: String, onUndo: () -> Unit, onCancel: () -> Unit) {
+    Question(
+        title = stringResource(Res.string.undo_trade_title),
+        text = stringResource(Res.string.undo_trade_explained, friendName),
+        onCancel = onCancel,
+    ) {
+        DialogButton(stringResource(Res.string.undo), isDestructive = true, onClick = onUndo)
+    }
+}
+
+/** Says why a Trade or an undo was rejected, and what the Trade moved, so that the player can correct their Collection by hand. */
+@Composable
+fun RejectionDialog(mazzo: Mazzo) {
+    val trade = mazzo.rejection.collectAsState().value ?: return
+    AlertDialog(
+        // Only with the button, because the list does not come back.
+        onDismissRequest = {},
+        title = { Text(stringResource(if (trade.isSent) Res.string.undo_rejected_title else Res.string.trade_rejected_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val explanation = if (trade.isSent) Res.string.undo_rejected_explained else Res.string.trade_rejected_explained
+                Text(stringResource(explanation, trade.friendName))
+                RejectedSide(stringResource(Res.string.you_gave), trade.given)
+                RejectedSide(stringResource(Res.string.you_got), trade.received)
+            }
+        },
+        confirmButton = { DialogButton(stringResource(Res.string.close)) { mazzo.closeRejection(trade) } },
+        containerColor = MaterialTheme.colorScheme.surface,
+    )
+}
+
+@Composable
+private fun RejectedSide(title: String, side: List<TradedCopies>) {
+    if (side.isEmpty()) return
+    Text(title, Modifier.padding(top = 12.dp), fontWeight = FontWeight.Bold)
+    side.forEach { Text("${it.quantity}x ${it.card.name} (${it.printing.idAndDetails})") }
 }

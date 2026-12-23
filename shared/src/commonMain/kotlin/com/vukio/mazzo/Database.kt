@@ -1,6 +1,7 @@
 package com.vukio.mazzo
 
 import androidx.room3.AutoMigration
+import androidx.room3.ColumnInfo
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
@@ -73,6 +74,8 @@ data class PendingChange(
     @Transient @PrimaryKey(autoGenerate = true) val position: Long = 0,
     /** The Trade that it is part of, if any. */
     val trade: String? = null,
+    /** Whether it undoes the [trade]. The server knows how many Copies that moves, so [change] is only what it did here. */
+    @ColumnInfo(defaultValue = "0") val isUndo: Boolean = false,
 ) {
     val identity get() = PrintingId(language, printing)
 }
@@ -131,6 +134,9 @@ data class SavedTrade(
     /** In milliseconds since 1970. */
     val date: Long,
     val isSent: Boolean,
+    val undone: Undone? = null,
+    /** Whether the player has yet to see that the server rejected it or, if it was sent, its undo. */
+    @ColumnInfo(defaultValue = "0") val isRejected: Boolean = false,
 )
 
 /** Copies that move in a [trade], of which the giver only had as many as [removed]. */
@@ -530,35 +536,72 @@ interface TradesDao : CopiesDao, FriendsDao {
         return SavedTradeCopies(trade, isGiven = change < 0, id.language, id.id, quantity, removed = minOf(quantity, had ?: 0))
     }
 
-    /** Deletes those of the [trades] not sent yet, and leaves the Collection as if they had never been recorded. */
+    /** Undoes a [trade] of a current Friend, once, and changes the player's Collection. */
     @Transaction
-    suspend fun deleteUnsent(trades: Collection<String>) {
-        val unsent = readTrades().filter { !it.trade.isSent }
-        val (deleted, kept) = unsent.partition { it.trade.id in trades }
-        if (deleted.isEmpty()) return
-        val removed = (deleted + kept).flatMap { it.copies }.filter { it.isGiven }.associate { (it.trade to it.identity) to it.removed }
+    suspend fun undo(trade: String) {
+        val (saved, copies) = readTrades().find { it.trade.id == trade } ?: return
+        if (!saved.isSent || saved.undone != null || readFriends().none { it.player == saved.friend }) return
+        // At once for a Printing that moved in both directions, as the server does.
+        for ((id, moved) in copies.groupBy { it.identity }) {
+            val before = quantityOwned(id.language, id.id) ?: 0
+            val after = maxOf(0, before + moved.sumOf { if (it.isGiven) it.removed else -it.quantity })
+            setOwned(OwnedPrinting(id.language, id.id, after))
+            // Even if nothing changes here, because something may there.
+            addPending(pending(id.language, id.id, after - before).copy(trade = trade, isUndo = true))
+        }
+        saveTrade(saved.copy(undone = Undone.NotSent, isRejected = false))
+    }
+
+    /** Deletes a [trade] not sent yet, and leaves the Collection as if it had never been recorded. */
+    @Transaction
+    suspend fun deleteUnsent(trade: String) {
+        if (readTrades().none { it.trade.id == trade && !it.trade.isSent }) return
+        reverse(listOf(trade))
+        removeTrade(trade)
+        // The next sync downloads everything, in case the server has it or what was sent did not fit there.
+        forgetVersion()
+    }
+
+    /** The server rejected these [trades] or, if they were sent, their undos. Reverses them and leaves them for the player to see. */
+    @Transaction
+    suspend fun reject(trades: List<String>) {
+        reverse(trades)
+        markRejected(trades)
+    }
+
+    /** The player has seen that [trade] or its undo was rejected. */
+    @Transaction
+    suspend fun closeRejection(trade: String) {
+        val rejected = readTrades().find { it.trade.id == trade && it.trade.isRejected }?.trade ?: return
+        if (rejected.isSent) saveTrade(rejected.copy(isRejected = false)) else removeTrade(trade)
+    }
+
+    @Transaction
+    suspend fun removeTrade(trade: String) {
+        deleteCopiesOf(trade)
+        deleteTrade(trade)
+    }
+
+    /** Leaves the Collection as if the pending changes of the [trades], or of their undos, had never been made. */
+    @Transaction
+    suspend fun reverse(trades: List<String>) {
+        val removed = readTrades().filter { !it.trade.isSent }.flatMap { it.copies }.filter { it.isGiven }
+            .associate { (it.trade to it.identity) to it.removed }
         val pending = readPending().groupBy { it.identity }
-        for (id in deleted.flatMap { it.copies }.map { it.identity }.toSet()) {
-            val changes = pending[id].orEmpty()
+        for ((id, changes) in pending.filterValues { all -> all.any { it.trade in trades } }) {
             // Adding a quantity back is not enough, because a later change may have depended on it.
             val changed = changes.sumOf { change -> removed[change.trade to id]?.takeIf { change.change < 0 }?.let { -it } ?: change.change }
             val before = (quantityOwned(id.language, id.id) ?: 0) - changed
             replay(id, before, changes.filter { it.trade !in trades })
         }
-        for ((trade) in deleted) {
-            deletePendingOf(trade.id)
-            deleteCopiesOf(trade.id)
-            deleteTrade(trade.id)
-        }
-        // The next sync downloads everything, in case the server has one of them or what was sent did not fit there.
-        forgetVersion()
+        trades.forEach { deletePendingOf(it) }
     }
 
     /** Leaves the Copies that there are after the pending [changes] to a Printing that had the [quantity]. */
     @Transaction
     suspend fun replay(id: PrintingId, quantity: Int, changes: List<PendingChange>) {
-        val after = changes.fold(quantity) { copies, (_, language, printing, change, _, trade) ->
-            if (trade != null && change < 0) saveRemoved(trade, language, printing, minOf(copies, -change))
+        val after = changes.fold(quantity) { copies, (_, language, printing, change, _, trade, isUndo) ->
+            if (trade != null && !isUndo && change < 0) saveRemoved(trade, language, printing, minOf(copies, -change))
             maxOf(0, copies + change)
         }
         setOwned(OwnedPrinting(id.language, id.id, after))
@@ -577,7 +620,15 @@ interface TradesDao : CopiesDao, FriendsDao {
     /** Replaces the one on the phone with what the server applied. */
     @Transaction
     suspend fun saveDownloaded(trade: DownloadedTrade) {
-        saveTrade(SavedTrade(trade.id, trade.friend, trade.friendName, trade.isMine, trade.date, isSent = true))
+        val undone = when (trade.isUndoneByMe) {
+            true -> Undone.ByPlayer
+            false -> Undone.ByFriend
+            null -> Undone.NotSent.takeIf { readPending().any { it.isUndo && it.trade == trade.id } }
+        }
+        val isRejected = readTrades().any { it.trade.id == trade.id && it.trade.isRejected }
+        saveTrade(
+            SavedTrade(trade.id, trade.friend, trade.friendName, trade.isMine, trade.date, isSent = true, undone, isRejected)
+        )
         saveTradeCopies(trade.copies.map { SavedTradeCopies(trade.id, it.isGiven, it.language, it.printing, it.quantity, it.removed) })
     }
 
@@ -586,6 +637,9 @@ interface TradesDao : CopiesDao, FriendsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveTradeCopies(copies: List<SavedTradeCopies>)
+
+    @Query("UPDATE trades SET isRejected = 1, undone = NULL WHERE id IN (:trades)")
+    suspend fun markRejected(trades: List<String>)
 
     @Query("DELETE FROM pending WHERE trade = :trade")
     suspend fun deletePendingOf(trade: String)
@@ -624,7 +678,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
             account,
             readPending(),
             readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) },
-            readTrades().map { it.trade }.filter { !it.isSent }.map { NewTrade(it.id, it.friend, it.date) },
+            readTrades().map { it.trade }.filter { !it.isSent && !it.isRejected }.map { NewTrade(it.id, it.friend, it.date) },
         )
     }
 
@@ -639,9 +693,11 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
             return
         }
         // Before the quantities of the server, which has none of what they changed on the phone.
-        deleteUnsent(download.rejected)
+        reject(download.rejected)
         sent.changes.lastOrNull()?.let { deletePending(it.position) }
         sent.decks.forEach { deletePendingDeck(it.id) }
+        // An undo made in the meantime of a Trade already undone changes nothing there, and what the first one did comes below.
+        download.trades.filter { it.isUndoneByMe != null }.forEach { deletePendingOf(it.id) }
         // Those the player made in the meantime, which the server does not know.
         val pending = readPending().groupBy { it.identity }
         download.owned.forEach { row ->
@@ -721,11 +777,11 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, PendingDeck::class, Friend::class, FriendCopies::class,
         SavedTrade::class, SavedTradeCopies::class,
     ],
-    version = 8,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
-        AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

@@ -34,7 +34,14 @@ data class Trade(
     val isSent: Boolean,
     val given: List<TradedCopies>,
     val received: List<TradedCopies>,
+    /** Null unless someone undid it. */
+    val undone: Undone?,
+    /** Only by a Friend, and once. */
+    val canBeUndone: Boolean,
 )
+
+/** Who undid a Trade. With [NotSent] it was the player, and the Friend knows nothing of it yet. */
+enum class Undone { NotSent, ByPlayer, ByFriend }
 
 /** What the player has put in a Trade so far: how many Copies of each Printing, by whether they give it. */
 internal data class TradeEntries(val friend: String, val quantities: Map<Pair<Boolean, PrintingId>, Int> = emptyMap()) {
@@ -58,6 +65,8 @@ data class DownloadedTrade(
     val friend: String,
     val friendName: String,
     val isMine: Boolean,
+    /** Null if nobody undid it. */
+    val isUndoneByMe: Boolean?,
     val date: Long,
     val copies: List<DownloadedTradeCopies>,
 )

@@ -66,6 +66,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     var isShowingTrades by rememberSaveable { mutableStateOf(false) }
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var undoing by rememberSaveable { mutableStateOf<String?>(null) }
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
 
@@ -99,7 +100,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 // An expired session is above.
                 if (syncState != SyncState.Expired) item { SyncNotice(syncState) }
                 if (friendList.isEmpty()) item { SecondaryText(stringResource(Res.string.trades_need_friends)) }
-                tradeHistory(trades, mazzo, canRecord = friendList.isNotEmpty(), { isChoosingFriend = true }, { deleting = it.id })
+                tradeHistory(trades, mazzo, canRecord = friendList.isNotEmpty(), { isChoosingFriend = true }, { deleting = it.id }, { undoing = it.id })
                 return@Page
             }
             item { FriendsProblem(actions, syncState) }
@@ -150,6 +151,16 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 mazzo.deleteTrade(trade)
             },
             onCancel = { deleting = null },
+        )
+    }
+    trades?.find { it.id == undoing && it.canBeUndone }?.let { trade ->
+        UndoTradeQuestion(
+            trade.friendName,
+            onUndo = {
+                undoing = null
+                mazzo.undoTrade(trade)
+            },
+            onCancel = { undoing = null },
         )
     }
     friends?.received?.find { it.player == accepting }?.let { from ->

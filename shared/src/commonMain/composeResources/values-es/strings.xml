@@ -192,6 +192,14 @@
     <string name="not_sent">Aún sin enviar</string>
     <string name="delete_trade_title">¿Borrar este Intercambio?</string>
     <string name="delete_trade_explained">Aún no se ha enviado. Se deshace lo que cambió en tu Colección.</string>
+    <string name="undo_trade_title">¿Deshacer este Intercambio?</string>
+    <string name="undo_trade_explained">Se deshace lo que cambió en tu Colección y en la de %1$s. No se puede volver atrás.</string>
+    <string name="undone_by_you">Deshecho por ti</string>
+    <string name="undone_by">Deshecho por %1$s</string>
+    <string name="trade_rejected_title">El Intercambio no se ha registrado</string>
+    <string name="trade_rejected_explained">Tú y %1$s ya no sois Amigos. Se ha deshecho lo que el Intercambio cambió en tu Colección. Si lo hicisteis de verdad, corrige estas cartas a mano:</string>
+    <string name="undo_rejected_title">El Intercambio no se ha deshecho</string>
+    <string name="undo_rejected_explained">Tú y %1$s ya no sois Amigos. El Intercambio se queda como estaba, con estas cartas:</string>
     <!-- El idioma de este archivo, para las fechas. -->
     <string name="language">es</string>
 </resources>

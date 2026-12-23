@@ -191,10 +191,20 @@ class Mazzo(
     private suspend fun updateFriends(ask: suspend Server.(player: String) -> Friends) =
         scope.async { friendships.update(ask) }.await()
 
-    /** The history, the last Trade first, or null until it is read from the phone. */
-    val trades: StateFlow<List<Trade>?> =
-        combine(catalogue, database.trades().trades(), database.friends().friends(), Catalogue::trades)
-            .stateIn(scope, SharingStarted.Eagerly, null)
+    /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
+    val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /**
+     * A Trade that the server rejected because its Friend no longer is one, or whose undo it did if it [Trade.isSent].
+     * Null if there is none, and the next one after [closeRejection].
+     */
+    val rejection: StateFlow<Trade?> =
+        savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    private fun savedTrades(which: (SavedTrade) -> Boolean) =
+        combine(catalogue, database.trades().trades(), database.friends().friends()) { catalogue, trades, friends ->
+            catalogue.trades(trades.filter { which(it.trade) }, friends)
+        }
 
     // shortcut: forgotten when the app closes or the player goes back. Store it if that bothers anyone.
     private val entries = MutableStateFlow<TradeEntries?>(null)
@@ -245,7 +255,17 @@ class Mazzo(
 
     /** Deletes a Trade that was not sent yet and reverses what it changed. If it did reach the server, a sync brings it back. */
     fun deleteTrade(trade: Trade) {
-        scope.launch { database.trades().deleteUnsent(listOf(trade.id)) }
+        scope.launch { database.trades().deleteUnsent(trade.id) }
+    }
+
+    /** Reverses the whole [trade] in both Collections, with no time limit. The Friend's changes once this reaches the server. */
+    fun undoTrade(trade: Trade) {
+        scope.launch { database.trades().undo(trade.id) }
+    }
+
+    /** The player has seen that [trade], or its undo, was rejected. */
+    fun closeRejection(trade: Trade) {
+        scope.launch { database.trades().closeRejection(trade.id) }
     }
 
     private val _browsing = MutableStateFlow(Browsing())

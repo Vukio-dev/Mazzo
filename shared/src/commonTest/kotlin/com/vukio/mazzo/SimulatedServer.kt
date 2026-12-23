@@ -12,10 +12,10 @@ class SimulatedServer {
         val decks = mutableMapOf<String, Pair<DeckContent?, Long>>()
 
         /** Returns how many Copies it took away. */
-        fun move(of: PendingChange, change: Int): Int {
-            val before = owned[of.identity]?.first ?: 0
+        fun move(printing: PrintingId, change: Int): Int {
+            val before = owned[printing]?.first ?: 0
             val after = maxOf(0, before + change)
-            owned[of.identity] = after to version
+            owned[printing] = after to version
             return maxOf(0, before - after)
         }
     }
@@ -26,10 +26,11 @@ class SimulatedServer {
     private val requests = mutableSetOf<Pair<String, String>>()
 
     private class AppliedTrade(
-        val recorder: String, val friend: String, val names: Map<String, String>, val date: Long, val versions: Map<String, Long>,
+        val recorder: String, val friend: String, val names: Map<String, String>, val date: Long, var versions: Map<String, Long>,
     ) {
         /** As the recorder sees them. */
         val copies = mutableListOf<DownloadedTradeCopies>()
+        var undoneBy: String? = null
     }
 
     private val trades = mutableMapOf<String, AppliedTrade>()
@@ -193,12 +194,17 @@ class SimulatedServer {
                     val names = listOf(player, friend).associateWith { players.getValue(it).name.orEmpty() }
                     trades[id] = AppliedTrade(player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version))
                 }
+                val rejectedUndos = mutableSetOf<String>()
                 for (change in changes) {
+                    if (change.isUndo) {
+                        if (!undo(player, change.trade!!)) rejectedUndos += change.trade!!
+                        continue
+                    }
                     if (change.trade != null && accepted.none { it.id == change.trade }) continue
                     if (!counted.add(change.id)) continue
-                    val lost = move(change, change.change)
+                    val lost = move(change.identity, change.change)
                     val trade = trades[change.trade] ?: continue
-                    val removed = lost + players.getValue(trade.friend).move(change, -change.change)
+                    val removed = lost + players.getValue(trade.friend).move(change.identity, -change.change)
                     trade.copies += DownloadedTradeCopies(change.change < 0, change.language, change.printing, abs(change.change), removed)
                 }
                 for (new in newDecks) {
@@ -215,11 +221,29 @@ class SimulatedServer {
                         val isMine = trade.recorder == player
                         val other = if (isMine) trade.friend else trade.recorder
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
-                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.date, copies)
+                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.undoneBy?.let { it == player }, trade.date, copies)
                     },
-                    rejected.map { it.id },
+                    rejected.map { it.id } + rejectedUndos,
                 )
             }
+        }
+
+        /** False if it is rejected. */
+        private fun undo(player: String, id: String): Boolean {
+            val trade = trades[id]?.takeIf { player in it.versions } ?: return false
+            if (trade.undoneBy != null) return true
+            val other = trade.versions.keys.single { it != player }
+            if (friendsOf(player).friends.none { it.player == other }) return false
+            players.getValue(other).version++
+            trade.undoneBy = player
+            trade.versions = trade.versions.mapValues { (who) -> players.getValue(who).version }
+            for (who in trade.versions.keys) {
+                trade.copies.groupBy { PrintingId(it.language, it.printing) }.forEach { (printing, copies) ->
+                    val change = copies.sumOf { if (it.isGiven == (who == trade.recorder)) it.removed else -it.quantity }
+                    players.getValue(who).move(printing, change)
+                }
+            }
+            return true
         }
 
         private fun player(id: String): Player {
