@@ -2,11 +2,14 @@ package com.vukio.mazzo
 
 import androidx.room3.RoomDatabase
 import com.vukio.mazzo.resources.Res
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -17,10 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -31,28 +32,34 @@ import kotlinx.coroutines.withContext
 class Mazzo(
     private val database: MazzoDatabase,
     private val scope: CoroutineScope,
-    loadCatalogue: suspend () -> Catalogue,
+    /** Gives the text of the published Catalogue, or fails. */
+    downloadCatalogue: suspend () -> String,
+    clock: Clock = Clock.System,
+    loadShippedCatalogue: suspend () -> Catalogue,
 ) {
-    private val catalogue = scope.async { loadCatalogue() }
+    private val latestCatalogue = LatestCatalogue(database, scope, loadShippedCatalogue, downloadCatalogue, clock)
+    private val catalogue = latestCatalogue.shown
+
+    /** The app came to the front. Looks for a newer Catalogue, at most once a day. */
+    fun checkCatalogue() {
+        scope.launch { latestCatalogue.check(isOpening = true) }
+    }
 
     private val _browsing = MutableStateFlow(Browsing())
 
     /** What the player looks for in their Collection. */
     val browsing: StateFlow<Browsing> = _browsing.asStateFlow()
 
-    /** The Printings corrected since the list last changed, with the quantity each one had. */
-    private val corrected = MutableStateFlow(emptyMap<Printing, Int>())
+    /** The identities of the Printings corrected since the list last changed, with the quantity each one had. */
+    private val corrected = MutableStateFlow(emptyMap<Pair<String, String>, Int>())
 
     /** The player's Cards that match [browsing], or null until they are read from the phone. */
-    val collection: StateFlow<List<OwnedCard>?> = flow {
-        val catalogue = catalogue.await()
-        emitAll(combine(database.copies().owned(), corrected, _browsing, catalogue::browse))
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val collection: StateFlow<List<OwnedCard>?> =
+        combine(catalogue, database.copies().owned(), corrected, _browsing, Catalogue::browse).stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Every Set in the Collection, whatever [browsing] says. */
-    val ownedSets: Flow<List<String>> = flow {
-        val catalogue = catalogue.await()
-        emitAll(database.copies().owned().map { owned -> catalogue.ownedCards(owned).map { it.card.set }.distinct() })
+    val ownedSets: Flow<List<String>> = combine(catalogue, database.copies().owned()) { catalogue, owned ->
+        catalogue.ownedCards(owned).map { it.card.set }.distinct()
     }
 
     // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
@@ -60,22 +67,21 @@ class Mazzo(
     private val lastPut = MutableStateFlow(emptyList<String>())
 
     /** Copies waiting to be added, the last Card put there first, which do not count as owned yet. */
-    val tray: StateFlow<List<TrayRow>> = flow {
-        val catalogue = catalogue.await()
-        val rows = combine(database.copies().tray(), database.copies().owned(), catalogue::trayRows)
-        emitAll(combine(rows, lastPut) { all, last ->
-            // Those put there before the app opened go last, by number.
-            all.sortedBy { row -> last.indexOf(row.card.number).let { if (it < 0) last.size else it } }
-        })
+    val tray: StateFlow<List<TrayRow>> = combine(
+        combine(catalogue, database.copies().tray(), database.copies().owned(), Catalogue::trayRows),
+        lastPut,
+    ) { all, last ->
+        // Those put there before the app opened go last, by number.
+        all.sortedBy { row -> last.indexOf(row.card.number).let { if (it < 0) last.size else it } }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val enlarged = MutableStateFlow<Printing?>(null)
 
     /** The card open at full width, or null. */
-    val large: StateFlow<LargeCard?> = flow {
-        val catalogue = catalogue.await()
-        emitAll(combine(enlarged, database.copies().owned()) { printing, owned -> printing?.let { catalogue.large(it, owned) } })
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val large: StateFlow<LargeCard?> =
+        combine(catalogue, enlarged, database.copies().owned()) { catalogue, printing, owned ->
+            printing?.let { catalogue.large(it, owned) }
+        }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _justAdded = MutableStateFlow<AddedBatch?>(null)
 
@@ -116,9 +122,10 @@ class Mazzo(
         if (browsing == before) return
         val isSameList = browsing.copy(order = before.order) == before
         val withRowAtZero = collection.value.orEmpty()
-            .filter { card -> card.copiesByPrinting.any { it.quantity == 0 } }.map { it.card.number }.toSet()
+            .filter { card -> card.copiesByPrinting.any { it.quantity == 0 } }
+            .flatMap { card -> card.copiesByPrinting.map { it.printing.identity } }.toSet()
         // Another order keeps the rows at 0, which only leave with another search or filter.
-        corrected.update { all -> if (isSameList) all.filterKeys { it.cardNumber in withRowAtZero } else emptyMap() }
+        corrected.update { all -> if (isSameList) all.filterKeys { it in withRowAtZero } else emptyMap() }
     }
 
     fun addOne(copies: PrintingCopies) = correct(copies, 1)
@@ -131,7 +138,7 @@ class Mazzo(
 
     private fun correct(copies: PrintingCopies, change: Int) {
         val (printing, quantity) = copies
-        corrected.update { if (printing in it) it else it + (printing to quantity) }
+        corrected.update { if (printing.identity in it) it else it + (printing.identity to quantity) }
         scope.launch { database.copies().changeOwned(printing.language, printing.id, change) }
     }
 
@@ -142,7 +149,7 @@ class Mazzo(
 
     /** The Printings that match a name, a number or both, loosely written. */
     suspend fun search(query: String): List<CardPrinting> =
-        withContext(Dispatchers.Default) { catalogue.await().search(query) }
+        withContext(Dispatchers.Default) { catalogue.first().search(query) }
 
     /** Puts one Copy of [cardPrinting] in the tray. */
     fun putInTray(cardPrinting: CardPrinting) {
@@ -153,7 +160,7 @@ class Mazzo(
     /** Puts one Copy of [card] in the tray. The player chooses its Printing later, unless there is only one. */
     fun putInTray(card: Card) {
         scope.launch {
-            val printings = catalogue.await().offered(card)
+            val printings = catalogue.first().offered(card)
             if (printings.isEmpty()) return@launch
             moveToTop(card)
             changeTray(card, printings.singleOrNull(), 1)
@@ -177,11 +184,10 @@ class Mazzo(
 
     init {
         scope.launch {
-            val catalogue = catalogue.await()
             val appearances = Appearances()
             val unreadable = Unreadable()
             for ((text, time) in readings) {
-                val card = catalogue.recognise(text)
+                val card = catalogue.first().recognise(text)
                 _isUnreadable.value = unreadable.check(card, text, time)
                 if (!appearances.count(card, time) || card == null) continue
                 putInTray(card)
@@ -264,8 +270,14 @@ class AddedBatch(internal val rows: List<WaitingCopies>) {
 private fun TrayRow.toWaitingCopies() =
     WaitingCopies(card.number, printing?.language.orEmpty(), printing?.id.orEmpty(), quantity)
 
-/** The real app, with the player's data in [database] and the Catalogue that the build shipped. */
-internal fun openMazzo(database: RoomDatabase.Builder<MazzoDatabase>) =
-    Mazzo(database.open(Dispatchers.IO), CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
-        parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())
-    }
+/** The real app, with the player's data in [database] and the Catalogue that the build shipped or a newer one. */
+internal fun openMazzo(database: RoomDatabase.Builder<MazzoDatabase>) = Mazzo(
+    database.open(Dispatchers.IO),
+    CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    downloadCatalogue = {
+        val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
+        HttpClient { expectSuccess = true }.use { it.get(url).bodyAsText() }
+    },
+) {
+    parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())
+}

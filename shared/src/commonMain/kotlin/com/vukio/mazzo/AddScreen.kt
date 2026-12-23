@@ -286,7 +286,7 @@ private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo, o
     val inTrayLabel = stringResource(Res.string.in_tray, inTray)
     CardRow(
         name = card.name,
-        details = "${printing.id} · ${printing.details}",
+        details = printing.idAndDetails,
         picture = cardPrinting,
         onEnlarge = mazzo::enlarge,
         onClickLabel = onClickLabel,
@@ -296,7 +296,9 @@ private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo, o
     }
 }
 
-val Printing.details get() = "${rarity.replace(wordStart, " ")} · $product"
+/** Empty while the Catalogue does not know the Printing. */
+val Printing.details get() = if (rarity.isEmpty()) product else "${rarity.replace(wordStart, " ")} · $product"
+val Printing.idAndDetails get() = if (details.isEmpty()) id else "$id · $details"
 
 /** The source writes `SuperRare`. */
 private val wordStart = Regex("(?<=[a-z])(?=[A-Z])")
@@ -307,7 +309,7 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
     val printings = row.printings.size
     CardRow(
         name = row.card.name,
-        details = row.printing?.let { "${it.id} · ${it.details}" }
+        details = row.printing?.idAndDetails
             ?: "${row.card.number} · ${pluralStringResource(Res.plurals.versions, printings, printings)}",
         // Without a Printing yet, the original stands for the Card.
         picture = (row.printing ?: row.printings.firstOrNull())?.let { CardPrinting(row.card, it) },

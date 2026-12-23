@@ -44,6 +44,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.setSingletonImageLoaderFactory
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.decks
@@ -98,6 +99,10 @@ fun App(mazzo: Mazzo) {
             }
         }
         LargeCardDialog(mazzo)
+        LifecycleStartEffect(mazzo) {
+            mazzo.checkCatalogue()
+            onStopOrDispose {}
+        }
     }
 }
 

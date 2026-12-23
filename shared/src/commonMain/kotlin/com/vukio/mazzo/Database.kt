@@ -5,6 +5,7 @@ import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Entity
+import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
@@ -20,6 +21,28 @@ data class OwnedPrinting(val language: String, val printing: String, val quantit
 /** Copies in the tray. [printing] and its [language] are empty until the player chooses a Printing of the [card]. */
 @Entity(tableName = "tray", primaryKeys = ["card", "language", "printing"])
 data class WaitingCopies(val card: String, val language: String, val printing: String, val quantity: Int)
+
+/** The last Catalogue downloaded, if any was newer, and the day of the last check, counted from 1970. A single row. */
+@Entity(tableName = "downloaded")
+data class DownloadedCatalogue(@PrimaryKey val id: Int, val checkedOn: Long, val file: String?)
+
+@Dao
+interface CatalogueDao {
+    @Query("SELECT file FROM downloaded")
+    suspend fun file(): String?
+
+    @Query("SELECT checkedOn FROM downloaded")
+    suspend fun checkedOn(): Long?
+
+    /** Without a [file], the one from before stays. */
+    @Query(
+        """
+        INSERT INTO downloaded (id, checkedOn, file) VALUES (0, :checkedOn, :file)
+        ON CONFLICT (id) DO UPDATE SET checkedOn = excluded.checkedOn, file = COALESCE(excluded.file, file)
+        """
+    )
+    suspend fun save(checkedOn: Long, file: String?)
+}
 
 /** The Copies the player owns and the ones waiting in the tray. */
 @Dao
@@ -118,13 +141,14 @@ interface CopiesDao {
 }
 
 @Database(
-    entities = [OwnedPrinting::class, WaitingCopies::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
 abstract class MazzoDatabase : RoomDatabase() {
     abstract fun copies(): CopiesDao
+    abstract fun catalogue(): CatalogueDao
 }
 
 @Suppress("KotlinNoActualForExpect") // Room generates them.

@@ -1,6 +1,7 @@
 package com.vukio.mazzo
 
 import androidx.room3.RoomDatabase
+import kotlin.time.Clock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -19,7 +20,12 @@ fun TestScope.testDatabase() =
     inMemoryDatabase().open(StandardTestDispatcher(testScheduler))
 
 /** The app as it opens over [database], so a second one stands for closing and opening the app. */
-fun TestScope.mazzo(database: MazzoDatabase) = Mazzo(database, backgroundScope) { testCatalogue }
+fun TestScope.mazzo(
+    database: MazzoDatabase,
+    shipped: Catalogue = parseCatalogue(testCatalogue),
+    clock: Clock = Clock.System,
+    download: suspend () -> String = { error("No connection") },
+) = Mazzo(database, backgroundScope, download, clock) { shipped }
 
 /** Adds Copies as a player would, through the tray. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -33,7 +39,7 @@ suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
     runCurrent()
 }
 
-private val testCatalogue = parseCatalogue(
+const val testCatalogue =
     """
     {
       "cards": [
@@ -68,4 +74,3 @@ private val testCatalogue = parseCatalogue(
       ]
     }
     """
-)

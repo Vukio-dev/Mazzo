@@ -25,7 +25,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
-/** Downloads the latest Catalogue, which is never committed, so that the app ships with it. */
+/** Downloads the latest Catalogue, which is never committed, so that the app ships with it and with its address. */
 abstract class FetchCatalogue : DefaultTask() {
     @get:Input
     abstract val supabaseUrl: Property<String>
@@ -35,11 +35,13 @@ abstract class FetchCatalogue : DefaultTask() {
 
     @TaskAction
     fun fetch() {
-        val connection = URI("${supabaseUrl.get()}/storage/v1/object/public/catalogue/catalogue.json").toURL().openConnection()
+        val url = "${supabaseUrl.get()}/storage/v1/object/public/catalogue/catalogue.json"
+        val connection = URI(url).toURL().openConnection()
         connection.connectTimeout = 30_000
         connection.readTimeout = 30_000
         val catalogue = connection.getInputStream().use { it.readBytes() }
         resources.file("files/catalogue.json").get().asFile.apply { parentFile.mkdirs() }.writeBytes(catalogue)
+        resources.file("files/catalogue-url.txt").get().asFile.writeText(url)
     }
 }
 
@@ -52,7 +54,7 @@ val fetchCatalogue = tasks.register<FetchCatalogue>("fetchCatalogue") {
     resources = layout.buildDirectory.dir("catalogue")
     outputs.upToDateWhen { false }
     // With --offline, the last one downloaded is good enough.
-    val downloaded = resources.file("files/catalogue.json")
+    val downloaded = resources.file("files/catalogue-url.txt")
     val isOffline = gradle.startParameter.isOffline
     onlyIf { !isOffline || !downloaded.get().asFile.exists() }
 }
@@ -208,6 +210,7 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.coil.network.ktor3)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.core)
             implementation(libs.navigationevent.compose)
             implementation(libs.room.runtime)
             implementation(libs.sqlite.bundled)

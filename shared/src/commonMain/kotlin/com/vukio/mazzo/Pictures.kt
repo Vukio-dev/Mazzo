@@ -156,7 +156,7 @@ fun LargeCardDialog(mazzo: Mazzo) {
                         isLarge = true,
                         onClick = mazzo::closeLarge,
                     )
-                    SecondaryText("${card.name} · ${printing.id} · ${printing.details}")
+                    SecondaryText("${card.name} · ${printing.idAndDetails}")
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Arrow(MazzoIcons.Previous, stringResource(Res.string.previous_version), shown.previous, mazzo::enlarge)
