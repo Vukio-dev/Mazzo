@@ -1,0 +1,51 @@
+name: Catalogue
+
+on:
+  schedule:
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs at once could each publish without the Printings the other one retired.
+concurrency: catalogue
+
+jobs:
+  publish:
+    name: Publish the Catalogue
+    runs-on: ubuntu-latest
+    env:
+      STORAGE: ${{ vars.SUPABASE_URL }}/storage/v1
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: buhbbl/punk-records
+          path: punk-records
+          persist-credentials: false
+      - name: Download the published Catalogue
+        # Storage answers 400 for a missing file and puts the real status in the body. Any other
+        # error has to stop the job: publishing without the previous file loses retired Printings.
+        run: |
+          status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' \
+            -H "apikey: $SUPABASE_SECRET_KEY" "$STORAGE/object/catalogue/catalogue.json")
+          if [ "$status" = 200 ]; then
+            mv response.json previous.json
+          else
+            cat response.json
+            jq -e '.statusCode == "404"' response.json
+            if jq -e '.code == "NoSuchBucket"' response.json; then
+              curl -sS --fail-with-body -H "apikey: $SUPABASE_SECRET_KEY" \
+                --json '{"id": "catalogue", "name": "catalogue", "public": true}' "$STORAGE/bucket"
+            fi
+          fi
+      - name: Build the new one
+        run: >
+          python3 catalogue/build.py
+          punk-records/english catalogue/corrections.json previous.json catalogue.json
+      - name: Publish it
+        run: |
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
+            -H "x-upsert: true" --json @catalogue.json "$STORAGE/object/catalogue/catalogue.json"
