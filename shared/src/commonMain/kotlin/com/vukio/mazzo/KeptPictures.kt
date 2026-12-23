@@ -5,9 +5,6 @@ import okio.FileSystem
 import okio.IOException
 import okio.Path
 
-/** How the phone reaches the internet. A Wi-Fi network that charges for data counts as [Mobile]. */
-enum class Connection { None, Mobile, WiFi }
-
 /** Below this many bytes free, no more pictures are downloaded, so that they never fill the phone. */
 private const val LEAST_FREE_SPACE = 200L * 1024 * 1024
 
@@ -18,7 +15,7 @@ class KeptPictures(
     /** In bytes. */
     private val freeSpace: () -> Long,
     /** Gives the picture at an address, compressed, or fails. */
-    private val download: suspend (url: String) -> ByteArray,
+    private val fetch: suspend (url: String) -> ByteArray,
 ) {
     private fun file(printing: PrintingId) = directory / "${printing.language}-${printing.id}"
 
@@ -42,7 +39,7 @@ class KeptPictures(
             if (find(printing) != null) continue
             if (freeSpace() < LEAST_FREE_SPACE) return
             val picture = try {
-                download(printing.picture)
+                fetch(printing.picture)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

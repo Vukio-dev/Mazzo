@@ -67,7 +67,10 @@ class Mazzo(
     // The answers to requests arrive with a sync, so that the player notices them from any screen.
     private val sync = Sync(database, scope, server, connection, clock, onSynced = { scope.launch { refreshFriends() } })
 
-    /** The app came to the front. Applies the Deck rules of the day, syncs, and looks for a newer Catalogue at most once a day. */
+    /**
+     * The app came to the front. Applies the Deck rules of the day, syncs, downloads missing pictures on Wi-Fi, and looks
+     * for a newer Catalogue at most once a day.
+     */
     fun opened() {
         now.value = clock.now()
         sync.isInFront.value = true
