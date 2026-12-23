@@ -1,0 +1,83 @@
+package com.vukio.mazzo
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+
+/** The personal [code] of the player, their [friends], and the requests [received] and [sent] that have no answer yet. */
+@Serializable
+data class Friends(val code: String, val friends: List<OtherPlayer>, val received: List<OtherPlayer>, val sent: List<OtherPlayer>)
+
+/** A Friend, or someone with a request. The [player] is Mazzo's own id. */
+@Serializable
+data class OtherPlayer(val player: String, val name: String)
+
+/** Whose a code is. */
+sealed interface FoundPlayer {
+    data class Named(val name: String) : FoundPlayer
+
+    /** No other player has it. */
+    data object Nobody : FoundPlayer
+
+    data object Unreachable : FoundPlayer
+}
+
+enum class RequestResult { Done, Nobody, Failed }
+
+// shortcut: only in memory, so without a connection the list is empty after closing the app. Store it with the Friends'
+// Collections (#43).
+/** The code and the Friends of the player. Everything needs a connection. */
+internal class Friendships(
+    scope: CoroutineScope,
+    private val account: StateFlow<Account?>,
+    private val server: Server,
+    private val onExpired: (player: String) -> Unit,
+) {
+    /** What the server last said, and to which player. */
+    private val latest = MutableStateFlow<Pair<String, Friends>?>(null)
+
+    /** Null until the server says it, and without an account. */
+    val friends = combine(account, latest) { account, latest ->
+        latest?.takeIf { (player) -> player == account?.player }?.second
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** So that an older answer never replaces a newer one. */
+    private val asking = Mutex()
+
+    /** Says whether [action] worked, and keeps the answer. */
+    suspend fun update(action: suspend Server.(player: String) -> Friends): Boolean = request { action(it) } == RequestResult.Done
+
+    /** Like [update], for when there may be nobody with the code. */
+    suspend fun request(action: suspend Server.(player: String) -> Friends?): RequestResult = asking.withLock {
+        ask(ifFailed = RequestResult.Failed) { player ->
+            val answer = action(player) ?: return@ask RequestResult.Nobody
+            latest.value = player to answer
+            RequestResult.Done
+        }
+    }
+
+    suspend fun find(code: String): FoundPlayer = ask(ifFailed = FoundPlayer.Unreachable) { player ->
+        findPlayer(player, code)?.let { FoundPlayer.Named(it) } ?: FoundPlayer.Nobody
+    }
+
+    private suspend fun <T> ask(ifFailed: T, action: suspend Server.(player: String) -> T): T {
+        val player = account.value?.player ?: return ifFailed
+        return try {
+            server.action(player)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SessionExpired) {
+            onExpired(player)
+            ifFailed
+        } catch (_: Exception) {
+            ifFailed
+        }
+    }
+}

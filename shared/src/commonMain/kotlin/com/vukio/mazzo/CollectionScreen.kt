@@ -101,7 +101,7 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
         gridState.requestScrollToItem(0)
     }
 
-    Refreshable(mazzo, isEnabled = account != null, Modifier.padding(top = padding.calculateTopPadding())) {
+    Refreshable(isEnabled = account != null, mazzo::sync, Modifier.padding(top = padding.calculateTopPadding())) {
         LazyVerticalGrid(
             GridCells.Adaptive(minSize = 104.dp),
             Modifier.fillMaxSize(),
@@ -172,10 +172,10 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     if (isFiltering) BrowsingSheet(mazzo, browsing, ::browse, onClose = { isFiltering = false })
 }
 
-/** Pulling [content] down syncs it with the account. */
+/** Pulling [content] down calls [onRefresh]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Refreshable(mazzo: Mazzo, isEnabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+fun Refreshable(isEnabled: Boolean, onRefresh: suspend () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
     if (!isEnabled) return Box(modifier) { content() }
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -184,7 +184,7 @@ private fun Refreshable(mazzo: Mazzo, isEnabled: Boolean, modifier: Modifier, co
         onRefresh = {
             isRefreshing = true
             scope.launch {
-                mazzo.sync()
+                onRefresh()
                 isRefreshing = false
             }
         },

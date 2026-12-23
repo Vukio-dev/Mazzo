@@ -142,4 +142,31 @@
         <item quantity="other">%1$d cards without price</item>
     </plurals>
     <string name="shipping_not_included">Shipping is not included.</string>
+    <string name="your_code">Your code</string>
+    <string name="share_code">Share</string>
+    <!-- The code goes last, because the server reads the end of what is pasted. -->
+    <string name="share_code_text">Add me as a Friend in Mazzo. My code: %1$s</string>
+    <string name="new_code">Get a new code</string>
+    <string name="new_code_title">Get a new code?</string>
+    <string name="new_code_explained">The old one stops working. Your Friends and requests stay.</string>
+    <string name="add_friend">Add a Friend</string>
+    <string name="add_friend_explained">Share your code, or write the one that another player gave you.</string>
+    <string name="friend_code">Another player's code</string>
+    <string name="find_player">Find player</string>
+    <string name="nobody_with_code">No other player has this code. They may have changed it.</string>
+    <string name="ask_title">Send a request to %1$s?</string>
+    <string name="ask_explained">As Friends, you will see each other's whole Collection, and each of you can record Trades that change both.</string>
+    <string name="send_request">Send request</string>
+    <string name="requests_received">Requests</string>
+    <string name="requests_sent">Requests sent</string>
+    <string name="wants_to_be_friend">Wants to be your Friend</string>
+    <string name="waiting_for_answer">Waiting for an answer</string>
+    <string name="accept">Accept</string>
+    <string name="decline">Decline</string>
+    <string name="accept_title">Accept %1$s?</string>
+    <string name="accept_explained">%1$s will see your whole Collection and can record Trades that change it. You will be able to do the same with theirs.</string>
+    <string name="cancel_request">Cancel request</string>
+    <string name="no_friends">You have no Friends yet.</string>
+    <string name="friends_failed">Friends need a connection. Check yours and try again.</string>
+    <string name="try_again">Try again</string>
 </resources>

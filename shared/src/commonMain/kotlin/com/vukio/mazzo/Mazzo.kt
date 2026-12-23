@@ -127,6 +127,35 @@ class Mazzo(
     /** Changes the name that other players see. False if it failed, because it needs a connection. */
     suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
 
+    private val friendships = Friendships(scope, sync.account, server, onExpired = sync::expire)
+
+    /** The player's code, Friends and requests, or null until [refreshFriends] brings them. */
+    val friends: StateFlow<Friends?> = friendships.friends
+
+    /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
+    suspend fun refreshFriends(): Boolean = updateFriends { friends(it) }
+
+    /** Whose [code] it is, which the player may have written loosely. */
+    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(code)
+
+    /** Asks the player with that [code]. They become Friends at once if the other one had asked too. */
+    suspend fun requestFriend(code: String): RequestResult =
+        scope.async { friendships.request { requestFriend(it, code) } }.await()
+
+    suspend fun acceptRequest(from: OtherPlayer): Boolean = updateFriends { acceptRequest(it, from.player) }
+
+    /** The other player is not told. */
+    suspend fun declineRequest(from: OtherPlayer): Boolean = updateFriends { declineRequest(it, from.player) }
+
+    suspend fun cancelRequest(to: OtherPlayer): Boolean = updateFriends { cancelRequest(it, to.player) }
+
+    /** Gives the player another code. The old one stops working, and nothing else changes. */
+    suspend fun replaceCode(): Boolean = updateFriends { replaceCode(it) }
+
+    /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
+    private suspend fun updateFriends(ask: suspend Server.(player: String) -> Friends) =
+        scope.async { friendships.update(ask) }.await()
+
     private val _browsing = MutableStateFlow(Browsing())
 
     /** What the player looks for in their Collection. */

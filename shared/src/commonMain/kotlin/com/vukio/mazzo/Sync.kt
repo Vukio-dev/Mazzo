@@ -16,13 +16,14 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** The accounts, Collections, Decks and prices. Without an answer, every call fails. */
+/** The accounts, Collections, Decks, Friends and prices. Without an answer, every call fails. */
 interface Server {
     suspend fun signIn(token: GoogleToken): SignedIn
 
@@ -44,6 +45,24 @@ interface Server {
 
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
+
+    /** Everything about Friends fails with [SessionExpired] as [sync] does, and what changes something returns this too. */
+    suspend fun friends(player: String): Friends
+
+    /** The name of the other player with that [code], or null if there is none. */
+    suspend fun findPlayer(player: String, code: String): String?
+
+    /** Asks the other player with that [code], who becomes a Friend if they had asked too. Null if there is none. */
+    suspend fun requestFriend(player: String, code: String): Friends?
+
+    suspend fun acceptRequest(player: String, sender: String): Friends
+
+    suspend fun declineRequest(player: String, sender: String): Friends
+
+    suspend fun cancelRequest(player: String, receiver: String): Friends
+
+    /** Gives the player another code. The one before stops working. */
+    suspend fun replaceCode(player: String): Friends
 }
 
 /** What Google gives to prove who the player is, with the [nonce] that it was asked for. */
@@ -186,6 +205,12 @@ internal class Sync(
         if (!dao.join(isAdding)) return@withLock
         state.value = null
         exchange()
+    }
+
+    /** Another call found that the session of [player] expired. */
+    fun expire(player: String) {
+        if (account.value?.player != player) return
+        state.update { if (it == SyncState.Refused) it else SyncState.Expired }
     }
 
     /** Undoes a sign-in to an account that refused what is on the phone. */

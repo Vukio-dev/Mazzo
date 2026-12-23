@@ -2,7 +2,7 @@ package com.vukio.mazzo
 
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases. */
 class SimulatedServer {
-    private class Player {
+    private class Player(var code: String) {
         var name: String? = null
         var version = 0L
         val counted = mutableSetOf<String>()
@@ -11,6 +11,13 @@ class SimulatedServer {
     }
 
     private val players = mutableMapOf<String, Player>()
+
+    /** Who asked whom. Two players who asked each other are Friends. */
+    private val requests = mutableSetOf<Pair<String, String>>()
+
+    private var codes = 0
+
+    private fun newCode() = "MZ-" + "${++codes}".padStart(5, '0')
 
     var isReachable = true
 
@@ -77,6 +84,52 @@ class SimulatedServer {
             prices.filterKeys { it in cards }
         }
 
+        override suspend fun friends(player: String) = answer { friendsOf(player) }
+
+        override suspend fun findPlayer(player: String, code: String) = answer { find(player, code)?.let { players[it]?.name } }
+
+        override suspend fun requestFriend(player: String, code: String) = answer {
+            find(player, code)?.let {
+                checkNotNull(player(player).name) { "A player needs a name to ask another one" }
+                requests += player to it
+                friendsOf(player)
+            }
+        }
+
+        override suspend fun acceptRequest(player: String, sender: String) = answer {
+            if (sender to player in requests) requests += player to sender
+            friendsOf(player)
+        }
+
+        override suspend fun declineRequest(player: String, sender: String) = answer {
+            if (player to sender !in requests) requests -= sender to player
+            friendsOf(player)
+        }
+
+        override suspend fun cancelRequest(player: String, receiver: String) = answer {
+            if (receiver to player !in requests) requests -= player to receiver
+            friendsOf(player)
+        }
+
+        override suspend fun replaceCode(player: String) = answer {
+            player(player).code = newCode()
+            friendsOf(player)
+        }
+
+        /** Unlike the real one, it only takes the code as it is written, in any case. */
+        private fun find(player: String, code: String): String? {
+            player(player)
+            return players.entries.find { (id, other) -> id != player && other.name != null && other.code == code.trim().uppercase() }?.key
+        }
+
+        private fun friendsOf(player: String): Friends {
+            val code = player(player).code
+            val sent = requests.filter { it.first == player }.map { it.second }
+            val received = requests.filter { it.second == player }.map { it.first }
+            fun named(ids: List<String>) = ids.map { OtherPlayer(it, players.getValue(it).name.orEmpty()) }.sortedBy { it.name }
+            return Friends(code, named(sent.filter { it in received }), named(received - sent.toSet()), named(sent - received.toSet()))
+        }
+
         private fun count(
             player: String, changes: List<PendingChange>, newDecks: List<DeckVersion>, since: Long, isJoining: Boolean,
         ): Download {
@@ -110,7 +163,7 @@ class SimulatedServer {
 
         private fun player(id: String): Player {
             if (session != id) throw SessionExpired()
-            return players.getOrPut(id) { Player() }
+            return players.getOrPut(id) { Player(newCode()) }
         }
 
         private fun <T> answer(action: () -> T): T {

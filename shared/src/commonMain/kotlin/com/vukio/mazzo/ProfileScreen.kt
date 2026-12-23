@@ -38,6 +38,9 @@ import com.vukio.mazzo.resources.join_explained
 import com.vukio.mazzo.resources.join_title
 import com.vukio.mazzo.resources.keep_only_account
 import com.vukio.mazzo.resources.name_not_saved
+import com.vukio.mazzo.resources.new_code
+import com.vukio.mazzo.resources.new_code_explained
+import com.vukio.mazzo.resources.new_code_title
 import com.vukio.mazzo.resources.other_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
@@ -73,6 +76,8 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                     SyncNotice(syncState)
                     if (syncState == SyncState.Expired) SignInButton(mazzo)
                     DisplayName(account, mazzo)
+                    // Nobody finds a player without a name.
+                    if (account.name != null) CodeSettings(mazzo, syncState)
                     SignOut(mazzo)
                 }
             }
@@ -93,7 +98,7 @@ fun SyncNotice(state: SyncState?) {
 }
 
 @Composable
-private fun SignInButton(mazzo: Mazzo) {
+fun SignInButton(mazzo: Mazzo) {
     val askGoogle = rememberGoogleSignIn() ?: return
     val scope = rememberCoroutineScope()
     var isSigningIn by remember { mutableStateOf(false) }
@@ -115,7 +120,7 @@ private fun SignInButton(mazzo: Mazzo) {
 
 /** The name that other players see, with a button to change it. Until there is one, it asks for it. */
 @Composable
-private fun DisplayName(account: Account, mazzo: Mazzo) {
+fun DisplayName(account: Account, mazzo: Mazzo) {
     var isChanging by rememberSaveable { mutableStateOf(false) }
     val name = account.name
     SecondaryText(stringResource(if (name == null) Res.string.choose_display_name else Res.string.display_name_use))
@@ -147,6 +152,33 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
         Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.cancel), onDone) }
     }
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
+}
+
+/** The player's code, with buttons to share it and to replace it. */
+@Composable
+private fun CodeSettings(mazzo: Mazzo, syncState: SyncState?) {
+    val friends by mazzo.friends.collectAsState()
+    val actions = rememberFriendActions(mazzo)
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    RefreshFriends(actions, syncState)
+    friends?.let {
+        PersonalCode(it.code)
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+            RowButton(stringResource(Res.string.new_code)) { isAsking = true }
+        }
+    }
+    FriendsProblem(actions, syncState)
+    if (!isAsking) return
+    Question(
+        title = stringResource(Res.string.new_code_title),
+        text = stringResource(Res.string.new_code_explained),
+        onCancel = { isAsking = false },
+    ) {
+        DialogButton(stringResource(Res.string.new_code)) {
+            isAsking = false
+            actions.run(mazzo::replaceCode)
+        }
+    }
 }
 
 @Composable
@@ -227,6 +259,6 @@ fun DialogButton(text: String, isEnabled: Boolean = true, isDestructive: Boolean
 
 /** What went wrong, which screen readers say as it appears. */
 @Composable
-private fun Problem(text: String) {
+fun Problem(text: String) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { SecondaryText(text) }
 }

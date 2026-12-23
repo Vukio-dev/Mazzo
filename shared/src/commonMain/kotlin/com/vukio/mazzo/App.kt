@@ -49,8 +49,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
-import com.vukio.mazzo.resources.friends
-import com.vukio.mazzo.resources.friends_need_account
 import com.vukio.mazzo.resources.see_large
 import com.vukio.mazzo.resources.undo
 import org.jetbrains.compose.resources.pluralStringResource
@@ -95,9 +93,7 @@ fun App(mazzo: Mazzo) {
                         Tab.Collection -> CollectionScreen(mazzo, padding)
                         Tab.Decks -> DecksScreen(mazzo, padding)
                         is OpenDeck -> DeckScreen(mazzo, screen.id, padding)
-                        Tab.Friends -> Page(stringResource(Res.string.friends), padding) {
-                            item { SecondaryText(stringResource(Res.string.friends_need_account)) }
-                        }
+                        Tab.Friends -> FriendsScreen(mazzo, padding)
                         Tab.Profile -> ProfileScreen(mazzo, padding)
                         else -> error("Nothing shows $screen")
                     }
@@ -180,11 +176,11 @@ fun SecondaryText(text: String) {
     )
 }
 
-/** A card in any list, with a thin line below. Holding the row or tapping [picture] calls [onEnlarge]. */
+/** A card or a player in any list, with a thin line below. Holding the row or tapping [picture] calls [onEnlarge]. */
 @Composable
 fun CardRow(
     name: String,
-    details: String,
+    details: String?,
     modifier: Modifier = Modifier,
     picture: CardPrinting? = null,
     onEnlarge: (Printing) -> Unit = {},
@@ -219,11 +215,13 @@ fun CardRow(
         if (picture != null) CardPicture(picture, Modifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(
-                details,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            if (details != null) {
+                Text(
+                    details,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             below()
         }
         end()

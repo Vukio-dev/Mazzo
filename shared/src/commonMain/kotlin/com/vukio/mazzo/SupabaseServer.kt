@@ -10,6 +10,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.result.PostgrestResult
 import io.ktor.client.plugins.HttpResponseValidator
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -88,6 +89,30 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         val parameters = buildJsonObject { put("cards", Json.encodeToJsonElement(cards)) }
         return anonymous.await().postgrest.rpc("get_prices", parameters).decodeAs()
     }
+
+    override suspend fun friends(player: String): Friends = call(player, "get_friends").decodeAs()
+
+    override suspend fun findPlayer(player: String, code: String): String? =
+        call(player, "find_player", "typed_code" to code).orNull()?.decodeAs()
+
+    override suspend fun requestFriend(player: String, code: String): Friends? =
+        call(player, "request_friend", "typed_code" to code).orNull()?.decodeAs()
+
+    override suspend fun acceptRequest(player: String, sender: String): Friends =
+        call(player, "accept_request", "sender" to sender).decodeAs()
+
+    override suspend fun declineRequest(player: String, sender: String): Friends =
+        call(player, "decline_request", "sender" to sender).decodeAs()
+
+    override suspend fun cancelRequest(player: String, receiver: String): Friends =
+        call(player, "cancel_request", "receiver" to receiver).decodeAs()
+
+    override suspend fun replaceCode(player: String): Friends = call(player, "replace_code").decodeAs()
+
+    private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
+        clientOf(player).postgrest.rpc(function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
+
+    private fun PostgrestResult.orNull() = takeIf { it.data != "null" }
 
     /** The client, once its session is that of [player] and is fresh. */
     private suspend fun clientOf(player: String) = connecting.await().also { client ->

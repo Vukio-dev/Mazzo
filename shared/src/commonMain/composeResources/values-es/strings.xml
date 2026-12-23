@@ -142,4 +142,31 @@
         <item quantity="other">%1$d cartas sin precio</item>
     </plurals>
     <string name="shipping_not_included">El envío no está incluido.</string>
+    <string name="your_code">Tu código</string>
+    <string name="share_code">Compartir</string>
+    <!-- El código va al final, porque el servidor lee el final de lo que se pega. -->
+    <string name="share_code_text">Añádeme como Amigo en Mazzo. Mi código: %1$s</string>
+    <string name="new_code">Obtener otro código</string>
+    <string name="new_code_title">¿Obtener otro código?</string>
+    <string name="new_code_explained">El anterior deja de funcionar. Tus Amigos y solicitudes se mantienen.</string>
+    <string name="add_friend">Añadir un Amigo</string>
+    <string name="add_friend_explained">Comparte tu código o escribe el que te dio otro jugador.</string>
+    <string name="friend_code">Código de otro jugador</string>
+    <string name="find_player">Buscar jugador</string>
+    <string name="nobody_with_code">Ningún otro jugador tiene este código. Puede que lo haya cambiado.</string>
+    <string name="ask_title">¿Enviar una solicitud a %1$s?</string>
+    <string name="ask_explained">Como Amigos, cada uno verá la Colección completa del otro y podrá registrar Intercambios que cambien las dos.</string>
+    <string name="send_request">Enviar solicitud</string>
+    <string name="requests_received">Solicitudes</string>
+    <string name="requests_sent">Solicitudes enviadas</string>
+    <string name="wants_to_be_friend">Quiere ser tu Amigo</string>
+    <string name="waiting_for_answer">Esperando respuesta</string>
+    <string name="accept">Aceptar</string>
+    <string name="decline">Rechazar</string>
+    <string name="accept_title">¿Aceptar a %1$s?</string>
+    <string name="accept_explained">%1$s verá tu Colección completa y podrá registrar Intercambios que la cambien. Tú podrás hacer lo mismo con la suya.</string>
+    <string name="cancel_request">Cancelar solicitud</string>
+    <string name="no_friends">Aún no tienes ningún Amigo.</string>
+    <string name="friends_failed">Los Amigos necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
+    <string name="try_again">Reintentar</string>
 </resources>
