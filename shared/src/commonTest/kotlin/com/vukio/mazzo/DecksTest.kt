@@ -2,8 +2,10 @@ package com.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /** Building Decks and comparing them with the Collection, at the app seam. */
@@ -134,6 +136,42 @@ class DecksTest {
         assertEquals(listOf("OP01-025 x0, owned 0, OP01-025 []"), found("op1 25"))
         assertEquals(emptyList(), found(" "))
     }
+
+    @Test
+    fun everyMissingCardIsToBuyWithoutAnAccount() = mazzoTest { mazzo ->
+        own(mazzo, "OP01-016" to 1, "OP01-025" to 2)
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-016" to 4, "OP01-025" to 2, "OP01-075" to 1, "OP03-022" to 1)
+        mazzo.takeFromDeck(deck, decks(mazzo).single().main.last().card)
+
+        // The Leader first. Neither what the player owns nor what they just took out.
+        assertEquals(listOf("OP03-022 x1", "OP01-016 x3"), toBuy(mazzo))
+        assertEquals("1x Arlong (OP03-022)\n3x Nami (OP01-016)", decks(mazzo).single().shoppingText)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aCardLeavesTheShoppingListOnceItsCopiesAreInTheCollection() = mazzoTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-016" to 4)
+        val nami = decks(mazzo).single().toBuy.single()
+        // Not the retired one.
+        assertEquals(listOf("OP01-016", "OP01-016_p1"), nami.printings.map { it.id })
+
+        mazzo.addBought(nami.printings.last(), 3)
+        assertEquals(listOf("OP01-016 x1"), toBuy(mazzo))
+        mazzo.addBought(nami.printings.first(), 1)
+        assertEquals(emptyList(), toBuy(mazzo))
+
+        mazzo.selectTab(Tab.Collection)
+        runCurrent()
+        assertEquals(
+            listOf("OP01-016 x1", "OP01-016_p1 x3"),
+            mazzo.collection.value!!.single().copiesByPrinting.map { "${it.printing.id} x${it.quantity}" },
+        )
+    }
+
+    private fun TestScope.toBuy(mazzo: Mazzo) = decks(mazzo).single().toBuy.map { "${it.card.number} x${it.missing}" }
 
     private fun TestScope.sharing(mazzo: Mazzo, deck: String) =
         decks(mazzo).single { it.id == deck }.main.map { "${it.card.number} ${it.alsoIn}" }

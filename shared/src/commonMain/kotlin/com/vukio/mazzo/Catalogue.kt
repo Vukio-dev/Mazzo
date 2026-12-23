@@ -313,7 +313,8 @@ class Catalogue(
         val owned = ownedCopies[card.number] ?: 0
         val others = quantities.filter { (other, needed) -> other.id != deck && needed > 0 }.keys.map { it.name }
         val isShort = quantity > 0 && quantities.values.sum() > owned
-        return DeckCard(card, section, quantity, owned, if (isShort) others else emptyList(), picture(card), problems)
+        val alsoIn = if (isShort) others else emptyList()
+        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems)
     }
 
     private fun picture(card: Card) =

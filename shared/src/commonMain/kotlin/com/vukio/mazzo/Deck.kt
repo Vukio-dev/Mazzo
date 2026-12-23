@@ -17,6 +17,8 @@ data class DeckCard(
     val alsoIn: List<String>,
     /** The original, or null for a Card without Printings. */
     val picture: CardPrinting?,
+    /** The Printings that can be added to the Collection, the original first. */
+    val printings: List<Printing>,
     /** What is wrong with it in the Deck or, if it has no Copies there, what would be with one. */
     val problems: List<DeckProblem>,
 ) {
@@ -47,6 +49,12 @@ data class Deck(
 
     /** Copies that the player lacks, Leader included. */
     val missing = cards.sumOf { it.missing }
+
+    /** The Cards that the player lacks Copies of, the Leader first. */
+    val toBuy = (leaderRows + main).filter { it.missing > 0 }
+
+    /** [toBuy] to send in any chat, with lines such as `2x Nico Robin (OP01-017)`. */
+    val shoppingText get() = toBuy.joinToString("\n") { "${it.missing}x ${it.card.name} (${it.card.number})" }
 
     /** How far Main is from finished, such as `32/50`. */
     val counter = "${main.sumOf { it.quantity }}/${Section.Main.size}"

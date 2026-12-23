@@ -127,4 +127,9 @@
     <string name="restricted">Limitada a 1 Copia</string>
     <string name="banned_pair">Prohibida junto con %1$s</string>
     <string name="not_in_standard">Su bloque no está en Standard</string>
+    <string name="build">Montar</string>
+    <string name="get">Conseguir</string>
+    <string name="buy">Comprar</string>
+    <string name="share_list">Compartir lista</string>
+    <string name="got_it">Ya la tengo</string>
 </resources>

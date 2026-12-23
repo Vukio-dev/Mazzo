@@ -22,8 +22,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab as TopTab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,8 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,8 @@ import com.vukio.mazzo.resources.also_in
 import com.vukio.mazzo.resources.back
 import com.vukio.mazzo.resources.banned
 import com.vukio.mazzo.resources.banned_pair
+import com.vukio.mazzo.resources.build
+import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.deck_is_empty
@@ -56,6 +61,8 @@ import com.vukio.mazzo.resources.delete_deck_explained
 import com.vukio.mazzo.resources.delete_deck_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.from_day
+import com.vukio.mazzo.resources.get
+import com.vukio.mazzo.resources.got_it
 import com.vukio.mazzo.resources.hide_not_legal
 import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.new_deck
@@ -77,6 +84,7 @@ import com.vukio.mazzo.resources.search_to_add
 import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.see_problems
+import com.vukio.mazzo.resources.share_list
 import com.vukio.mazzo.resources.show_not_legal
 import com.vukio.mazzo.resources.too_many_cards
 import com.vukio.mazzo.resources.wrong_colour
@@ -134,12 +142,14 @@ private fun DeckSummary(deck: Deck) {
     }
 }
 
-/** A Deck to build: its Cards as rows or as a grid of pictures, and a search to add more. */
+/** A Deck. Build has its Cards as rows or as a grid of pictures, and a search to add more. Get has those to buy. */
 @Composable
 fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     val decks by mazzo.decks.collectAsState()
     val deck = decks?.find { it.id == id } ?: return
     var query by rememberSaveable { mutableStateOf("") }
+    var isGetting by rememberSaveable { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var isGrid by rememberSaveable { mutableStateOf(false) }
     var isRenaming by rememberSaveable { mutableStateOf(false) }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
@@ -183,6 +193,8 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                     }
                     SecondaryText(rule)
                 }
+                if (!isSearching) DeckTabs(isGetting, onTab = { isGetting = it })
+                if (isGetting) return@Column
                 SearchField(
                     query,
                     onQuery = {
@@ -212,7 +224,9 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                 }
             }
         }
-        if (isSearching) {
+        if (isGetting) {
+            shoppingList(deck, mazzo, onGotIt = { choosing = it.number })
+        } else if (isSearching) {
             if (results?.isEmpty() == true) fullWidth { SecondaryText(stringResource(Res.string.no_cards_found)) }
             rows(results.orEmpty(), id, mazzo)
         } else {
@@ -220,6 +234,20 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
             section(Section.Leader, deck.leaderRows, isGrid, id, mazzo)
             section(Section.Main, deck.main, isGrid, id, mazzo)
         }
+    }
+    val chosenRow = deck.toBuy.find { it.card.number == choosing }
+    // A sync may bring the Copies meanwhile. Otherwise the sheet would open again by itself if they are missing later.
+    LaunchedEffect(chosenRow == null) { if (chosenRow == null) choosing = null }
+    chosenRow?.let { row ->
+        PrintingPicker(
+            row.card,
+            row.printings,
+            row.missing,
+            onEnlarge = mazzo::enlarge,
+            onChoose = mazzo::addBought,
+            onNotSure = { copies: Int -> mazzo.addBought(row.printings.first(), copies) }.takeIf { row.printings.size > 1 },
+            onClose = { choosing = null },
+        )
     }
     if (isShowingProblems) ProblemsSheet(deck, onClose = { isShowingProblems = false })
     if (isRenaming) {
@@ -238,6 +266,53 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
             onCancel = { isDeleting = false },
         ) {
             DialogButton(stringResource(Res.string.delete), isDestructive = true) { mazzo.deleteDeck(id) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeckTabs(isGetting: Boolean, onTab: (isGetting: Boolean) -> Unit) {
+    SecondaryTabRow(
+        selectedTabIndex = if (isGetting) 1 else 0,
+        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        TopTab(!isGetting, onClick = { onTab(false) }, text = { Text(stringResource(Res.string.build)) })
+        TopTab(isGetting, onClick = { onTab(true) }, text = { Text(stringResource(Res.string.get)) })
+    }
+}
+
+/** Every Missing card, with the Copies to buy. */
+private fun LazyGridScope.shoppingList(deck: Deck, mazzo: Mazzo, onGotIt: (Card) -> Unit) {
+    if (deck.toBuy.isEmpty()) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+    fullWidth {
+        val share = rememberShare()
+        Column {
+            SectionTitle(stringResource(Res.string.buy), MaterialTheme.colorScheme.tertiary)
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
+            }
+        }
+    }
+    items(deck.toBuy, key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
+        val quantityLabel = stringResource(Res.string.copies, row.missing)
+        // A grid places the parts of an item on top of each other.
+        Column {
+            CardRow(
+                name = row.card.name,
+                details = row.card.number,
+                picture = row.picture,
+                onEnlarge = mazzo::enlarge,
+                below = {
+                    row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
+                    // Without Printings, all are retired and none can be added.
+                    if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { onGotIt(row.card) }
+                },
+            ) {
+                RowNumber("${row.missing}", Modifier.semantics { contentDescription = quantityLabel })
+            }
         }
     }
 }
@@ -288,14 +363,7 @@ private fun LazyGridScope.section(section: Section, all: List<DeckCard>, isGrid:
     // Those without Copies stay only where − could hit another row.
     val cards = if (isGrid) all.filter { it.quantity > 0 } else all
     if (cards.isEmpty()) return
-    fullWidth {
-        Text(
-            section.name,
-            Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 6.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+    fullWidth { SectionTitle(section.name) }
     if (isGrid) items(cards, key = { it.card.number }) { GridCard(it, mazzo) } else rows(cards, deck, mazzo)
 }
 

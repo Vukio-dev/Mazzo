@@ -198,6 +198,11 @@ class Mazzo(
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
     }
 
+    /** What "Got it" does: adds [copies] of a [printing] on a shopping list to the Collection. */
+    fun addBought(printing: Printing, copies: Int) {
+        scope.launch { database.copies().changeOwned(printing.language, printing.id, copies) }
+    }
+
     // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
     /** The numbers of the Cards put in the tray, the last one first. */
     private val lastPut = MutableStateFlow(emptyList<String>())

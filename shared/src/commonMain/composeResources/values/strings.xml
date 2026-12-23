@@ -127,4 +127,9 @@
     <string name="restricted">Restricted to 1 Copy</string>
     <string name="banned_pair">Banned together with %1$s</string>
     <string name="not_in_standard">Its block is not in Standard</string>
+    <string name="build">Build</string>
+    <string name="get">Get</string>
+    <string name="buy">Buy</string>
+    <string name="share_list">Share list</string>
+    <string name="got_it">Got it</string>
 </resources>

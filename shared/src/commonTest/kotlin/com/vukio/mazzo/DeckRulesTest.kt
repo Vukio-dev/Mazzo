@@ -85,6 +85,18 @@ class DeckRulesTest {
     }
 
     @Test
+    fun aCardWithAProblemIsStillToBuyAndKeepsItsMark() = rulesTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+
+        put(mazzo, deck, "L-01" to 1, "A-01" to 2)
+
+        assertEquals(
+            listOf("L-01 x1 []", "A-01 x2 [A-01 Banned]"),
+            decks(mazzo).single().toBuy.map { row -> "${row.card.number} x${row.missing} ${row.problems.map { it.asText() }}" },
+        )
+    }
+
+    @Test
     fun mainHasAtMost50Cards() = rulesTest { mazzo ->
         val deck = create(mazzo, "Zoro")
         put(mazzo, deck, "L-01" to 1, "FREE-1" to 50)
