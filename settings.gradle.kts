@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Mazzo"
 include(":app")
+include(":shared")
  
