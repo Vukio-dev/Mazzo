@@ -5,6 +5,10 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+env:
+  # Where the build fetches the Catalogue from.
+  SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+
 jobs:
   catalogue:
     name: Catalogue job tests
