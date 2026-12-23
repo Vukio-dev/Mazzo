@@ -131,6 +131,28 @@ class ScanningTest {
     }
 
     @Test
+    fun theLastCardScannedIsAtTheTopOfTheTray() = mazzoTest { mazzo ->
+        fun order() = scanned(mazzo).keys.toList()
+        val arlong = "6000\nArlong\nL OP03-022"
+
+        mazzo.show(NAMI, 0, 200)
+        mazzo.show(arlong, 400, 600)
+        assertEquals(listOf("OP03-022", "OP01-016"), order())
+
+        // One more by hand does not move the row under the finger.
+        mazzo.addOne(mazzo.tray.value.last())
+        assertEquals(listOf("OP03-022", "OP01-016"), order())
+
+        mazzo.show("", 1_300)
+        mazzo.show(NAMI, 2_000, 2_200)
+        assertEquals(listOf("OP01-016", "OP03-022"), order())
+
+        // The right Card takes the place where the player looks.
+        mazzo.replace(mazzo.tray.value.last(), mazzo.search("luffy").single())
+        assertEquals(listOf("OP10-016", "OP01-016"), order())
+    }
+
+    @Test
     fun aWrongCardIsReplacedKeepingItsQuantity() = mazzoTest { mazzo ->
         val right = mazzo.search("arlong").single()
         mazzo.show(NAMI, 0, 200)

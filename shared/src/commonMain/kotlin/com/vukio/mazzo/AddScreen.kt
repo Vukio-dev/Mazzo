@@ -117,6 +117,8 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     var choosing by remember { mutableStateOf<List<String>?>(null) }
     val listState = rememberLazyListState()
     LaunchedEffect(results) { listState.scrollToItem(0) }
+    // Up to the card just scanned.
+    LaunchedEffect(Unit) { mazzo.counted.collect { listState.scrollToItem(0) } }
 
     val scanner = rememberScanner()
     var isTyping by rememberSaveable { mutableStateOf(false) }

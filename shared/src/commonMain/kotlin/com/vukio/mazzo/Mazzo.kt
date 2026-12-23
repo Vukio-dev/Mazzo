@@ -55,10 +55,18 @@ class Mazzo(
         emitAll(database.copies().owned().map { owned -> catalogue.ownedCards(owned).map { it.card.set }.distinct() })
     }
 
-    /** Copies waiting to be added, by card number, which do not count as owned yet. */
+    // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
+    /** The numbers of the Cards put in the tray, the last one first. */
+    private val lastPut = MutableStateFlow(emptyList<String>())
+
+    /** Copies waiting to be added, the last Card put there first, which do not count as owned yet. */
     val tray: StateFlow<List<TrayRow>> = flow {
         val catalogue = catalogue.await()
-        emitAll(combine(database.copies().tray(), database.copies().owned(), catalogue::trayRows))
+        val rows = combine(database.copies().tray(), database.copies().owned(), catalogue::trayRows)
+        emitAll(combine(rows, lastPut) { all, last ->
+            // Those put there before the app opened go last, by number.
+            all.sortedBy { row -> last.indexOf(row.card.number).let { if (it < 0) last.size else it } }
+        })
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val enlarged = MutableStateFlow<Printing?>(null)
@@ -137,15 +145,22 @@ class Mazzo(
         withContext(Dispatchers.Default) { catalogue.await().search(query) }
 
     /** Puts one Copy of [cardPrinting] in the tray. */
-    fun putInTray(cardPrinting: CardPrinting) = changeTray(cardPrinting.card, cardPrinting.printing, 1)
+    fun putInTray(cardPrinting: CardPrinting) {
+        moveToTop(cardPrinting.card)
+        changeTray(cardPrinting.card, cardPrinting.printing, 1)
+    }
 
     /** Puts one Copy of [card] in the tray. The player chooses its Printing later, unless there is only one. */
     fun putInTray(card: Card) {
         scope.launch {
             val printings = catalogue.await().offered(card)
-            if (printings.isNotEmpty()) changeTray(card, printings.singleOrNull(), 1)
+            if (printings.isEmpty()) return@launch
+            moveToTop(card)
+            changeTray(card, printings.singleOrNull(), 1)
         }
     }
+
+    private fun moveToTop(card: Card) = lastPut.update { listOf(card.number) + (it - card.number) }
 
     /** What the camera read, compared with the Catalogue one by one and in order. */
     private val readings = Channel<Reading>(Channel.UNLIMITED)
@@ -204,6 +219,7 @@ class Mazzo(
     /** What "Wrong card" does: every Copy in [row] becomes one of [right]. */
     fun replace(row: TrayRow, right: CardPrinting) {
         val (card, printing) = right
+        moveToTop(card)
         scope.launch {
             // All that the row has by now, which may be more than the screen shows.
             database.copies().moveInTray(row.toWaitingCopies(), card.number, printing.language, printing.id, Int.MAX_VALUE)

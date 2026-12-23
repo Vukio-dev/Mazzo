@@ -140,10 +140,10 @@ class TrayTest {
         mazzo.putCardInTray("OP01-016")
         mazzo.putCardInTray("OP01-025")
         mazzo.goBack()
-        val waiting = listOf("OP01-016 ? x1, 1/4", "OP01-025 x1, 1/4")
-        assertEquals(waiting, tray(mazzo))
+        assertEquals(listOf("OP01-025 x1, 1/4", "OP01-016 ? x1, 1/4"), tray(mazzo))
 
-        assertEquals(waiting, tray(mazzo(database)))
+        // By number, because which one was last is forgotten.
+        assertEquals(listOf("OP01-016 ? x1, 1/4", "OP01-025 x1, 1/4"), tray(mazzo(database)))
         database.close()
     }
 
@@ -164,7 +164,7 @@ class TrayTest {
         repeat(2) { mazzo.undoAdding() }
 
         assertEquals(listOf("OP01-025 1/4"), collection(mazzo))
-        assertEquals(listOf("OP01-025 x2, 3/4", "P-001 x1, 1/4"), tray(mazzo))
+        assertEquals(listOf("P-001 x1, 1/4", "OP01-025 x2, 3/4"), tray(mazzo))
         assertNull(mazzo.justAdded.value)
     }
 
