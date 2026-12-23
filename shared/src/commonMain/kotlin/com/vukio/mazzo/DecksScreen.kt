@@ -328,19 +328,19 @@ private fun LazyGridScope.missingCards(deck: Deck, prices: Map<String, Int?>, ma
 }
 
 /** What to ask a Friend for, who may not have it any more if their Collection was downloaded long ago. */
-private fun LazyGridScope.askedCards(deck: String, section: FriendToAsk, mazzo: Mazzo) {
-    val friend = section.friend
+private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Mazzo) {
+    val friend = toAsk.friend
     fullWidth {
         val share = rememberShare()
         Column {
             SectionTitle(friend.name, MaterialTheme.colorScheme.secondary)
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
-                RowButton(stringResource(Res.string.share_list)) { share(section.text) }
+                RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }
             }
         }
     }
-    items(section.cards, key = { "${friend.player} ${it.row.card.number}" }, span = { GridItemSpan(maxLineSpan) }) { asked ->
+    items(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, span = { GridItemSpan(maxLineSpan) }) { asked ->
         val card = asked.row.card
         MissingCard(asked.row, asked.copies.quantity, mazzo) {
             RowButton(stringResource(Res.string.got_it)) { mazzo.startTrade(asked.copies) }
