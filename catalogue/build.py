@@ -1,0 +1,132 @@
+"""Builds the Catalogue file from the English data of punk-records (github.com/buhbbl/punk-records).
+
+On any problem it exits with an error and writes nothing, so the published file stays as it was.
+
+Usage: build.py <punk-records/english> <corrections.json> <previous.json> <output.json>
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+
+MAX_GONE = 20
+CATEGORIES = {"Leader", "Character", "Event", "Stage"}
+COLORS = {"Red", "Green", "Blue", "Purple", "Black", "Yellow"}
+PICTURES = "https://en.onepiece-cardgame.com/images/"
+
+
+def is_text(value):
+    return isinstance(value, str) and value != ""
+
+
+def is_number_or_none(value):
+    return value is None or type(value) is int
+
+
+def is_texts(value):
+    return isinstance(value, list) and all(map(is_text, value))
+
+
+CHECKS = {
+    "id": lambda value: is_text(value) and re.fullmatch(r"[A-Z]+\d*-\d+(_[a-z]\d+)?", value),
+    "pack_id": is_text,
+    "name": is_text,
+    "category": lambda value: is_text(value) and value in CATEGORIES,
+    "rarity": is_text,
+    "colors": lambda value: is_texts(value) and value and COLORS.issuperset(value),
+    "cost": is_number_or_none,
+    "power": is_number_or_none,
+    "counter": is_number_or_none,
+    "attributes": is_texts,
+    "types": is_texts,
+    "effect": is_text,
+    "trigger": lambda value: value is None or is_text(value),
+    "block_number": is_number_or_none,
+    "img_full_url": lambda value: is_text(value) and value.startswith(PICTURES),
+}
+
+
+def read_rows(source, packs):
+    rows = []
+    for file in (source / "data").glob("*.json"):
+        content = json.loads(file.read_text())
+        if not isinstance(content, list):
+            sys.exit(f"{file.name} is not a list")
+        rows += content
+    if not rows:
+        sys.exit("The source has no cards")
+    for row in rows:
+        for field, is_valid in CHECKS.items():
+            if not isinstance(row, dict) or field not in row or not is_valid(row[field]):
+                sys.exit(f"Malformed {field} in {json.dumps(row)}")
+        if row["pack_id"] not in packs:
+            sys.exit(f"Unknown product in {json.dumps(row)}")
+    return rows
+
+
+def build(source, corrections, previous):
+    packs = json.loads((source / "packs.json").read_text())
+    rows = read_rows(source, packs)
+    cards, printings = {}, {}
+    # A Card's own data comes from its regular Printing, whose id is the card number and sorts first.
+    for row in sorted(rows, key=lambda row: (row["id"], row["pack_id"])):
+        number = row["id"].split("_")[0]
+        cards.setdefault(number, {
+            "game": "one-piece",
+            "number": number,
+            "name": row["name"],
+            "category": row["category"],
+            "copyLimit": None,  # set below
+            "colors": row["colors"],
+            "cost": row["cost"],
+            "power": row["power"],
+            "counter": row["counter"],
+            "attributes": row["attributes"],
+            "types": row["types"],
+            "effect": None if row["effect"] == "-" else row["effect"],
+            "trigger": row["trigger"],
+        })
+        # The source lists a Printing sold in two products twice. The first product stands.
+        printings.setdefault(row["id"], {
+            "language": "en",
+            "id": row["id"],
+            "card": number,
+            "product": packs[row["pack_id"]]["raw_title"],
+            "rarity": row["rarity"],
+            "block": row["block_number"],
+            "picture": row["img_full_url"],
+            "retired": False,
+        })
+    gone = [p for p in previous["printings"] if p["id"] not in printings]
+    newly_gone = [p["id"] for p in gone if not p["retired"]]
+    if len(newly_gone) > MAX_GONE:
+        sys.exit(f"{len(newly_gone)} Printings are gone at once: {', '.join(newly_gone)}")
+    for card in previous["cards"]:
+        if card["number"] not in printings:
+            cards[card["number"]] = card
+    for printing in gone:
+        printings[printing["id"]] = {**printing, "retired": True}
+
+    limits = corrections["copyLimits"]
+    if unknown := limits.keys() - cards.keys():
+        sys.exit(f"The corrections name unknown Cards: {', '.join(sorted(unknown))}")
+    for number, card in cards.items():
+        card["copyLimit"] = limits.get(number, 1 if card["category"] == "Leader" else 4)
+
+    return {
+        "cards": sorted(cards.values(), key=lambda card: card["number"]),
+        "printings": sorted(printings.values(), key=lambda printing: printing["id"]),
+    }
+
+
+if __name__ == "__main__":
+    source, corrections, previous, output = map(Path, sys.argv[1:])
+    catalogue = build(
+        source,
+        json.loads(corrections.read_text()),
+        # Only the very first run has no previous file.
+        json.loads(previous.read_text()) if previous.exists() else {"cards": [], "printings": []},
+    )
+    output.write_text(json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")))

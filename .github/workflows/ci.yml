@@ -6,6 +6,13 @@ permissions:
   contents: read
 
 jobs:
+  catalogue:
+    name: Catalogue job tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 catalogue/test_build.py
+
   android:
     name: Tests and Android app
     runs-on: ubuntu-latest
