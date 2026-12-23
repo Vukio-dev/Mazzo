@@ -1,0 +1,43 @@
+name: Prices
+
+on:
+  schedule:
+    # Cardmarket publishes its price guide at about 02:45 in Central Europe.
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: prices
+
+# Apart from the Catalogue, so that neither stops the other.
+jobs:
+  publish:
+    name: Store what each Card costs
+    runs-on: ubuntu-latest
+    env:
+      SERVER: ${{ vars.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download Cardmarket's price guide
+        run: >
+          curl -sS --fail --retry 3 --max-time 120 -o price_guide.json
+          https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_18.json
+      - name: Download the product list that the maintainer uploaded
+        run: >
+          curl -sS --fail-with-body --retry 3 -o products.json -H "apikey: $SUPABASE_SECRET_KEY"
+          "$SERVER/storage/v1/object/authenticated/cardmarket/products_singles_18.json"
+      - name: Work out the prices
+        run: python3 catalogue/prices.py price_guide.json products.json catalogue/english-expansions.json prices.json
+      - name: Store them
+        run: >
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY"
+          -H "Prefer: resolution=merge-duplicates" --json @prices.json "$SERVER/rest/v1/prices"
+      - name: Delete those older than 30 days
+        # Also when there are no new ones.
+        if: ${{ !cancelled() }}
+        run: >
+          curl -sS --fail-with-body --retry 3 -X DELETE -H "apikey: $SUPABASE_SECRET_KEY"
+          "$SERVER/rest/v1/prices?day=lt.$(date -u -d '30 days ago' +%F)"

@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 STATUS = json.loads(
@@ -21,7 +22,7 @@ STATUS = json.loads(
 URL = STATUS["API_URL"]
 
 
-def request(method, path, body=None, key=STATUS["ANON_KEY"], token=None):
+def request(method, path, body=None, key=STATUS["ANON_KEY"], token=None, prefer="return=representation"):
     """Returns the status and the parsed body."""
     call = urllib.request.Request(
         URL + path,
@@ -31,7 +32,7 @@ def request(method, path, body=None, key=STATUS["ANON_KEY"], token=None):
             "apikey": key,
             "Authorization": f"Bearer {token or key}",
             "Content-Type": "application/json",
-            "Prefer": "return=representation",
+            "Prefer": prefer,
         },
     )
     try:
@@ -176,6 +177,45 @@ class SyncTest(unittest.TestCase):
         self.assertEqual("Ana", self.ana.sync()["name"])
 
 
+class PricesTest(unittest.TestCase):
+    """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
+
+    def setUp(self):
+        self.job("DELETE", "?card=neq.none")
+
+    def job(self, method, query="", rows=None):
+        status, answer = request(
+            method, f"/rest/v1/prices{query}", rows, key=STATUS["SERVICE_ROLE_KEY"], prefer="resolution=merge-duplicates",
+        )
+        self.assertIn(status, (200, 201, 204), answer)
+
+    def store(self, days_ago=0, **cents):
+        day = (datetime.now(timezone.utc) - timedelta(days_ago)).date().isoformat()
+        self.job("POST", rows=[{"card": card, "cents": price, "day": day} for card, price in cents.items()])
+
+    def test_anyone_can_ask_for_the_prices_of_some_cards(self):
+        self.store(**{"OP01-016": 40, "OP01-025": 1250})
+
+        for player in (Player(), new_player()):
+            self.assertEqual((200, {"OP01-016": 40}), player.call("get_prices", cards=["OP01-016", "OP01-001"]))
+            self.assertEqual((200, {}), player.call("get_prices", cards=["OP01-001"]))
+
+    def test_a_newer_price_replaces_the_older_one(self):
+        self.store(days_ago=1, **{"OP01-016": 40, "OP01-025": 1250})
+        self.store(**{"OP01-016": 55})
+
+        answer = Player().call("get_prices", cards=["OP01-016", "OP01-025"])
+
+        self.assertEqual((200, {"OP01-016": 55, "OP01-025": 1250}), answer)
+
+    def test_a_price_older_than_30_days_is_never_given(self):
+        # Even if the job, which deletes them, stops running.
+        self.store(days_ago=31, **{"OP01-016": 40})
+        self.store(days_ago=30, **{"OP01-025": 1250})
+
+        self.assertEqual((200, {"OP01-025": 1250}), Player().call("get_prices", cards=["OP01-016", "OP01-025"]))
+
+
 class AccessTest(unittest.TestCase):
     """No other player, and nobody without an account, reads or changes a Collection."""
 
@@ -195,11 +235,12 @@ class AccessTest(unittest.TestCase):
             "players": {"id": self.ana.id, "name": "Eve"},
             "owned": {"player": self.ana.id, "language": "en", "printing": "OP01-016", "quantity": 9, "version": 9},
             "collection_changes": {"player": self.ana.id, "id": str(uuid.uuid4())},
+            "prices": {"card": "OP01-016", "cents": 1, "day": "2026-12-23"},
         }
         # Not even Ana: only the functions touch them.
         for who, player in {**self.others, "Ana": self.ana}.items():
             for table, row in rows.items():
-                path, everything = f"/rest/v1/{table}", f"/rest/v1/{table}?{next(iter(row))}=eq.{self.ana.id}"
+                path, everything = f"/rest/v1/{table}", f"/rest/v1/{table}?{next(iter(row))}=eq.{next(iter(row.values()))}"
                 for method, target, body in (
                     ("GET", path, None), ("POST", path, row), ("PATCH", everything, row), ("DELETE", everything, None),
                 ):
