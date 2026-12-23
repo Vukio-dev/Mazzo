@@ -463,6 +463,53 @@ class FriendCollectionsTest(unittest.TestCase):
 
         self.assertEqual(["Anita"], list(self.luis.friend_collections()))
 
+    def test_after_a_friendship_ends_neither_reads_anything_new(self):
+        make_friends(self.ana, self.luis)
+        before = self.luis.friend_collections()["Ana"]["version"]
+
+        # Ana ends it alone.
+        status, answer = self.ana.call("end_friendship", friend=self.luis.id)
+
+        self.assertEqual((200, []), (status, answer["friends"]))
+        self.ana.sync(change("OP01-001", 1))
+        self.ana.call("change_name", new_name="Anita")
+        self.assertEqual({}, self.copies(self.luis, **{self.ana.id: before}))
+        self.assertEqual({}, self.copies(self.luis))
+        self.assertEqual({}, self.copies(self.ana))
+        # Nor is there any notice, or a request left over.
+        self.assertEqual(seen(), self.luis.friends())
+        self.assertEqual(seen(), self.ana.friends())
+
+    def test_becoming_friends_again_takes_a_new_request(self):
+        make_friends(self.ana, self.luis)
+        self.ana.call("end_friendship", friend=self.luis.id)
+
+        # The answer to the old request is worth nothing.
+        self.luis.call("accept_request", sender=self.ana.id)
+        self.assertEqual({}, self.copies(self.luis))
+        self.luis.call("request_friend", typed_code=self.ana.code())
+        self.assertEqual(seen(received=["Luis"]), self.ana.friends())
+        self.assertEqual({}, self.copies(self.luis))
+
+        self.ana.call("accept_request", sender=self.luis.id)
+        self.assertEqual({"Ana": {"OP01-016": 2, "OP01-025": 1}}, self.copies(self.luis))
+
+    def test_ending_a_friendship_touches_no_request_and_no_other_friendship(self):
+        make_friends(self.ana, self.luis)
+        eva = named_player("Eva")
+        make_friends(self.ana, eva)
+        sender = named_player("Sender")
+        sender.call("request_friend", typed_code=self.ana.code())
+
+        # Neither from a stranger, nor when there is only a request, nor twice, nor with oneself.
+        self.assertEqual(200, self.ana.call("end_friendship", friend=self.ana.id)[0])
+        self.assertEqual(200, sender.call("end_friendship", friend=self.luis.id)[0])
+        for player, other in ((sender, self.ana), (self.ana, sender), (self.ana, eva), (self.ana, eva)):
+            self.assertEqual(200, player.call("end_friendship", friend=other.id)[0])
+
+        self.assertEqual(seen(friends=["Luis"], received=["Sender"]), self.ana.friends())
+        self.assertEqual(seen(sent=["Ana"]), sender.friends())
+
     def test_a_deck_is_never_part_of_it(self):
         make_friends(self.ana, self.luis)
         self.ana.sync(decks=[deck("Zoro", str(uuid.uuid4()))])
@@ -561,6 +608,7 @@ class AccessTest(unittest.TestCase):
             "accept_request": {"sender": self.ana.id},
             "decline_request": {"sender": self.ana.id},
             "cancel_request": {"receiver": self.ana.id},
+            "end_friendship": {"friend": self.ana.id},
             "replace_code": {},
         }.items():
             with self.subTest(function=function):
