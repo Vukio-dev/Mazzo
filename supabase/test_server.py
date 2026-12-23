@@ -86,11 +86,22 @@ class Player:
     def code(self):
         return self.call("get_friends")[1]["code"]
 
+    def friend_collections(self, **versions):
+        """What the player downloads of each Friend, by name, having the `versions` by id."""
+        status, body = self.call("get_friend_collections", versions=versions)
+        assert status == 200, body
+        return {friend["name"]: friend for friend in body}
+
 
 def named_player(name):
     player = new_player()
     assert player.call("change_name", new_name=name)[0] == 204
     return player
+
+
+def make_friends(one, other):
+    one.call("request_friend", typed_code=other.code())
+    other.call("request_friend", typed_code=one.code())
 
 
 def new_player():
@@ -403,6 +414,62 @@ class FriendsTest(unittest.TestCase):
         self.assert_seen(seen(sent=["Luis"]), seen(received=["Ana"]))
 
 
+class FriendCollectionsTest(unittest.TestCase):
+    def setUp(self):
+        self.ana, self.luis = named_player("Ana"), named_player("Luis")
+        self.ana.sync(change("OP01-016", 2), change("OP01-025", 1))
+
+    def copies(self, player, **versions):
+        """The quantities that the player downloads of each Friend."""
+        return {
+            name: {row["printing"]: row["quantity"] for row in friend["owned"]}
+            for name, friend in player.friend_collections(**versions).items()
+        }
+
+    def test_friends_read_the_whole_collection_of_each_other(self):
+        self.luis.sync(change("OP01-001", 1))
+        make_friends(self.ana, self.luis)
+
+        self.assertEqual({"Ana": {"OP01-016": 2, "OP01-025": 1}}, self.copies(self.luis))
+        self.assertEqual({"Luis": {"OP01-001": 1}}, self.copies(self.ana))
+        self.assertEqual(self.ana.id, self.luis.friend_collections()["Ana"]["player"])
+
+    def test_nobody_else_reads_it(self):
+        make_friends(self.ana, self.luis)
+        # A Friend of a Friend, and someone whose request has no answer, in either direction.
+        eve, sender, receiver = named_player("Eve"), named_player("Sender"), named_player("Receiver")
+        make_friends(eve, self.luis)
+        sender.call("request_friend", typed_code=self.ana.code())
+        self.ana.call("request_friend", typed_code=receiver.code())
+
+        self.assertEqual({"Luis": {}}, self.copies(eve))
+        # Not even by naming her.
+        for player in (sender, receiver):
+            self.assertEqual({}, self.copies(player, **{self.ana.id: 0}))
+
+    def test_only_what_changed_is_downloaded(self):
+        make_friends(self.ana, self.luis)
+        before = self.luis.friend_collections()["Ana"]["version"]
+        self.ana.sync(change("OP01-016", -2), change("OP01-001", 1))
+
+        self.assertEqual({"Ana": {"OP01-016": 0, "OP01-001": 1}}, self.copies(self.luis, **{self.ana.id: before}))
+
+        now = self.luis.friend_collections()["Ana"]["version"]
+        self.assertEqual({"Ana": {}}, self.copies(self.luis, **{self.ana.id: now}))
+
+    def test_a_changed_name_reaches_friends(self):
+        make_friends(self.ana, self.luis)
+        self.ana.call("change_name", new_name="Anita")
+
+        self.assertEqual(["Anita"], list(self.luis.friend_collections()))
+
+    def test_a_deck_is_never_part_of_it(self):
+        make_friends(self.ana, self.luis)
+        self.ana.sync(decks=[deck("Zoro", str(uuid.uuid4()))])
+
+        self.assertEqual({"player", "name", "version", "owned"}, set(self.luis.friend_collections()["Ana"]))
+
+
 class PricesTest(unittest.TestCase):
     """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
 
@@ -443,7 +510,8 @@ class PricesTest(unittest.TestCase):
 
 
 class AccessTest(unittest.TestCase):
-    """No other player, and nobody without an account, reads or changes a Collection or a Deck."""
+    """No other player, and nobody without an account, reads or changes a Collection or a Deck. A Friend neither, except to
+    read the Collection, which has its own function."""
 
     def setUp(self):
         self.ana = new_player()
@@ -451,7 +519,9 @@ class AccessTest(unittest.TestCase):
         self.change = change("OP01-016", 2)
         self.deck = deck("Zoro", str(uuid.uuid4()))
         self.ana.sync(self.change, decks=[self.deck])
-        self.others = {"another player": new_player(), "nobody": Player()}
+        friend = named_player("Luis")
+        make_friends(self.ana, friend)
+        self.others = {"another player": new_player(), "a Friend": friend, "nobody": Player()}
 
     def tearDown(self):
         self.assertEqual({"OP01-016": 2}, self.ana.collection())
@@ -485,6 +555,7 @@ class AccessTest(unittest.TestCase):
             "sync_collection": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False},
             "change_name": {"new_name": "Eve"},
             "get_friends": {},
+            "get_friend_collections": {"versions": {}},
             "find_player": {"typed_code": self.ana.code()},
             "request_friend": {"typed_code": self.ana.code()},
             "accept_request": {"sender": self.ana.id},
@@ -501,19 +572,21 @@ class AccessTest(unittest.TestCase):
             self.assertIn(player.call("new_code")[0], (401, 403))
 
     def test_another_player_only_reaches_their_own_collection(self):
-        eve = self.others["another player"]
+        for who, name in (("another player", None), ("a Friend", "Luis")):
+            with self.subTest(who=who):
+                player = self.others[who]
 
-        # Even with an id that Ana used, which must neither fail nor say that it exists.
-        answer = eve.sync({**self.change, "change": -1}, change("OP01-025", 1))
+                # Even with an id that Ana used, which must neither fail nor say that it exists.
+                answer = player.sync({**self.change, "change": -1}, change("OP01-025", 1))
 
-        self.assertEqual({"OP01-025": 1}, eve.collection())
-        self.assertEqual([], answer["decks"])
+                self.assertEqual({"OP01-025": 1}, player.collection())
+                self.assertEqual([], answer["decks"])
 
-        # With the id of Ana's Deck she gets one of her own.
-        eve.sync(decks=[deck("Eve", self.deck["deck"], change=self.deck["id"])])
+                # With the id of Ana's Deck they get one of their own.
+                player.sync(decks=[deck("Eve", self.deck["deck"], change=self.deck["id"])])
 
-        self.assertEqual({self.deck["deck"]: "Eve"}, eve.decks())
-        self.assertIsNone(answer["name"])
+                self.assertEqual({self.deck["deck"]: "Eve"}, player.decks())
+                self.assertEqual(name, answer["name"])
 
 
 if __name__ == "__main__":
