@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -29,11 +31,25 @@ class Mazzo(
 ) {
     private val catalogue = scope.async { loadCatalogue() }
 
-    /** The player's Cards by number, or null until they are read from the phone. */
+    private val _browsing = MutableStateFlow(Browsing())
+
+    /** What the player looks for in their Collection. */
+    val browsing: StateFlow<Browsing> = _browsing.asStateFlow()
+
+    /** The Printings corrected since the list last changed, with the quantity each one had. */
+    private val corrected = MutableStateFlow(emptyMap<Printing, Int>())
+
+    /** The player's Cards that match [browsing], or null until they are read from the phone. */
     val collection: StateFlow<List<OwnedCard>?> = flow {
         val catalogue = catalogue.await()
-        emitAll(database.copies().owned().map(catalogue::ownedCards))
+        emitAll(combine(database.copies().owned(), corrected, _browsing, catalogue::browse))
     }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Every Set in the Collection, whatever [browsing] says. */
+    val ownedSets: Flow<List<String>> = flow {
+        val catalogue = catalogue.await()
+        emitAll(database.copies().owned().map { owned -> catalogue.ownedCards(owned).map { it.card.set }.distinct() })
+    }
 
     /** Copies waiting to be added, by card number, which do not count as owned yet. */
     val tray: StateFlow<List<TrayRow>> = flow {
@@ -50,16 +66,50 @@ class Mazzo(
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
 
     /** Goes to where the player was in [tab], or to its first screen if they are already in it. */
-    fun selectTab(tab: Tab) = _navigation.update { it.select(tab) }
+    fun selectTab(tab: Tab) = navigate { it.select(tab) }
 
     /** Opens [screen] inside the current tab. */
-    fun open(screen: Screen) = _navigation.update { it.open(screen) }
+    fun open(screen: Screen) = navigate { it.open(screen) }
 
     /** What the + does. */
-    fun startAdding() = _navigation.update { it.copy(isAdding = true) }
+    fun startAdding() = navigate { it.copy(isAdding = true) }
+
+    private fun navigate(move: (Navigation) -> Navigation) {
+        val now = _navigation.updateAndGet(move)
+        if (now.isAdding || now.screen != Tab.Collection) corrected.value = emptyMap()
+    }
 
     /** Closes the add screen, or else the last screen opened in the current tab. */
     fun goBack() = _navigation.update { it.back() }
+
+    fun browse(browsing: Browsing) {
+        val before = _browsing.getAndUpdate { browsing }
+        if (browsing == before) return
+        val isSameList = browsing.copy(order = before.order) == before
+        val withRowAtZero = collection.value.orEmpty()
+            .filter { card -> card.copiesByPrinting.any { it.quantity == 0 } }.map { it.card.number }.toSet()
+        // Another order keeps the rows at 0, which only leave with another search or filter.
+        corrected.update { all -> if (isSameList) all.filterKeys { it.cardNumber in withRowAtZero } else emptyMap() }
+    }
+
+    fun addOne(copies: PrintingCopies) = correct(copies, 1)
+
+    /** Takes one Copy away. At 0 the row stays until the player leaves the screen or changes the search or a filter. */
+    fun removeOne(copies: PrintingCopies) = correct(copies, -1)
+
+    /** Adds one Copy of a Printing that is not in the Collection yet. */
+    fun addPrinting(printing: Printing) = correct(PrintingCopies(printing, 0), 1)
+
+    private fun correct(copies: PrintingCopies, change: Int) {
+        val (printing, quantity) = copies
+        corrected.update { if (printing in it) it else it + (printing to quantity) }
+        scope.launch { database.copies().changeOwned(printing.language, printing.id, change) }
+    }
+
+    /** Brings back the last Copy taken from a row at 0. */
+    fun undoRemoving(copies: PrintingCopies) {
+        scope.launch { database.copies().returnLastCopy(copies.printing.language, copies.printing.id) }
+    }
 
     /** The Printings that match a name, a number or both, loosely written. */
     suspend fun search(query: String): List<CardPrinting> =

@@ -132,11 +132,11 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     }
 }
 
-private val Printing.key get() = "$language/$id"
+val Printing.key get() = "$language/$id"
 private val TrayRow.key get() = listOf(card.number, printing?.language.orEmpty(), printing?.id.orEmpty())
 
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
+fun SearchField(query: String, onQuery: (String) -> Unit) {
     val background = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     TextField(
         value = query,
@@ -170,7 +170,7 @@ private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, modifier: Modif
     }
 }
 
-private val Printing.details get() = "${rarity.replace(wordStart, " ")} · $product"
+val Printing.details get() = "${rarity.replace(wordStart, " ")} · $product"
 
 /** The source writes `SuperRare`. */
 private val wordStart = Regex("(?<=[a-z])(?=[A-Z])")
@@ -214,7 +214,7 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit) {
 }
 
 @Composable
-private fun RowButton(text: String, onClick: () -> Unit) {
+fun RowButton(text: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick,
         shape = RoundedCornerShape(12.dp),
@@ -227,7 +227,7 @@ private fun RowButton(text: String, onClick: () -> Unit) {
 
 /** A button is off when its action is null. */
 @Composable
-private fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
+fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton({ onLess?.invoke() }, enabled = onLess != null) {
             Icon(MazzoIcons.Minus.outline, contentDescription = stringResource(Res.string.one_less))

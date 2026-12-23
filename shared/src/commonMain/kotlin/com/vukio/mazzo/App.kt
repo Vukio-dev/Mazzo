@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -40,15 +39,12 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
-import com.vukio.mazzo.resources.collection
-import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.decks
 import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.friends_need_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
 import com.vukio.mazzo.resources.undo
-import com.vukio.mazzo.resources.versions
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -112,40 +108,24 @@ private fun AddedMessage(mazzo: Mazzo) {
     SnackbarHost(host)
 }
 
-@Composable
-private fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
-    val collection by mazzo.collection.collectAsState()
-    Page(stringResource(Res.string.collection), padding) {
-        collection?.let { cards ->
-            item { SecondaryText(stringResource(Res.string.copies, cards.sumOf { it.copies })) }
-            items(cards, key = { it.card.number }) {
-                CardRow(
-                    name = it.card.name,
-                    details = "${it.card.number} · ${pluralStringResource(Res.plurals.versions, it.printings, it.printings)}",
-                ) {
-                    RowNumber(it.total)
-                }
-            }
-        }
-    }
-}
-
 /** A large title and its rows. [padding] is what the bar and the system cover, so the last row can scroll clear of them. */
 @Composable
 private fun Page(title: String, padding: PaddingValues, rows: LazyListScope.() -> Unit = {}) {
-    val direction = LocalLayoutDirection.current
-    LazyColumn(
-        // The top is outside the list, so that rows never run under the clock.
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
-        contentPadding = PaddingValues(
-            start = padding.calculateStartPadding(direction),
-            end = padding.calculateEndPadding(direction),
-            bottom = padding.calculateBottomPadding(),
-        ),
-    ) {
+    // The top is outside the list, so that rows never run under the clock.
+    LazyColumn(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), contentPadding = padding.withoutTop()) {
         item { PageTitle(title) }
         rows()
     }
+}
+
+@Composable
+fun PaddingValues.withoutTop(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction),
+        end = calculateEndPadding(direction),
+        bottom = calculateBottomPadding(),
+    )
 }
 
 @Composable

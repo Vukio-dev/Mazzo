@@ -1,0 +1,376 @@
+package com.vukio.mazzo
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.add_version
+import com.vukio.mazzo.resources.black
+import com.vukio.mazzo.resources.blue
+import com.vukio.mazzo.resources.by_copies
+import com.vukio.mazzo.resources.by_cost
+import com.vukio.mazzo.resources.by_name
+import com.vukio.mazzo.resources.by_number
+import com.vukio.mazzo.resources.card_set
+import com.vukio.mazzo.resources.card_type
+import com.vukio.mazzo.resources.clear_filters
+import com.vukio.mazzo.resources.collection
+import com.vukio.mazzo.resources.colour
+import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.filter_and_sort
+import com.vukio.mazzo.resources.filters_on
+import com.vukio.mazzo.resources.green
+import com.vukio.mazzo.resources.hide_versions
+import com.vukio.mazzo.resources.more_than_a_playset
+import com.vukio.mazzo.resources.no_cards_found
+import com.vukio.mazzo.resources.playset
+import com.vukio.mazzo.resources.playset_incomplete
+import com.vukio.mazzo.resources.purple
+import com.vukio.mazzo.resources.red
+import com.vukio.mazzo.resources.see_as_grid
+import com.vukio.mazzo.resources.see_as_list
+import com.vukio.mazzo.resources.show_versions
+import com.vukio.mazzo.resources.sort_by
+import com.vukio.mazzo.resources.undo
+import com.vukio.mazzo.resources.versions
+import com.vukio.mazzo.resources.which_version
+import com.vukio.mazzo.resources.yellow
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** The player's Cards, as rows that open to correct each Printing or as a grid with every Printing. */
+@Composable
+fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
+    val collection by mazzo.collection.collectAsState()
+    val browsing by mazzo.browsing.collectAsState()
+    // Kept here too, because a field that waits for the app to answer can lose letters.
+    var text by remember { mutableStateOf(browsing.text) }
+    var isGrid by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var inSheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
+    var isFiltering by rememberSaveable { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+
+    fun browse(change: Browsing) {
+        mazzo.browse(change)
+        gridState.requestScrollToItem(0)
+    }
+
+    LazyVerticalGrid(
+        GridCells.Adaptive(minSize = 104.dp),
+        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+        gridState,
+        contentPadding = padding.withoutTop(),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                PageTitle(stringResource(Res.string.collection))
+                SearchField(text, onQuery = {
+                    text = it
+                    browse(browsing.copy(text = it))
+                })
+                FlowRow(
+                    Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RowButton(
+                        if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
+                        else stringResource(Res.string.filters_on, browsing.filters),
+                    ) { isFiltering = true }
+                    RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
+                        isGrid = !isGrid
+                    }
+                }
+                collection?.let { cards ->
+                    SecondaryText(
+                        if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
+                        else stringResource(Res.string.copies, cards.sumOf { it.copies })
+                    )
+                }
+            }
+        }
+        if (isGrid) {
+            val pictures = collection.orEmpty().flatMap { row -> row.copiesByPrinting.map { row.card to it } }
+            items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
+                PrintingPicture(
+                    card,
+                    copies,
+                    Modifier.clickable(onClickLabel = stringResource(Res.string.show_versions)) { inSheet = card.number },
+                )
+            }
+        } else {
+            items(collection.orEmpty(), key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
+                val number = row.card.number
+                val isOpen = number in opened
+                Column {
+                    OwnedCardRow(
+                        row,
+                        Modifier.clickable(
+                            onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
+                        ) { opened = if (isOpen) opened - number else opened + number },
+                    )
+                    if (isOpen) OwnedPrintings(row, mazzo, onAddAnother = { addingTo = number })
+                }
+            }
+        }
+    }
+    collection?.find { it.card.number == inSheet }?.let { row ->
+        OwnedCardSheet(row, mazzo, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
+    }
+    collection?.find { it.card.number == addingTo }?.let { row ->
+        OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
+    }
+    if (isFiltering) BrowsingSheet(mazzo, browsing, ::browse, onClose = { isFiltering = false })
+}
+
+@Composable
+private fun OwnedCardRow(row: OwnedCard, modifier: Modifier = Modifier) {
+    CardRow(
+        name = row.card.name,
+        details = "${row.card.number} · ${pluralStringResource(Res.plurals.versions, row.printings, row.printings)}",
+        modifier,
+    ) {
+        RowNumber(row.total)
+    }
+}
+
+/** Each Printing of a Card in the Collection, to correct in place. */
+@Composable
+private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Unit) {
+    Column(Modifier.padding(start = 20.dp)) {
+        row.copiesByPrinting.forEach { copies ->
+            CardRow(
+                name = copies.printing.id,
+                details = copies.printing.details,
+                below = {
+                    if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
+                },
+            ) {
+                Stepper(
+                    copies.quantity,
+                    onLess = { mazzo.removeOne(copies) }.takeIf { copies.quantity > 0 },
+                    onMore = { mazzo.addOne(copies) },
+                )
+            }
+        }
+        if (row.otherPrintings.isNotEmpty()) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                RowButton(stringResource(Res.string.add_version), onAddAnother)
+            }
+        }
+    }
+}
+
+/** The Printings of a Card opened from the grid. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, onAddAnother: () -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            OwnedCardRow(row)
+            OwnedPrintings(row, mazzo, onAddAnother)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Unit) {
+    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+        LazyColumn {
+            item { PageTitle(stringResource(Res.string.which_version)) }
+            item { SecondaryText("${row.card.name} · ${row.card.number}") }
+            items(row.otherPrintings, key = { it.key }) { printing ->
+                CardRow(
+                    name = printing.id,
+                    details = printing.details,
+                    Modifier.clickable {
+                        mazzo.addPrinting(printing)
+                        onClose()
+                    },
+                ) {}
+            }
+        }
+    }
+}
+
+/** Stands for the picture of a Printing, in the shape of a card. */
+// shortcut: words instead of the picture, until the app ships the pictures (#31).
+@Composable
+private fun PrintingPicture(card: Card, copies: PrintingCopies, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(8.dp)
+    val quantity = stringResource(Res.string.copies, copies.quantity)
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier
+            .padding(4.dp)
+            .aspectRatio(63f / 88f)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .then(modifier)
+            .semantics(mergeDescendants = true) {}
+            .padding(8.dp),
+    ) {
+        Text(
+            card.name,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            card.colours.map { colourName(it) }.joinToString(" · "),
+            color = secondary,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(copies.printing.id, color = secondary, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantity })
+    }
+}
+
+private val colourNames = mapOf(
+    "Red" to Res.string.red,
+    "Green" to Res.string.green,
+    "Blue" to Res.string.blue,
+    "Purple" to Res.string.purple,
+    "Black" to Res.string.black,
+    "Yellow" to Res.string.yellow,
+)
+
+@Composable
+private fun colourName(colour: String) = colourNames[colour]?.let { stringResource(it) } ?: colour
+
+/** In English in every language, as printed on the cards. */
+private val cardTypes = listOf("Leader", "Character", "Event", "Stage")
+
+private val orderNames = mapOf(
+    Order.Number to Res.string.by_number,
+    Order.Name to Res.string.by_name,
+    Order.Cost to Res.string.by_cost,
+    Order.Copies to Res.string.by_copies,
+)
+
+private val playsetFilterNames = mapOf(
+    PlaysetFilter.Incomplete to Res.string.playset_incomplete,
+    PlaysetFilter.Exceeded to Res.string.more_than_a_playset,
+)
+
+/** Every order and filter. A tap applies at once to the list behind. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowsingSheet(mazzo: Mazzo, browsing: Browsing, browse: (Browsing) -> Unit, onClose: () -> Unit) {
+    val ownedSets by mazzo.ownedSets.collectAsState(emptyList())
+    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
+                browse(browsing.copy(order = it))
+            }
+            Choices(Res.string.colour, colourNames.keys, browsing.colours, { colourName(it) }) {
+                browse(browsing.copy(colours = browsing.colours.toggle(it)))
+            }
+            Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
+                browse(browsing.copy(types = browsing.types.toggle(it)))
+            }
+            Choices(
+                Res.string.playset,
+                playsetFilterNames.keys,
+                setOfNotNull(browsing.playset),
+                { stringResource(playsetFilterNames.getValue(it)) },
+            ) {
+                browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
+            }
+            // A chosen Set stays even without Copies, so that it can be turned off.
+            Choices(Res.string.card_set, (ownedSets + browsing.sets).distinct().sorted(), browsing.sets, { it }) {
+                browse(browsing.copy(sets = browsing.sets.toggle(it)))
+            }
+            if (browsing.filters > 0) {
+                RowButton(stringResource(Res.string.clear_filters)) {
+                    browse(Browsing(text = browsing.text, order = browsing.order))
+                }
+            }
+        }
+    }
+}
+
+private fun Set<String>.toggle(value: String) = if (value in this) this - value else this + value
+
+@Composable
+private fun <T> Choices(
+    title: StringResource,
+    options: Collection<T>,
+    chosen: Set<T>,
+    name: @Composable (T) -> String,
+    onTap: (T) -> Unit,
+) {
+    if (options.isEmpty()) return
+    Text(
+        stringResource(title),
+        Modifier.padding(top = 12.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+    )
+    val text = MaterialTheme.colorScheme.onSurface
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            val isChosen = option in chosen
+            FilterChip(
+                selected = isChosen,
+                onClick = { onTap(option) },
+                label = { Text(name(option)) },
+                leadingIcon = if (isChosen) {
+                    { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+                } else null,
+                colors = FilterChipDefaults.filterChipColors(
+                    labelColor = text,
+                    selectedContainerColor = text.copy(alpha = 0.12f),
+                    selectedLabelColor = text,
+                    selectedLeadingIconColor = text,
+                ),
+            )
+        }
+    }
+}

@@ -27,6 +27,17 @@ interface CopiesDao {
     @Query("SELECT * FROM owned")
     fun owned(): Flow<List<OwnedPrinting>>
 
+    /** Adds [change] Copies, or takes them away if negative. A row without Copies goes. */
+    @Transaction
+    suspend fun changeOwned(language: String, printing: String, change: Int) {
+        addToOwned(language, printing, change)
+        deleteEmptyOwnedRows()
+    }
+
+    /** Leaves one Copy of a Printing that has none, so that a second tap adds nothing. */
+    @Query("INSERT OR IGNORE INTO owned (language, printing, quantity) VALUES (:language, :printing, 1)")
+    suspend fun returnLastCopy(language: String, printing: String)
+
     /** By card number, so that a row stays in its place when its Printing changes. */
     @Query("SELECT * FROM tray ORDER BY card, printing")
     fun tray(): Flow<List<WaitingCopies>>

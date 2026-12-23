@@ -10,7 +10,17 @@ data class Card(
     val name: String,
     /** Null for a Card that a Deck may contain without limit. */
     @SerialName("copyLimit") val playset: Int?,
+    /** Leader, Character, Event or Stage. */
+    @SerialName("category") val type: String,
+    @SerialName("colors") val colours: List<String>,
+    /** The source writes a Leader's life here. */
+    @SerialName("cost") private val costOrLife: Int?,
 ) {
+    val set get() = number.substringBefore("-")
+
+    /** Null for a Leader and for the few Cards printed without one. */
+    val cost get() = costOrLife.takeIf { type != "Leader" }
+
     /** [copies] against the Playset, such as `3/4`, or alone if the Card has none. */
     fun total(copies: Int) = if (playset == null) "$copies" else "$copies/$playset"
 }
@@ -30,8 +40,18 @@ data class Printing(
 /** A Printing together with its Card. */
 data class CardPrinting(val card: Card, val printing: Printing)
 
-/** A Card of the Collection, with how many of its Printings and how many Copies the player owns. */
-data class OwnedCard(val card: Card, val printings: Int, val copies: Int) {
+/** How many Copies of [printing] the player owns. 0 for one just removed, which can still be undone. */
+data class PrintingCopies(val printing: Printing, val quantity: Int)
+
+/** A Card of the Collection, with the Copies that the player owns of each Printing. */
+data class OwnedCard(
+    val card: Card,
+    val copiesByPrinting: List<PrintingCopies>,
+    /** The rest of its Printings that can be added. */
+    val otherPrintings: List<Printing>,
+) {
+    val printings = copiesByPrinting.count { it.quantity > 0 }
+    val copies = copiesByPrinting.sumOf { it.quantity }
     val total = card.total(copies)
 }
 
@@ -74,8 +94,40 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
     fun search(query: String): List<CardPrinting> {
         val words = words(query)
         if (words.isEmpty()) return emptyList()
-        return cardPrintings.filter { (card, printing) ->
-            !printing.isRetired && words.all(searchKeys.getValue(card.number)::match)
+        return cardPrintings.filter { (card, printing) -> !printing.isRetired && matches(card, words) }
+    }
+
+    private fun matches(card: Card, words: List<String>) = words.all(searchKeys.getValue(card.number)::match)
+
+    /**
+     * The rows of the Collection that [browsing] asks for. The Printings in [corrected] count there with the quantity
+     * they had, so that no row moves or goes while the player corrects it.
+     */
+    fun browse(owned: List<OwnedPrinting>, corrected: Map<Printing, Int>, browsing: Browsing): List<OwnedCard> {
+        val words = words(browsing.text)
+        val cards = ownedCards(owned, corrected.keys)
+        val copies = cards.associate { row ->
+            row.card.number to row.copiesByPrinting.sumOf { corrected[it.printing] ?: it.quantity }
+        }
+        val rows = cards.filter {
+            val card = it.card
+            val cardCopies = copies.getValue(card.number)
+            matches(card, words) &&
+                (browsing.colours.isEmpty() || card.colours.any(browsing.colours::contains)) &&
+                (browsing.types.isEmpty() || card.type in browsing.types) &&
+                (browsing.sets.isEmpty() || card.set in browsing.sets) &&
+                when (browsing.playset) {
+                    null -> true
+                    PlaysetFilter.Incomplete -> card.playset != null && cardCopies < card.playset
+                    PlaysetFilter.Exceeded -> card.playset != null && cardCopies > card.playset
+                }
+        }
+        // Those that tie stay by number.
+        return when (browsing.order) {
+            Order.Number -> rows
+            Order.Name -> rows.sortedBy { it.card.name.lowercase() }
+            Order.Cost -> rows.sortedBy { it.card.cost ?: Int.MAX_VALUE }
+            Order.Copies -> rows.sortedByDescending { copies.getValue(it.card.number) }
         }
     }
 
@@ -97,14 +149,16 @@ class Catalogue(private val cards: List<Card>, private val printings: List<Print
         }
     }
 
-    /** One row per Card, by number. */
-    fun ownedCards(owned: List<OwnedPrinting>): List<OwnedCard> {
+    /** One row per Card, by number. The Printings in [kept] are there even without Copies. */
+    fun ownedCards(owned: List<OwnedPrinting>, kept: Set<Printing> = emptySet()): List<OwnedCard> {
         val quantities = owned.associate { (it.language to it.printing) to it.quantity }
         // shortcut: a Printing that the Catalogue lacks is kept but not shown, until the Catalogue updates on the phone.
         return cardPrintings
-            .filter { (_, printing) -> (printing.language to printing.id) in quantities }
-            .groupBy({ it.card }, { (_, printing) -> quantities.getValue(printing.language to printing.id) })
-            .map { (card, copies) -> OwnedCard(card, printings = copies.size, copies = copies.sum()) }
+            .filter { (_, printing) -> (printing.language to printing.id) in quantities || printing in kept }
+            .groupBy({ it.card }, { (_, printing) ->
+                PrintingCopies(printing, quantities[printing.language to printing.id] ?: 0)
+            })
+            .map { (card, copies) -> OwnedCard(card, copies, offered(card) - copies.map { it.printing }.toSet()) }
             .sortedBy { it.card.number }
     }
 }
