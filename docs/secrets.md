@@ -18,8 +18,8 @@ These end up inside the app, so they are public by design. A local copy goes in 
 | Name | What it is for |
 | --- | --- |
 | `SUPABASE_URL` | Address of the Supabase project. The build also needs it, to download the Catalogue that ships in the app, and the app looks there for a newer one. |
-| `SUPABASE_PUBLISHABLE_KEY` | Identifies the app to Supabase. It only reaches what the access rules allow. |
-| `GOOGLE_WEB_CLIENT_ID` | The app asks Google for a sign-in token meant for this client, and Supabase accepts it. |
+| `SUPABASE_PUBLISHABLE_KEY` | Identifies the app to Supabase. It only reaches what the access rules allow. The build writes it into the app. |
+| `GOOGLE_WEB_CLIENT_ID` | The app asks Google for a sign-in token meant for this client, and Supabase accepts it. The build writes it into the app. |
 
 ## Kept outside GitHub
 

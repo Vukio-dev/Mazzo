@@ -1,0 +1,87 @@
+package com.vukio.mazzo
+
+import com.vukio.mazzo.resources.Res
+import io.github.jan.supabase.annotations.SupabaseInternal
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.IDToken
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.postgrest
+import io.ktor.client.plugins.HttpResponseValidator
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/** What the build wrote about the hosted server. All of it is public. */
+@Serializable
+internal class ServerConfig(val url: String, val publishableKey: String, val googleClientId: String)
+
+internal suspend fun serverConfig() =
+    Json.decodeFromString<ServerConfig>(Res.readBytes("files/server.json").decodeToString())
+
+/** The hosted server, whose functions are in `supabase/migrations`. */
+@OptIn(SupabaseInternal::class) // For `httpConfig`.
+internal class SupabaseServer(scope: CoroutineScope) : Server {
+    private val connecting = scope.async(start = CoroutineStart.LAZY) {
+        val config = serverConfig()
+        createSupabaseClient(config.url, config.publishableKey) {
+            install(Auth)
+            install(Postgrest)
+            httpConfig {
+                // Supabase answers 540 when paused, and the SDK would take that for a revoked session and forget it.
+                HttpResponseValidator {
+                    validateResponse { check(it.status.value < 500) { "The server answered ${it.status}" } }
+                }
+            }
+        }
+    }
+
+    override suspend fun signIn(token: GoogleToken): SignedIn {
+        val auth = connecting.await().auth
+        auth.signInWith(IDToken) {
+            provider = Google
+            idToken = token.idToken
+            nonce = token.nonce
+        }
+        val user = checkNotNull(auth.currentUserOrNull())
+        return SignedIn(user.id, user.userMetadata?.get("full_name")?.jsonPrimitive?.contentOrNull)
+    }
+
+    override suspend fun signOut() = connecting.await().auth.clearSession()
+
+    override suspend fun changeName(player: String, name: String) {
+        clientOf(player).postgrest.rpc("change_name", buildJsonObject { put("new_name", name) })
+    }
+
+    override suspend fun sync(player: String, changes: List<PendingChange>, since: Long, isJoining: Boolean): Download {
+        val parameters = buildJsonObject {
+            put("new_changes", Json.encodeToJsonElement(changes))
+            put("since", since)
+            put("joining", isJoining)
+        }
+        return clientOf(player).postgrest.rpc("sync_collection", parameters).decodeAs()
+    }
+
+    /** The client, once its session is that of [player] and is fresh. */
+    private suspend fun clientOf(player: String) = connecting.await().also { client ->
+        // An old session is renewed first, which the SDK keeps trying without a connection.
+        val status = withTimeoutOrNull(15.seconds) {
+            client.auth.sessionStatus.first { it is SessionStatus.Authenticated || it is SessionStatus.NotAuthenticated }
+        }
+        checkNotNull(status) { "The session could not be renewed" }
+        if ((status as? SessionStatus.Authenticated)?.session?.user?.id != player) throw SessionExpired()
+    }
+}

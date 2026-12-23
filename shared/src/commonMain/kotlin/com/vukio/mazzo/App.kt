@@ -50,8 +50,6 @@ import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.decks
 import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.friends_need_account
-import com.vukio.mazzo.resources.profile
-import com.vukio.mazzo.resources.profile_needs_account
 import com.vukio.mazzo.resources.see_large
 import com.vukio.mazzo.resources.undo
 import org.jetbrains.compose.resources.pluralStringResource
@@ -90,9 +88,7 @@ fun App(mazzo: Mazzo) {
                         Tab.Friends -> Page(stringResource(Res.string.friends), padding) {
                             item { SecondaryText(stringResource(Res.string.friends_need_account)) }
                         }
-                        Tab.Profile -> Page(stringResource(Res.string.profile), padding) {
-                            item { SecondaryText(stringResource(Res.string.profile_needs_account)) }
-                        }
+                        Tab.Profile -> ProfileScreen(mazzo, padding)
                         else -> error("Nothing shows ${navigation.screen}")
                     }
                 }
@@ -100,8 +96,8 @@ fun App(mazzo: Mazzo) {
         }
         LargeCardDialog(mazzo)
         LifecycleStartEffect(mazzo) {
-            mazzo.checkCatalogue()
-            onStopOrDispose {}
+            mazzo.opened()
+            onStopOrDispose { mazzo.closed() }
         }
     }
 }
@@ -125,7 +121,7 @@ private fun AddedMessage(mazzo: Mazzo) {
 
 /** A large title and its rows. [padding] is what the bar and the system cover, so the last row can scroll clear of them. */
 @Composable
-private fun Page(title: String, padding: PaddingValues, rows: LazyListScope.() -> Unit = {}) {
+fun Page(title: String, padding: PaddingValues, rows: LazyListScope.() -> Unit = {}) {
     // The top is outside the list, so that rows never run under the clock.
     LazyColumn(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), contentPadding = padding.withoutTop()) {
         item { PageTitle(title) }

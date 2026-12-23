@@ -1,3 +1,4 @@
+import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.awt.Color
 import java.awt.RenderingHints
@@ -45,12 +46,36 @@ abstract class FetchCatalogue : DefaultTask() {
     }
 }
 
+/** A public value about the server, from the environment or else from `.env`. */
+fun serverValue(name: String) = providers.environmentVariable(name).orElse(
+    providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.map { env ->
+        env.lines().first { it.startsWith("$name=") }.substringAfter("=").trim('"', '\'')
+    }
+)
+
+/** Writes how the app reaches the server. */
+abstract class WriteServerConfig : DefaultTask() {
+    @get:Input
+    abstract val values: MapProperty<String, String>
+
+    @get:OutputDirectory
+    abstract val resources: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        resources.file("files/server.json").get().asFile.apply { parentFile.mkdirs() }.writeText(JsonOutput.toJson(values.get()))
+    }
+}
+
+val writeServerConfig = tasks.register<WriteServerConfig>("writeServerConfig") {
+    values.put("url", serverValue("SUPABASE_URL"))
+    values.put("publishableKey", serverValue("SUPABASE_PUBLISHABLE_KEY"))
+    values.put("googleClientId", serverValue("GOOGLE_WEB_CLIENT_ID"))
+    resources = layout.buildDirectory.dir("serverConfig")
+}
+
 val fetchCatalogue = tasks.register<FetchCatalogue>("fetchCatalogue") {
-    supabaseUrl = providers.environmentVariable("SUPABASE_URL").orElse(
-        providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.map { env ->
-            env.lines().first { it.startsWith("SUPABASE_URL=") }.substringAfter("=").trim('"', '\'')
-        }
-    )
+    supabaseUrl = serverValue("SUPABASE_URL")
     resources = layout.buildDirectory.dir("catalogue")
     outputs.upToDateWhen { false }
     // With --offline, the last one downloaded is good enough.
@@ -157,6 +182,7 @@ val fetchPictures = tasks.register<FetchPictures>("fetchPictures") {
 /** What the app ships and the repo lacks. With `-Ppictures=false` it leaves the pictures out. */
 val downloadedResources = tasks.register<Sync>("downloadedResources") {
     from(fetchCatalogue)
+    from(writeServerConfig)
     if (providers.gradleProperty("pictures").orNull != "false") {
         from(fetchPictures.map { it.pictures }) { into("files/pictures") }
     }
@@ -214,12 +240,17 @@ kotlin {
             implementation(libs.navigationevent.compose)
             implementation(libs.room.runtime)
             implementation(libs.sqlite.bundled)
+            implementation(libs.supabase.auth)
+            implementation(libs.supabase.postgrest)
             api(libs.kotlinx.coroutines.core)
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.camera.camera2)
             implementation(libs.androidx.camera.view)
+            implementation(libs.androidx.credentials)
+            implementation(libs.androidx.credentials.play.services)
+            implementation(libs.googleid)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.mlkit.text.recognition)
         }

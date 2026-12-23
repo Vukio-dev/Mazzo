@@ -73,4 +73,15 @@
     </plurals>
     <string name="friends_need_account">With an account you can add Friends, see each other's whole Collection and record Trades.</string>
     <string name="profile_needs_account">An account backs up your Collection and Decks and brings them to your other devices. It also lets you add Friends and record Trades.</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_in_failed">Could not sign in. Check your connection and try again.</string>
+    <string name="other_account">This phone has the Collection of another account. Sign in with that one.</string>
+    <string name="display_name">Display name</string>
+    <string name="choose_display_name">Choose the name that Friends will see. They never see your email or photo.</string>
+    <string name="display_name_use">Friends see this name, never your email or photo.</string>
+    <string name="save">Save</string>
+    <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
+    <string name="account_unreachable">No connection to your account. Your changes will be sent later.</string>
+    <string name="account_expired">Your session expired. Your Collection stays on this phone. To sync it, sign in again in Profile.</string>
+    <string name="account_apart">Your account already has cards, so the ones on this phone are not synced. Nothing was changed in either place.</string>
 </resources>

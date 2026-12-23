@@ -4,7 +4,10 @@ import androidx.room3.AutoMigration
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.Delete
 import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
@@ -12,9 +15,13 @@ import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Transaction
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import kotlin.coroutines.CoroutineContext
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** How many Copies of a Printing the player owns. */
+@Serializable
 @Entity(tableName = "owned", primaryKeys = ["language", "printing"])
 data class OwnedPrinting(val language: String, val printing: String, val quantity: Int) {
     val identity get() = PrintingId(language, printing)
@@ -30,6 +37,40 @@ data class WaitingCopies(val card: String, val language: String, val printing: S
 /** The last Catalogue downloaded, if any was newer, and the day of the last check, counted from 1970. A single row. */
 @Entity(tableName = "downloaded")
 data class DownloadedCatalogue(@PrimaryKey val id: Int, val checkedOn: Long, val file: String?)
+
+/** The account that this phone signed in to, which stays when the session expires. A single row. */
+@Entity(tableName = "account")
+data class Account(
+    /** Mazzo's own id. */
+    val player: String,
+    /** To suggest a display name. */
+    val googleName: String?,
+    /** What other players see, or null until the player chooses it. */
+    val name: String? = null,
+    /** The last version of the account's Collection that this phone has. */
+    val version: Long = 0,
+    val stage: Stage = Stage.Apart,
+    @PrimaryKey val row: Int = 0,
+)
+
+/** Whether the Copies on the phone are part of the account's Collection. When [Joining], the server has not answered yet. */
+enum class Stage { Apart, Joining, Joined }
+
+/** A change to an owned quantity that the server may not have counted yet. Its [id] lets it count only once. */
+@Serializable
+@Entity(tableName = "pending")
+data class PendingChange(
+    val id: String,
+    val language: String,
+    val printing: String,
+    val change: Int,
+    @Transient @PrimaryKey(autoGenerate = true) val position: Long = 0,
+) {
+    val identity get() = PrintingId(language, printing)
+}
+
+/** What a sync sends. */
+data class Outgoing(val account: Account, val changes: List<PendingChange>)
 
 @Dao
 interface CatalogueDao {
@@ -55,16 +96,73 @@ interface CopiesDao {
     @Query("SELECT * FROM owned")
     fun owned(): Flow<List<OwnedPrinting>>
 
-    /** Adds [change] Copies, or takes them away if negative. A row without Copies goes. */
+    /**
+     * Adds [change] Copies, or takes away as many as there are if negative. Every change by the player goes through here,
+     * so that it reaches their account.
+     */
     @Transaction
     suspend fun changeOwned(language: String, printing: String, change: Int) {
-        addToOwned(language, printing, change)
-        deleteEmptyOwnedRows()
+        val before = quantityOwned(language, printing) ?: 0
+        val after = maxOf(0, before + change)
+        if (after == before) return
+        setOwned(OwnedPrinting(language, printing, after))
+        // Apart from an account, joining it sends every Copy.
+        if ((readAccount()?.stage ?: Stage.Apart) != Stage.Apart) addPending(pending(language, printing, after - before))
     }
 
     /** Leaves one Copy of a Printing that has none, so that a second tap adds nothing. */
-    @Query("INSERT OR IGNORE INTO owned (language, printing, quantity) VALUES (:language, :printing, 1)")
-    suspend fun returnLastCopy(language: String, printing: String)
+    @Transaction
+    suspend fun returnLastCopy(language: String, printing: String) {
+        if (quantityOwned(language, printing) == null) changeOwned(language, printing, 1)
+    }
+
+    @Query("SELECT * FROM account")
+    fun account(): Flow<Account?>
+
+    /** Grows with each change by the player. Null when none is pending. */
+    @Query("SELECT MAX(position) FROM pending")
+    fun lastPending(): Flow<Long?>
+
+    /** Keeps [account] unless there was one, and returns the player whose account it is. */
+    @Transaction
+    suspend fun signIn(account: Account): String {
+        val before = readAccount()
+        if (before == null) saveAccount(account)
+        return before?.player ?: account.player
+    }
+
+    @Query("UPDATE account SET name = :name")
+    suspend fun saveName(name: String)
+
+    /** Null without an account. A phone that is not part of it yet sends all its Copies. */
+    @Transaction
+    suspend fun startSync(): Outgoing? {
+        val account = readAccount() ?: return null
+        if (account.stage != Stage.Apart) return Outgoing(account, readPending())
+        readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
+        val joining = account.copy(stage = Stage.Joining)
+        saveAccount(joining)
+        return Outgoing(joining, readPending())
+    }
+
+    /** Applies what the server answered after counting [sent]. */
+    @Transaction
+    suspend fun finishSync(sent: List<PendingChange>, download: Download) {
+        val account = readAccount() ?: return
+        if (download.refused) {
+            deletePending(Long.MAX_VALUE)
+            saveAccount(account.copy(name = download.name, stage = Stage.Apart))
+            return
+        }
+        sent.lastOrNull()?.let { deletePending(it.position) }
+        // Those the player made in the meantime, which the server does not know.
+        val pending = readPending().groupBy { it.identity }
+        download.owned.forEach { row ->
+            val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
+            setOwned(row.copy(quantity = quantity))
+        }
+        saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
+    }
 
     /** By card number, so that a row stays in its place when its Printing changes. */
     @Query("SELECT * FROM tray ORDER BY card, printing")
@@ -98,7 +196,7 @@ interface CopiesDao {
     suspend fun addTrayToOwned(): List<WaitingCopies> {
         val waiting = readTray()
         if (waiting.any { it.printing.isEmpty() }) return emptyList()
-        waiting.forEach { addToOwned(it.language, it.printing, it.quantity) }
+        waiting.forEach { changeOwned(it.language, it.printing, it.quantity) }
         clearTray()
         return waiting
     }
@@ -107,10 +205,9 @@ interface CopiesDao {
     @Transaction
     suspend fun returnToTray(added: List<WaitingCopies>) {
         added.forEach {
-            addToOwned(it.language, it.printing, -it.quantity)
+            changeOwned(it.language, it.printing, -it.quantity)
             addToTray(it.card, it.language, it.printing, it.quantity)
         }
-        deleteEmptyOwnedRows()
     }
 
     @Query("DELETE FROM tray")
@@ -130,25 +227,48 @@ interface CopiesDao {
     )
     suspend fun addToTray(card: String, language: String, printing: String, quantity: Int)
 
-    @Query(
-        """
-        INSERT INTO owned (language, printing, quantity) VALUES (:language, :printing, :quantity)
-        ON CONFLICT (language, printing) DO UPDATE SET quantity = quantity + excluded.quantity
-        """
-    )
-    suspend fun addToOwned(language: String, printing: String, quantity: Int)
-
     @Query("DELETE FROM tray WHERE quantity <= 0")
     suspend fun deleteEmptyTrayRows()
 
-    @Query("DELETE FROM owned WHERE quantity <= 0")
-    suspend fun deleteEmptyOwnedRows()
+    /** A row without Copies goes. */
+    @Transaction
+    suspend fun setOwned(row: OwnedPrinting) = if (row.quantity > 0) saveOwned(row) else deleteOwned(row)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveOwned(row: OwnedPrinting)
+
+    @Delete
+    suspend fun deleteOwned(row: OwnedPrinting)
+
+    @Query("SELECT * FROM owned")
+    suspend fun readOwned(): List<OwnedPrinting>
+
+    @Query("SELECT quantity FROM owned WHERE language = :language AND printing = :printing")
+    suspend fun quantityOwned(language: String, printing: String): Int?
+
+    @Query("SELECT * FROM account")
+    suspend fun readAccount(): Account?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAccount(account: Account)
+
+    @Query("SELECT * FROM pending ORDER BY position")
+    suspend fun readPending(): List<PendingChange>
+
+    @Insert
+    suspend fun addPending(change: PendingChange)
+
+    @Query("DELETE FROM pending WHERE position <= :last")
+    suspend fun deletePending(last: Long)
 }
 
+private fun pending(language: String, printing: String, change: Int) =
+    PendingChange(Uuid.random().toString(), language, printing, change)
+
 @Database(
-    entities = [OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    entities = [OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
 abstract class MazzoDatabase : RoomDatabase() {

@@ -27,11 +27,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,6 +75,7 @@ import com.vukio.mazzo.resources.undo
 import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_version
 import com.vukio.mazzo.resources.yellow
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -90,67 +93,72 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var isFiltering by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
+    val account by mazzo.account.collectAsState()
+    val syncState by mazzo.syncState.collectAsState()
 
     fun browse(change: Browsing) {
         mazzo.browse(change)
         gridState.requestScrollToItem(0)
     }
 
-    LazyVerticalGrid(
-        GridCells.Adaptive(minSize = 104.dp),
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
-        gridState,
-        contentPadding = padding.withoutTop(),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                PageTitle(stringResource(Res.string.collection))
-                SearchField(text, onQuery = {
-                    text = it
-                    browse(browsing.copy(text = it))
-                })
-                FlowRow(
-                    Modifier.padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RowButton(
-                        if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
-                        else stringResource(Res.string.filters_on, browsing.filters),
-                    ) { isFiltering = true }
-                    RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
-                        isGrid = !isGrid
+    Refreshable(mazzo, isEnabled = account != null, Modifier.padding(top = padding.calculateTopPadding())) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(minSize = 104.dp),
+            Modifier.fillMaxSize(),
+            gridState,
+            contentPadding = padding.withoutTop(),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    PageTitle(stringResource(Res.string.collection))
+                    SearchField(text, onQuery = {
+                        text = it
+                        browse(browsing.copy(text = it))
+                    })
+                    FlowRow(
+                        Modifier.padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RowButton(
+                            if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
+                            else stringResource(Res.string.filters_on, browsing.filters),
+                        ) { isFiltering = true }
+                        RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
+                            isGrid = !isGrid
+                        }
+                    }
+                    SyncNotice(syncState)
+                    collection?.let { cards ->
+                        SecondaryText(
+                            if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
+                            else stringResource(Res.string.copies, cards.sumOf { it.copies })
+                        )
                     }
                 }
-                collection?.let { cards ->
-                    SecondaryText(
-                        if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
-                        else stringResource(Res.string.copies, cards.sumOf { it.copies })
+            }
+            if (isGrid) {
+                val pictures = collection.orEmpty().flatMap { row -> row.copiesByPrinting.map { row.card to it } }
+                items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
+                    GridPrinting(
+                        CardPrinting(card, copies.printing),
+                        copies.quantity,
+                        mazzo::enlarge,
+                        onOpen = { inSheet = card.number },
                     )
                 }
-            }
-        }
-        if (isGrid) {
-            val pictures = collection.orEmpty().flatMap { row -> row.copiesByPrinting.map { row.card to it } }
-            items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
-                GridPrinting(
-                    CardPrinting(card, copies.printing),
-                    copies.quantity,
-                    mazzo::enlarge,
-                    onOpen = { inSheet = card.number },
-                )
-            }
-        } else {
-            items(collection.orEmpty(), key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
-                val number = row.card.number
-                val isOpen = number in opened
-                Column {
-                    OwnedCardRow(
-                        row,
-                        mazzo::enlarge,
-                        onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
-                        onClick = { opened = if (isOpen) opened - number else opened + number },
-                    )
-                    if (isOpen) OwnedPrintings(row, mazzo, onAddAnother = { addingTo = number })
+            } else {
+                items(collection.orEmpty(), key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
+                    val number = row.card.number
+                    val isOpen = number in opened
+                    Column {
+                        OwnedCardRow(
+                            row,
+                            mazzo::enlarge,
+                            onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
+                            onClick = { opened = if (isOpen) opened - number else opened + number },
+                        )
+                        if (isOpen) OwnedPrintings(row, mazzo, onAddAnother = { addingTo = number })
+                    }
                 }
             }
         }
@@ -162,6 +170,26 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
         OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
     }
     if (isFiltering) BrowsingSheet(mazzo, browsing, ::browse, onClose = { isFiltering = false })
+}
+
+/** Pulling [content] down syncs it with the account. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Refreshable(mazzo: Mazzo, isEnabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    if (!isEnabled) return Box(modifier) { content() }
+    val scope = rememberCoroutineScope()
+    var isRefreshing by remember { mutableStateOf(false) }
+    PullToRefreshBox(
+        isRefreshing,
+        onRefresh = {
+            isRefreshing = true
+            scope.launch {
+                mazzo.sync()
+                isRefreshing = false
+            }
+        },
+        modifier,
+    ) { content() }
 }
 
 @Composable

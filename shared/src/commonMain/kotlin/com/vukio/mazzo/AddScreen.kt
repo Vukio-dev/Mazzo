@@ -259,15 +259,30 @@ val Printing.key get() = "$language/$id"
 private val TrayRow.key get() = listOf(card.number, printing?.language.orEmpty(), printing?.id.orEmpty())
 
 @Composable
-fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) = MazzoTextField(
+    query,
+    onQuery,
+    stringResource(Res.string.name_or_number),
+    modifier,
+    KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+)
+
+@Composable
+fun MazzoTextField(
+    text: String,
+    onText: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+) {
     val background = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     TextField(
-        value = query,
-        onValueChange = onQuery,
+        value = text,
+        onValueChange = onText,
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-        label = { Text(stringResource(Res.string.name_or_number)) },
+        label = { Text(label) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+        keyboardOptions = keyboardOptions,
         shape = RoundedCornerShape(12.dp),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = background,

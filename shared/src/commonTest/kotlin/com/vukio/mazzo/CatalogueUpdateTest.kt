@@ -37,12 +37,12 @@ class CatalogueUpdateTest {
         published = catalogue("2026-12-23")
         val mazzo = open(database)
         now += 5.hours
-        mazzo.checkCatalogue()
+        mazzo.opened()
         open(database)
         assertEquals(1, downloads)
 
         now += 24.hours
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
         assertEquals(2, downloads)
     }
@@ -51,7 +51,7 @@ class CatalogueUpdateTest {
     fun aCheckWithoutAConnectionDoesNotUseUpTheDay() = updateTest { database ->
         val mazzo = open(database)
         published = catalogue("2026-12-23", newCard)
-        mazzo.checkCatalogue()
+        mazzo.opened()
 
         assertEquals(listOf("OP99-001"), found(mazzo, "shiki"))
     }
@@ -114,7 +114,7 @@ class CatalogueUpdateTest {
         runCurrent()
 
         published = catalogue("2026-12-23", newCard)
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
         assertEquals("Shiki 1/4: OP99-001_p1", rows(mazzo).last())
     }
@@ -134,7 +134,7 @@ class CatalogueUpdateTest {
         database.copies().changeOwned("en", "OP99-002", 1)
         runCurrent()
         database.copies().changeOwned("en", "OP99-002", 1)
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
         assertEquals(3, downloads)
     }
@@ -147,7 +147,7 @@ class CatalogueUpdateTest {
         runCurrent()
 
         published = catalogue("2026-12-23", newCard)
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
         assertEquals(listOf("Shiki 1/4: OP99-001_p1"), rows(mazzo))
     }
@@ -164,7 +164,7 @@ class CatalogueUpdateTest {
         assertEquals(1, mazzo.tray.value.single().quantity)
 
         published = catalogue("2026-12-23").replace(""""name": "Bell-mère"""", """"name": "Bellemere"""")
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
         see(1_000)
         see(1_500)
@@ -179,7 +179,7 @@ class CatalogueUpdateTest {
         published = catalogue("2026-12-23").replace(
             """OP01-025.png", "retired": false""", """OP01-025.png", "retired": true""",
         )
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
 
         mazzo.chooseOriginal(mazzo.tray.value.single(), 1)
@@ -206,7 +206,7 @@ class CatalogueUpdateTest {
         published = catalogue("2026-12-23").replace(
             """OP01-016_p1.png", "retired": false""", """OP01-016_p1.png", "retired": true""",
         )
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
 
         assertEquals(listOf("Nami 3/4: OP01-016 OP01-016_p1"), rows(mazzo))
@@ -225,7 +225,7 @@ class CatalogueUpdateTest {
         val mazzo = mazzo(database, parseCatalogue(shipped), clock) {
             published?.also { downloads++ } ?: error("No connection")
         }
-        mazzo.checkCatalogue()
+        mazzo.opened()
         runCurrent()
         return mazzo
     }

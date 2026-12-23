@@ -10,8 +10,10 @@ permissions:
   contents: read
 
 env:
-  # Where the build fetches the Catalogue from.
+  # Where the build fetches the Catalogue from, and how the app reaches the server.
   SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+  SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+  GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
   # The pictures are more than 1 GB to download, and nothing here needs them.
   ORG_GRADLE_PROJECT_pictures: "false"
 

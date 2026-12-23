@@ -6,10 +6,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,16 +36,52 @@ class Mazzo(
     private val scope: CoroutineScope,
     /** Gives the text of the published Catalogue, or fails. */
     downloadCatalogue: suspend () -> String,
+    server: Server,
+    /** Whether the phone has a connection, starting with how it is now. */
+    connection: Flow<Boolean>,
     clock: Clock = Clock.System,
     loadShippedCatalogue: suspend () -> Catalogue,
 ) {
     private val latestCatalogue = LatestCatalogue(database, scope, loadShippedCatalogue, downloadCatalogue, clock)
     private val catalogue = latestCatalogue.shown
 
-    /** The app came to the front. Looks for a newer Catalogue, at most once a day. */
-    fun checkCatalogue() {
+    private val sync = Sync(database, scope, server, connection)
+
+    /** The app came to the front. Syncs, and looks for a newer Catalogue at most once a day. */
+    fun opened() {
+        sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
     }
+
+    /** The app is no longer in front. */
+    fun closed() {
+        sync.isInFront.value = false
+    }
+
+    /** The account of the player, or null without one. */
+    val account: StateFlow<Account?> = sync.account
+
+    /** How the last sync went, or null if there was none since the app started. */
+    val syncState: StateFlow<SyncState?> = sync.state.asStateFlow()
+
+    /** What pulling to refresh does. Returns when it is over. */
+    suspend fun sync() = scope.launch { sync.sync() }.join()
+
+    /** Signs in with the token that [askGoogle] returns, or null if the player cancels. */
+    suspend fun signIn(askGoogle: suspend () -> GoogleToken?): SignInResult {
+        val token = try {
+            askGoogle() ?: return SignInResult.Cancelled
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return SignInResult.Failed
+        }
+        // Outside the caller's scope, so that rotating the phone does not leave it half done.
+        return scope.async { sync.signIn(token) }.await()
+    }
+
+    /** Changes the name that other players see. False if it failed, because it needs a connection. */
+    suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
 
     private val _browsing = MutableStateFlow(Browsing())
 
@@ -271,9 +309,15 @@ private fun TrayRow.toWaitingCopies() =
     WaitingCopies(card.number, printing?.language.orEmpty(), printing?.id.orEmpty(), quantity)
 
 /** The real app, with the player's data in [database] and the Catalogue that the build shipped or a newer one. */
-internal fun openMazzo(database: RoomDatabase.Builder<MazzoDatabase>) = Mazzo(
+internal fun openMazzo(
+    database: RoomDatabase.Builder<MazzoDatabase>,
+    connection: Flow<Boolean>,
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) = Mazzo(
     database.open(Dispatchers.IO),
-    CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    scope,
+    server = SupabaseServer(scope),
+    connection = connection,
     downloadCatalogue = {
         val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
         HttpClient { expectSuccess = true }.use { it.get(url).bodyAsText() }

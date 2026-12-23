@@ -3,6 +3,8 @@ package com.vukio.mazzo
 import androidx.room3.RoomDatabase
 import kotlin.time.Clock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -24,8 +26,10 @@ fun TestScope.mazzo(
     database: MazzoDatabase,
     shipped: Catalogue = parseCatalogue(testCatalogue),
     clock: Clock = Clock.System,
+    server: Server = SimulatedServer().device(),
+    connection: Flow<Boolean> = emptyFlow(),
     download: suspend () -> String = { error("No connection") },
-) = Mazzo(database, backgroundScope, download, clock) { shipped }
+) = Mazzo(database, backgroundScope, download, server, connection, clock) { shipped }
 
 /** Adds Copies as a player would, through the tray. */
 @OptIn(ExperimentalCoroutinesApi::class)
