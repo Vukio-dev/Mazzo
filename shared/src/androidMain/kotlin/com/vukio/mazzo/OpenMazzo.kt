@@ -1,7 +1,25 @@
 package com.vukio.mazzo
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.room3.Room
+import java.io.ByteArrayOutputStream
+import okio.Path.Companion.toOkioPath
 
-fun openMazzo(context: Context): Mazzo =
-    openMazzo(Room.databaseBuilder<MazzoDatabase>(context, "mazzo.db"), connection(context))
+fun openMazzo(context: Context): Mazzo {
+    // Outside the backup, which has a limit of 25 MB.
+    val files = context.noBackupFilesDir
+    return openMazzo(
+        Room.databaseBuilder<MazzoDatabase>(context, "mazzo.db"),
+        connection(context),
+        files.toOkioPath() / "pictures",
+        freeSpace = files::getUsableSpace,
+        compress = ::compress,
+    )
+}
+
+private fun compress(picture: ByteArray): ByteArray {
+    val bitmap = checkNotNull(BitmapFactory.decodeByteArray(picture, 0, picture.size)) { "Not a picture" }
+    return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 80, it) }.toByteArray()
+}

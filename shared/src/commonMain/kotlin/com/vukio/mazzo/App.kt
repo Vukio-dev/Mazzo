@@ -56,7 +56,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun App(mazzo: Mazzo) {
-    setSingletonImageLoaderFactory(::pictureLoader)
+    setSingletonImageLoaderFactory { pictureLoader(it, mazzo) }
     val navigation by mazzo.navigation.collectAsState()
     val tray by mazzo.tray.collectAsState()
     val news by mazzo.friendNews.collectAsState()

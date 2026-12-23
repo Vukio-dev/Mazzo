@@ -4,6 +4,7 @@ import androidx.room3.RoomDatabase
 import com.vukio.mazzo.resources.Res
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -38,6 +40,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path
+import okio.SYSTEM
 
 /** Everything the screens can show and do. Screens and tests both go through this. */
 class Mazzo(
@@ -46,8 +51,9 @@ class Mazzo(
     /** Gives the text of the published Catalogue, or fails. */
     downloadCatalogue: suspend () -> String,
     private val server: Server,
-    /** Whether the phone has a connection, starting with how it is now. */
-    connection: Flow<Boolean>,
+    /** Starting with how it is now. */
+    connection: Flow<Connection>,
+    private val pictures: KeptPictures,
     private val clock: Clock = Clock.System,
     loadShippedCatalogue: suspend () -> Catalogue,
 ) {
@@ -72,6 +78,25 @@ class Mazzo(
     fun closed() {
         sync.isInFront.value = false
     }
+
+    init {
+        // Those of the player go first.
+        val held = combine(database.copies().owned(), database.friends().friendPrintings()) { owned, ofFriends ->
+            (owned.map { it.identity } + ofFriends).distinct()
+        }
+        val canDownload = combine(sync.isInFront, connection) { isInFront, connection -> isInFront && connection == Connection.WiFi }
+        scope.launch {
+            combine(catalogue, held, canDownload) { catalogue, held, canDownload ->
+                held to if (canDownload) catalogue.withPicture(held) else emptyList()
+            }.distinctUntilChanged().collectLatest { (held, toDownload) ->
+                pictures.keepOnly(held)
+                pictures.download(toDownload)
+            }
+        }
+    }
+
+    /** The file with the full-size picture of [printing], or null if it is not on the phone. */
+    fun keptPicture(printing: Printing): Path? = pictures.find(printing)
 
     /** The account of the player, or null without one. */
     val account: StateFlow<Account?> = sync.account
@@ -677,17 +702,25 @@ private fun TrayRow.toWaitingCopies() =
 /** The real app, with the player's data in [database] and the Catalogue that the build shipped or a newer one. */
 internal fun openMazzo(
     database: RoomDatabase.Builder<MazzoDatabase>,
-    connection: Flow<Boolean>,
+    connection: Flow<Connection>,
+    /** Where full-size pictures stay, with nothing else there. */
+    pictures: Path,
+    /** How many bytes are left on the phone. */
+    freeSpace: () -> Long,
+    /** Makes a picture take about 100 KB, or fails if it is not one. */
+    compress: (ByteArray) -> ByteArray,
 ): Mazzo {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val internet = HttpClient { expectSuccess = true }
     return Mazzo(
         database.open(Dispatchers.IO),
         scope,
         server = SupabaseServer(scope),
         connection = connection,
+        pictures = KeptPictures(pictures, FileSystem.SYSTEM, freeSpace) { compress(internet.get(it).bodyAsBytes()) },
         downloadCatalogue = {
             val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
-            HttpClient { expectSuccess = true }.use { it.get(url).bodyAsText() }
+            internet.get(url).bodyAsText()
         },
     ) {
         parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())

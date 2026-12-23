@@ -127,8 +127,8 @@ internal class Sync(
     database: MazzoDatabase,
     private val scope: CoroutineScope,
     private val server: Server,
-    /** Whether the phone has a connection, starting with how it is now. */
-    private val connection: Flow<Boolean>,
+    /** Starting with how it is now. */
+    private val connection: Flow<Connection>,
     private val clock: Clock,
     /** After each sync that worked. */
     private val onSynced: () -> Unit,
@@ -167,7 +167,7 @@ internal class Sync(
                 if (!isInFront) return@collectLatest
                 // Apart, so that leaving the app does not interrupt it.
                 scope.launch { sync() }
-                connection.distinctUntilChanged().dropWhile { it }.filter { it }.collect { scope.launch { sync() } }
+                connection.map { it != Connection.None }.distinctUntilChanged().dropWhile { it }.filter { it }.collect { scope.launch { sync() } }
             }
         }
         scope.launch {

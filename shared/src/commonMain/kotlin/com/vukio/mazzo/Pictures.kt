@@ -45,6 +45,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.compose.AsyncImage
 import coil3.disk.DiskCache
+import coil3.map.Mapper
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.next_version
@@ -56,8 +57,12 @@ import okio.FileSystem
 import org.jetbrains.compose.resources.MissingResourceException
 import org.jetbrains.compose.resources.stringResource
 
-/** Keeps up to 100 MB of the pictures that came from the internet. */
-fun pictureLoader(context: PlatformContext) = ImageLoader.Builder(context)
+/**
+ * Loads the full-size picture of a [Printing] from the phone if [mazzo] has it there, or else from the internet, of which
+ * it keeps up to 100 MB.
+ */
+fun pictureLoader(context: PlatformContext, mazzo: Mazzo) = ImageLoader.Builder(context)
+    .components { add(Mapper<Printing, Any> { printing, _ -> mazzo.keptPicture(printing) ?: printing.picture }) }
     .diskCache {
         DiskCache.Builder()
             .directory(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pictures")
@@ -82,7 +87,7 @@ fun CardPicture(
     cardPrinting: CardPrinting,
     modifier: Modifier = Modifier,
     onClickLabel: String = stringResource(Res.string.see_large),
-    /** Also loads the picture from the internet, which is larger. */
+    /** Also loads the full-size picture. */
     isLarge: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -132,8 +137,8 @@ fun LeaderArt(leader: CardPrinting?, modifier: Modifier = Modifier) {
 /** The picture of [printing], over a [placeholder] while there is none. [isCropped] fills the space from the top. */
 @Composable
 private fun PictureOr(printing: Printing, isLarge: Boolean, isCropped: Boolean = false, placeholder: @Composable () -> Unit) {
-    var source by remember(printing) { mutableStateOf(shippedPicture(printing) ?: printing.picture) }
-    val isShipped = source != printing.picture
+    var source by remember(printing) { mutableStateOf(shippedPicture(printing) ?: printing) }
+    val isShipped = source != printing
     var hasPicture by remember(printing) { mutableStateOf(isShipped) }
     val alignment = if (isCropped) Alignment.TopCenter else Alignment.Center
     val scale = if (isCropped) ContentScale.Crop else ContentScale.Fit
@@ -145,15 +150,15 @@ private fun PictureOr(printing: Printing, isLarge: Boolean, isCropped: Boolean =
         onSuccess = { hasPicture = true },
         onError = {
             hasPicture = false
-            source = printing.picture
+            source = printing
         },
         alignment = alignment,
         contentScale = scale,
     )
-    // Covers the small one once it arrives. Offline it never does.
+    // Covers the small one once it arrives. Offline it only does if it is on the phone.
     if (isLarge && isShipped) {
         AsyncImage(
-            printing.picture,
+            printing,
             contentDescription = null,
             Modifier.fillMaxSize(),
             onSuccess = { hasPicture = true },

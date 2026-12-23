@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import okio.FileSystem
+import okio.SYSTEM
 
 expect fun inMemoryDatabase(): RoomDatabase.Builder<MazzoDatabase>
 
@@ -21,26 +23,35 @@ fun mazzoTest(test: suspend TestScope.(Mazzo) -> Unit) = runTest {
 fun TestScope.testDatabase() =
     inMemoryDatabase().open(StandardTestDispatcher(testScheduler))
 
+/** Never downloads any, so it writes nothing. */
+private val noPictures =
+    KeptPictures(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "no-pictures", FileSystem.SYSTEM, freeSpace = { 0 }) { error("No connection") }
+
 /** The app as it opens over [database], so a second one stands for closing and opening the app. */
 fun TestScope.mazzo(
     database: MazzoDatabase,
     shipped: Catalogue = parseCatalogue(testCatalogue),
     clock: Clock = Clock.System,
     server: Server = SimulatedServer().device(),
-    connection: Flow<Boolean> = emptyFlow(),
+    connection: Flow<Connection> = emptyFlow(),
+    pictures: KeptPictures = noPictures,
     download: suspend () -> String = { error("No connection") },
-) = Mazzo(database, backgroundScope, download, server, connection, clock) { shipped }
+) = Mazzo(database, backgroundScope, download, server, connection, pictures, clock) { shipped }
 
 /** The app of a player with a [name], who can already add Friends. */
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun TestScope.signedIn(database: MazzoDatabase, name: String, server: Server, clock: Clock = Clock.System) =
-    mazzo(database, server = server, clock = clock).also {
-        it.signIn { GoogleToken(name.lowercase(), "") }
-        runCurrent()
-        it.changeName(name)
-        it.refreshFriends()
-        runCurrent()
-    }
+    signIn(mazzo(database, server = server, clock = clock), name)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+suspend fun TestScope.signIn(mazzo: Mazzo, name: String): Mazzo {
+    mazzo.signIn { GoogleToken(name.lowercase(), "") }
+    runCurrent()
+    mazzo.changeName(name)
+    mazzo.refreshFriends()
+    runCurrent()
+    return mazzo
+}
 
 /** Adds Copies as a player would, through the tray. */
 @OptIn(ExperimentalCoroutinesApi::class)

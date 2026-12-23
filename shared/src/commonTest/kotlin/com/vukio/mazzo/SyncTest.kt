@@ -134,7 +134,7 @@ class SyncTest {
 
     @Test
     fun itSyncsWhenTheAppOpensAfterAnEditAndWhenTheConnectionReturns() = syncTest {
-        val connection = MutableStateFlow(true)
+        val connection = MutableStateFlow(Connection.WiFi)
         val phone = phone(connection)
         phone.mazzo.opened()
         own(phone.mazzo, "OP01-016" to 1)
@@ -155,24 +155,25 @@ class SyncTest {
         val copies = copies(phone, "OP01-016")
         assertEquals(1, syncsAfter { repeat(3) { phone.mazzo.addOne(copies) } })
         assertEquals(listOf("OP01-016 x4"), server.collection("ana"))
-        assertEquals(0, syncsAfter { connection.value = false })
-        assertEquals(1, syncsAfter { connection.value = true })
+        assertEquals(0, syncsAfter { connection.value = Connection.None })
+        assertEquals(1, syncsAfter { connection.value = Connection.WiFi })
+        assertEquals(0, syncsAfter { connection.value = Connection.Mobile }, "It never went")
 
         phone.mazzo.closed()
-        connection.value = false
-        assertEquals(0, syncsAfter { connection.value = true }, "With the app closed")
+        connection.value = Connection.None
+        assertEquals(0, syncsAfter { connection.value = Connection.WiFi }, "With the app closed")
     }
 
     @Test
     fun aPhoneOpenedWithoutAConnectionSyncsWhenItReturns() = syncTest {
-        val connection = MutableStateFlow(false)
+        val connection = MutableStateFlow(Connection.None)
         val phone = phone(connection)
         signIn(phone)
         phone.mazzo.opened()
         runCurrent()
 
         val before = server.syncs
-        connection.value = true
+        connection.value = Connection.WiFi
         runCurrent()
 
         assertEquals(1, server.syncs - before)
@@ -689,7 +690,7 @@ class SyncTest {
         databases.forEach { it.close() }
     }
 
-    private fun TestScope.phone(connection: MutableStateFlow<Boolean> = MutableStateFlow(true)): Phone {
+    private fun TestScope.phone(connection: MutableStateFlow<Connection> = MutableStateFlow(Connection.WiFi)): Phone {
         val database = testDatabase().also { databases += it }
         val device = server.device()
         return Phone(mazzo(database, server = device, connection = connection), device)
