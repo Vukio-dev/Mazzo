@@ -51,3 +51,53 @@ jobs:
         run: |
           curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
             -H "x-upsert: true" --json @catalogue.json "$STORAGE/object/catalogue/catalogue.json"
+
+  watch:
+    name: Tell the maintainer when rules may have changed
+    needs: publish
+    # A Catalogue that cannot be published must not hide a new ban.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      STORAGE: ${{ vars.SUPABASE_URL }}/storage/v1
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the Catalogue and what the last run saw
+        # Only a missing file means that this is the first run. After any other error, starting
+        # again would skip the changes since the last run.
+        run: |
+          curl -sS --fail-with-body --retry 3 -o catalogue.json \
+            -H "apikey: $SUPABASE_SECRET_KEY" "$STORAGE/object/catalogue/catalogue.json"
+          status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' \
+            -H "apikey: $SUPABASE_SECRET_KEY" "$STORAGE/object/catalogue/seen.json")
+          if [ "$status" = 200 ]; then
+            mv response.json seen.json
+          else
+            cat response.json
+            jq -e '.statusCode == "404"' response.json
+          fi
+      - name: Download the official pages
+        # The next step reports the ones that are missing. Half a page would look like a change.
+        run: |
+          mkdir pages
+          for page in rules/restriction/ rules/blockicon-card/ topics/013.php; do
+            file="pages/${page//\//_}"
+            curl -sSL --fail --retry 3 --max-time 60 -o "$file" \
+              "https://en.onepiece-cardgame.com/$page" || rm -f "$file"
+          done
+      - name: Open an issue if something changed
+        # What was seen is saved last, so that a failure repeats an issue instead of losing it.
+        run: |
+          status=0
+          python3 catalogue/watch.py catalogue.json pages seen.json now-seen.json issue.md || status=$?
+          if [ -f issue.md ]; then
+            gh issue create --title "The Deck rules may need an edit" --label needs-triage --body-file issue.md
+          fi
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
+            -H "x-upsert: true" --json @now-seen.json "$STORAGE/object/catalogue/seen.json"
+          exit $status

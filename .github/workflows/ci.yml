@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 catalogue/test_build.py
+      - run: python3 catalogue/test_watch.py
 
   server:
     name: Server tests
