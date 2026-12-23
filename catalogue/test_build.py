@@ -48,6 +48,7 @@ class BuildTest(unittest.TestCase):
         packs = {
             "569101": {"id": "569101", "raw_title": "BOOSTER PACK -ROMANCE DAWN- [OP-01]"},
             "569901": {"id": "569901", "raw_title": "Promotion card"},
+            "569999": {"id": "569999", "raw_title": ""},
         }
         (source / "packs.json").write_text(json.dumps(packs))
         (source / "data" / "569101.json").write_text(
@@ -222,6 +223,7 @@ class BuildTest(unittest.TestCase):
             "types as text": [row("OP01-016", types="Navy")],
             "effect missing its text": [row("OP01-016", effect=None)],
             "unknown product": [row("OP01-016", pack_id="1")],
+            "product without a name": [row("OP01-016", pack_id="569999")],
             "picture elsewhere": [row("OP01-016", img_full_url="http://example.com/a.png")],
         }
         for what, rows in malformed.items():

@@ -56,13 +56,13 @@ def read_rows(source, packs):
             sys.exit(f"{file.name} is not a list")
         rows += content
     if not rows:
-        sys.exit("The source has no cards")
+        sys.exit("The source has no Printings")
     for row in rows:
         for field, is_valid in CHECKS.items():
             if not isinstance(row, dict) or field not in row or not is_valid(row[field]):
                 sys.exit(f"Malformed {field} in {json.dumps(row)}")
-        if row["pack_id"] not in packs:
-            sys.exit(f"Unknown product in {json.dumps(row)}")
+        if not is_text(packs.get(row["pack_id"], {}).get("raw_title")):
+            sys.exit(f"Unknown or unnamed product in {json.dumps(row)}")
     return rows
 
 
@@ -78,7 +78,6 @@ def build(source, corrections, previous):
             "number": number,
             "name": row["name"],
             "category": row["category"],
-            "copyLimit": None,  # set below
             "colors": row["colors"],
             "cost": row["cost"],
             "power": row["power"],
@@ -103,6 +102,7 @@ def build(source, corrections, previous):
     newly_gone = [p["id"] for p in gone if not p["retired"]]
     if len(newly_gone) > MAX_GONE:
         sys.exit(f"{len(newly_gone)} Printings are gone at once: {', '.join(newly_gone)}")
+    # Without its regular Printing in the source, a Card keeps its last known data.
     for card in previous["cards"]:
         if card["number"] not in printings:
             cards[card["number"]] = card
