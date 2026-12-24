@@ -1,5 +1,12 @@
 package com.vukio.mazzo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,10 +79,7 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () 
             BarTab(Tab.Collection, MazzoIcons.Collection, stringResource(Res.string.collection), selected, onTab)
             BarTab(Tab.Decks, MazzoIcons.Decks, stringResource(Res.string.decks), selected, onTab)
             BadgedBox(
-                badge = {
-                    // The button says it.
-                    if (waiting > 0) CountBadge(waiting, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.inverseOnSurface)
-                },
+                badge = { TrayBadge(waiting) },
                 Modifier.weight(1f).wrapContentWidth(),
             ) {
                 Box(
@@ -97,6 +101,19 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () 
             BarTab(Tab.Friends, MazzoIcons.Friends, stringResource(Res.string.friends), selected, onTab, news)
             BarTab(Tab.Profile, MazzoIcons.Profile, stringResource(Res.string.profile), selected, onTab)
         }
+    }
+}
+
+/** Pops up when Undo brings the Copies back to the tray. */
+@Composable
+private fun TrayBadge(waiting: Int) {
+    AnimatedVisibility(
+        waiting > 0,
+        enter = scaleIn(spring(dampingRatio = 0.7f, Spring.StiffnessMedium), initialScale = 0.6f) + fadeIn(tween(100)),
+        exit = ExitTransition.None,
+    ) {
+        // The button says it.
+        if (waiting > 0) CountBadge(waiting, Modifier.clearAndSetSemantics {}, MaterialTheme.colorScheme.inverseOnSurface)
     }
 }
 
