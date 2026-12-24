@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -19,8 +18,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SecondaryTabRow
@@ -48,7 +45,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.also_in
 import com.vukio.mazzo.resources.ask_friend
-import com.vukio.mazzo.resources.back
 import com.vukio.mazzo.resources.banned
 import com.vukio.mazzo.resources.banned_pair
 import com.vukio.mazzo.resources.build
@@ -192,13 +188,19 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         GridCells.Adaptive(minSize = 104.dp),
         Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
         gridState,
-        contentPadding = padding.withoutTop(),
+        contentPadding = padding.forGrid(),
     ) {
         fullWidth {
             Column {
-                IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
-                    Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back))
+                val formats = Format.entries.filter { it != deck.format }.map { other ->
+                    stringResource(Res.string.play_in, other.name) to { mazzo.changeFormat(id, other) }
                 }
+                BackRow(
+                    mazzo::goBack,
+                    formats +
+                        (stringResource(Res.string.rename) to { isRenaming = true }) +
+                        (stringResource(Res.string.delete) to { isDeleting = true }),
+                )
                 // Out of the way of the results.
                 if (!isSearching) LeaderArt(deck.leader?.picture)
                 PageTitle(deck.name)
@@ -236,11 +238,6 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                         RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
                             isGrid = !isGrid
                         }
-                        Format.entries.filter { it != deck.format }.forEach { other ->
-                            RowButton(stringResource(Res.string.play_in, other.name)) { mazzo.changeFormat(id, other) }
-                        }
-                        RowButton(stringResource(Res.string.rename)) { isRenaming = true }
-                        RowButton(stringResource(Res.string.delete)) { isDeleting = true }
                     }
                 }
             }
@@ -340,7 +337,7 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
             }
         }
     }
-    items(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, span = { GridItemSpan(maxLineSpan) }) { asked ->
+    fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }) { asked ->
         val card = asked.row.card
         MissingCard(asked.row, asked.copies.quantity, mazzo) {
             RowButton(stringResource(Res.string.got_it)) { mazzo.startTrade(asked.copies) }
@@ -364,7 +361,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, ma
             }
         }
     }
-    items(deck.toBuy, key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
+    fullWidthItems(deck.toBuy, key = { it.card.number }) { row ->
         val number = row.card.number
         val price = if (total == null || number !in prices) null
         else prices[number]?.let { stringResource(Res.string.price_from, euros(it)) } ?: stringResource(Res.string.no_price)
@@ -383,21 +380,18 @@ private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, ma
 @Composable
 private fun MissingCard(row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, buttons: @Composable () -> Unit) {
     val quantityLabel = stringResource(Res.string.copies, copies)
-    // A grid places the parts of an item on top of each other.
-    Column {
-        CardRow(
-            name = row.card.name,
-            details = row.card.number,
-            picture = row.picture,
-            onEnlarge = mazzo::enlarge,
-            below = {
-                if (price != null) SmallText(price)
-                row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-            },
-        ) {
-            RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
-        }
+    CardRow(
+        name = row.card.name,
+        details = row.card.number,
+        picture = row.picture,
+        onEnlarge = mazzo::enlarge,
+        below = {
+            if (price != null) SmallText(price)
+            row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+        },
+    ) {
+        RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
     }
 }
 
@@ -460,9 +454,6 @@ private fun reason(problem: DeckProblem) = when (problem.reason) {
     Reason.Block -> stringResource(Res.string.not_in_standard)
 }
 
-private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
-    item(span = { GridItemSpan(maxLineSpan) }) { content() }
-
 /** Nothing if the Section is empty. */
 private fun LazyGridScope.section(section: Section, all: List<DeckCard>, isGrid: Boolean, deck: String, mazzo: Mazzo) {
     // Those without Copies stay only where − could hit another row.
@@ -473,23 +464,20 @@ private fun LazyGridScope.section(section: Section, all: List<DeckCard>, isGrid:
 }
 
 private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo) =
-    items(cards, key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
-        // A grid places the parts of an item on top of each other.
-        Column {
-            CardRow(
-                name = row.card.name,
-                details = row.card.number,
-                picture = row.picture,
-                onEnlarge = mazzo::enlarge,
-                below = { CardStates(row) },
-            ) {
-                Stepper(
-                    row.quantity,
-                    onLess = { mazzo.takeFromDeck(deck, row.card) }.takeIf { row.quantity > 0 },
-                    // Another tap would only put the same Leader again.
-                    onMore = { mazzo.putInDeck(deck, row.card) }.takeIf { row.section != Section.Leader || row.quantity == 0 },
-                )
-            }
+    fullWidthItems(cards, key = { it.card.number }) { row ->
+        CardRow(
+            name = row.card.name,
+            details = row.card.number,
+            picture = row.picture,
+            onEnlarge = mazzo::enlarge,
+            below = { CardStates(row) },
+        ) {
+            Stepper(
+                row.quantity,
+                onLess = { mazzo.takeFromDeck(deck, row.card) }.takeIf { row.quantity > 0 },
+                // Another tap would only put the same Leader again.
+                onMore = { mazzo.putInDeck(deck, row.card) }.takeIf { row.section != Section.Leader || row.quantity == 0 },
+            )
         }
     }
 

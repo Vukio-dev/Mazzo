@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -29,13 +38,16 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
@@ -49,6 +61,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
+import com.vukio.mazzo.resources.back
+import com.vukio.mazzo.resources.more_actions
 import com.vukio.mazzo.resources.see_large
 import com.vukio.mazzo.resources.undo
 import org.jetbrains.compose.resources.pluralStringResource
@@ -235,6 +249,60 @@ fun CardRow(
     }
     HorizontalDivider()
 }
+
+/** The way back and, at the other end, a menu with the [actions] that are seldom needed, if any. */
+@Composable
+fun BackRow(onBack: () -> Unit, actions: List<Pair<String, () -> Unit>>) {
+    var isOpen by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
+        IconButton(onBack) { Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back)) }
+        if (actions.isEmpty()) return@Row
+        Box {
+            IconButton({ isOpen = true }) {
+                Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions))
+            }
+            DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(12.dp)) {
+                actions.forEach { (name, onChoose) ->
+                    DropdownMenuItem(
+                        text = { Text(name, style = MaterialTheme.typography.bodyLarge) },
+                        onClick = {
+                            isOpen = false
+                            onChoose()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** How far the pictures of a grid are from the edges, counting the 4 dp around each one, is the same 20 dp as everything else. */
+private val gridMargin = 16.dp
+
+@Composable
+fun PaddingValues.forGrid(): PaddingValues {
+    val direction = LocalLayoutDirection.current
+    return PaddingValues(
+        start = calculateStartPadding(direction) + gridMargin,
+        end = calculateEndPadding(direction) + gridMargin,
+        bottom = calculateBottomPadding(),
+    )
+}
+
+/** Takes back the margin of the grid, for what has its own. */
+fun Modifier.overGridMargin() = layout { measurable, constraints ->
+    val margin = gridMargin.roundToPx()
+    val width = constraints.maxWidth + 2 * margin
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
+}
+
+/** Something as wide as the screen in a grid of pictures. */
+fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
+    item(span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.overGridMargin()) { content() } }
+
+fun <T> LazyGridScope.fullWidthItems(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
+    items(items, key, span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.overGridMargin()) { content(it) } }
 
 @Composable
 fun RowNumber(text: String, modifier: Modifier = Modifier) {

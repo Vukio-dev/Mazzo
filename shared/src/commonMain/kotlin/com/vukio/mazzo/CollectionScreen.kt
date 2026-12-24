@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -26,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -50,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.accepted_requests
 import com.vukio.mazzo.resources.add_version
-import com.vukio.mazzo.resources.back
 import com.vukio.mazzo.resources.black
 import com.vukio.mazzo.resources.blue
 import com.vukio.mazzo.resources.by_copies
@@ -153,57 +150,50 @@ private fun Cards(
             GridCells.Adaptive(minSize = 104.dp),
             Modifier.fillMaxSize(),
             gridState,
-            contentPadding = padding.withoutTop(),
+            contentPadding = padding.forGrid(),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    if (friend != null) {
-                        IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
-                            Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back))
-                        }
-                    } else {
-                        NewsStrip(mazzo)
-                    }
-                    PageTitle(friend?.name ?: stringResource(Res.string.collection))
+            fullWidth {
+                if (friend != null) {
+                    BackRow(mazzo::goBack, listOf(stringResource(Res.string.end_friendship) to { isEnding = true }))
+                } else {
+                    NewsStrip(mazzo)
                 }
+                PageTitle(friend?.name ?: stringResource(Res.string.collection))
             }
             if (friend != null) {
                 // Stays at the top, over the rows.
                 stickyHeader {
-                    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
+                    Surface(Modifier.overGridMargin(), color = MaterialTheme.colorScheme.background) {
                         SecondaryText(
                             stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))),
                         )
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    SearchField(text, onQuery = {
-                        text = it
-                        browse(browsing.copy(text = it))
-                    })
-                    FlowRow(
-                        Modifier.padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        RowButton(
-                            if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
-                            else stringResource(Res.string.filters_on, browsing.filters),
-                        ) { isFiltering = true }
-                        RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
-                            isGrid = !isGrid
-                        }
-                        if (friend != null) RowButton(stringResource(Res.string.end_friendship)) { isEnding = true }
+            fullWidth {
+                SearchField(text, onQuery = {
+                    text = it
+                    browse(browsing.copy(text = it))
+                })
+                FlowRow(
+                    Modifier.padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RowButton(
+                        if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
+                        else stringResource(Res.string.filters_on, browsing.filters),
+                    ) { isFiltering = true }
+                    RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
+                        isGrid = !isGrid
                     }
-                    FriendsProblem(friendActions, syncState)
-                    SyncNotice(syncState)
-                    collection?.let { cards ->
-                        SecondaryText(
-                            if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
-                            else stringResource(Res.string.copies, cards.sumOf { it.copies })
-                        )
-                    }
+                }
+                FriendsProblem(friendActions, syncState)
+                SyncNotice(syncState)
+                collection?.let { cards ->
+                    SecondaryText(
+                        if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
+                        else stringResource(Res.string.copies, cards.sumOf { it.copies })
+                    )
                 }
             }
             if (isGrid) {
@@ -217,18 +207,16 @@ private fun Cards(
                     )
                 }
             } else {
-                items(collection.orEmpty(), key = { it.card.number }, span = { GridItemSpan(maxLineSpan) }) { row ->
+                fullWidthItems(collection.orEmpty(), key = { it.card.number }) { row ->
                     val number = row.card.number
                     val isOpen = number in opened
-                    Column {
-                        OwnedCardRow(
-                            row,
-                            mazzo::enlarge,
-                            onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
-                            onClick = { opened = if (isOpen) opened - number else opened + number },
-                        )
-                        if (isOpen) OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
-                    }
+                    OwnedCardRow(
+                        row,
+                        mazzo::enlarge,
+                        onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
+                        onClick = { opened = if (isOpen) opened - number else opened + number },
+                    )
+                    if (isOpen) OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
                 }
             }
         }
