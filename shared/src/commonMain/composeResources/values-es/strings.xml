@@ -177,9 +177,13 @@
     <string name="friend_code">Código de otro jugador</string>
     <string name="find_player">Buscar jugador</string>
     <string name="nobody_with_code">Ningún otro jugador tiene este código. Puede que lo haya cambiado.</string>
+    <string name="own_code">Este es tu propio enlace. Envíaselo a otro jugador.</string>
+    <string name="already_friends">%1$s ya es tu Amigo</string>
+    <string name="already_asked">Ya enviaste una solicitud a %1$s. Tiene que aceptarla.</string>
     <string name="ask_title">¿Enviar una solicitud a %1$s?</string>
     <string name="ask_explained">Como Amigos, cada uno verá la Colección completa del otro y podrá registrar Intercambios que cambien las dos.</string>
     <string name="send_request">Enviar solicitud</string>
+    <string name="request_sent">Solicitud enviada. %1$s tiene que aceptarla.</string>
     <string name="requests_received">Solicitudes</string>
     <string name="requests_sent">Solicitudes enviadas</string>
     <string name="wants_to_be_friend">Quiere ser tu Amigo</string>

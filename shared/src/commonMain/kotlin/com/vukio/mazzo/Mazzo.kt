@@ -227,7 +227,10 @@ class Mazzo(
     suspend fun refreshFriends(): Boolean = updateFriends { friends(it) }
 
     /** Whose [code] it is, which the player may have written loosely. */
-    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(code)
+    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(code).also { found ->
+        // They accepted since the last time that the phone asked, so their Collection is not on it yet.
+        if (found is CodeOwner.AlreadyFriend && friendList.value.none { it.player == found.player.player }) scope.launch { refreshFriends() }
+    }
 
     /** Asks the player with that [code]. They become Friends at once if the other one had asked too. */
     suspend fun requestFriend(code: String): RequestResult =

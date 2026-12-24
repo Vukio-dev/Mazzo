@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,7 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -24,12 +32,17 @@ import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.accept
 import com.vukio.mazzo.resources.accept_explained
 import com.vukio.mazzo.resources.accept_title
+import com.vukio.mazzo.resources.account_expired_here
 import com.vukio.mazzo.resources.add_friend
 import com.vukio.mazzo.resources.add_friend_explained
+import com.vukio.mazzo.resources.already_asked
+import com.vukio.mazzo.resources.already_friends
 import com.vukio.mazzo.resources.ask_explained
 import com.vukio.mazzo.resources.ask_title
+import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_request
 import com.vukio.mazzo.resources.cards_you_still_need
+import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.find_player
 import com.vukio.mazzo.resources.friend_code
@@ -38,6 +51,8 @@ import com.vukio.mazzo.resources.friends_failed
 import com.vukio.mazzo.resources.friends_need_account
 import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
+import com.vukio.mazzo.resources.own_code
+import com.vukio.mazzo.resources.request_sent
 import com.vukio.mazzo.resources.requests_received
 import com.vukio.mazzo.resources.requests_sent
 import com.vukio.mazzo.resources.see_collection
@@ -52,7 +67,6 @@ import com.vukio.mazzo.resources.wants_to_be_friend
 import com.vukio.mazzo.resources.your_code
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -66,6 +80,9 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val needed by mazzo.neededFromFriends.collectAsState(emptyMap())
     val actions = rememberFriendActions(mazzo)
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
+    // Neither is for another account.
+    var code by rememberSaveable(account?.player) { mutableStateOf("") }
+    var finding by rememberSaveable(account?.player) { mutableStateOf<String?>(null) }
     val trades by mazzo.trades.collectAsState()
     val isShowingTrades = mazzo.navigation.collectAsState().value.isShowingTrades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
@@ -163,8 +180,9 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                     }
                 }
             }
-            // With a key, so that what the player typed stays when the rows above change, but not for another account.
-            item(key = "add ${player.player}") { MovingRow { AddFriend(mazzo, all.code) } }
+            item(key = "add") {
+                MovingRow { AddFriend(all.code, code, onCode = { code = it }, isFinding = finding != null, onFind = { finding = code }) }
+            }
         }
     }
     if (isChoosingFriend) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })
@@ -199,6 +217,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             }
         }
     }
+    // Outside the list, where the rows that a request adds could take it off the screen and close it.
+    finding?.let { looked -> CodeDialog(mazzo, looked, onClose = { finding = null }, onSent = { code = "" }) }
 }
 
 /** Runs what needs a connection and remembers whether the last one failed. */
@@ -261,64 +281,95 @@ fun PersonalCode(code: String) {
     }
 }
 
-/** The player's own code and a field for another one, whose player's name shows before asking. */
+/** The player's own code and a field for another one, which [onFind] looks up. */
 @Composable
-private fun AddFriend(mazzo: Mazzo, ownCode: String) {
-    val scope = rememberCoroutineScope()
-    var code by rememberSaveable { mutableStateOf("") }
-    var found by rememberSaveable { mutableStateOf<String?>(null) }
-    // The code of the player found, because the field can change meanwhile.
-    var foundCode by rememberSaveable { mutableStateOf("") }
-    var problem by remember { mutableStateOf<StringResource?>(null) }
-    var isBusy by remember { mutableStateOf(false) }
-
+private fun AddFriend(ownCode: String, code: String, onCode: (String) -> Unit, isFinding: Boolean, onFind: () -> Unit) {
     SectionTitle(stringResource(Res.string.add_friend))
     SecondaryText(stringResource(Res.string.add_friend_explained))
     PersonalCode(ownCode)
     MazzoTextField(
         code,
-        onText = {
-            code = it
-            problem = null
-        },
+        onText = onCode,
         label = stringResource(Res.string.friend_code),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
     )
-    MainButton(stringResource(Res.string.find_player), mainButtonPlace, isEnabled = code.isNotBlank() && !isBusy) {
+    MainButton(stringResource(Res.string.find_player), mainButtonPlace, isEnabled = code.isNotBlank() && !isFinding, onClick = onFind)
+}
+
+/**
+ * Looks up whose [code] it is and, once it knows, says it or asks what to do. It fits over any screen, and nothing is sent
+ * without an answer from the player.
+ */
+@Composable
+fun CodeDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent: () -> Unit = {}) {
+    val scope = rememberCoroutineScope()
+    val syncState by mazzo.syncState.collectAsState()
+    val friendList by mazzo.friendList.collectAsState()
+    var found by remember(code) { mutableStateOf<FoundPlayer?>(null) }
+    var isSent by rememberSaveable(code) { mutableStateOf(false) }
+    var isBusy by remember(code) { mutableStateOf(false) }
+    LaunchedEffect(code) { found = mazzo.findPlayer(code) }
+
+    fun ask(action: suspend () -> Unit) {
         isBusy = true
-        problem = null
-        val looked = code
         scope.launch {
-            when (val answer = mazzo.findPlayer(looked)) {
-                is FoundPlayer.Named -> {
-                    foundCode = looked
-                    found = answer.name
-                }
-                FoundPlayer.Nobody -> problem = Res.string.nobody_with_code
-                FoundPlayer.Unreachable -> problem = Res.string.friends_failed
-            }
+            action()
             isBusy = false
         }
     }
-    problem?.let { Problem(stringResource(it)) }
 
-    val name = found ?: return
-    Question(
-        title = stringResource(Res.string.ask_title, name),
-        text = stringResource(Res.string.ask_explained),
-        onCancel = { found = null },
-    ) {
-        DialogButton(stringResource(Res.string.send_request), isEnabled = !isBusy) {
-            isBusy = true
-            scope.launch {
-                when (mazzo.requestFriend(foundCode)) {
-                    RequestResult.Done -> code = ""
-                    RequestResult.Nobody -> problem = Res.string.nobody_with_code
-                    RequestResult.Failed -> problem = Res.string.friends_failed
-                }
-                found = null
-                isBusy = false
-            }
-        }
+    val owner = found ?: return
+    val question = when (owner) {
+        is CodeOwner.Stranger -> stringResource(Res.string.ask_title, owner.name)
+        is CodeOwner.HasAsked -> stringResource(Res.string.accept_title, owner.player.name)
+        else -> null
     }
+    val text = when (owner) {
+        is CodeOwner.Stranger -> stringResource(Res.string.ask_explained)
+        is CodeOwner.HasAsked -> stringResource(Res.string.accept_explained, owner.player.name)
+        is CodeOwner.AlreadyFriend -> stringResource(Res.string.already_friends, owner.player.name)
+        is CodeOwner.Asked -> stringResource(if (isSent) Res.string.request_sent else Res.string.already_asked, owner.player.name)
+        CodeOwner.Self -> stringResource(Res.string.own_code)
+        FoundPlayer.Nobody -> stringResource(Res.string.nobody_with_code)
+        FoundPlayer.Unreachable ->
+            stringResource(if (syncState == SyncState.Expired) Res.string.account_expired_here else Res.string.friends_failed)
+    }
+    // Only one, whose content changes, so that it never closes and opens again between a question and its answer.
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = question?.let { { Text(it) } },
+        text = { Text(text, Modifier.verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite }) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                when (owner) {
+                    is CodeOwner.Stranger -> DialogButton(stringResource(Res.string.send_request), isEnabled = !isBusy) {
+                        ask {
+                            val result = mazzo.requestFriend(code)
+                            if (result == RequestResult.Done) {
+                                isSent = true
+                                onSent()
+                            }
+                            // Asks again, because they are Friends already if the other one asked meanwhile.
+                            found = if (result == RequestResult.Failed) FoundPlayer.Unreachable else mazzo.findPlayer(code)
+                        }
+                    }
+                    is CodeOwner.HasAsked -> DialogButton(stringResource(Res.string.accept), isEnabled = !isBusy) {
+                        ask { if (mazzo.acceptRequest(owner.player)) onClose() else found = FoundPlayer.Unreachable }
+                    }
+                    // Until their Collection is on the phone there is nothing to see.
+                    is CodeOwner.AlreadyFriend -> friendList.find { it.player == owner.player.player }?.let { friend ->
+                        DialogButton(stringResource(Res.string.see_collection)) {
+                            onClose()
+                            mazzo.openFriend(friend)
+                        }
+                    }
+                    FoundPlayer.Unreachable -> if (syncState != SyncState.Expired) {
+                        DialogButton(stringResource(Res.string.try_again), isEnabled = !isBusy) { ask { found = mazzo.findPlayer(code) } }
+                    }
+                    is CodeOwner.Asked, CodeOwner.Self, FoundPlayer.Nobody -> {}
+                }
+                DialogButton(stringResource(if (question == null) Res.string.close else Res.string.cancel), onClick = onClose)
+            }
+        },
+    )
 }

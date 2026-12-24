@@ -112,7 +112,20 @@ class SimulatedServer {
 
         override suspend fun friends(player: String) = answer { friendsOf(player) }
 
-        override suspend fun findPlayer(player: String, code: String) = answer { find(player, code)?.let { players[it]?.name } }
+        override suspend fun findPlayer(player: String, code: String) = answer {
+            if (player(player).code == written(code)) return@answer CodeOwner.Self
+            find(player, code)?.let { id ->
+                val other = OtherPlayer(id, players.getValue(id).name!!)
+                val isSent = player to id in requests
+                val isReceived = id to player in requests
+                when {
+                    isSent && isReceived -> CodeOwner.AlreadyFriend(other)
+                    isSent -> CodeOwner.Asked(other)
+                    isReceived -> CodeOwner.HasAsked(other)
+                    else -> CodeOwner.Stranger(other.name)
+                }
+            }
+        }
 
         override suspend fun requestFriend(player: String, code: String) = answer {
             find(player, code)?.let {
@@ -157,9 +170,11 @@ class SimulatedServer {
         }
 
         /** Unlike the real one, it only takes the code as it is written, in any case. */
+        private fun written(code: String) = code.trim().uppercase()
+
         private fun find(player: String, code: String): String? {
             player(player)
-            return players.entries.find { (id, other) -> id != player && other.name != null && other.code == code.trim().uppercase() }?.key
+            return players.entries.find { (id, other) -> id != player && other.name != null && other.code == written(code) }?.key
         }
 
         private fun friendsOf(player: String): Friends {
