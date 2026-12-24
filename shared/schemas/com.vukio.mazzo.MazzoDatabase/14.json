@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 14,
-    "identityHash": "8e13c4015a17a1427f6f0db25ab4c578",
+    "identityHash": "90732e3f7631a5016cb5bb4f441ebfc1",
     "entities": [
       {
         "tableName": "owned",
@@ -401,7 +401,7 @@
       },
       {
         "tableName": "trades",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `friend` TEXT NOT NULL, `friendName` TEXT NOT NULL, `isMine` INTEGER NOT NULL, `date` INTEGER NOT NULL, `isSent` INTEGER NOT NULL, `state` TEXT NOT NULL DEFAULT 'Accepted', `undone` TEXT, `isRejected` INTEGER NOT NULL DEFAULT 0, `isUnseen` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `friend` TEXT NOT NULL, `friendName` TEXT NOT NULL, `isMine` INTEGER NOT NULL, `date` INTEGER NOT NULL, `isSent` INTEGER NOT NULL, `state` TEXT NOT NULL DEFAULT 'Accepted', `undone` TEXT, `isRejected` INTEGER NOT NULL DEFAULT 0, `isUnseen` INTEGER NOT NULL DEFAULT 0, `wasUnseen` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -461,6 +461,13 @@
           {
             "fieldPath": "isUnseen",
             "columnName": "isUnseen",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "wasUnseen",
+            "columnName": "wasUnseen",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -556,7 +563,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8e13c4015a17a1427f6f0db25ab4c578')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '90732e3f7631a5016cb5bb4f441ebfc1')"
     ]
   }
 }

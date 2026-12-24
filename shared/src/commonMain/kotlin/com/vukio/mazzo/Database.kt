@@ -175,6 +175,8 @@ data class SavedTrade(
     @ColumnInfo(defaultValue = "0") val isRejected: Boolean = false,
     /** Whether the Friend recorded it, answered it or did something about its undo, and the player has not opened the history since. */
     @ColumnInfo(defaultValue = "0") val isUnseen: Boolean = false,
+    /** Whether it was unseen already when the Friend asked to undo it, and so stays unseen if that request goes away. */
+    @ColumnInfo(defaultValue = "0") val wasUnseen: Boolean = false,
 )
 
 /** Copies that move in a [trade], of which the giver only had as many as [removed]. That is null until it is accepted. */
@@ -600,7 +602,7 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Query("SELECT id FROM trades WHERE NOT isSent AND NOT isRejected")
     fun unsentTrades(): Flow<List<String>>
 
-    @Query("UPDATE trades SET isUnseen = 0 WHERE isUnseen")
+    @Query("UPDATE trades SET isUnseen = 0, wasUnseen = 0 WHERE isUnseen")
     suspend fun seeTrades()
 
     /** Every Printing in some Trade. */
@@ -652,18 +654,25 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Transaction
     suspend fun saveDownloaded(trade: DownloadedTrade, isFirst: Boolean) {
         val before = readTrades().find { it.trade.id == trade.id }?.trade
+        val isSame = before?.state == trade.state && before.undo == trade.undo
+        // An answer to the player, or what they had not seen before a request to undo it, which may have been withdrawn.
+        val hasOlderNews = when {
+            before?.state != trade.state -> trade.isMine
+            before.undo == Undo.AskedByFriend -> before.wasUnseen
+            else -> before.isUnseen
+        }
         // What the Friend did. To do the rest, even on another phone, the player had to see it.
         val isNews = when (trade.undo) {
             Undo.AskedByFriend, Undo.Declined, Undo.ByPlayer -> true
             Undo.AskedByPlayer, Undo.ByFriend -> false
-            // Not if a request to undo it was withdrawn.
-            null -> if (trade.state == TradeState.Pending) !trade.isMine else trade.isMine && before?.state != TradeState.Accepted
+            null -> if (trade.state == TradeState.Pending) !trade.isMine else hasOlderNews
         }
-        val isSame = before?.state == trade.state && before.undo == trade.undo
         saveTrade(
             SavedTrade(
                 trade.id, trade.friend, trade.friendName, trade.isMine, trade.date, isSent = true, trade.state, trade.undo,
-                isRejected = before?.isRejected == true, isUnseen = if (isSame) before.isUnseen else isNews && !isFirst,
+                isRejected = before?.isRejected == true,
+                isUnseen = if (isSame) before.isUnseen else isNews && !isFirst,
+                wasUnseen = if (isSame) before.wasUnseen else trade.undo == Undo.AskedByFriend && hasOlderNews && !isFirst,
             )
         )
         saveTradeCopies(trade.copies.map { SavedTradeCopies(trade.id, it.isGiven, it.language, it.printing, it.quantity, it.removed) })

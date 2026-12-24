@@ -155,6 +155,55 @@ class FriendNewsTest {
     }
 
     @Test
+    fun newsNotSeenBeforeARequestToUndoOutlivesIt() = newsTest { ana, luis ->
+        becomeFriends(ana, luis)
+        ana.seeRequests()
+        for (isWithdrawn in listOf(true, false)) {
+            // Ana syncs after each step, or only after the last one of them.
+            for (syncsEach in listOf(true, false)) {
+                giveOne(ana)
+                open(luis)
+                luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer })
+                if (syncsEach) open(ana)
+                luis.act(luis.trades.value!!.first(), TradeAction.AskUndo)
+                open(ana)
+                assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
+
+                if (isWithdrawn) luis.act(luis.trades.value!!.first(), TradeAction.WithdrawUndo)
+                else luis.endFriendship(luis.friendList.value.single())
+                repeat(2) {
+                    open(ana)
+                    assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
+                }
+
+                ana.seeTrades()
+                open(ana)
+                assertEquals(FriendNews(), news(ana))
+                if (!isWithdrawn) {
+                    becomeFriends(ana, luis)
+                    ana.seeRequests()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aDeclinedUndoNotSeenOutlivesARequestOfTheFriend() = newsTest { ana, luis ->
+        haveATrade(ana, luis)
+        ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+        open(luis)
+        luis.act(luis.trades.value!!.single(), TradeAction.DeclineUndo)
+        open(ana)
+
+        luis.act(luis.trades.value!!.single(), TradeAction.AskUndo)
+        open(ana)
+        luis.act(luis.trades.value!!.single(), TradeAction.WithdrawUndo)
+        open(ana)
+
+        assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
+    }
+
+    @Test
     fun anUndoThatBothAskedForIsNewToWhoAskedFirst() = newsTest { ana, luis ->
         haveATrade(ana, luis)
         luis.act(luis.trades.value!!.single(), TradeAction.AskUndo)
