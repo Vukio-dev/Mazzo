@@ -119,6 +119,8 @@
     <string name="looking_for_cards">Buscando cartas que Mazzo aún no conoce…</string>
     <string name="no_deck_here">Aquí no hay ningún Mazo</string>
     <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces de oplaytcg.com.</string>
+    <string name="unreadable_link">Mazzo no puede leer este enlace</string>
+    <string name="unreadable_link_explained">Prueba a copiarlo otra vez.</string>
     <string name="unknown_cards">Mazzo no conoce %1$s</string>
     <string name="one_leader">Un Mazo tiene un solo Leader. Se queda fuera: %1$s</string>
     <string name="rename">Cambiar nombre</string>
@@ -172,6 +174,8 @@
     <string name="copy_list">Copiar lista</string>
     <string name="copy_list_explained">Para OPTCGSim o cualquier otro sitio</string>
     <string name="list_copied">Lista copiada. Si faltan cartas en OPTCGSim, puede que aún no tenga alguna</string>
+    <string name="open_in_oplaytcg">Abrir en oplaytcg.com</string>
+    <string name="open_in_oplaytcg_explained">Abre el navegador con el Mazo cargado</string>
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>

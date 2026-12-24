@@ -30,6 +30,9 @@ import com.vukio.mazzo.resources.no_deck_here_explained
 import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.one_leader
 import com.vukio.mazzo.resources.unknown_cards
+import com.vukio.mazzo.resources.unreadable_link
+import com.vukio.mazzo.resources.unreadable_link_explained
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Offers to create a Deck from the text that the player brought, over any screen, or says why it cannot. */
@@ -40,15 +43,19 @@ fun ImportDialog(mazzo: Mazzo) {
         DeckImport.LookingForCards -> Question(
             stringResource(Res.string.import_deck), stringResource(Res.string.looking_for_cards), onCancel = mazzo::closeImport,
         ) {}
-        DeckImport.NoDeck -> AlertDialog(
-            onDismissRequest = mazzo::closeImport,
-            title = { Text(stringResource(Res.string.no_deck_here)) },
-            text = { Text(stringResource(Res.string.no_deck_here_explained)) },
-            confirmButton = { DialogButton(stringResource(Res.string.close), onClick = mazzo::closeImport) },
-        )
+        DeckImport.NoDeck -> NothingDialog(Res.string.no_deck_here, Res.string.no_deck_here_explained, mazzo)
+        DeckImport.UnreadableLink -> NothingDialog(Res.string.unreadable_link, Res.string.unreadable_link_explained, mazzo)
         is DeckImport.Ready -> ReadyDialog(read, mazzo)
     }
 }
+
+@Composable
+private fun NothingDialog(title: StringResource, explanation: StringResource, mazzo: Mazzo) = AlertDialog(
+    onDismissRequest = mazzo::closeImport,
+    title = { Text(stringResource(title)) },
+    text = { Text(stringResource(explanation)) },
+    confirmButton = { DialogButton(stringResource(Res.string.close), onClick = mazzo::closeImport) },
+)
 
 @Composable
 private fun ReadyDialog(read: DeckImport.Ready, mazzo: Mazzo) {

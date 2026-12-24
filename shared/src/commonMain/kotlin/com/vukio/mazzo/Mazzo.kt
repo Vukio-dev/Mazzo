@@ -444,9 +444,9 @@ class Mazzo(
     fun importDeck(text: String) {
         closeImport()
         reading = scope.launch {
-            val quantities = readDeckList(text)
-            if (quantities.isEmpty()) {
-                _importing.value = DeckImport.NoDeck
+            val quantities = readDeck(text)
+            if (quantities.isNullOrEmpty()) {
+                _importing.value = if (quantities == null) DeckImport.UnreadableLink else DeckImport.NoDeck
                 return@launch
             }
             if (!latestCatalogue.newest().hasCards(quantities.keys)) {
