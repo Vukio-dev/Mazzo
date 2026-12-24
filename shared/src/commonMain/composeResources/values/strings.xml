@@ -24,8 +24,8 @@
     <string name="copies_of_this_version">Copies of this version</string>
     <string name="lower_to_split">Lower it to split them among versions</string>
     <string name="not_sure">I'm not sure: use the original</string>
-    <string name="one_less">One less</string>
-    <string name="one_more">One more</string>
+    <string name="one_less">One less: %1$s</string>
+    <string name="one_more">One more: %1$s</string>
     <string name="choose_versions_first">Choose the missing versions before adding</string>
     <string name="wrong_card">Wrong card</string>
     <string name="which_card">Which card is it?</string>

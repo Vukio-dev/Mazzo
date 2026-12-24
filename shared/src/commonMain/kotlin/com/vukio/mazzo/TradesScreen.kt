@@ -142,6 +142,7 @@ private fun DraftRow(copies: TradedCopies, isGiven: Boolean, mazzo: Mazzo, isInS
         else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
     }) {
         Stepper(
+            "${copies.card.name}, ${copies.printing.id}",
             copies.quantity,
             onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { copies.quantity > 0 },
             onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) },

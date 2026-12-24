@@ -483,6 +483,7 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
             below = { CardStates(row) },
         ) {
             Stepper(
+                "${row.card.name}, ${row.card.number}",
                 row.quantity,
                 onLess = { mazzo.takeFromDeck(deck, row.card) }.takeIf { row.quantity > 0 },
                 // Another tap would only put the same Leader again.

@@ -24,8 +24,8 @@
     <string name="copies_of_this_version">Copias de esta versión</string>
     <string name="lower_to_split">Redúcelas para repartirlas entre versiones</string>
     <string name="not_sure">No estoy seguro: usar la original</string>
-    <string name="one_less">Una menos</string>
-    <string name="one_more">Una más</string>
+    <string name="one_less">Una menos: %1$s</string>
+    <string name="one_more">Una más: %1$s</string>
     <string name="choose_versions_first">Elige las versiones que faltan antes de añadir</string>
     <string name="wrong_card">No es esta carta</string>
     <string name="which_card">¿Qué carta es?</string>

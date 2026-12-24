@@ -354,6 +354,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                     RowNumber("${copies.quantity}")
                 } else {
                     Stepper(
+                        "${row.card.name}, ${copies.printing.id}",
                         copies.quantity,
                         onLess = { mazzo.removeOne(copies) }.takeIf { copies.quantity > 0 },
                         onMore = { mazzo.addOne(copies) },

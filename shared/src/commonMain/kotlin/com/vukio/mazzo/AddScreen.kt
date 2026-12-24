@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -84,6 +85,7 @@ import com.vukio.mazzo.resources.choose_version
 import com.vukio.mazzo.resources.choose_versions_first
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.complete_playset
+import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.copies_of_this_version
 import com.vukio.mazzo.resources.discard
 import com.vukio.mazzo.resources.how_to_scan
@@ -377,7 +379,12 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
             }
         },
     ) {
-        Stepper(row.quantity, onLess = { mazzo.removeOne(row) }, onMore = { mazzo.addOne(row) })
+        Stepper(
+            "${row.card.name}, ${row.printing?.id ?: row.card.number}",
+            row.quantity,
+            onLess = { mazzo.removeOne(row) },
+            onMore = { mazzo.addOne(row) },
+        )
     }
 }
 
@@ -411,16 +418,19 @@ fun MainButton(text: String, modifier: Modifier = Modifier, isEnabled: Boolean, 
     }
 }
 
-/** A button is off when its action is null. */
+/** Changes how many there are of [name]. A button is off when its action is null. */
 @Composable
-fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
+fun Stepper(name: String, quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
+    val copies = stringResource(Res.string.copies, quantity)
+    // As a state of the buttons, screen readers say the new quantity after a tap.
+    val state = Modifier.semantics { stateDescription = copies }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ onLess?.invoke() }, enabled = onLess != null) {
-            Icon(MazzoIcons.Minus.outline, contentDescription = stringResource(Res.string.one_less))
+        IconButton({ onLess?.invoke() }, state, enabled = onLess != null) {
+            Icon(MazzoIcons.Minus.outline, contentDescription = stringResource(Res.string.one_less, name))
         }
         RowNumber("$quantity", Modifier.widthIn(min = 28.dp).wrapContentWidth())
-        IconButton({ onMore?.invoke() }, enabled = onMore != null) {
-            Icon(MazzoIcons.Plus.outline, contentDescription = stringResource(Res.string.one_more))
+        IconButton({ onMore?.invoke() }, state, enabled = onMore != null) {
+            Icon(MazzoIcons.Plus.outline, contentDescription = stringResource(Res.string.one_more, name))
         }
     }
 }
@@ -474,6 +484,7 @@ fun PrintingPicker(
                         details = stringResource(Res.string.lower_to_split),
                     ) {
                         Stepper(
+                            "${card.name}, ${card.number}",
                             copies,
                             onLess = { copies -= 1 }.takeIf { copies > 1 },
                             onMore = { copies += 1 }.takeIf { copies < quantity },
