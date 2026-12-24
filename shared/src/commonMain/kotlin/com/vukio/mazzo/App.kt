@@ -1,5 +1,9 @@
 package com.vukio.mazzo
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -53,6 +58,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.navigationevent.NavigationEventInfo
@@ -297,12 +303,30 @@ fun Modifier.overGridMargin() = layout { measurable, constraints ->
     layout(constraints.maxWidth, placeable.height) { placeable.place(-margin, 0) }
 }
 
-/** Something as wide as the screen in a grid of pictures. */
-fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
-    item(span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.overGridMargin()) { content() } }
+private val rowAppears = tween<Float>(150)
+private val rowMoves = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium, IntOffset.VisibilityThreshold)
 
-fun <T> LazyGridScope.fullWidthItems(items: List<T>, key: (T) -> Any, content: @Composable (T) -> Unit) =
-    items(items, key, span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.overGridMargin()) { content(it) } }
+/**
+ * A row, line below included, that moves to its new place when others come or go. It needs a key. It leaves at once, so
+ * that it never shows through what takes its place.
+ */
+@Composable
+fun LazyItemScope.MovingRow(content: @Composable () -> Unit) =
+    Column(Modifier.animateItem(rowAppears, rowMoves, fadeOutSpec = null)) { content() }
+
+/** Something as wide as the screen in a grid of pictures. With a [movingKey] it moves like a [MovingRow]. */
+fun LazyGridScope.fullWidth(movingKey: Any? = null, content: @Composable () -> Unit) =
+    item(movingKey, span = { GridItemSpan(maxLineSpan) }) {
+        val motion = if (movingKey == null) Modifier else Modifier.animateItem(rowAppears, rowMoves, fadeOutSpec = null)
+        Column(motion.overGridMargin()) { content() }
+    }
+
+/** With [isMoving], each one moves like a [MovingRow]. */
+fun <T> LazyGridScope.fullWidthItems(items: List<T>, key: (T) -> Any, isMoving: Boolean = false, content: @Composable (T) -> Unit) =
+    items(items, key, span = { GridItemSpan(maxLineSpan) }) {
+        val motion = if (isMoving) Modifier.animateItem(rowAppears, rowMoves, fadeOutSpec = null) else Modifier
+        Column(motion.overGridMargin()) { content(it) }
+    }
 
 @Composable
 fun RowNumber(text: String, modifier: Modifier = Modifier) {

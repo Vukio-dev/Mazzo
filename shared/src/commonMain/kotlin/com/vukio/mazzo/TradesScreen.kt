@@ -168,7 +168,7 @@ fun LazyListScope.tradeHistory(trades: List<Trade>?, mazzo: Mazzo, canRecord: Bo
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
     items(trades.orEmpty(), key = { "trade ${it.id}" }) { trade ->
-        Column {
+        MovingRow {
             SectionTitle(stringResource(Res.string.trade_with, trade.friendName))
             Column(Modifier.padding(horizontal = 20.dp)) {
                 val by = if (trade.isMine) stringResource(Res.string.recorded_by_you) else stringResource(Res.string.recorded_by, trade.friendName)

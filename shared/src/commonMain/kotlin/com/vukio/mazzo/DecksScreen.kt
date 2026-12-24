@@ -327,7 +327,7 @@ private fun LazyGridScope.missingCards(deck: Deck, prices: Map<String, Int?>, ma
 /** What to ask a Friend for, who may not have it any more if their Collection was downloaded long ago. */
 private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Mazzo) {
     val friend = toAsk.friend
-    fullWidth {
+    fullWidth(movingKey = "ask ${friend.player}") {
         val share = rememberShare()
         Column {
             SectionTitle(friend.name, MaterialTheme.colorScheme.secondary)
@@ -337,7 +337,7 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
             }
         }
     }
-    fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }) { asked ->
+    fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
         val card = asked.row.card
         MissingCard(asked.row, asked.copies.quantity, mazzo) {
             RowButton(stringResource(Res.string.got_it)) { mazzo.startTrade(asked.copies) }
@@ -351,7 +351,7 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
 
 private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, mazzo: Mazzo, onGotIt: (Card) -> Unit) {
     val total = deck.buyTotal(prices)
-    fullWidth {
+    fullWidth(movingKey = "buy") {
         val share = rememberShare()
         Column {
             SectionTitle(stringResource(Res.string.buy), MaterialTheme.colorScheme.tertiary)
@@ -361,7 +361,8 @@ private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, ma
             }
         }
     }
-    fullWidthItems(deck.toBuy, key = { it.card.number }) { row ->
+    // Its own key, so that no row flies here from the Deck when the player moves from Build to Get.
+    fullWidthItems(deck.toBuy, key = { "buy ${it.card.number}" }, isMoving = true) { row ->
         val number = row.card.number
         val price = if (total == null || number !in prices) null
         else prices[number]?.let { stringResource(Res.string.price_from, euros(it)) } ?: stringResource(Res.string.no_price)

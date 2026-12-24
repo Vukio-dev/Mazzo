@@ -123,41 +123,47 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             item { FriendsProblem(actions, syncState) }
             val all = friends
             if (all != null && all.received.isNotEmpty()) {
-                item { SectionTitle(stringResource(Res.string.requests_received)) }
+                item(key = "received") { MovingRow { SectionTitle(stringResource(Res.string.requests_received)) } }
                 items(all.received, key = { "received ${it.player}" }) { from ->
-                    CardRow(from.name, stringResource(Res.string.wants_to_be_friend), below = {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RowButton(stringResource(Res.string.accept)) { accepting = from.player }
-                            RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
-                        }
-                    }) {}
+                    MovingRow {
+                        CardRow(from.name, stringResource(Res.string.wants_to_be_friend), below = {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                RowButton(stringResource(Res.string.accept)) { accepting = from.player }
+                                RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
+                            }
+                        }) {}
+                    }
                 }
-                item { SectionTitle(stringResource(Res.string.friends)) }
+                item(key = "friends") { MovingRow { SectionTitle(stringResource(Res.string.friends)) } }
             }
             // Their Collection is on its way, or waits for a connection.
             val new = all?.friends.orEmpty().filter { friend -> friendList.none { it.player == friend.player } }
             if (all != null && new.isEmpty() && friendList.isEmpty()) item { SecondaryText(stringResource(Res.string.no_friends)) }
             items(friendList, key = { "friend ${it.player}" }) { friend ->
-                CardRow(
-                    friend.name,
-                    details = needed[friend.player]?.let { pluralStringResource(Res.plurals.cards_you_still_need, it, it) },
-                    onClickLabel = stringResource(Res.string.see_collection),
-                    onClick = { mazzo.openFriend(friend) },
-                ) {}
+                MovingRow {
+                    CardRow(
+                        friend.name,
+                        details = needed[friend.player]?.let { pluralStringResource(Res.plurals.cards_you_still_need, it, it) },
+                        onClickLabel = stringResource(Res.string.see_collection),
+                        onClick = { mazzo.openFriend(friend) },
+                    ) {}
+                }
             }
-            items(new, key = { "new ${it.player}" }) { CardRow(it.name, details = null) {} }
+            items(new, key = { "new ${it.player}" }) { MovingRow { CardRow(it.name, details = null) {} } }
             // The rest needs a connection.
             if (all == null) return@Page
             if (all.sent.isNotEmpty()) {
-                item { SectionTitle(stringResource(Res.string.requests_sent)) }
+                item(key = "sent") { MovingRow { SectionTitle(stringResource(Res.string.requests_sent)) } }
                 items(all.sent, key = { "sent ${it.player}" }) { to ->
-                    CardRow(to.name, stringResource(Res.string.waiting_for_answer)) {
-                        RowButton(stringResource(Res.string.cancel_request)) { actions.run { mazzo.cancelRequest(to) } }
+                    MovingRow {
+                        CardRow(to.name, stringResource(Res.string.waiting_for_answer)) {
+                            RowButton(stringResource(Res.string.cancel_request)) { actions.run { mazzo.cancelRequest(to) } }
+                        }
                     }
                 }
             }
             // With a key, so that what the player typed stays when the rows above change, but not for another account.
-            item(key = "add ${player.player}") { AddFriend(mazzo, all.code) }
+            item(key = "add ${player.player}") { MovingRow { AddFriend(mazzo, all.code) } }
         }
     }
     if (isChoosingFriend) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })

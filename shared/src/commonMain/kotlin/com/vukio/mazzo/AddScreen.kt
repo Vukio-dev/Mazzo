@@ -193,15 +193,17 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
             } else if (tray.isNotEmpty() && wrong == null) {
                 item { SectionTitle(stringResource(Res.string.tray)) }
                 items(tray, key = { it.key.toString() }) { row ->
-                    WaitingRow(
-                        row,
-                        mazzo,
-                        onChoose = { choosing = row.key },
-                        onWrong = {
-                            replacing = row.key
-                            searchFocus.requestFocus()
-                        },
-                    )
+                    MovingRow {
+                        WaitingRow(
+                            row,
+                            mazzo,
+                            onChoose = { choosing = row.key },
+                            onWrong = {
+                                replacing = row.key
+                                searchFocus.requestFocus()
+                            },
+                        )
+                    }
                 }
             }
         }
