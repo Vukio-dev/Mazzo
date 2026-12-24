@@ -48,6 +48,10 @@ _Avoid_: Inventory, library, binder
 Another player linked by a mutually accepted request. Friends can see each other's whole Collection. Either one can end the friendship alone.
 _Avoid_: Contact, follower
 
+**Avatar**:
+The generated face that identifies a player next to their name. It never changes, not even with the name, and nobody chooses theirs.
+_Avoid_: Photo, picture (what a Printing has), icon
+
 **Trade**:
 A handover of Copies between two Friends, in one or both directions, that has already happened in person and is recorded so both Collections reflect it.
 _Avoid_: Loan, sale, swap
