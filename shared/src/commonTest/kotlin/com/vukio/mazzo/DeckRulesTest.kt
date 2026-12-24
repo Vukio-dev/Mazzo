@@ -233,8 +233,10 @@ class DeckRulesTest {
         assertEquals(listOf("A-01", "A-02", "A-03", "A-04", "A-05"), found("a", withIllegal = true))
         assertEquals(emptyList(), found("blue"))
         assertEquals(listOf("OLD-2", "OLD-3", "OLD-4"), found("old"))
+        assertEquals(listOf("L-01"), found("l-0"))
         // Another Leader would take the place of this one, so neither its colours nor a pair with it matter.
-        assertEquals(listOf("L-01", "L-03"), found("l"))
+        assertEquals(listOf("L-01", "L-02", "L-03"), found("l-0", withIllegal = true))
+        assertEquals(emptyList(), mazzo.searchForDeck(deck, "l-03", withIllegal = true).first().single().problems)
         assertEquals(
             listOf("A-04 BannedPair A-03"),
             mazzo.searchForDeck(deck, "a 04", withIllegal = true).first().single().problems.map { it.asText() },

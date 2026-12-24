@@ -370,8 +370,8 @@ class Catalogue(
         deckCards.sortedBy { it.card }.mapNotNull { row -> cardsByNumber[row.card]?.let { it to row.quantity } }.toMap()
 
     /**
-     * The Cards that [query] finds, as they are in [deck], which is one of the [saved]. Once it has a Leader, those that
-     * would not be Legal in it are there only [withIllegal].
+     * The Cards that [query] finds, as they are in [deck], which is one of the [saved]. Once it has a Leader, the
+     * other Leaders and those that would not be Legal in it are there only [withIllegal].
      */
     internal fun searchForDeck(
         query: String,
@@ -388,7 +388,7 @@ class Catalogue(
         fun problems(card: Card, quantity: Int) = checker.problems(card, quantity, quantities.keys, open.deck.format, now)
         return search(query).map { it.card }.distinct()
             // With one Copy, so that a Card does not go when the player puts too many.
-            .filter { withIllegal || !hasLeader || problems(it, 1).isEmpty() }
+            .filter { withIllegal || !hasLeader || ((it.section != Section.Leader || it in quantities) && problems(it, 1).isEmpty()) }
             .map { deckCard(it, it.section, deck, saved, holdings, sources, problems(it, quantities[it] ?: 1)) }
     }
 

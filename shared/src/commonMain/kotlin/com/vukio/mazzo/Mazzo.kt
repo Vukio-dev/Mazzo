@@ -458,7 +458,7 @@ class Mazzo(
 
     /**
      * The Cards that match [query], as in [search], with what each one has in [deck] as it changes. Once the Deck has a
-     * Leader, those that would not be Legal in it are there only [withIllegal].
+     * Leader, the other Leaders and those that would not be Legal in it are there only [withIllegal].
      */
     fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
