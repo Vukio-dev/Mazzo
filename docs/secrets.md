@@ -20,6 +20,20 @@ These end up inside the app, so they are public by design. A local copy goes in 
 | `SUPABASE_URL` | Address of the Supabase project. The build also needs it, to download the Catalogue that ships in the app, and the app looks there for a newer one. |
 | `SUPABASE_PUBLISHABLE_KEY` | Identifies the app to Supabase. It only reaches what the access rules allow. The build writes it into the app. |
 | `GOOGLE_WEB_CLIENT_ID` | The app asks Google for a sign-in token meant for this client, and Supabase accepts it. The build writes it into the app. |
+| `FIREBASE_APP_ID` | Which app of the Firebase project this is. The build writes it into the app, as the next two. Without all three, the app has no notifications and the rest works. |
+| `FIREBASE_PROJECT_ID` | The Firebase project that sends the notifications. |
+| `FIREBASE_API_KEY` | Identifies the app to Firebase. It only works for the Firebase APIs that it is restricted to. |
+
+## Supabase secrets
+
+`npx supabase@3.8.0 secrets set --remote=<project> --env-file <file>` sets the first two from a file outside the repo, or the dashboard does, in the secrets of the Edge Functions. `server.md` explains how to set the other two.
+
+| Name | Where | What it is for |
+| --- | --- | --- |
+| `FIREBASE_SERVICE_ACCOUNT` | Edge Functions | The whole JSON key of a Google service account that only has the role "Firebase Cloud Messaging API Admin". Whoever has it can send notifications to every player. |
+| `PUSH_SECRET` | Edge Functions | Proves to the function `push` that the database is calling. Any long random value, such as the output of `openssl rand -hex 32`. |
+| `push_secret` | Vault | The same value, for the database to send it. |
+| `push_url` | Vault | The address of the function. It is not secret, but each project has its own. |
 
 ## Kept outside GitHub
 

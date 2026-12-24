@@ -10,6 +10,8 @@
   "storage": { "enabled": false },
   "edge_runtime": { "enabled": false },
   "analytics": { "enabled": false },
+  // Also read when the function is deployed. It checks a secret of its own, because the database has no account.
+  "functions": { "push": { "verify_jwt": false } },
   "auth": {
     "enabled": true,
     // The test players have a password, because they cannot sign in with Google.
