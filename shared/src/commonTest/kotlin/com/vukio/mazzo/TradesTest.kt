@@ -47,7 +47,6 @@ class TradesTest {
         for (phone in listOf(ana, luis)) {
             assertFalse(phone.trades.value!!.single().canBeUndone)
             phone.deleteTrade(phone.trades.value!!.single())
-            phone.undoTrade(phone.trades.value!!.single())
             assertEquals(1, history(phone).size)
         }
         assertEquals(listOf("OP01-016 x3"), collection(ana))
@@ -356,11 +355,12 @@ class TradesTest {
         syncAll(ana, luis)
         assertEquals(listOf(TradeState.Accepted), duplicates(luis).map { it.state })
 
-        // Not even before the undo is sent.
-        server.isReachable = false
-        luis.undoTrade(duplicates(luis).single())
-        assertEquals(emptyList(), duplicates(luis))
-        server.isReachable = true
+        // It counts until the undo is accepted.
+        val accepted = duplicates(luis).single()
+        luis.act(accepted, TradeAction.AskUndo)
+        assertEquals(1, duplicates(luis).size)
+        syncAll(ana)
+        ana.act(ana.trades.value!!.single { it.id == accepted.id }, TradeAction.AcceptUndo)
         syncAll(luis)
         assertEquals(emptyList(), duplicates(luis))
     }
@@ -536,8 +536,24 @@ class TradesTest {
     }
 
     @Test
-    fun eitherFriendCanUndoATrade() = tradeTest { ana, luis ->
-        for (who in listOf(ana, luis)) {
+    fun aRequestedUndoWaitsAndTheTradeKeepsCounting() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        now += 400.days
+        assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.AskUndo))
+        syncAll(ana)
+
+        assertEquals(listOf("OP01-016 x2"), collection(ana))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), collection(luis))
+        assertEquals(listOf("Luis 2026-12-23 by me, undo asked by them: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("Ana 2026-12-23 by them, undo asked by me: gave , got OP01-016 x1"), history(luis))
+        assertEquals(listOf(TradeAction.WithdrawUndo), actions(luis))
+        assertEquals(listOf(TradeAction.AcceptUndo, TradeAction.DeclineUndo), actions(ana))
+    }
+
+    @Test
+    fun acceptingAnUndoReversesItInBothCollections() = tradeTest { ana, luis ->
+        for ((asking, answering) in listOf(ana to luis, luis to ana)) {
             ana.startTrade(ana.friendList.value.single())
             give(ana, "OP01-016", 4)
             receive(ana, "OP01-025", 1)
@@ -546,58 +562,186 @@ class TradesTest {
             assertEquals(listOf("OP01-025 x1"), collection(ana))
             now += 400.days
 
-            who.undoTrade(who.trades.value!!.first())
-            syncAll(who, ana, luis)
+            undo(asking, answering)
 
             // Only the 3 that she had come back.
             assertEquals(listOf("OP01-016 x3"), collection(ana))
             assertEquals(listOf("OP01-025 x2"), collection(luis))
+            // An undo is final.
+            for (phone in listOf(ana, luis)) assertEquals(emptyList(), actions(phone))
         }
         val copies = "gave OP01-016 x4 of 3, got OP01-025 x1"
         assertEquals(
             listOf("Luis 2028-01-27 by me, undone by them: $copies", "Luis 2026-12-23 by me, undone by me: $copies"), history(ana),
         )
-        assertEquals(listOf(Undone.ByPlayer, Undone.ByFriend), luis.trades.value!!.map { it.undone })
+        assertEquals(listOf(Undo.ByPlayer, Undo.ByFriend), luis.trades.value!!.map { it.undo })
     }
 
     @Test
-    fun anOfflineUndoChangesTheCollectionAtOnceAndCountsOnce() = tradeTest { ana, luis ->
+    fun aDeclinedUndoChangesNothingAndCanBeAskedForAgain() = tradeTest { ana, luis ->
         giveOne(ana)
         accept(ana, luis)
-        server.isReachable = false
-        ana.undoTrade(ana.trades.value!!.single())
-        // A second tap does nothing more.
-        ana.undoTrade(ana.trades.value!!.single())
-        ana.sync()
+        ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+        syncAll(luis)
 
-        assertEquals(listOf("OP01-016 x3"), collection(ana))
-        assertEquals(listOf("Luis 2026-12-23 by me, undone but not sent: gave OP01-016 x1, got "), history(ana))
-        assertFalse(ana.trades.value!!.single().canBeUndone)
-        // It is not the way to take the undo back.
-        ana.deleteTrade(ana.trades.value!!.single())
-        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.DeclineUndo))
+        syncAll(ana)
 
-        server.isReachable = true
-        server.losesAnswers = true
-        ana.sync()
-        server.losesAnswers = false
-        syncAll(ana, luis)
+        assertEquals(listOf("Luis 2026-12-23 by me, undo declined: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("Ana 2026-12-23 by them: gave , got OP01-016 x1"), history(luis))
+        assertEquals(listOf("OP01-016 x2"), collection(ana))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), collection(luis))
+        for (phone in listOf(ana, luis)) assertEquals(listOf(TradeAction.AskUndo), actions(phone))
+
+        undo(ana, luis)
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        assertEquals(listOf("OP01-025 x2"), collection(luis))
+    }
+
+    @Test
+    fun aWithdrawnUndoChangesNothingAndCanBeAskedForAgain() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+        syncAll(luis)
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.WithdrawUndo))
+
+        // Before he knows.
+        assertEquals(AnswerResult.Changed, luis.act(luis.trades.value!!.single(), TradeAction.AcceptUndo))
+
+        for (phone in listOf(ana, luis)) {
+            assertNull(phone.trades.value!!.single().undo)
+            assertEquals(listOf(TradeAction.AskUndo), actions(phone))
+        }
+        assertEquals(listOf("OP01-016 x2"), collection(ana))
+        undo(luis, ana)
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+    }
+
+    @Test
+    fun aTradeThatBothAskToUndoIsUndoneAtOnce() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        luis.act(luis.trades.value!!.single(), TradeAction.AskUndo)
+
+        // Ana does not know that he did.
+        assertEquals(listOf(TradeAction.AskUndo), actions(ana))
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.AskUndo))
+        assertEquals(listOf("Luis 2026-12-23 by me, undone by them: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        syncAll(luis)
+
+        assertEquals(Undo.ByPlayer, luis.trades.value!!.single().undo)
+        assertEquals(listOf("OP01-025 x2"), collection(luis))
+    }
+
+    @Test
+    fun anAnswerThatArrivesBeforeTheWithdrawalWins() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        for (action in listOf(TradeAction.DeclineUndo, TradeAction.AcceptUndo)) {
+            ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+            syncAll(luis)
+            luis.act(luis.trades.value!!.single(), action)
+
+            assertEquals(AnswerResult.Changed, ana.act(ana.trades.value!!.single(), TradeAction.WithdrawUndo))
+
+            runCurrent()
+            assertEquals(if (action == TradeAction.AcceptUndo) Undo.ByPlayer else Undo.Declined, ana.trades.value!!.single().undo)
+        }
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+    }
+
+    @Test
+    fun theFirstOfTwoAnswersToAnUndoWins() = tradeTest { ana, luis ->
+        val database = testDatabase()
+        val other = signedIn(database, "Luis", server.device(), clock)
+        giveOne(ana)
+        accept(ana, luis)
+        for (first in listOf(TradeAction.DeclineUndo, TradeAction.AcceptUndo)) {
+            ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+            syncAll(luis, other)
+            val second = if (first == TradeAction.AcceptUndo) TradeAction.DeclineUndo else TradeAction.AcceptUndo
+
+            assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), first))
+            assertEquals(AnswerResult.Changed, other.act(other.trades.value!!.single(), second))
+
+            assertEquals(history(luis), history(other))
+            syncAll(ana)
+        }
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        assertEquals(listOf("OP01-025 x2"), collection(other))
+        database.close()
+    }
+
+    @Test
+    fun everythingAboutAnUndoNeedsAConnectionAndCanBeRepeated() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        val steps = listOf(
+            ana to TradeAction.AskUndo, luis to TradeAction.DeclineUndo, ana to TradeAction.AskUndo, ana to TradeAction.WithdrawUndo,
+            luis to TradeAction.AskUndo, ana to TradeAction.AcceptUndo,
+        )
+        for ((who, action) in steps) {
+            syncAll(who)
+            val before = history(who)
+            val trade = who.trades.value!!.single()
+            server.isReachable = false
+            assertEquals(AnswerResult.Failed, who.act(trade, action))
+            server.isReachable = true
+            syncAll(who)
+            assertEquals(before, history(who))
+
+            // It works, but they do not know.
+            server.whileAnsweringTrade = { error("The connection was lost") }
+            assertEquals(AnswerResult.Failed, who.act(trade, action))
+            server.whileAnsweringTrade = {}
+            assertEquals(AnswerResult.Done, who.act(trade, action))
+        }
+        syncAll(luis)
 
         assertEquals(listOf("OP01-016 x3"), collection(ana))
         assertEquals(listOf("OP01-025 x2"), collection(luis))
-        assertEquals(listOf("Luis 2026-12-23 by me, undone by me: gave OP01-016 x1, got "), history(ana))
-        assertFalse(ana.hasUnsyncedChanges.value)
+        assertEquals(Undo.ByPlayer, luis.trades.value!!.single().undo)
+    }
+
+    @Test
+    fun whatIsPendingIsSentBeforeAcceptingAnUndo() = tradeTest { ana, luis ->
+        for (action in listOf(TradeAction.AcceptUndo, TradeAction.AskUndo)) {
+            giveOne(ana)
+            accept(ana, luis)
+            // He passes it on, and gets another one offline.
+            removeOne(luis, "OP01-016")
+            ana.act(ana.trades.value!!.first(), TradeAction.AskUndo)
+            if (action == TradeAction.AcceptUndo) syncAll(luis)
+            server.isReachable = false
+            own(luis, "OP01-016" to 1)
+            server.isReachable = true
+            val trade = luis.trades.value!!.first()
+
+            // Without sending it, nothing is accepted.
+            server.whileAnswering = { error("The connection was lost") }
+            assertEquals(AnswerResult.Failed, luis.act(trade, action))
+            server.whileAnswering = {}
+            syncAll(ana)
+            assertEquals(listOf("OP01-016 x2"), collection(ana))
+
+            assertEquals(AnswerResult.Done, luis.act(trade, action))
+            syncAll(ana, luis)
+            assertEquals(listOf("OP01-016 x3"), collection(ana))
+            assertEquals(listOf("OP01-025 x2"), collection(luis))
+            assertEquals(listOf("OP01-025 x2"), server.collection("luis"))
+            now += 1.minutes
+        }
     }
 
     @Test
     fun theGiverGetsItBackEvenIfTheReceiverPassedItOn() = tradeTest { ana, luis ->
         giveOne(ana)
         accept(ana, luis)
-        luis.removeOne(luis.collection.value!!.flatMap { it.copiesByPrinting }.single { it.printing.id == "OP01-016" })
-        runCurrent()
+        removeOne(luis, "OP01-016")
 
-        luis.undoTrade(luis.trades.value!!.single())
-        syncAll(luis, ana)
+        undo(luis, ana)
 
         assertEquals(listOf("OP01-025 x2"), collection(luis))
         assertEquals(listOf("OP01-016 x3"), collection(ana))
@@ -610,114 +754,40 @@ class TradesTest {
         receive(ana, "OP01-016", 1)
         ana.recordTrade()
         accept(ana, luis)
-        server.isReachable = false
-        luis.undoTrade(luis.trades.value!!.single())
-        assertEquals(listOf("OP01-025 x2"), collection(luis))
 
-        server.isReachable = true
-        syncAll(luis, ana)
+        undo(luis, ana)
+
         assertEquals(listOf("OP01-025 x2"), collection(luis))
         assertEquals(listOf("OP01-016 x3"), collection(ana))
     }
 
     @Test
-    fun onlyTheFirstUndoCounts() = tradeTest { ana, luis ->
+    fun endingAFriendshipRemovesTheRequestToUndoAndTheTradeStays() = tradeTest { ana, luis ->
         giveOne(ana)
         accept(ana, luis)
-        server.isReachable = false
-        ana.undoTrade(ana.trades.value!!.single())
-        luis.undoTrade(luis.trades.value!!.single())
-        runCurrent()
-        server.isReachable = true
-        syncAll(luis, ana, luis)
-
-        assertEquals(listOf("OP01-016 x3"), collection(ana))
-        assertEquals(listOf("OP01-025 x2"), collection(luis))
-        assertEquals(listOf("Luis 2026-12-23 by me, undone by them: gave OP01-016 x1, got "), history(ana))
-        assertNull(rejection(ana))
-    }
-
-    @Test
-    fun anUndoMadeWhileTheFriendsArrivesCountsOnce() = tradeTest { ana, luis ->
-        giveOne(ana)
-        accept(ana, luis)
-        luis.undoTrade(luis.trades.value!!.single())
+        ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
         syncAll(luis)
-        server.whileAnswering = {
-            server.whileAnswering = {}
-            ana.undoTrade(ana.trades.value!!.single())
-            runCurrent()
-        }
-        syncAll(ana)
-        ana.sync()
+        val asked = luis.trades.value!!.single()
+        ana.endFriendship(ana.friendList.value.single())
 
-        assertEquals(listOf("OP01-016 x3"), collection(ana))
-        assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
-        assertFalse(ana.hasUnsyncedChanges.value)
-    }
-
-    @Test
-    fun anUndoWithAFormerFriendIsRejectedAndTheTradeStaysAsItWas() = tradeTest { ana, luis ->
-        ana.startTrade(ana.friendList.value.single())
-        give(ana, "OP01-016", 2)
-        receive(ana, "OP01-025", 2)
-        ana.recordTrade()
-        accept(ana, luis)
-        server.isReachable = false
-        ana.undoTrade(ana.trades.value!!.single())
-        own(ana, "OP01-040" to 1)
-        server.isReachable = true
-        luis.endFriendship(luis.friendList.value.single())
+        // Before he knows.
+        assertEquals(AnswerResult.Changed, luis.act(asked, TradeAction.AcceptUndo))
+        assertEquals(AnswerResult.Changed, luis.act(asked, TradeAction.AskUndo))
         syncAll(ana, luis)
 
-        val collection = listOf("OP01-016 x1", "OP01-025 x2", "OP01-040 x1")
-        assertEquals(collection, collection(ana))
-        assertEquals(collection, server.collection("ana"))
-        val copies = "gave OP01-016 x2, got OP01-025 x2"
-        assertEquals("Undo with Luis: $copies", rejection(ana))
-        assertEquals(listOf("Luis 2026-12-23 by me: $copies"), history(ana))
-        assertFalse(ana.hasUnsyncedChanges.value)
-        ana.closeRejection(ana.rejection.value!!)
-        assertNull(rejection(ana))
-        assertEquals(listOf("Luis 2026-12-23 by me: $copies"), history(ana))
+        assertEquals(listOf("Luis 2026-12-23 by me: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("Ana 2026-12-23 by them: gave , got OP01-016 x1"), history(luis))
+        for (phone in listOf(ana, luis)) assertEquals(emptyList(), actions(phone))
+        assertEquals(listOf("OP01-016 x2"), collection(ana))
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), collection(luis))
 
-        // Nor can it be asked again, until they are Friends again.
-        assertFalse(ana.trades.value!!.single().canBeUndone)
-        ana.undoTrade(ana.trades.value!!.single())
-        assertEquals(collection, collection(ana))
+        // Once they are Friends again they have to ask again.
         luis.requestFriend(ana.friends.value!!.code)
         ana.requestFriend(luis.friends.value!!.code)
         syncAll(ana, luis)
-        assertTrue(ana.trades.value!!.single().canBeUndone)
-        ana.undoTrade(ana.trades.value!!.single())
-        syncAll(ana, luis)
-        assertEquals(listOf("OP01-016 x3", "OP01-040 x1"), collection(ana))
-        assertEquals(listOf("OP01-025 x2"), collection(luis))
-    }
-
-    @Test
-    fun aRejectedUndoIsReversedToWhatTheServerHas() = tradeTest { ana, luis ->
-        giveOne(ana)
-        accept(ana, luis)
-        val database = testDatabase()
-        val other = signedIn(database, "Luis", server.device(), clock)
-        // He passes it on, and his other phone does not know it yet.
-        luis.removeOne(luis.collection.value!!.flatMap { it.copiesByPrinting }.single { it.printing.id == "OP01-016" })
-        runCurrent()
-        luis.sync()
-
-        server.whileAnswering = {
-            server.whileAnswering = {}
-            other.undoTrade(other.trades.value!!.single())
-            runCurrent()
-        }
-        other.sync()
-        ana.endFriendship(ana.friendList.value.single())
-        other.sync()
-
-        assertEquals("Undo with Ana: gave , got OP01-016 x1", rejection(other))
-        assertEquals(listOf("OP01-025 x2"), collection(other))
-        database.close()
+        assertEquals(listOf(TradeAction.AskUndo), actions(luis))
+        undo(ana, luis)
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
     }
 
     @Test
@@ -730,18 +800,14 @@ class TradesTest {
         luis.requestFriend(ana.friends.value!!.code)
         ana.requestFriend(luis.friends.value!!.code)
         syncAll(ana, luis, ana)
-        giveOne(ana)
-        accept(ana, luis)
         server.isReachable = false
-        ana.undoTrade(ana.trades.value!!.single())
-        runCurrent()
+        giveOne(ana)
         server.isReachable = true
-        luis.sync()
         luis.endFriendship(luis.friendList.value.single())
         syncAll(ana)
 
         val reopened = mazzo(databases[0], server = device, clock = clock)
-        assertEquals("Undo with Luis: gave OP01-016 x1, got ", rejection(reopened))
+        assertEquals("Trade with Luis: gave OP01-016 x1, got ", rejection(reopened))
         databases.forEach { it.close() }
     }
 
@@ -832,6 +898,25 @@ class TradesTest {
         syncAll(ana)
     }
 
+    /** One asks to undo the last Trade and the other one accepts, and both know it. */
+    private suspend fun TestScope.undo(asking: Mazzo, answering: Mazzo) {
+        assertEquals(AnswerResult.Done, asking.act(asking.trades.value!!.first(), TradeAction.AskUndo))
+        syncAll(answering)
+        assertEquals(AnswerResult.Done, answering.act(answering.trades.value!!.first(), TradeAction.AcceptUndo))
+        syncAll(asking)
+    }
+
+    /** What the player can do with the last Trade. */
+    private fun TestScope.actions(mazzo: Mazzo): List<TradeAction> {
+        runCurrent()
+        return TradeAction.entries.filter { mazzo.trades.value!!.first().allows(it) }
+    }
+
+    private fun TestScope.removeOne(mazzo: Mazzo, id: String) {
+        mazzo.removeOne(mazzo.collection.value!!.flatMap { it.copiesByPrinting }.single { it.printing.id == id })
+        runCurrent()
+    }
+
     /** What Luis is warned of when he is about to accept the Trade that waits for him. */
     private fun TestScope.duplicates(luis: Mazzo): List<Trade> {
         runCurrent()
@@ -857,25 +942,28 @@ class TradesTest {
     private fun TestScope.rejection(mazzo: Mazzo): String? {
         runCurrent()
         return mazzo.rejection.value?.let {
-            "${if (it.isSent) "Undo" else "Trade"} with ${it.friendName}: gave ${text(it.given)}, got ${text(it.received)}"
+            "Trade with ${it.friendName}: gave ${text(it.given)}, got ${text(it.received)}"
         }
     }
 
     private fun TestScope.history(mazzo: Mazzo): List<String> {
         runCurrent()
         return mazzo.trades.value!!.map {
-            val undone = when (it.undone) {
+            val undo = when (it.undo) {
                 null -> ""
-                Undone.NotSent -> ", undone but not sent"
-                Undone.ByPlayer -> ", undone by me"
-                Undone.ByFriend -> ", undone by them"
+                Undo.NotSent -> error("Only in older versions")
+                Undo.AskedByPlayer -> ", undo asked by me"
+                Undo.AskedByFriend -> ", undo asked by them"
+                Undo.Declined -> ", undo declined"
+                Undo.ByPlayer -> ", undone by me"
+                Undo.ByFriend -> ", undone by them"
             }
             val state = when {
                 !it.isSent -> ", not sent"
                 it.state == TradeState.Accepted -> ""
                 else -> ", ${it.state.name.lowercase()}"
             }
-            val by = (if (it.isMine) "by me" else "by them") + state + undone
+            val by = (if (it.isMine) "by me" else "by them") + state + undo
             "${it.friendName} ${Instant.fromEpochMilliseconds(it.date).toString().take(10)} $by: gave ${text(it.given)}, got ${text(it.received)}"
         }
     }

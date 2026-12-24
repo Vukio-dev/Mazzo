@@ -68,7 +68,7 @@ class UpdateTest {
 
         val trades = updated.trades.value!!
         assertEquals(listOf(TradeState.Accepted, TradeState.Accepted, TradeState.Pending), trades.map { it.state })
-        assertEquals(listOf(null, Undone.ByFriend, null), trades.map { it.undone })
+        assertEquals(listOf(null, Undo.ByFriend, null), trades.map { it.undo })
         assertEquals(listOf(1, 1, 1), trades.map { it.given.single().inCollection })
         assertEquals(FriendNews(), updated.friendNews.value)
         assertEquals(2, updated.collection.value!!.single().copiesByPrinting.single().quantity)

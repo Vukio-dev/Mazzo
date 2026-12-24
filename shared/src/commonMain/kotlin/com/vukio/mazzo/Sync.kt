@@ -35,9 +35,8 @@ interface Server {
 
     /**
      * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. Each of the
-     * [trades] waits for the Friend to accept it, or is rejected if they are not Friends. An undo, which is among the
-     * changes, can be rejected too. If [isJoining], these are all the Copies and Decks on a phone that is not part of the
-     * account yet, and an account with any of either refuses them.
+     * [trades] waits for the Friend to accept it, or is rejected if they are not Friends. If [isJoining], these are all the
+     * Copies and Decks on a phone that is not part of the account yet, and an account with any of either refuses them.
      *
      * Fails with [SessionExpired] if [player] is not the one signed in.
      */
@@ -61,6 +60,21 @@ interface Server {
      * in another state, unless it was removed before. Fails as [sync] does.
      */
     suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean
+
+    /**
+     * Asks the Friend to undo an accepted [trade], or undoes it if they had asked too. False if they are no longer Friends.
+     * Fails as [sync] does.
+     */
+    suspend fun requestUndo(player: String, trade: String): Boolean
+
+    /** Withdraws the request of the player to undo a [trade]. False if the Friend had answered it. Fails as [sync] does. */
+    suspend fun withdrawUndo(player: String, trade: String): Boolean
+
+    /**
+     * Accepts the Friend's request to undo a [trade], which changes both Collections, or declines it. False if it did not
+     * wait any more, unless it already had this answer. Fails as [sync] does.
+     */
+    suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean
 
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
@@ -109,7 +123,7 @@ data class Download(
     val trades: List<DownloadedTrade>,
     /** The ids of the Trades that the player does not see any more. */
     val removed: List<String>,
-    /** The ids of the Trades sent that were not recorded, and of those whose undo changed nothing. */
+    /** The ids of the Trades sent that were not recorded. */
     val rejected: List<String>,
 )
 
@@ -232,7 +246,8 @@ internal class Sync(
     /** Does the [action] on a [trade], and downloads what that changed. It needs a connection. */
     suspend fun act(trade: String, action: TradeAction): AnswerResult = syncing.withLock {
         val player = account.value?.player ?: return AnswerResult.Failed
-        if (action == TradeAction.Accept) {
+        // Asking to undo may accept too.
+        if (action == TradeAction.Accept || action == TradeAction.AcceptUndo || action == TradeAction.AskUndo) {
             // Otherwise a Copy added just before would arrive after the giver had stopped at 0, and count twice.
             exchange()
             if (state.value != SyncState.Synced) return AnswerResult.Failed
@@ -243,6 +258,10 @@ internal class Sync(
                 TradeAction.Decline -> server.answerTrade(player, trade, isAccepting = false)
                 TradeAction.Cancel -> server.removeTrade(player, trade, isDeclined = false)
                 TradeAction.Delete -> server.removeTrade(player, trade, isDeclined = true)
+                TradeAction.AskUndo -> server.requestUndo(player, trade)
+                TradeAction.WithdrawUndo -> server.withdrawUndo(player, trade)
+                TradeAction.AcceptUndo -> server.answerUndo(player, trade, isAccepting = true)
+                TradeAction.DeclineUndo -> server.answerUndo(player, trade, isAccepting = false)
             }
             exchange()
             if (isDone) AnswerResult.Done else AnswerResult.Changed

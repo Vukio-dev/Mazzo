@@ -72,7 +72,6 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     var answering by rememberSaveable { mutableStateOf<String?>(null) }
     var tradeAction by rememberSaveable { mutableStateOf(TradeAction.Accept) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    var undoing by rememberSaveable { mutableStateOf<String?>(null) }
     val news by mazzo.friendNews.collectAsState()
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
@@ -122,7 +121,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                         answering = trade.id
                         tradeAction = action
                     },
-                    onDelete = { deleting = it.id }, onUndo = { undoing = it.id },
+                    onDelete = { deleting = it.id },
                 )
                 return@Page
             }
@@ -184,16 +183,6 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 mazzo.deleteTrade(trade)
             },
             onCancel = { deleting = null },
-        )
-    }
-    trades?.find { it.id == undoing && it.canBeUndone }?.let { trade ->
-        UndoTradeQuestion(
-            trade.friendName,
-            onUndo = {
-                undoing = null
-                mazzo.undoTrade(trade)
-            },
-            onCancel = { undoing = null },
         )
     }
     friends?.received?.find { it.player == accepting }?.let { from ->

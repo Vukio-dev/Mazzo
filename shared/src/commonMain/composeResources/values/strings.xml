@@ -195,7 +195,7 @@
     <string name="see_collection">See Collection</string>
     <string name="end_friendship">End friendship</string>
     <string name="end_friendship_title">End your friendship with %1$s?</string>
-    <string name="end_friendship_explained">You will stop seeing each other's Collection. Trades that wait for an answer disappear for both. Becoming Friends again takes a new request.</string>
+    <string name="end_friendship_explained">You will stop seeing each other's Collection. Trades and requests to undo that wait for an answer disappear for both. Becoming Friends again takes a new request.</string>
     <string name="you_still_need">You still need</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">
@@ -237,7 +237,19 @@
     <string name="delete_trade_explained">It has not been sent yet, so your Friend will never see it.</string>
     <string name="delete_declined_explained">%1$s declined it, so neither Collection changed. You will not see it any more.</string>
     <string name="undo_trade_title">Undo this Trade?</string>
-    <string name="undo_trade_explained">What it changed is reversed in your Collection and in that of %1$s. An undo is final.</string>
+    <string name="ask_undo">Ask to undo</string>
+    <string name="ask_undo_explained">Nothing changes until %1$s accepts. Then what it changed is reversed in both Collections. An undo is final.</string>
+    <string name="ask_undo_changed">You are no longer Friends, so it cannot be undone.</string>
+    <string name="undo_waits_for">Waiting for %1$s to accept undoing it</string>
+    <string name="undo_asked_by">%1$s wants to undo it. Waiting for you to accept or decline</string>
+    <string name="accept_undo_explained">What it changed is reversed at once in your Collection and in that of %1$s. An undo is final.</string>
+    <string name="decline_undo_title">Decline to undo this Trade?</string>
+    <string name="decline_undo_explained">Neither Collection changes. %1$s will see that you declined and can ask again.</string>
+    <string name="undo_declined_by">%1$s declined to undo it</string>
+    <string name="withdraw_undo">Withdraw request</string>
+    <string name="withdraw_undo_title">Withdraw your request to undo?</string>
+    <string name="withdraw_undo_explained">The Trade stays accepted, and %1$s will not see the request any more.</string>
+    <string name="withdraw_undo_changed">Your Friend had just answered it, so the request was not withdrawn.</string>
     <string name="undone_by_you">Undone by you</string>
     <string name="undone_by">Undone by %1$s</string>
     <string name="trade_rejected_title">The Trade was not recorded</string>

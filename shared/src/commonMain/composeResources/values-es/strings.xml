@@ -195,7 +195,7 @@
     <string name="see_collection">Ver Colección</string>
     <string name="end_friendship">Terminar amistad</string>
     <string name="end_friendship_title">¿Terminar tu amistad con %1$s?</string>
-    <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Los Intercambios que esperan respuesta desaparecen para ambos. Para volver a ser Amigos hará falta otra solicitud.</string>
+    <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Los Intercambios y las peticiones de deshacer que esperan respuesta desaparecen para ambos. Para volver a ser Amigos hará falta otra solicitud.</string>
     <string name="you_still_need">Aún necesitas</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">
@@ -237,7 +237,19 @@
     <string name="delete_trade_explained">Aún no se ha enviado, así que tu Amigo nunca lo verá.</string>
     <string name="delete_declined_explained">%1$s lo rechazó, así que no cambió ninguna de las dos Colecciones. Dejarás de verlo.</string>
     <string name="undo_trade_title">¿Deshacer este Intercambio?</string>
-    <string name="undo_trade_explained">Se deshace lo que cambió en tu Colección y en la de %1$s. No se puede volver atrás.</string>
+    <string name="ask_undo">Pedir deshacerlo</string>
+    <string name="ask_undo_explained">Nada cambia hasta que %1$s acepte. Entonces se deshace lo que cambió en las dos Colecciones. No se puede volver atrás.</string>
+    <string name="ask_undo_changed">Ya no sois Amigos, así que no se puede deshacer.</string>
+    <string name="undo_waits_for">Esperando a que %1$s acepte deshacerlo</string>
+    <string name="undo_asked_by">%1$s quiere deshacerlo. Esperando a que lo aceptes o lo rechaces</string>
+    <string name="accept_undo_explained">Se deshace a la vez lo que cambió en tu Colección y en la de %1$s. No se puede volver atrás.</string>
+    <string name="decline_undo_title">¿Rechazar deshacer este Intercambio?</string>
+    <string name="decline_undo_explained">No cambia ninguna de las dos Colecciones. %1$s verá que lo has rechazado y podrá volver a pedirlo.</string>
+    <string name="undo_declined_by">%1$s no ha querido deshacerlo</string>
+    <string name="withdraw_undo">Retirar petición</string>
+    <string name="withdraw_undo_title">¿Retirar tu petición de deshacerlo?</string>
+    <string name="withdraw_undo_explained">El Intercambio sigue aceptado, y %1$s dejará de ver la petición.</string>
+    <string name="withdraw_undo_changed">Tu Amigo acababa de responder, así que no se ha retirado la petición.</string>
     <string name="undone_by_you">Deshecho por ti</string>
     <string name="undone_by">Deshecho por %1$s</string>
     <string name="trade_rejected_title">El Intercambio no se ha registrado</string>

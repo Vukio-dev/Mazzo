@@ -109,25 +109,61 @@ class FriendNewsTest {
     }
 
     @Test
-    fun anUndoIsNewToTheOtherFriendOnly() = newsTest { ana, luis ->
-        becomeFriends(ana, luis)
-        ana.seeRequests()
-        giveOne(ana)
-        open(luis)
-        luis.acceptTrade(luis.trades.value!!.single())
-        open(ana)
-        ana.seeTrades()
+    fun aRequestToUndoCountsUntilItIsAnsweredAndItsAnswerUntilItIsSeen() = newsTest { ana, luis ->
+        haveATrade(ana, luis)
+        for (action in listOf(TradeAction.DeclineUndo, TradeAction.AcceptUndo)) {
+            assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.AskUndo))
+            open(ana)
+            assertEquals(FriendNews(), news(luis))
+            assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
+            ana.seeTrades()
+            open(ana)
+            assertEquals(FriendNews(trades = 1), news(ana))
 
-        luis.undoTrade(luis.trades.value!!.single())
-        runCurrent()
-        open(luis)
-        open(ana)
-        assertEquals(FriendNews(), news(luis))
-        assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
+            assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), action))
+            open(luis)
+            assertEquals(FriendNews(), news(ana))
+            assertEquals(FriendNews(trades = 1, newTrades = 1), news(luis))
+            luis.seeTrades()
+            open(luis)
+            assertEquals(FriendNews(), news(luis))
+        }
+    }
 
-        ana.seeTrades()
+    @Test
+    fun aRequestToUndoThatGoesAwayIsNoNews() = newsTest { ana, luis ->
+        haveATrade(ana, luis)
+        for (isWithdrawn in listOf(true, false)) {
+            // Ana recorded it, so an accepted Trade is what would be new to her.
+            for ((asking, asked) in listOf(luis to ana, ana to luis)) {
+                asking.act(asking.trades.value!!.single(), TradeAction.AskUndo)
+                open(asked)
+                assertEquals(FriendNews(trades = 1, newTrades = 1), news(asked))
+
+                if (isWithdrawn) asking.act(asking.trades.value!!.single(), TradeAction.WithdrawUndo)
+                else asking.endFriendship(asking.friendList.value.single())
+                open(asking)
+                open(asked)
+                assertEquals(FriendNews(), news(asked))
+                assertEquals(FriendNews(), news(asking))
+                if (!isWithdrawn) {
+                    becomeFriends(ana, luis)
+                    ana.seeRequests()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun anUndoThatBothAskedForIsNewToWhoAskedFirst() = newsTest { ana, luis ->
+        haveATrade(ana, luis)
+        luis.act(luis.trades.value!!.single(), TradeAction.AskUndo)
+        ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
         open(ana)
+        open(luis)
+
         assertEquals(FriendNews(), news(ana))
+        assertEquals(FriendNews(trades = 1, newTrades = 1), news(luis))
     }
 
     @Test
@@ -226,6 +262,18 @@ class FriendNewsTest {
         luis.acceptRequest(luis.friends.value!!.received.single())
         open(ana)
         open(luis)
+    }
+
+    /** Ana gives one Copy to Luis, and neither has any news left. */
+    private suspend fun TestScope.haveATrade(ana: Mazzo, luis: Mazzo) {
+        becomeFriends(ana, luis)
+        ana.seeRequests()
+        giveOne(ana)
+        open(luis)
+        luis.acceptTrade(luis.trades.value!!.single())
+        open(ana)
+        ana.seeTrades()
+        runCurrent()
     }
 
     private suspend fun TestScope.giveOne(mazzo: Mazzo, isSent: Boolean = true) {

@@ -34,9 +34,17 @@ class SimulatedServer {
     ) {
         var state = TradeState.Pending
         var undoneBy: String? = null
+        var undoAskedBy: String? = null
+        var isUndoDeclined = false
 
         /** Gone for both. */
         var isRemoved = false
+
+        fun undoSeenBy(player: String) = when {
+            undoneBy != null -> if (undoneBy == player) Undo.ByPlayer else Undo.ByFriend
+            undoAskedBy == player -> if (isUndoDeclined) Undo.Declined else Undo.AskedByPlayer
+            else -> Undo.AskedByFriend.takeIf { undoAskedBy != null && !isUndoDeclined }
+        }
 
         fun isSeenBy(player: String) = !isRemoved && (player == recorder || state != TradeState.Declined)
     }
@@ -121,6 +129,15 @@ class SimulatedServer {
         override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean) =
             answer { remove(player, trade, isDeclined) }.also { whileAnsweringTrade() }
 
+        override suspend fun requestUndo(player: String, trade: String) =
+            answer { askUndo(player, trade) }.also { whileAnsweringTrade() }
+
+        override suspend fun withdrawUndo(player: String, trade: String) =
+            answer { stopAsking(player, trade) }.also { whileAnsweringTrade() }
+
+        override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean) =
+            answer { respondToUndo(player, trade, isAccepting) }.also { whileAnsweringTrade() }
+
         override suspend fun prices(cards: Set<String>) = answer {
             pricesAsked += cards
             prices.filterKeys { it in cards }
@@ -156,7 +173,9 @@ class SimulatedServer {
         override suspend fun endFriendship(player: String, friend: String) = answer {
             val both = setOf(player to friend, friend to player)
             if (requests.containsAll(both)) requests -= both
-            trades.values.filter { it.state == TradeState.Pending && (it.recorder to it.friend) in both }.forEach { remove(it) }
+            val between = trades.values.filter { (it.recorder to it.friend) in both }
+            between.filter { it.state == TradeState.Pending }.forEach { remove(it) }
+            between.filter { it.undoAskedBy != null && !it.isUndoDeclined }.forEach { setUndoRequest(it, null) }
             friendsOf(player)
         }
 
@@ -214,15 +233,7 @@ class SimulatedServer {
                         copies.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) },
                     )
                 }
-                val rejectedUndos = mutableSetOf<String>()
-                for (change in changes) {
-                    if (change.isUndo) {
-                        val trade = change.trade!!
-                        if (!undo(player, trade)) rejectedUndos += trade
-                    } else if (counted.add(change.id)) {
-                        move(change.identity, change.change)
-                    }
-                }
+                for (change in changes) if (counted.add(change.id)) move(change.identity, change.change)
                 for (new in newDecks) {
                     if (!counted.add(new.id)) continue
                     val before = decks[new.deck]
@@ -239,11 +250,10 @@ class SimulatedServer {
                         val isMine = trade.recorder == player
                         val other = if (isMine) trade.friend else trade.recorder
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
-                        val isUndoneByMe = trade.undoneBy?.let { it == player }
-                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.state, isUndoneByMe, trade.date, copies)
+                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies)
                     },
                     removed.map { it.key },
-                    rejected.map { it.id } + rejectedUndos,
+                    rejected.map { it.id },
                 )
             }
         }
@@ -258,7 +268,7 @@ class SimulatedServer {
             if (trade.state != TradeState.Pending) return trade.state == state
             if (isAccepting && !isFriend(player, trade.recorder)) return false
             trade.state = state
-            trade.versions = trade.versions.mapValues { (who) -> ++players.getValue(who).version }
+            raiseVersions(trade)
             if (!isAccepting) return true
             // What the recorder gives goes first, as in the real one.
             trade.copies = trade.copies.sortedByDescending { it.isGiven }.map { copies ->
@@ -283,25 +293,62 @@ class SimulatedServer {
 
         private fun remove(trade: RecordedTrade) {
             trade.isRemoved = true
+            raiseVersions(trade)
+        }
+
+        private fun raiseVersions(trade: RecordedTrade) {
             trade.versions = trade.versions.mapValues { (who) -> ++players.getValue(who).version }
         }
 
-        /** False if it is rejected. */
-        private fun undo(player: String, id: String): Boolean {
-            val trade = trades[id]?.takeIf { player in it.versions && it.state == TradeState.Accepted } ?: return false
-            if (trade.undoneBy != null) return true
-            val other = trade.versions.keys.single { it != player }
-            if (!isFriend(player, other)) return false
-            players.getValue(other).version++
-            trade.undoneBy = player
-            trade.versions = trade.versions.mapValues { (who) -> players.getValue(who).version }
+        private fun acceptedTrade(player: String, id: String): RecordedTrade? {
+            player(player)
+            return trades[id]?.takeIf { player in it.versions && !it.isRemoved && it.state == TradeState.Accepted }
+        }
+
+        /** False if they are not Friends, unless it was undone or asked for before. */
+        private fun askUndo(player: String, id: String): Boolean {
+            val trade = acceptedTrade(player, id) ?: return false
+            val isWaiting = trade.undoAskedBy != null && !trade.isUndoDeclined
+            if (trade.undoneBy != null || isWaiting && trade.undoAskedBy == player) return true
+            if (!isFriend(player, trade.versions.keys.single { it != player })) return false
+            if (isWaiting) undo(trade) else setUndoRequest(trade, player)
+            return true
+        }
+
+        /** False if the Friend had answered. */
+        private fun stopAsking(player: String, id: String): Boolean {
+            val trade = acceptedTrade(player, id) ?: return false
+            if (trade.undoneBy != null || trade.undoAskedBy == player && trade.isUndoDeclined) return false
+            if (trade.undoAskedBy == player) setUndoRequest(trade, null)
+            return true
+        }
+
+        /** False if it did not wait for this player any more, unless it had this answer. */
+        private fun respondToUndo(player: String, id: String, isAccepting: Boolean): Boolean {
+            val trade = acceptedTrade(player, id) ?: return false
+            if (trade.undoneBy != null) return isAccepting
+            if (trade.undoAskedBy == null || trade.undoAskedBy == player) return false
+            if (trade.isUndoDeclined) return !isAccepting
+            if (isAccepting) undo(trade) else setUndoRequest(trade, trade.undoAskedBy, isDeclined = true)
+            return true
+        }
+
+        private fun setUndoRequest(trade: RecordedTrade, player: String?, isDeclined: Boolean = false) {
+            trade.undoAskedBy = player
+            trade.isUndoDeclined = isDeclined
+            raiseVersions(trade)
+        }
+
+        private fun undo(trade: RecordedTrade) {
+            trade.undoneBy = trade.undoAskedBy
+            trade.undoAskedBy = null
+            raiseVersions(trade)
             for (who in trade.versions.keys) {
                 trade.copies.groupBy { PrintingId(it.language, it.printing) }.forEach { (printing, copies) ->
                     val change = copies.sumOf { if (it.isGiven == (who == trade.recorder)) it.removed!! else -it.quantity }
                     players.getValue(who).move(printing, change)
                 }
             }
-            return true
         }
 
         private fun player(id: String): Player {

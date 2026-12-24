@@ -39,9 +39,9 @@ data class Trade(
     val state: TradeState,
     val given: List<TradedCopies>,
     val received: List<TradedCopies>,
-    /** Null unless someone undid it. */
-    val undone: Undone?,
-    /** Only by a Friend, and once. */
+    /** Null unless someone asked to undo it, or undid it. */
+    val undo: Undo?,
+    /** Whether the player can ask to undo it. Only a Friend, and while nobody has. */
     val canBeUndone: Boolean,
 ) {
     /** Whether it is the player who has to accept or decline it. */
@@ -51,11 +51,14 @@ data class Trade(
         TradeAction.Accept, TradeAction.Decline -> waitsForPlayer
         TradeAction.Cancel -> state == TradeState.Pending && isMine
         TradeAction.Delete -> state == TradeState.Declined
+        TradeAction.AskUndo -> canBeUndone
+        TradeAction.WithdrawUndo -> undo == Undo.AskedByPlayer
+        TradeAction.AcceptUndo, TradeAction.DeclineUndo -> undo == Undo.AskedByFriend
     }
 
     /** Whether this and the [other] may be a single Trade that was recorded twice. */
     fun mayBeTheSameAs(other: Trade): Boolean =
-        id != other.id && friend == other.friend && state != TradeState.Declined && undone == null &&
+        id != other.id && friend == other.friend && state != TradeState.Declined && undo != Undo.ByPlayer && undo != Undo.ByFriend &&
             (date - other.date).milliseconds.absoluteValue < 3.days &&
             (given.sharesPrintingWith(other.given) || received.sharesPrintingWith(other.received))
 
@@ -64,7 +67,7 @@ data class Trade(
 }
 
 /** What the player can do with a Trade that both have, which needs a connection. */
-enum class TradeAction { Accept, Decline, Cancel, Delete }
+enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo }
 
 /** Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only its recorder's. */
 enum class TradeState { Pending, Accepted, Declined }
@@ -72,8 +75,11 @@ enum class TradeState { Pending, Accepted, Declined }
 /** How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. */
 enum class AnswerResult { Done, Changed, Failed }
 
-/** Who undid a Trade. With [NotSent] it was the player, and the Friend knows nothing of it yet. */
-enum class Undone { NotSent, ByPlayer, ByFriend }
+/**
+ * How the undo of an accepted Trade is, which keeps counting until it is [ByPlayer] or [ByFriend], whoever of them asked for
+ * it. With [Declined] the Friend declined what the player asked. [NotSent] is only from a version where undoing worked offline.
+ */
+enum class Undo { NotSent, AskedByPlayer, AskedByFriend, Declined, ByPlayer, ByFriend }
 
 /** What the player has put in a Trade so far: how many Copies of each Printing, by whether they give it. */
 internal data class TradeEntries(val friend: String, val quantities: Map<Pair<Boolean, PrintingId>, Int> = emptyMap()) {
@@ -101,8 +107,7 @@ data class DownloadedTrade(
     val friendName: String,
     val isMine: Boolean,
     val state: TradeState,
-    /** Null if nobody undid it. */
-    val isUndoneByMe: Boolean?,
+    val undo: Undo?,
     val date: Long,
     val copies: List<DownloadedTradeCopies>,
 )

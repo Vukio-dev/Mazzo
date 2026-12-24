@@ -260,7 +260,8 @@ class Mazzo(
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
-     * A Trade that the server rejected or, if it [Trade.isSent], whose undo it rejected: its Friend no longer is one.
+     * A Trade that the server rejected or, if it [Trade.isSent], whose undo it rejected to an older version: its Friend no
+     * longer is one.
      * Null if there is none, and the next one after [closeRejection].
      */
     val rejection: StateFlow<Trade?> =
@@ -329,8 +330,9 @@ class Mazzo(
     }
 
     /**
-     * Accepting a [trade] changes both Collections. Nothing else changes any: after declining, only the Friend still sees it,
-     * and after cancelling or deleting, nobody does. Outside the caller's scope, so that rotating the phone does not lose
+     * Accepting a [trade], or to undo it, changes both Collections. So does asking to undo it if the Friend had asked too.
+     * Nothing else changes any: after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
+     * nobody does. Outside the caller's scope, so that rotating the phone does not lose
      * the answer.
      */
     suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade.id, action) }.await()
@@ -338,11 +340,6 @@ class Mazzo(
     /** Deletes a Trade that was not sent yet. If it did reach the server, a sync brings it back. */
     fun deleteTrade(trade: Trade) {
         scope.launch { database.trades().deleteUnsent(trade.id) }
-    }
-
-    /** Reverses the whole [trade] in both Collections, with no time limit. The Friend's changes once this reaches the server. */
-    fun undoTrade(trade: Trade) {
-        scope.launch { database.trades().undo(trade.id) }
     }
 
     /** The player has seen that [trade], or its undo, was rejected. */

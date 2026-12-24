@@ -37,8 +37,12 @@ import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.accept
 import com.vukio.mazzo.resources.accept_trade_explained
 import com.vukio.mazzo.resources.accept_trade_title
+import com.vukio.mazzo.resources.accept_undo_explained
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.add_cards
+import com.vukio.mazzo.resources.ask_undo
+import com.vukio.mazzo.resources.ask_undo_changed
+import com.vukio.mazzo.resources.ask_undo_explained
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_trade
 import com.vukio.mazzo.resources.cancel_trade_changed
@@ -50,6 +54,8 @@ import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.decline_trade_explained
 import com.vukio.mazzo.resources.decline_trade_title
+import com.vukio.mazzo.resources.decline_undo_explained
+import com.vukio.mazzo.resources.decline_undo_title
 import com.vukio.mazzo.resources.declined_by
 import com.vukio.mazzo.resources.delete
 import com.vukio.mazzo.resources.delete_declined_explained
@@ -73,14 +79,19 @@ import com.vukio.mazzo.resources.trade_rejected_title
 import com.vukio.mazzo.resources.trade_waits_for
 import com.vukio.mazzo.resources.trade_waits_for_you
 import com.vukio.mazzo.resources.trade_with
-import com.vukio.mazzo.resources.undo
+import com.vukio.mazzo.resources.undo_asked_by
+import com.vukio.mazzo.resources.undo_declined_by
 import com.vukio.mazzo.resources.undo_rejected_explained
 import com.vukio.mazzo.resources.undo_rejected_title
-import com.vukio.mazzo.resources.undo_trade_explained
 import com.vukio.mazzo.resources.undo_trade_title
+import com.vukio.mazzo.resources.undo_waits_for
 import com.vukio.mazzo.resources.undone_by
 import com.vukio.mazzo.resources.undone_by_you
 import com.vukio.mazzo.resources.which_friend
+import com.vukio.mazzo.resources.withdraw_undo
+import com.vukio.mazzo.resources.withdraw_undo_changed
+import com.vukio.mazzo.resources.withdraw_undo_explained
+import com.vukio.mazzo.resources.withdraw_undo_title
 import com.vukio.mazzo.resources.you_gave
 import com.vukio.mazzo.resources.you_give
 import com.vukio.mazzo.resources.you_got
@@ -184,7 +195,6 @@ fun LazyListScope.tradeHistory(
     onRecord: () -> Unit,
     onAct: (Trade, TradeAction) -> Unit,
     onDelete: (Trade) -> Unit,
-    onUndo: (Trade) -> Unit,
 ) {
     item {
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
@@ -211,11 +221,24 @@ fun LazyListScope.tradeHistory(
                     StateText(MazzoIcons.Info, stringResource(Res.string.declined_by, trade.friendName))
                     RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.Delete) }
                 }
-                trade.undone?.let {
-                    val undoer = if (it == Undone.ByFriend) stringResource(Res.string.undone_by, trade.friendName) else stringResource(Res.string.undone_by_you)
-                    StateText(MazzoIcons.Info, if (it == Undone.NotSent) "$undoer · ${stringResource(Res.string.not_sent)}" else undoer)
+                when (trade.undo) {
+                    null -> {}
+                    Undo.AskedByPlayer -> {
+                        StateText(MazzoIcons.Info, stringResource(Res.string.undo_waits_for, trade.friendName))
+                        RowButton(stringResource(Res.string.withdraw_undo)) { onAct(trade, TradeAction.WithdrawUndo) }
+                    }
+                    Undo.AskedByFriend -> {
+                        StateText(MazzoIcons.Info, stringResource(Res.string.undo_asked_by, trade.friendName))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.AcceptUndo) }
+                            RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.DeclineUndo) }
+                        }
+                    }
+                    Undo.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.undo_declined_by, trade.friendName))
+                    Undo.ByPlayer, Undo.NotSent -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
+                    Undo.ByFriend -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by, trade.friendName))
                 }
-                if (trade.canBeUndone) RowButton(stringResource(Res.string.undo)) { onUndo(trade) }
+                if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
             }
             HistorySide(stringResource(Res.string.you_gave), trade.given, mazzo)
             HistorySide(stringResource(Res.string.you_got), trade.received, mazzo)
@@ -269,7 +292,13 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
             onDismissRequest = { hasChanged = false },
             title = { Text(stringResource(Res.string.trade_changed_title)) },
             text = {
-                Text(stringResource(if (action == TradeAction.Cancel) Res.string.cancel_trade_changed else Res.string.trade_changed_explained))
+                val explanation = when (action) {
+                    TradeAction.Cancel -> Res.string.cancel_trade_changed
+                    TradeAction.AskUndo -> Res.string.ask_undo_changed
+                    TradeAction.WithdrawUndo -> Res.string.withdraw_undo_changed
+                    else -> Res.string.trade_changed_explained
+                }
+                Text(stringResource(explanation))
             },
             confirmButton = { DialogButton(stringResource(Res.string.close)) { hasChanged = false } },
         )
@@ -281,6 +310,10 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
         TradeAction.Decline -> Triple(Res.string.decline_trade_title, Res.string.decline_trade_explained, Res.string.decline)
         TradeAction.Cancel -> Triple(Res.string.cancel_trade_title, Res.string.cancel_trade_explained, Res.string.cancel_trade)
         TradeAction.Delete -> Triple(Res.string.delete_trade_title, Res.string.delete_declined_explained, Res.string.delete)
+        TradeAction.AskUndo -> Triple(Res.string.undo_trade_title, Res.string.ask_undo_explained, Res.string.ask_undo)
+        TradeAction.WithdrawUndo -> Triple(Res.string.withdraw_undo_title, Res.string.withdraw_undo_explained, Res.string.withdraw_undo)
+        TradeAction.AcceptUndo -> Triple(Res.string.undo_trade_title, Res.string.accept_undo_explained, Res.string.accept)
+        TradeAction.DeclineUndo -> Triple(Res.string.decline_undo_title, Res.string.decline_undo_explained, Res.string.decline)
     }
     val trades by mazzo.trades.collectAsState()
     val duplicates = if (action == TradeAction.Accept) trades.orEmpty().filter { it.mayBeTheSameAs(trade) } else emptyList()
@@ -327,17 +360,6 @@ fun DeleteTradeQuestion(onDelete: () -> Unit, onCancel: () -> Unit) {
         onCancel = onCancel,
     ) {
         DialogButton(stringResource(Res.string.delete), isDestructive = true, onClick = onDelete)
-    }
-}
-
-@Composable
-fun UndoTradeQuestion(friendName: String, onUndo: () -> Unit, onCancel: () -> Unit) {
-    Question(
-        title = stringResource(Res.string.undo_trade_title),
-        text = stringResource(Res.string.undo_trade_explained, friendName),
-        onCancel = onCancel,
-    ) {
-        DialogButton(stringResource(Res.string.undo), isDestructive = true, onClick = onUndo)
     }
 }
 

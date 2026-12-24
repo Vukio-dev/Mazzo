@@ -265,8 +265,8 @@ class Catalogue(
             }
             Trade(
                 trade.id, trade.friend, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
-                trade.state, side(isGiven = true), side(isGiven = false), trade.undone,
-                canBeUndone = trade.state == TradeState.Accepted && trade.undone == null && trade.friend in names,
+                trade.state, side(isGiven = true), side(isGiven = false), trade.undo,
+                canBeUndone = trade.state == TradeState.Accepted && (trade.undo == null || trade.undo == Undo.Declined) && trade.friend in names,
             )
         }
     }
