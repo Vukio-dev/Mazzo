@@ -161,6 +161,10 @@
     <string name="cardmarket_step_paste">Pega y confirma.</string>
     <string name="cardmarket_step_compare">Tu lista debería mostrar %1$d Wants - %2$d Cartas. Si muestra menos, compárala con la de Mazzo y añade a mano lo que falte.</string>
     <string name="cardmarket_step_language">Opcional: los precios de Mazzo son de cartas en inglés. Para ver solo esas, marca la casilla de encima de la lista, toca el lápiz y elige el idioma.</string>
+    <string name="export">Exportar</string>
+    <string name="copy_list">Copiar lista</string>
+    <string name="copy_list_explained">Para OPTCGSim o cualquier otro sitio</string>
+    <string name="list_copied">Lista copiada. Si faltan cartas en OPTCGSim, puede que aún no tenga alguna</string>
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>

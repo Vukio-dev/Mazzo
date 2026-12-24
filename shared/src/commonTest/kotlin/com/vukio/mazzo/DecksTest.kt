@@ -160,6 +160,21 @@ class DecksTest {
         assertEquals("3 Wants - 6 Cards", "${bought.toBuy.size} Wants - ${bought.copiesToBuy} Cards")
     }
 
+    @Test
+    fun aDeckIsCopiedWithItsLeaderFirstEvenIfItIsNotLegal() = mazzoTest { mazzo ->
+        own(mazzo, "OP01-016" to 1)
+        val deck = create(mazzo, "Zoro")
+        // Unfinished, over the limit and of another colour.
+        put(mazzo, deck, "OP01-016" to 5, "OP01-025" to 2, "OP01-075" to 1)
+        assertEquals("5xOP01-016\n2xOP01-025\n1xOP01-075", decks(mazzo).single().list)
+
+        put(mazzo, deck, "OP03-022" to 1)
+        mazzo.takeFromDeck(deck, decks(mazzo).single().main.last().card)
+
+        // Whatever the player owns, and not what they just took out.
+        assertEquals("1xOP03-022\n5xOP01-016\n2xOP01-025", decks(mazzo).single().list)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aCardLeavesTheShoppingListOnceItsCopiesAreInTheCollection() = mazzoTest { mazzo ->
