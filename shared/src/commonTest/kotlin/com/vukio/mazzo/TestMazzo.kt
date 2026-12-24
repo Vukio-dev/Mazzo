@@ -125,3 +125,7 @@ const val testCatalogue =
       ]
     }
     """
+
+suspend fun Mazzo.acceptTrade(trade: Trade) = act(trade, TradeAction.Accept)
+
+suspend fun Mazzo.declineTrade(trade: Trade) = act(trade, TradeAction.Decline)

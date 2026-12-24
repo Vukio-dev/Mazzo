@@ -174,15 +174,116 @@ class TradesTest {
     }
 
     @Test
-    fun aTradeCannotBeAcceptedAfterTheFriendship() = tradeTest { ana, luis ->
+    fun aCancelledTradeDisappearsForBothOnAllTheirPhones() = tradeTest { ana, luis ->
+        val databases = List(2) { testDatabase() }
+        val others = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device(), clock) }
+        giveOne(ana)
+        val unsent = ana.trades.value!!.single()
+        assertFalse(unsent.allows(TradeAction.Cancel))
+        syncAll(ana, luis, *others.toTypedArray())
+        assertFalse(luis.trades.value!!.single().allows(TradeAction.Cancel))
+        val trade = ana.trades.value!!.single()
+        assertTrue(trade.allows(TradeAction.Cancel))
+
+        assertEquals(AnswerResult.Done, ana.act(trade, TradeAction.Cancel))
+        assertEquals(emptyList(), history(ana))
+        // Who still sees it is told that it is gone.
+        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single()))
+        syncAll(*others.toTypedArray())
+
+        for (phone in others + luis) assertEquals(emptyList(), history(phone))
+        assertEquals(0, luis.friendNews.value.badge)
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        assertEquals(listOf("OP01-025 x2"), collection(luis))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun anAnswerThatArrivesBeforeTheCancellationWins() = tradeTest { ana, luis ->
+        for (isAccepting in listOf(true, false)) {
+            giveOne(ana)
+            syncAll(ana, luis)
+            val trade = ana.trades.value!!.single { it.state == TradeState.Pending }
+            val waiting = luis.trades.value!!.single { it.waitsForPlayer }
+            if (isAccepting) luis.acceptTrade(waiting) else luis.declineTrade(waiting)
+
+            assertEquals(AnswerResult.Changed, ana.act(trade, TradeAction.Cancel))
+
+            // And she sees at once how it ended.
+            val state = if (isAccepting) TradeState.Accepted else TradeState.Declined
+            runCurrent()
+            assertEquals(state, ana.trades.value!!.single { it.id == trade.id }.state)
+            assertEquals(listOf("OP01-016 x2"), collection(ana))
+        }
+    }
+
+    @Test
+    fun aDeclinedTradeCanBeDeletedFromAllThePhonesOfItsRecorder() = tradeTest { ana, luis ->
+        val database = testDatabase()
+        val other = signedIn(database, "Ana", server.device(), clock)
         giveOne(ana)
         syncAll(ana, luis)
+        luis.declineTrade(luis.trades.value!!.single())
+        syncAll(ana, other)
+        assertEquals(1, history(other).size)
+        val trade = ana.trades.value!!.single()
+        assertFalse(trade.allows(TradeAction.Cancel))
+        assertTrue(trade.allows(TradeAction.Delete))
+
+        assertEquals(AnswerResult.Done, ana.act(trade, TradeAction.Delete))
+        assertEquals(emptyList(), history(ana))
+        syncAll(other)
+
+        assertEquals(emptyList(), history(other))
+        database.close()
+    }
+
+    @Test
+    fun cancellingAndDeletingNeedAConnectionAndCanBeRepeated() = tradeTest { ana, luis ->
+        for (action in listOf(TradeAction.Cancel, TradeAction.Delete)) {
+            giveOne(ana)
+            syncAll(ana, luis)
+            if (action == TradeAction.Delete) luis.declineTrade(luis.trades.value!!.single())
+            syncAll(ana)
+            val trade = ana.trades.value!!.single()
+
+            server.isReachable = false
+            assertEquals(AnswerResult.Failed, ana.act(trade, action))
+            server.isReachable = true
+            syncAll(ana)
+            assertEquals(1, history(ana).size)
+
+            // It works, but she does not know.
+            server.whileAnsweringTrade = { error("The connection was lost") }
+            assertEquals(AnswerResult.Failed, ana.act(trade, action))
+            server.whileAnsweringTrade = {}
+            assertEquals(AnswerResult.Done, ana.act(trade, action))
+            assertEquals(emptyList(), history(ana))
+            syncAll(luis)
+        }
+    }
+
+    @Test
+    fun endingAFriendshipRemovesOnlyItsPendingTrades() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        giveOne(ana)
+        syncAll(ana, luis)
+        luis.startTrade(luis.friendList.value.single())
+        give(luis, "OP01-025", 1)
+        luis.recordTrade()
+        syncAll(luis, ana)
+        assertEquals(3, history(ana).size)
         ana.endFriendship(ana.friendList.value.single())
 
-        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single()))
+        // Before he knows.
+        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
+        syncAll(ana, luis)
 
-        assertEquals(listOf("OP01-025 x2"), collection(luis))
-        assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
+        assertEquals(listOf("Luis 2026-12-23 by me: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("Ana 2026-12-23 by them: gave , got OP01-016 x1"), history(luis))
+        assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+        assertNull(rejection(ana))
     }
 
     @Test

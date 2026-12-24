@@ -44,12 +44,21 @@ data class Trade(
 ) {
     /** Whether it is the player who has to accept or decline it. */
     val waitsForPlayer = state == TradeState.Pending && !isMine
+
+    fun allows(action: TradeAction) = isSent && when (action) {
+        TradeAction.Accept, TradeAction.Decline -> waitsForPlayer
+        TradeAction.Cancel -> state == TradeState.Pending && isMine
+        TradeAction.Delete -> state == TradeState.Declined
+    }
 }
+
+/** What the player can do with a Trade that both have, which needs a connection. */
+enum class TradeAction { Accept, Decline, Cancel, Delete }
 
 /** Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only its recorder's. */
 enum class TradeState { Pending, Accepted, Declined }
 
-/** How answering a Trade went. With [Changed] it did not wait for an answer any more. */
+/** How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. */
 enum class AnswerResult { Done, Changed, Failed }
 
 /** Who undid a Trade. With [NotSent] it was the player, and the Friend knows nothing of it yet. */

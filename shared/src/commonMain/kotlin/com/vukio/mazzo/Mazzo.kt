@@ -243,7 +243,10 @@ class Mazzo(
 
     suspend fun cancelRequest(to: OtherPlayer): Boolean = updateFriends { cancelRequest(it, to.player) }
 
-    /** Takes effect on the server at once, and the sync that follows removes the Collection of [friend]. They are not told. */
+    /**
+     * Takes effect on the server at once, and the sync that follows removes the Collection of [friend] and the Trades with
+     * them that waited for an answer. They are not told.
+     */
     suspend fun endFriendship(friend: Friend): Boolean = updateFriends { endFriendship(it, friend.player) }
 
     /** Gives the player another code. The old one stops working, and nothing else changes. */
@@ -325,15 +328,12 @@ class Mazzo(
         }
     }
 
-    /** Accepts the whole [trade] that a Friend recorded, which changes both Collections. */
-    suspend fun acceptTrade(trade: Trade): AnswerResult = answerTrade(trade, isAccepting = true)
-
-    /** Nothing changes, and only the Friend still sees the [trade]. */
-    suspend fun declineTrade(trade: Trade): AnswerResult = answerTrade(trade, isAccepting = false)
-
-    /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
-    private suspend fun answerTrade(trade: Trade, isAccepting: Boolean) =
-        scope.async { sync.answerTrade(trade.id, isAccepting) }.await()
+    /**
+     * Accepting a [trade] changes both Collections. Nothing else changes any: after declining, only the Friend still sees it,
+     * and after cancelling or deleting, nobody does. Outside the caller's scope, so that rotating the phone does not lose
+     * the answer.
+     */
+    suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade.id, action) }.await()
 
     /** Deletes a Trade that was not sent yet. If it did reach the server, a sync brings it back. */
     fun deleteTrade(trade: Trade) {

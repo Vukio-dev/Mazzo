@@ -234,10 +234,16 @@ fun JoinDialog(mazzo: Mazzo) {
 /** A dialog with its [answers] one above the other, because they are long, and a way out. */
 @Composable
 fun Question(title: String, text: String, onCancel: () -> Unit, answers: @Composable () -> Unit) =
-    Question(title, onCancel, content = { Text(text, Modifier.verticalScroll(rememberScrollState())) }, answers)
+    Question(title, onCancel, content = { Text(text, Modifier.verticalScroll(rememberScrollState())) }, answers = answers)
 
 @Composable
-fun Question(title: String, onCancel: () -> Unit, content: @Composable () -> Unit, answers: @Composable () -> Unit) {
+fun Question(
+    title: String,
+    onCancel: () -> Unit,
+    content: @Composable () -> Unit,
+    cancelText: String = stringResource(Res.string.cancel),
+    answers: @Composable () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(title) },
@@ -245,7 +251,7 @@ fun Question(title: String, onCancel: () -> Unit, content: @Composable () -> Uni
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 answers()
-                DialogButton(stringResource(Res.string.cancel), onClick = onCancel)
+                DialogButton(cancelText, onClick = onCancel)
             }
         },
     )

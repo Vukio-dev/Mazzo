@@ -56,6 +56,12 @@ interface Server {
      */
     suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean
 
+    /**
+     * Removes for both a [trade] that the player recorded: a pending one, or a declined one if [isDeclined]. False if it was
+     * in another state, unless it was removed before. Fails as [sync] does.
+     */
+    suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean
+
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
 
@@ -223,16 +229,21 @@ internal class Sync(
         }
     }
 
-    /** Accepts or declines a Trade that waits for the player, and downloads what that changed. It needs a connection. */
-    suspend fun answerTrade(trade: String, isAccepting: Boolean): AnswerResult = syncing.withLock {
+    /** Does the [action] on a [trade], and downloads what that changed. It needs a connection. */
+    suspend fun act(trade: String, action: TradeAction): AnswerResult = syncing.withLock {
         val player = account.value?.player ?: return AnswerResult.Failed
-        if (isAccepting) {
+        if (action == TradeAction.Accept) {
             // Otherwise a Copy added just before would arrive after the giver had stopped at 0, and count twice.
             exchange()
             if (state.value != SyncState.Synced) return AnswerResult.Failed
         }
         try {
-            val isDone = server.answerTrade(player, trade, isAccepting)
+            val isDone = when (action) {
+                TradeAction.Accept -> server.answerTrade(player, trade, isAccepting = true)
+                TradeAction.Decline -> server.answerTrade(player, trade, isAccepting = false)
+                TradeAction.Cancel -> server.removeTrade(player, trade, isDeclined = false)
+                TradeAction.Delete -> server.removeTrade(player, trade, isDeclined = true)
+            }
             exchange()
             if (isDone) AnswerResult.Done else AnswerResult.Changed
         } catch (e: CancellationException) {

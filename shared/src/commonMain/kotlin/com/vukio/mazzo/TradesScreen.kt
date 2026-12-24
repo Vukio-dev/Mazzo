@@ -38,6 +38,11 @@ import com.vukio.mazzo.resources.accept_trade_explained
 import com.vukio.mazzo.resources.accept_trade_title
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.add_cards
+import com.vukio.mazzo.resources.cancel
+import com.vukio.mazzo.resources.cancel_trade
+import com.vukio.mazzo.resources.cancel_trade_changed
+import com.vukio.mazzo.resources.cancel_trade_explained
+import com.vukio.mazzo.resources.cancel_trade_title
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.collection_had
 import com.vukio.mazzo.resources.copies
@@ -46,6 +51,7 @@ import com.vukio.mazzo.resources.decline_trade_explained
 import com.vukio.mazzo.resources.decline_trade_title
 import com.vukio.mazzo.resources.declined_by
 import com.vukio.mazzo.resources.delete
+import com.vukio.mazzo.resources.delete_declined_explained
 import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.done
@@ -174,7 +180,7 @@ fun LazyListScope.tradeHistory(
     mazzo: Mazzo,
     canRecord: Boolean,
     onRecord: () -> Unit,
-    onAnswer: (Trade, isAccepting: Boolean) -> Unit,
+    onAct: (Trade, TradeAction) -> Unit,
     onDelete: (Trade) -> Unit,
     onUndo: (Trade) -> Unit,
 ) {
@@ -194,13 +200,15 @@ fun LazyListScope.tradeHistory(
                 } else if (trade.waitsForPlayer) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for_you))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RowButton(stringResource(Res.string.accept)) { onAnswer(trade, true) }
-                        RowButton(stringResource(Res.string.decline)) { onAnswer(trade, false) }
+                        RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.Accept) }
+                        RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.Decline) }
                     }
                 } else if (trade.state == TradeState.Pending) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for, trade.friendName))
+                    RowButton(stringResource(Res.string.cancel_trade)) { onAct(trade, TradeAction.Cancel) }
                 } else if (trade.state == TradeState.Declined) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.declined_by, trade.friendName))
+                    RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.Delete) }
                 }
                 trade.undone?.let {
                     val undoer = if (it == Undone.ByFriend) stringResource(Res.string.undone_by, trade.friendName) else stringResource(Res.string.undone_by_you)
@@ -241,44 +249,52 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
     }
 }
 
-/** Asks before accepting or declining a [trade], unless it is null, and says it if the answer did not work. */
+/** Asks before the [action] on a [trade], unless it is null, and says it if it did not work. */
 @Composable
-fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, isAccepting: Boolean, onClose: () -> Unit) {
+fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClose: () -> Unit) {
     // Here and not in the question, which goes as soon as the Trade changes.
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
-    var hasFailed by remember(trade?.id, isAccepting) { mutableStateOf(false) }
+    var hasFailed by remember(trade?.id, action) { mutableStateOf(false) }
     var hasChanged by remember { mutableStateOf(false) }
     if (hasChanged) {
         AlertDialog(
             onDismissRequest = { hasChanged = false },
             title = { Text(stringResource(Res.string.trade_changed_title)) },
-            text = { Text(stringResource(Res.string.trade_changed_explained)) },
+            text = {
+                Text(stringResource(if (action == TradeAction.Cancel) Res.string.cancel_trade_changed else Res.string.trade_changed_explained))
+            },
             confirmButton = { DialogButton(stringResource(Res.string.close)) { hasChanged = false } },
         )
     }
     if (trade == null) return
     val syncState by mazzo.syncState.collectAsState()
+    val (title, explanation, answer) = when (action) {
+        TradeAction.Accept -> Triple(Res.string.accept_trade_title, Res.string.accept_trade_explained, Res.string.accept)
+        TradeAction.Decline -> Triple(Res.string.decline_trade_title, Res.string.decline_trade_explained, Res.string.decline)
+        TradeAction.Cancel -> Triple(Res.string.cancel_trade_title, Res.string.cancel_trade_explained, Res.string.cancel_trade)
+        TradeAction.Delete -> Triple(Res.string.delete_trade_title, Res.string.delete_declined_explained, Res.string.delete)
+    }
     Question(
-        title = stringResource(if (isAccepting) Res.string.accept_trade_title else Res.string.decline_trade_title),
+        title = stringResource(title),
         onCancel = onClose,
+        // Next to "Cancel Trade", "Cancel" would not say which of them it is.
+        cancelText = stringResource(if (action == TradeAction.Cancel) Res.string.close else Res.string.cancel),
         content = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (hasFailed) {
                     Problem(stringResource(if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.trade_needs_connection))
                 }
-                val explanation = if (isAccepting) Res.string.accept_trade_explained else Res.string.decline_trade_explained
                 Text(stringResource(explanation, trade.friendName))
                 DialogSides(trade)
             }
         },
     ) {
-        val text = stringResource(if (isAccepting) Res.string.accept else Res.string.decline)
-        DialogButton(text, isEnabled = !isBusy, isDestructive = !isAccepting) {
+        DialogButton(stringResource(answer), isEnabled = !isBusy, isDestructive = action != TradeAction.Accept) {
             isBusy = true
             hasFailed = false
             scope.launch {
-                val result = if (isAccepting) mazzo.acceptTrade(trade) else mazzo.declineTrade(trade)
+                val result = mazzo.act(trade, action)
                 isBusy = false
                 hasFailed = result == AnswerResult.Failed
                 hasChanged = result == AnswerResult.Changed

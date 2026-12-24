@@ -195,7 +195,7 @@
     <string name="see_collection">See Collection</string>
     <string name="end_friendship">End friendship</string>
     <string name="end_friendship_title">End your friendship with %1$s?</string>
-    <string name="end_friendship_explained">You will stop seeing each other's Collection. Becoming Friends again takes a new request.</string>
+    <string name="end_friendship_explained">You will stop seeing each other's Collection. Trades that wait for an answer disappear for both. Becoming Friends again takes a new request.</string>
     <string name="you_still_need">You still need</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">
@@ -225,11 +225,16 @@
     <string name="accept_trade_explained">It changes your Collection and that of %1$s at once.</string>
     <string name="decline_trade_title">Decline this Trade?</string>
     <string name="decline_trade_explained">Neither Collection changes. You will not see it any more, and %1$s will see it as declined.</string>
-    <string name="trade_needs_connection">Answering a Trade needs a connection. Check yours and try again.</string>
+    <string name="trade_needs_connection">This needs a connection. Check yours and try again.</string>
     <string name="trade_changed_title">The Trade changed</string>
     <string name="trade_changed_explained">It was not waiting for your answer any more, so this one changed nothing.</string>
+    <string name="cancel_trade">Cancel Trade</string>
+    <string name="cancel_trade_title">Cancel this Trade?</string>
+    <string name="cancel_trade_explained">Neither Collection changes. Neither you nor %1$s will see it any more.</string>
+    <string name="cancel_trade_changed">Your Friend had just answered it, so it was not cancelled.</string>
     <string name="delete_trade_title">Delete this Trade?</string>
     <string name="delete_trade_explained">It has not been sent yet, so your Friend will never see it.</string>
+    <string name="delete_declined_explained">%1$s declined it, so neither Collection changed. You will not see it any more.</string>
     <string name="undo_trade_title">Undo this Trade?</string>
     <string name="undo_trade_explained">What it changed is reversed in your Collection and in that of %1$s. An undo is final.</string>
     <string name="undone_by_you">Undone by you</string>
