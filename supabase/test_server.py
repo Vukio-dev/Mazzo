@@ -114,6 +114,15 @@ class Player:
     def decline(self, sent):
         return self.answer(sent, False)
 
+    def remove(self, sent, declined):
+        """Whether the Trade is gone."""
+        status, body = self.call("remove_trade", trade=sent["id"], declined=declined)
+        assert status == 200, body
+        return body
+
+    def cancel(self, sent):
+        return self.remove(sent, False)
+
     def trades(self):
         return self.sync()["trades"]
 
@@ -683,14 +692,123 @@ class TradesTest(TradesCase):
         self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
         self.assertEqual([], eve.trades())
 
-    def test_a_trade_cannot_be_accepted_after_the_friendship(self):
+    def test_cancelling_removes_a_pending_trade_for_both(self):
         sent = trade(self.luis, gives={"OP01-016": 1})
         self.record(sent)
+        ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
+
+        self.assertTrue(self.ana.cancel(sent))
+        # The first one may not have been confirmed.
+        self.assertTrue(self.ana.cancel(sent))
+
+        for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
+            self.assertEqual(([], [sent["id"]]), (answer["trades"], answer["removed"]))
+        self.assertFalse(self.luis.accept(sent))
+        self.assertFalse(self.luis.decline(sent))
+        # Nor does a late retry bring it back.
+        self.record(sent)
+        self.assert_states([], [])
+        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+
+    def test_a_declined_trade_can_be_deleted(self):
+        sent = trade(self.luis, gives={"OP01-016": 1})
+        self.record(sent)
+        self.assertFalse(self.ana.remove(sent, True))
+        self.luis.decline(sent)
+        ana = self.ana.sync()["version"]
+
+        # Someone who cancels it has to know that it was declined.
+        self.assertFalse(self.ana.cancel(sent))
+        self.assert_states(["Declined"], [])
+        self.assertTrue(self.ana.remove(sent, True))
+        self.assertTrue(self.ana.remove(sent, True))
+
+        self.assertEqual([sent["id"]], self.ana.sync(since=ana)["removed"])
+        self.assert_states([], [])
+
+    def test_an_accepted_trade_cannot_be_removed(self):
+        sent = trade(self.luis, gives={"OP01-016": 1})
+        self.apply(sent)
+
+        for declined in (False, True):
+            self.assertFalse(self.ana.remove(sent, declined))
+
+        self.assert_states(["Accepted"], ["Accepted"])
+        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
+
+    def test_nobody_but_the_recorder_can_remove_it(self):
+        waiting, declined = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
+        self.record(waiting, declined)
+        self.luis.decline(declined)
+        eve = named_player("Eve")
+        make_friends(eve, self.ana)
+
+        for who in (self.luis, eve):
+            self.assertFalse(who.cancel(waiting))
+            self.assertFalse(who.remove(declined, True))
+        self.assertFalse(self.ana.cancel({"id": str(uuid.uuid4())}))
+
+        self.assertCountEqual(["Pending", "Declined"], [row["state"] for row in self.ana.trades()])
+
+    def test_an_answer_and_a_cancellation_at_the_same_time_leave_only_one(self):
+        for accepting in (True, False) * 5:
+            self.setUp()
+            sent = trade(self.luis, gives={"OP01-016": 1})
+            self.record(sent)
+
+            with ThreadPoolExecutor(2) as pool:
+                cancelled = pool.submit(self.ana.cancel, sent)
+                answered = pool.submit(self.luis.answer, sent, accepting)
+
+            self.assertNotEqual(cancelled.result(), answered.result())
+            if cancelled.result():
+                self.assert_states([], [])
+            elif accepting:
+                self.assert_states(["Accepted"], ["Accepted"])
+            else:
+                self.assert_states(["Declined"], [])
+            self.assertEqual(2 if answered.result() and accepting else 3, self.ana.collection()["OP01-016"])
+
+    def test_ending_a_friendship_removes_only_its_pending_trades(self):
+        eva = named_player("Eva")
+        make_friends(self.ana, eva)
+        waiting, accepted, declined = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(3))
+        with_eva = trade(eva, gives={"OP01-016": 1})
+        self.record(waiting, accepted, declined, with_eva)
+        from_luis = trade(self.ana, gives={"OP01-025": 1})
+        self.luis.sync(trades=[from_luis])
+        self.luis.accept(accepted)
+        self.luis.decline(declined)
+        ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
+
         self.ana.call("end_friendship", friend=self.luis.id)
 
-        self.assertFalse(self.luis.accept(sent))
+        for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
+            self.assertCountEqual([waiting["id"], from_luis["id"]], answer["removed"])
+        self.assertCountEqual(["Accepted", "Declined", "Pending"], [row["state"] for row in self.ana.trades()])
+        self.assertEqual(["Accepted"], [row["state"] for row in self.luis.trades()])
+        self.assertEqual(["Pending"], [row["state"] for row in eva.trades()])
+        self.assertFalse(self.luis.accept(waiting))
+        # Not even once they are Friends again.
+        make_friends(self.ana, self.luis)
+        self.assertFalse(self.luis.accept(waiting))
+        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
 
-        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+    def test_nothing_is_left_waiting_when_the_friendship_ends_at_the_same_time(self):
+        for _ in range(5):
+            self.setUp()
+            sent, late = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
+            self.record(sent)
+
+            with ThreadPoolExecutor(3) as pool:
+                ended = pool.submit(self.luis.call, "end_friendship", friend=self.ana.id)
+                accepted = pool.submit(self.luis.accept, sent)
+                recorded = pool.submit(self.ana.sync, trades=[late])
+
+            self.assertEqual(200, ended.result()[0])
+            recorded.result()
+            states = ["Accepted"] if accepted.result() else []
+            self.assert_states(states, states)
 
     def test_a_retry_is_recorded_once_and_is_never_rejected(self):
         sent = trade(self.luis, gives={"OP01-016": 1})
@@ -1093,6 +1211,7 @@ class AccessTest(unittest.TestCase):
             "sync_collection": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False},
             "sync_account": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
             "answer_trade": {"trade": str(uuid.uuid4()), "accepting": True},
+            "remove_trade": {"trade": str(uuid.uuid4()), "declined": False},
             "change_name": {"new_name": "Eve"},
             "get_friends": {},
             "get_friend_collections": {"versions": {}},
@@ -1111,6 +1230,11 @@ class AccessTest(unittest.TestCase):
     def test_nobody_can_make_codes(self):
         for player in self.others.values():
             self.assertIn(player.call("new_code")[0], (401, 403))
+
+    def test_nobody_can_change_the_state_of_a_trade_directly(self):
+        for player in self.others.values():
+            status, _ = player.call("set_trade_state", trade=str(uuid.uuid4()), new_state="Accepted")
+            self.assertIn(status, (401, 403))
 
     def test_nobody_can_change_a_collection_directly(self):
         for player in self.others.values():

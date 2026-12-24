@@ -1,7 +1,8 @@
 -- A Trade changes both Collections only once the other Friend accepts it. Those recorded before were applied, and so are those
--- of an export from before this, which lacks the column. An undone one stays as accepted, with who undid it.
+-- of an export from before this, which lacks the column. An undone one stays as accepted, with who undid it. A removed one is
+-- gone for both, and its row stays so that every phone learns it and a late retry does not record it again.
 alter table public.trades
-    add column state text not null default 'Accepted' check (state in ('Pending', 'Accepted', 'Declined'));
+    add column state text not null default 'Accepted' check (state in ('Pending', 'Accepted', 'Declined', 'Removed'));
 
 -- Null until the Trade is accepted.
 alter table public.trade_copies alter column removed drop not null;
@@ -179,17 +180,34 @@ begin
                 )
             )), '[]')
             from public.trades as t
-            where (t.recorder = me and t.recorder_version > since)
-                or (t.friend = me and t.friend_version > since and t.state <> 'Declined')
+            where (t.recorder = me and t.recorder_version > since and t.state <> 'Removed')
+                or (t.friend = me and t.friend_version > since and t.state not in ('Declined', 'Removed'))
         ),
         'removed', (
             select coalesce(jsonb_agg(id), '[]') from public.trades
-            where friend = me and friend_version > since and state = 'Declined'
+            where (recorder = me and recorder_version > since and state = 'Removed')
+                or (friend = me and friend_version > since and state in ('Declined', 'Removed'))
         ),
         'rejected', to_jsonb(rejected)
     );
 end
 $$;
+
+-- Moves a Trade to another state, so that every phone of both players downloads it. The caller has both players locked.
+create function public.set_trade_state(trade uuid, new_state text) returns public.trades
+language sql security definer set search_path = '' as $$
+    update public.players
+    set version = version + 1
+    where id in (select unnest(array[t.recorder, t.friend]) from public.trades as t where t.id = set_trade_state.trade);
+    update public.trades as t
+    set state = new_state,
+        recorder_version = (select version from public.players where id = t.recorder),
+        friend_version = (select version from public.players where id = t.friend)
+    where t.id = set_trade_state.trade
+    returning *;
+$$;
+
+revoke execute on function public.set_trade_state from public, anon, authenticated;
 
 -- Accepts a Trade that waits for the caller, which changes both Collections, or declines it. False if it changed meanwhile, so
 -- that it does not wait any more. Repeating an answer is not an error, because the first one may not have been confirmed.
@@ -212,13 +230,7 @@ begin
         return false;
     end if;
 
-    update public.players set version = version + 1 where id in (answered.recorder, answered.friend);
-    update public.trades as t
-    set state = new_state,
-        recorder_version = (select version from public.players where id = t.recorder),
-        friend_version = (select version from public.players where id = t.friend)
-    where t.id = answered.id
-    returning * into answered;
+    answered := public.set_trade_state(answered.id, new_state);
     if not accepting then
         return true;
     end if;
@@ -242,8 +254,43 @@ begin
 end
 $$;
 
-revoke execute on function public.sync_account, public.answer_trade from public, anon;
-grant execute on function public.sync_account, public.answer_trade to authenticated;
+-- Removes for both a Trade that the caller recorded: a pending one, which cancels it, or a `declined` one. False if it was in
+-- another state, because the Friend answered meanwhile. Repeating it is not an error, as with an answer.
+create function public.remove_trade(trade uuid, declined boolean) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+    old_state text;
+begin
+    -- In the same order as when syncing.
+    perform from public.players
+    where id in (select unnest(array[t.recorder, t.friend]) from public.trades as t where t.id = remove_trade.trade and t.recorder = auth.uid())
+    order by id for update;
+    select t.state into old_state from public.trades as t where t.id = remove_trade.trade and t.recorder = auth.uid();
+    if old_state = (case when declined then 'Declined' else 'Pending' end) then
+        perform public.set_trade_state(remove_trade.trade, 'Removed');
+        return true;
+    end if;
+    return coalesce(old_state = 'Removed', false);
+end
+$$;
+
+revoke execute on function public.sync_account, public.answer_trade, public.remove_trade from public, anon;
+grant execute on function public.sync_account, public.answer_trade, public.remove_trade to authenticated;
+
+-- As before, and it also removes for both the Trades between them that wait for an answer, which nobody could give.
+create or replace function public.end_friendship(friend uuid) returns jsonb
+language sql security definer set search_path = '' as $$
+    select public.lock_requests(end_friendship.friend);
+    -- In the same order as when syncing, so that no Trade is recorded or answered meanwhile.
+    select from public.players where id in (auth.uid(), end_friendship.friend) order by id for update;
+    delete from public.friend_requests as r
+    where (r.sender, r.receiver) in ((auth.uid(), end_friendship.friend), (end_friendship.friend, auth.uid()))
+        and exists (select from public.friend_requests as b where b.sender = r.receiver and b.receiver = r.sender);
+    select public.set_trade_state(t.id, 'Removed') from public.trades as t
+    where t.state = 'Pending'
+        and (t.recorder, t.friend) in ((auth.uid(), end_friendship.friend), (end_friendship.friend, auth.uid()));
+    select public.get_friends();
+$$;
 
 -- For the versions of the app from before a Trade had to be accepted. Their Collection and Decks sync as always, but their new
 -- Trades and undos would skip the acceptance, so all are `rejected` except the retries of what was already applied. They would
