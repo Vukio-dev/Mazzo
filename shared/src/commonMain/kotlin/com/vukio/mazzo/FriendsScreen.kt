@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,8 +82,9 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val actions = rememberFriendActions(mazzo)
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     // Neither is for another account.
-    var code by rememberSaveable(account?.player) { mutableStateOf("") }
-    var finding by rememberSaveable(account?.player) { mutableStateOf<String?>(null) }
+    // With key, because as an input the account, which is read after the screen opens, would clear what Android restores.
+    var code by key(account?.player) { rememberSaveable { mutableStateOf("") } }
+    var finding by key(account?.player) { rememberSaveable { mutableStateOf<String?>(null) } }
     val trades by mazzo.trades.collectAsState()
     val isShowingTrades = mazzo.navigation.collectAsState().value.isShowingTrades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
