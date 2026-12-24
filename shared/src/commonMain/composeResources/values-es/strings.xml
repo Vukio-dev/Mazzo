@@ -197,6 +197,8 @@
     <string name="friend_code">Código de otro jugador</string>
     <string name="find_player">Buscar jugador</string>
     <string name="nobody_with_code">Ningún otro jugador tiene este código. Puede que lo haya cambiado.</string>
+    <string name="link_needs_sign_in">Una solicitud espera a que inicies sesión.</string>
+    <string name="link_needs_name">Una solicitud espera a que elijas un nombre.</string>
     <string name="own_code">Este es tu propio enlace. Envíaselo a otro jugador.</string>
     <string name="already_friends">%1$s ya es tu Amigo</string>
     <string name="already_asked">Ya enviaste una solicitud a %1$s. Tiene que aceptarla.</string>

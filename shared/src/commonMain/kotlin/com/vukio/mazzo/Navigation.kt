@@ -21,17 +21,29 @@ data class Navigation(
 
     /** While adding cards or recording a Trade there is only the way back. */
     val hasBar: Boolean get() = !isAdding && screen !is OpenTrade
-    val canGoBack: Boolean get() = isAdding || screen != tab
+    val canGoBack: Boolean get() = isAdding || opened[tab].orEmpty().isNotEmpty()
 
     /** Whether [screen] is showing or is behind another one, in any tab. */
     fun isOpen(screen: Screen) = opened.values.any { screen in it }
 
     internal fun select(tapped: Tab) =
-        if (tapped == tab) copy(opened = opened - tab) else copy(tab = tapped)
+        if (tapped == tab) copy(opened = opened + (tab to opened[tab].orEmpty().dropLastWhile { it != tab })) else copy(tab = tapped)
 
     /** Unlike [select], it never goes to another screen that was open there. */
     internal fun openFriends(isShowingTrades: Boolean) =
         copy(tab = Tab.Friends, isShowingTrades = isShowingTrades, opened = opened - Tab.Friends)
+
+    /** Goes to the first screen of Friends, where the player can sign in. A Trade being filled in there stays behind it. */
+    internal fun openSignIn(): Navigation {
+        val behind = opened[Tab.Friends].orEmpty().dropLastWhile { it !is OpenTrade }
+        return copy(
+            tab = Tab.Friends,
+            isAdding = false,
+            isNamingDeck = false,
+            isShowingTrades = false,
+            opened = opened + (Tab.Friends to if (behind.isEmpty()) behind else behind + Tab.Friends),
+        )
+    }
 
     /** Goes to the list of Decks, unless a Trade is being filled in there, and asks for the name of a new one. */
     internal fun nameDeck() = copy(
@@ -45,7 +57,7 @@ data class Navigation(
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
 
     /** Takes [screen] away from every tab. */
-    internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens - screen })
+    internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens.filter { it != screen } })
 
     internal fun back() =
         if (isAdding) copy(isAdding = false)

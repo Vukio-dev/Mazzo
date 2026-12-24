@@ -23,6 +23,9 @@ data class OtherPlayer(val player: String, val name: String)
 /** The Collection of the Friend with that [player]. */
 data class OpenFriend(val player: String) : Screen
 
+/** The [code] of the Friend link in [opening], which [isWaiting] until the player has signed in and has a name. */
+data class FriendLink(val code: String, val isWaiting: Boolean, private val opening: Opening.FriendLink)
+
 /** Whose a code is. */
 sealed interface FoundPlayer {
     /** No player has it. */

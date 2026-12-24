@@ -5,8 +5,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -88,6 +90,198 @@ class OpeningTest {
             assertNull(mazzo.importing.value)
         }
     }
+
+    @Test
+    fun aFriendLinkAsksOverATradeWithoutLosingIt() = tradeTest { ana, luis ->
+        ana.selectTab(Tab.Friends)
+        ana.startTrade(luis)
+        fillIn(ana)
+
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+
+        assertEquals("MZ-7K4QP", asked(ana))
+        assertEquals(OpenTrade(luis.player), ana.navigation.value.screen)
+
+        // What "See Collection" does if they are Friends already.
+        ana.closeFriendLink()
+        ana.openFriend(luis)
+        assertEquals(OpenFriend(luis.player), ana.navigation.value.screen)
+        ana.goBack()
+        assertEquals(OpenTrade(luis.player), ana.navigation.value.screen)
+        assertEquals(1, given(ana))
+    }
+
+    @Test
+    fun aFriendLinkAsksWhileAddingCardsAndItsFriendOpensOverThem() = tradeTest { ana, luis ->
+        ana.startAdding()
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        assertEquals("MZ-7K4QP", asked(ana))
+        assertTrue(ana.navigation.value.isAdding)
+
+        repeat(2) { ana.openFriend(luis) }
+        assertFalse(ana.navigation.value.isAdding)
+        assertEquals(OpenFriend(luis.player), ana.navigation.value.screen)
+        ana.goBack()
+        assertEquals(Tab.Collection, ana.navigation.value.screen)
+    }
+
+    @Test
+    fun onlyTheLinksThatMazzoSharesAreAccepted() = tradeTest { ana, _ ->
+        for (address in listOf(
+            "http://mazzo.vukio.dev/add/MZ-7K4QP",
+            "https://mazzo.vukio.dev.example.com/add/MZ-7K4QP",
+            "https://mazzoxvukio.dev/add/MZ-7K4QP",
+            "https://mazzo.vukio.dev/privacy.html",
+            "https://mazzo.vukio.dev/add/",
+            "https://mazzo.vukio.dev/add/MZ-7K4Q",
+            "https://mazzo.vukio.dev/add/MZ-7K4QPP",
+            "https://mazzo.vukio.dev/add/MZ-7K4QU",
+            "https://mazzo.vukio.dev/add/mz-7k4qp",
+            "https://mazzo.vukio.dev/add/MZ-7K4QP/more",
+        )) {
+            ana.handle(Opening.FriendLink(address))
+            runCurrent()
+            assertNull(ana.friendLink.value, address)
+        }
+    }
+
+    @Test
+    fun aFriendLinkIsHandledOnceAndForgottenWhenMazzoCloses() = runTest {
+        val server = SimulatedServer()
+        val phone = server.device()
+        val database = testDatabase()
+        val ana = signedIn(database, "Ana", phone)
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        ana.closeFriendLink()
+        runCurrent()
+        assertNull(ana.friendLink.value)
+
+        // The same one, tapped again.
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        assertEquals("MZ-7K4QP", asked(ana))
+
+        val reopened = mazzo(database, server = phone)
+        runCurrent()
+        assertNull(reopened.friendLink.value)
+        database.close()
+    }
+
+    @Test
+    fun aFriendLinkThatOpensMazzoAsksWithoutGoingToFriends() = runTest {
+        val phone = SimulatedServer().device()
+        val database = testDatabase()
+        signedIn(database, "Ana", phone)
+
+        val ana = mazzo(database, server = phone)
+        // Before the account is read from the phone.
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+
+        assertEquals("MZ-7K4QP", asked(ana))
+        assertEquals(CodeOwner.Self, ana.findPlayer(ana.also { it.refreshFriends() }.friends.value!!.code))
+        assertEquals(Tab.Collection, ana.navigation.value.screen)
+        database.close()
+    }
+
+    @Test
+    fun aFriendLinkWaitsInFriendsForAnAccountAndAName() = mazzoTest { ana ->
+        ana.startAdding()
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+        assertFalse(ana.navigation.value.isAdding)
+
+        // The same one goes to Friends again.
+        ana.selectTab(Tab.Decks)
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+
+        ana.signIn { null }
+        runCurrent()
+        assertTrue(ana.friendLink.value!!.isWaiting)
+
+        ana.signIn { GoogleToken("ana", "") }
+        runCurrent()
+        assertTrue(ana.friendLink.value!!.isWaiting)
+
+        ana.changeName("Ana")
+        runCurrent()
+        assertEquals("MZ-7K4QP", asked(ana))
+    }
+
+    @Test
+    fun anExpiredSessionKeepsTheLinkAndTheTradeUntilSigningInAgain() = runTest {
+        val server = SimulatedServer()
+        val databases = List(2) { testDatabase() }
+        val phone = server.device()
+        val ana = signedIn(databases[0], "Ana", phone)
+        val luis = signedIn(databases[1], "Luis", server.device())
+        val code = luis.friends.value!!.code
+        ana.requestFriend(code)
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.sync()
+        own(ana, "OP01-016" to 1)
+        val friend = ana.friendList.value.single()
+        ana.selectTab(Tab.Friends)
+        ana.startTrade(friend)
+        fillIn(ana)
+
+        phone.expire()
+        ana.handle(link(code))
+        runCurrent()
+        assertEquals(code, asked(ana))
+        // What the question does first, which finds out.
+        assertEquals(FoundPlayer.Unreachable, ana.findPlayer(code))
+        runCurrent()
+        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+
+        // Neither the same link nor the tab take away the Trade behind.
+        ana.handle(link(code))
+        runCurrent()
+        ana.selectTab(Tab.Friends)
+        ana.signIn { GoogleToken("ana", "") }
+        runCurrent()
+        assertEquals(code, asked(ana))
+        assertEquals(CodeOwner.AlreadyFriend(OtherPlayer("luis", "Luis")), ana.findPlayer(code))
+
+        assertTrue(ana.navigation.value.canGoBack)
+        ana.goBack()
+        assertEquals(OpenTrade(friend.player), ana.navigation.value.screen)
+        assertEquals(1, given(ana))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun aFriendLinkWaitsUntilThePlayerChoosesWhatToKeep() = runTest {
+        val server = SimulatedServer()
+        val databases = List(2) { testDatabase() }
+        own(signedIn(databases[0], "Ana", server.device()), "OP01-016" to 1).also { runCurrent() }
+        advanceTimeBy(2.seconds)
+        val other = mazzo(databases[1], server = server.device())
+        own(other, "OP01-025" to 1)
+        other.handle(link("MZ-7K4QP"))
+        other.signIn { GoogleToken("ana", "") }
+        runCurrent()
+        assertEquals(SyncState.Refused, other.syncState.value)
+        assertTrue(other.friendLink.value!!.isWaiting)
+
+        other.addToAccount()
+        runCurrent()
+        assertEquals("MZ-7K4QP", asked(other))
+        databases.forEach { it.close() }
+    }
+
+    private fun link(code: String) = Opening.FriendLink("https://mazzo.vukio.dev/add/$code")
+
+    /** The code that Mazzo is asking about, over the screen. */
+    private fun asked(mazzo: Mazzo) = mazzo.friendLink.value?.takeIf { !it.isWaiting }?.code
 
     private fun TestScope.fillIn(mazzo: Mazzo) {
         runCurrent()

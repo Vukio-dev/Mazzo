@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
         val opening = when (intent.action) {
             "com.vukio.mazzo.ADD_CARDS" -> Opening.AddCards
             "com.vukio.mazzo.NEW_DECK" -> Opening.NewDeck
+            Intent.ACTION_VIEW -> Opening.FriendLink(intent.dataString ?: return)
             else -> return
         }
         mazzo.handle(opening)

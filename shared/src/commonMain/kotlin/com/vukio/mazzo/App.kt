@@ -181,6 +181,7 @@ fun App(mazzo: Mazzo) {
         RejectionDialog(mazzo)
         DuplicateQuestion(mazzo)
         ImportDialog(mazzo)
+        FriendLinkDialog(mazzo)
         LifecycleStartEffect(mazzo) {
             mazzo.opened()
             onStopOrDispose { mazzo.closed() }

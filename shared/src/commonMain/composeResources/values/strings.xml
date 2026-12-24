@@ -196,6 +196,8 @@
     <string name="friend_code">Another player's code</string>
     <string name="find_player">Find player</string>
     <string name="nobody_with_code">No other player has this code. They may have changed it.</string>
+    <string name="link_needs_sign_in">A request waits for you to sign in.</string>
+    <string name="link_needs_name">A request waits for you to choose a name.</string>
     <string name="own_code">This is your own link. Send it to another player.</string>
     <string name="already_friends">%1$s is already your Friend</string>
     <string name="already_asked">You already sent %1$s a request. They have to accept it.</string>

@@ -179,10 +179,12 @@ class Mazzo(
     /** What the player looks for in the Friend's Collection that is open. */
     val friendBrowsing: StateFlow<Browsing> = _friendBrowsing.asStateFlow()
 
-    /** Opens the Collection of [friend], with nothing filtered. */
+    /** Opens the Collection of [friend], with nothing filtered, over whatever is open. */
     fun openFriend(friend: Friend) {
         _friendBrowsing.value = Browsing()
-        open(OpenFriend(friend.player))
+        closeLarge()
+        val screen = OpenFriend(friend.player)
+        navigate { now -> now.copy(isAdding = false).let { if (it.screen == screen) it else it.open(screen) } }
     }
 
     fun browseFriend(browsing: Browsing) {
@@ -237,6 +239,23 @@ class Mazzo(
     suspend fun findPlayer(code: String): FoundPlayer = friendships.find(code).also { found ->
         // They accepted since the last time that the phone asked, so their Collection is not on it yet.
         if (found is CodeOwner.AlreadyFriend && friendList.value.none { it.player == found.player.player }) scope.launch { refreshFriends() }
+    }
+
+    // Forgotten when the app closes.
+    private val openedLink = MutableStateFlow<Opening.FriendLink?>(null)
+
+    /** The Friend link that the player opened, until [closeFriendLink], or null. */
+    val friendLink: StateFlow<FriendLink?> =
+        combine(openedLink, database.sync().account(), sync.account, sync.state) { link, saved, account, state ->
+            // While the app opens, the account may not have been read yet.
+            if (link?.code == null || saved?.player != account?.player) return@combine null
+            // Refused is a sign-in that is not over.
+            FriendLink(link.code, isWaiting = account?.name == null || state == SyncState.Expired || state == SyncState.Refused, link)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The player has answered what the link asks, or does not want to. */
+    fun closeFriendLink() {
+        openedLink.value = null
     }
 
     /** Asks the player with that [code]. They become Friends at once if the other one had asked too. */
@@ -569,6 +588,14 @@ class Mazzo(
     init {
         // A sync or a sign-out can take away a Deck or a Friend that is open.
         closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
+        scope.launch {
+            friendLink.collect { link ->
+                if (link?.isWaiting != true) return@collect
+                closeLarge()
+                closeImport()
+                navigate { it.openSignIn() }
+            }
+        }
         closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
     }
 
@@ -585,12 +612,15 @@ class Mazzo(
 
     /** Does what [opening] asks for, whether Mazzo was closed or open. Call it once for each time that something opens Mazzo. */
     fun handle(opening: Opening) {
-        // They would cover what opens now.
-        closeLarge()
-        closeImport()
+        // They would cover what opens now, but the question of a link goes over them.
+        if (opening !is Opening.FriendLink) {
+            closeLarge()
+            closeImport()
+        }
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
+            is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
         }
     }
 

@@ -50,6 +50,8 @@ import com.vukio.mazzo.resources.friend_code
 import com.vukio.mazzo.resources.friends
 import com.vukio.mazzo.resources.friends_failed
 import com.vukio.mazzo.resources.friends_need_account
+import com.vukio.mazzo.resources.link_needs_name
+import com.vukio.mazzo.resources.link_needs_sign_in
 import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
 import com.vukio.mazzo.resources.own_code
@@ -85,6 +87,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     // With key, because as an input the account, which is read after the screen opens, would clear what Android restores.
     var code by key(account?.player) { rememberSaveable { mutableStateOf("") } }
     var finding by key(account?.player) { rememberSaveable { mutableStateOf<String?>(null) } }
+    val link by mazzo.friendLink.collectAsState()
     val trades by mazzo.trades.collectAsState()
     val isShowingTrades = mazzo.navigation.collectAsState().value.isShowingTrades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
@@ -106,6 +109,10 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     Refreshable(isEnabled = hasName, refresh, Modifier.padding(top = padding.calculateTopPadding())) {
         Page(stringResource(Res.string.friends), padding.withoutTop()) {
             val player = account
+            if (link?.isWaiting == true) {
+                val needsOnlyName = player != null && player.name == null && syncState != SyncState.Expired
+                item { SecondaryText(stringResource(if (needsOnlyName) Res.string.link_needs_name else Res.string.link_needs_sign_in)) }
+            }
             if (player == null) {
                 item {
                     SecondaryText(stringResource(Res.string.friends_need_account))
@@ -296,6 +303,14 @@ private fun AddFriend(ownCode: String, code: String, onCode: (String) -> Unit, i
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
     )
     MainButton(stringResource(Res.string.find_player), mainButtonPlace, isEnabled = code.isNotBlank() && !isFinding, onClick = onFind)
+}
+
+/** Asks what to do with the Friend link that the player opened, over any screen, once they have signed in and have a name. */
+@Composable
+fun FriendLinkDialog(mazzo: Mazzo) {
+    val link = mazzo.friendLink.collectAsState().value ?: return
+    // With key, so that an answer to one link never closes the next one.
+    if (!link.isWaiting) key(link) { CodeDialog(mazzo, link.code, onClose = mazzo::closeFriendLink) }
 }
 
 /**
