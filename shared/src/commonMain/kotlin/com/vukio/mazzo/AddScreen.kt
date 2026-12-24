@@ -412,7 +412,7 @@ fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
         IconButton({ onLess?.invoke() }, enabled = onLess != null) {
             Icon(MazzoIcons.Minus.outline, contentDescription = stringResource(Res.string.one_less))
         }
-        RowNumber("$quantity", Modifier.widthIn(min = 20.dp).wrapContentWidth())
+        RowNumber("$quantity", Modifier.widthIn(min = 28.dp).wrapContentWidth())
         IconButton({ onMore?.invoke() }, enabled = onMore != null) {
             Icon(MazzoIcons.Plus.outline, contentDescription = stringResource(Res.string.one_more))
         }

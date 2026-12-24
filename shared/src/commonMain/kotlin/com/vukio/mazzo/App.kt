@@ -306,5 +306,7 @@ fun <T> LazyGridScope.fullWidthItems(items: List<T>, key: (T) -> Any, content: @
 
 @Composable
 fun RowNumber(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    // Digits of the same width, so that they line up between rows and stay in place when they change.
+    val style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
+    Text(text, modifier, style = style, fontWeight = FontWeight.Bold)
 }
