@@ -152,6 +152,10 @@
     <string name="get">Conseguir</string>
     <string name="buy">Comprar</string>
     <string name="share_list">Compartir lista</string>
+    <string name="export">Exportar</string>
+    <string name="copy_list">Copiar lista</string>
+    <string name="copy_list_explained">Para OPTCGSim o cualquier otro sitio</string>
+    <string name="list_copied">Lista copiada. Si faltan cartas en OPTCGSim, puede que aún no tenga alguna</string>
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>
