@@ -91,33 +91,18 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         return clientOf(player).postgrest.rpc("sync_account", parameters).decodeAs()
     }
 
-    override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean {
-        val parameters = buildJsonObject {
-            put("trade", trade)
-            put("accepting", isAccepting)
-        }
-        return clientOf(player).postgrest.rpc("answer_trade", parameters).decodeAs()
-    }
+    override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean =
+        act(player, "answer_trade", trade, "accepting" to isAccepting)
 
-    override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean {
-        val parameters = buildJsonObject {
-            put("trade", trade)
-            put("declined", isDeclined)
-        }
-        return clientOf(player).postgrest.rpc("remove_trade", parameters).decodeAs()
-    }
+    override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean =
+        act(player, "remove_trade", trade, "declined" to isDeclined)
 
     override suspend fun requestUndo(player: String, trade: String): Boolean = call(player, "request_undo", "trade" to trade).decodeAs()
 
     override suspend fun withdrawUndo(player: String, trade: String): Boolean = call(player, "withdraw_undo", "trade" to trade).decodeAs()
 
-    override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean {
-        val parameters = buildJsonObject {
-            put("trade", trade)
-            put("accepting", isAccepting)
-        }
-        return clientOf(player).postgrest.rpc("answer_undo", parameters).decodeAs()
-    }
+    override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean =
+        act(player, "answer_undo", trade, "accepting" to isAccepting)
 
     override suspend fun prices(cards: Set<String>): Map<String, Int> {
         val parameters = buildJsonObject { put("cards", Json.encodeToJsonElement(cards)) }
@@ -153,6 +138,14 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
 
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
         clientOf(player).postgrest.rpc(function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
+
+    private suspend fun act(player: String, function: String, trade: String, choice: Pair<String, Boolean>): Boolean {
+        val parameters = buildJsonObject {
+            put("trade", trade)
+            put(choice.first, choice.second)
+        }
+        return clientOf(player).postgrest.rpc(function, parameters).decodeAs()
+    }
 
     private fun PostgrestResult.orNull() = takeIf { it.data != "null" }
 
