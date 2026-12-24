@@ -84,6 +84,7 @@ import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.back
+import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.discarded
 import com.vukio.mazzo.resources.more_actions
 import com.vukio.mazzo.resources.see_large
@@ -334,26 +335,40 @@ fun CardRow(
 /** The way back and, at the other end, a menu with the [actions] that are seldom needed, if any. */
 @Composable
 fun BackRow(onBack: () -> Unit, actions: List<Pair<String, () -> Unit>>) {
-    var isOpen by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
         IconButton(onBack) { Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back)) }
-        if (actions.isEmpty()) return@Row
-        Box {
-            IconButton({ isOpen = true }) {
-                Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions))
-            }
-            DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(12.dp)) {
-                actions.forEach { (name, onChoose) ->
-                    DropdownMenuItem(
-                        text = { Text(name, style = MaterialTheme.typography.bodyLarge) },
-                        onClick = {
-                            isOpen = false
-                            onChoose()
-                        },
-                    )
-                }
+        if (actions.isNotEmpty()) MoreMenu(actions)
+    }
+}
+
+/** A button that opens the [actions] that are seldom needed. */
+@Composable
+fun MoreMenu(actions: List<Pair<String, () -> Unit>>) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ isOpen = true }) {
+            Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions))
+        }
+        DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(12.dp)) {
+            actions.forEach { (name, onChoose) ->
+                DropdownMenuItem(
+                    text = { Text(name, style = MaterialTheme.typography.bodyLarge) },
+                    onClick = {
+                        isOpen = false
+                        onChoose()
+                    },
+                )
             }
         }
+    }
+}
+
+/** The way out and the title of what covers the whole screen. */
+@Composable
+fun CloseRow(title: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClose) { Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close)) }
+        Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
     }
 }
 

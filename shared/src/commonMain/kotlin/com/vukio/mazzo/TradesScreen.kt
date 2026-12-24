@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,11 +88,8 @@ fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
             MainButton(stringResource(Res.string.done), mainButtonPlace, isEnabled = true) { isAddingToGiven = null }
             return@Column
         }
-        IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
-            Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
-        }
+        CloseRow(stringResource(Res.string.trade_with, draft.friend.name), mazzo::goBack)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            item { PageTitle(stringResource(Res.string.trade_with, draft.friend.name)) }
             for (isGiven in listOf(true, false)) {
                 item {
                     SectionTitle(stringResource(if (isGiven) Res.string.you_give else Res.string.you_receive))

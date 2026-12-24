@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -84,7 +83,6 @@ import com.vukio.mazzo.resources.change_version
 import com.vukio.mazzo.resources.choose_version
 import com.vukio.mazzo.resources.choose_versions_first
 import com.vukio.mazzo.resources.clear_search
-import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.complete_playset
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.copies_of_this_version
@@ -148,10 +146,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     )
 
     Column(Modifier.fillMaxSize().padding(padding)) {
-        IconButton(mazzo::goBack, Modifier.padding(start = 8.dp)) {
-            Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
-        }
-        PageTitle(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card))
+        CloseRow(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card), mazzo::goBack)
         if (wrong != null) SecondaryText(stringResource(Res.string.instead_of, wrong.card.name, wrong.card.number))
         if (scanner != null && !isTyping) {
             // Behind a version picker or a large card nothing counts.
@@ -375,26 +370,27 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
             val style = MaterialTheme.typography.bodyMedium
             Text(stringResource(Res.string.after_adding, row.total), color = color, style = style)
             if (row.isOverPlayset) StateText(MazzoIcons.Info, stringResource(Res.string.more_than_a_playset))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (row.printing == null || printings > 1) {
-                    RowButton(
-                        stringResource(if (row.printing == null) Res.string.choose_version else Res.string.change_version),
-                        onChoose,
-                    )
-                }
-                if (row.lacking > 0) {
-                    RowButton(stringResource(Res.string.complete_playset, row.lacking)) { mazzo.completePlayset(row) }
-                }
-                RowButton(stringResource(Res.string.wrong_card), onWrong)
-            }
+            // Without it the tray cannot be added.
+            if (row.printing == null) RowButton(stringResource(Res.string.choose_version), onChoose)
         },
     ) {
-        Stepper(
-            "${row.card.name}, ${row.printing?.id ?: row.card.number}",
-            row.quantity,
-            onLess = { mazzo.removeOne(row) },
-            onMore = { mazzo.addOne(row) },
-        )
+        val changeVersion = stringResource(Res.string.change_version) to onChoose
+        val completePlayset = stringResource(Res.string.complete_playset, row.lacking) to { mazzo.completePlayset(row) }
+        Column(horizontalAlignment = Alignment.End) {
+            MoreMenu(
+                listOfNotNull(
+                    changeVersion.takeIf { row.printing != null && printings > 1 },
+                    completePlayset.takeIf { row.lacking > 0 },
+                    stringResource(Res.string.wrong_card) to onWrong,
+                )
+            )
+            Stepper(
+                "${row.card.name}, ${row.printing?.id ?: row.card.number}",
+                row.quantity,
+                onLess = { mazzo.removeOne(row) },
+                onMore = { mazzo.addOne(row) },
+            )
+        }
     }
 }
 
