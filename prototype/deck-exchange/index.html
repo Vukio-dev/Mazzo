@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- PROTOTYPE, throwaway. Question (issue #65): where do importing a Deck, exporting it and buying on Cardmarket go on
      the Decks list and the Deck screen, without crowding Build and Get?
-     Three variants of both screens, switchable via ?variant=A|B|C (and ?lang=en|es). Sample data, in memory only. -->
+     Three variants of both screens and the chosen mix, D, switchable via ?variant=A|B|C|D (and ?lang=en|es). Sample data, in memory only. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Mazzo import, export and buy</title>
 <style>
 @font-face{font-family:Gabarito;src:url(../../shared/src/commonMain/composeResources/font/gabarito.ttf);font-weight:400 900}
@@ -46,11 +46,12 @@ h2{font-size:16px;margin:0;padding:24px 20px 8px}.title{display:flex;align-items
 <div class="switch"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button></div>
 <script>
 const params=new URLSearchParams(location.search)
-const variants={A:'In the menus',B:'Buttons in sight',C:'One button, one sheet'}
+const variants={A:'In the menus',B:'Buttons in sight',C:'One button, one sheet',D:'Chosen mix of B and C'}
 const about={
 A:['Paste Deck: ⋯ beside the title of Decks','Copy list and Open in oplaytcg.com: in the Deck’s ⋯ menu','Buy on Cardmarket: one more small button, beside Share list'],
 B:['Paste Deck: a button beside New Deck','Copy list and Open in oplaytcg.com: beside See as grid, in Build','Buy on Cardmarket: the big button of the Buy list, in Get'],
-C:['Paste Deck: inside the New Deck dialog','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet','Buy on Cardmarket: a single “Use this list” opens a sheet with it and Share list']}
+C:['Paste Deck: inside the New Deck dialog','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet','Buy on Cardmarket: a single “Use this list” opens a sheet with it and Share list'],
+D:['Paste Deck: a button beside New Deck (B)','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet (C)','Buy on Cardmarket: the big button of the Buy list, in Get (B)']}
 const en={decks:'Decks',newDeck:'New Deck',paste:'Paste Deck',name:'Deck name',create:'Create',cancel:'Cancel',close:'Close',build:'Build',get:'Get',buy:'Buy',share:'Share list',copy:'Copy list',open:'Open in oplaytcg.com',cm:'Buy on Cardmarket',use:'Use this list',exp:'Export',
 copyWhy:'For OPTCGSim or anywhere else',openWhy:'Opens the browser with the Deck loaded',cmWhy:'Copies it and explains how to paste it',shareWhy:'To send it to someone',
 format:'Change to Extra',rename:'Rename',del:'Delete',search:'Add by name or number',grid:'See as grid',have:n=>`You have ${n}`,buyN:n=>`Buy ${n}`,missing:n=>`Missing: ${n}`,none:'Nothing missing so far',got:'Got it',instead:'Buy instead',ask:'Ask Marta',updated:'Updated: 22 Dec',total:'About €25.70',prices:'Cardmarket trend, shipping not included',from:p=>`from €${p}`,empty:'This Deck is empty. Search for cards to add them, starting with its Leader.',noLeader:'No Leader',
@@ -76,7 +77,7 @@ const clips={
 'Something else':'See you at 18:00 at the shop?',
 'A damaged link':'https://oplaytcg.com/deck-builder?d=2gBDw'}
 let decks=[{id:1,name:'Zoro rojo',leader:'OP01-001',main:zoro,missing:15},{id:2,name:'Doffy',leader:'OP01-060',main:zoro.slice(0,9),missing:0},{id:3,name:'Prueba',leader:null,main:[],missing:0}]
-const s={v:variants[params.get('variant')]?params.get('variant'):'A',lang:params.get('lang')==='es'?'es':'en',deck:null,get:false,menu:null,over:null,toast:'',clip:Object.keys(clips)[0],log:'Nothing yet',name:''}
+const s={v:variants[params.get('variant')]?params.get('variant'):'D',lang:params.get('lang')==='es'?'es':'en',deck:null,get:false,menu:null,over:null,toast:'',clip:Object.keys(clips)[0],log:'Nothing yet',name:''}
 let t=en,timer
 const esc=x=>x.replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`)
 const icons={Collection:'M4 7h10v14H4zM8 7V3h12v14h-6',Decks:'M7 4h10v5H7zM5 9h14v5H5zM3 14h18v6H3z',Friends:'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6zM16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3.5 2.5 3.5 5.5',Profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7z',plus:'M12 5v14M5 12h14',back:'M15 5l-7 7 7 7',more:'M4.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0zM11.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0zM18.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0z',exp:'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8',copy:'M8 8h12v12H8zM4 16V4h12',web:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',buy:'M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01'}
@@ -103,6 +104,8 @@ const buyTop={
 A:()=>`<div class="flow">${btn('out','cm',t.cm)}${btn('out','share',t.share)}</div>`,
 B:()=>`<div style="padding:12px 0 4px">${btn('main','cm',t.cm)}</div>${btn('out','share',t.share)}`,
 C:()=>btn('out','sheet:buy',t.use)}
+
+listTop.D=listTop.B;backEnd.D=backEnd.C;deckMenu.D=deckMenu.C;buildButtons.D=buildButtons.C;buyTop.D=buyTop.B
 
 function list(){return `<div class="scroll">${listTop[s.v]()}${decks.map(d=>`<button class="deck" data-act="deck:${d.id}">${art(d)}<b>${esc(d.name)}</b>${summary(d)}</button>`).join('')}</div>`}
 function cardRow(n,below,end){return `<div class="row"><div class="pic">${img(n)}</div><div class="t"><b>${names[n]}</b><div class="mute">${n}</div>${below}</div>${end}</div>`}
@@ -159,7 +162,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
 const [a,x]=b.dataset.act.split(':');s.menu=null;acts[a](x);render()})
 document.addEventListener('input',e=>{if(e.target.id==='name'){s.name=e.target.value;document.querySelector('[data-act^=create]').disabled=!s.name.trim()}})
 document.addEventListener('change',e=>{if(e.target.id==='clip'){s.clip=e.target.value;render()}})
-const cycle=n=>{const k=Object.keys(variants);s.v=k[(k.indexOf(s.v)+n+3)%3];s.menu=null;if(['export','buy'].includes(s.over?.kind))s.over=null;render()}
+const cycle=n=>{const k=Object.keys(variants);s.v=k[(k.indexOf(s.v)+n+k.length)%k.length];s.menu=null;if(['export','buy'].includes(s.over?.kind))s.over=null;render()}
 prev.onclick=()=>cycle(-1);next.onclick=()=>cycle(1)
 document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowLeft')cycle(-1);if(e.key==='ArrowRight')cycle(1)})
 render()
