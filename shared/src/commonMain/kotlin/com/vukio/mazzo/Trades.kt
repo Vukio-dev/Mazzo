@@ -1,5 +1,7 @@
 package com.vukio.mazzo
 
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.serialization.Serializable
 
 /** Recording a Trade with the Friend with that [friend] id. It hides the bar. */
@@ -50,6 +52,15 @@ data class Trade(
         TradeAction.Cancel -> state == TradeState.Pending && isMine
         TradeAction.Delete -> state == TradeState.Declined
     }
+
+    /** Whether this and the [other] may be a single Trade that was recorded twice. */
+    fun mayBeTheSameAs(other: Trade): Boolean =
+        id != other.id && friend == other.friend && state != TradeState.Declined && undone == null &&
+            (date - other.date).milliseconds.absoluteValue < 3.days &&
+            (given.sharesPrintingWith(other.given) || received.sharesPrintingWith(other.received))
+
+    private fun List<TradedCopies>.sharesPrintingWith(other: List<TradedCopies>) =
+        any { copies -> other.any { it.printing.identity == copies.printing.identity } }
 }
 
 /** What the player can do with a Trade that both have, which needs a connection. */
