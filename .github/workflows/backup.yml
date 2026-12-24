@@ -34,11 +34,12 @@ jobs:
     steps:
       - name: Export it
         # Of the accounts, only who they are: the sessions would let whoever has the export sign in as the players.
-        # The prices are not the players', and their own job stores them again every day.
+        # The prices are not the players', and their own job stores them again every day. The phones are useless after a
+        # restore, and each one registers again when Mazzo opens.
         run: >
           docker run --rm -e SUPABASE_DB_URL postgres:17
           sh -c 'pg_dump "$SUPABASE_DB_URL" --data-only --compress=gzip
-          --table=auth.users --table=auth.identities --table="public.*" --exclude-table=public.prices'
+          --table=auth.users --table=auth.identities --table="public.*" --exclude-table=public.prices --exclude-table=public.phones'
           > export.sql.gz
       - name: Make sure that the bucket is private
         # If it is public, creating it again fails and stops the job.

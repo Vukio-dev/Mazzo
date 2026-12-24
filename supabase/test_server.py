@@ -5,12 +5,15 @@ Start it first with `npx supabase@3.8.0 start`.
 
 import json
 import subprocess
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 STATUS = json.loads(
@@ -73,6 +76,16 @@ def old_trade(sent):
     """The same Trade as a version from before the acceptance sent it: the Trade and the changes to the recorder's Collection."""
     changes = [{**change(row["printing"], row["quantity"] * (-1 if row["isGiven"] else 1)), "trade": sent["id"]} for row in sent["copies"]]
     return {"id": sent["id"], "friend": sent["friend"], "date": sent["date"], "toldApart": []}, changes
+
+
+def sql(text):
+    """Runs it as the maintainer or a restore would, with no player signed in."""
+    done = subprocess.run(
+        ["docker", "exec", "-i", "supabase_db_Mazzo", "psql", "-U", "postgres", "-qAt", "-v", "ON_ERROR_STOP=1", "--single-transaction"],
+        input=text, capture_output=True, text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
 
 
 class Player:
@@ -155,6 +168,11 @@ class Player:
 
     def code(self):
         return self.call("get_friends")[1]["code"]
+
+    def register(self, fid, sign_in="now"):
+        """Lets the phone with that id get this player's notifications."""
+        status, body = self.call("register_phone", fid=fid, sign_in=sign_in)
+        assert status == 204, body
 
     def friend_collections(self, **versions):
         """What the player downloads of each Friend, by name, having the `versions` by id."""
@@ -1317,6 +1335,155 @@ class PricesTest(unittest.TestCase):
         self.assertEqual((200, {"OP01-025": 1250}), Player().call("get_prices", cards=["OP01-016", "OP01-025"]))
 
 
+class PushTest(unittest.TestCase):
+    """The requests that leave the database for the Edge Function, which a small server here takes the place of."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.arrived = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                cls.arrived.append((self.path, self.headers["x-push-secret"], body))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        cls.server = ThreadingHTTPServer(("0.0.0.0", 0), Handler)
+        cls.addClassCleanup(cls.server.server_close)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.server.shutdown)
+        cls.address = f"http://host.docker.internal:{cls.server.server_port}"
+
+    def setUp(self):
+        self.set_secrets(push_url=f"{self.address}/push", push_secret="only the database knows it")
+        self.addCleanup(self.set_secrets)
+        self.ana, self.luis = named_player("Ana"), named_player("Luis")
+        self.phones = {player: f"phone of {player.id}" for player in (self.ana, self.luis)}
+        for player, fid in self.phones.items():
+            player.register(fid)
+        self.arrived.clear()
+
+    def set_secrets(self, **secrets):
+        sql("delete from vault.secrets where name like 'push_%';" + "".join(
+            f"select vault.create_secret('{value}', '{name}');" for name, value in secrets.items()
+        ))
+
+    def sent(self):
+        """What left since the last time, as (kind, name, value of the sign-in by phone) in any order."""
+        # Whatever left before this one has arrived too, give or take a moment.
+        mark = f"/{uuid.uuid4()}"
+        sql(f"select net.http_post('{self.address}{mark}')")
+        limit = time.monotonic() + 15
+        while not any(path == mark for path, _, _ in self.arrived):
+            self.assertLess(time.monotonic(), limit, "The database could not reach this computer")
+            time.sleep(0.05)
+        time.sleep(0.3)
+        pushes = [(secret, body) for path, secret, body in self.arrived if path == "/push"]
+        self.arrived.clear()
+        for secret, body in pushes:
+            self.assertEqual("only the database knows it", secret)
+            # Google gets nothing else, such as an id or a code.
+            self.assertEqual({"kind", "name", "phones"}, set(body))
+            for phone in body["phones"]:
+                self.assertEqual({"fid", "signIn"}, set(phone))
+        return [(body["kind"], body["name"], {phone["fid"]: phone["signIn"] for phone in body["phones"]}) for _, body in pushes]
+
+    def ask(self, sender, receiver):
+        self.assertEqual(200, sender.call("request_friend", typed_code=receiver.code())[0])
+
+    def test_a_request_and_its_answer_notify_the_other_player_once(self):
+        for _ in range(2):
+            self.ask(self.ana, self.luis)
+        self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
+        for _ in range(2):
+            self.luis.call("accept_request", sender=self.ana.id)
+        self.assertEqual([("RequestAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
+    def test_asking_back_is_accepting(self):
+        self.ask(self.ana, self.luis)
+        self.sent()
+
+        self.ask(self.luis, self.ana)
+
+        self.assertEqual([("RequestAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
+    def test_requests_crossed_at_the_same_time_are_one_request_and_its_answer(self):
+        codes = {self.ana: self.luis.code(), self.luis: self.ana.code()}
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda player: player.call("request_friend", typed_code=codes[player]), codes))
+
+        self.assertEqual(["RequestAccepted", "RequestReceived"], sorted(kind for kind, _, _ in self.sent()))
+
+    def test_declining_cancelling_and_ending_a_friendship_notify_nobody(self):
+        self.ask(self.ana, self.luis)
+        self.sent()
+        self.luis.call("decline_request", sender=self.ana.id)
+        self.assertEqual([], self.sent())
+
+        self.ask(self.ana, self.luis)
+        self.sent()
+        self.ana.call("cancel_request", receiver=self.luis.id)
+        self.assertEqual([], self.sent())
+
+        make_friends(self.ana, self.luis)
+        self.sent()
+        self.ana.call("end_friendship", friend=self.luis.id)
+        self.assertEqual([], self.sent())
+
+    def test_every_phone_of_the_player_gets_it_with_the_value_of_its_sign_in(self):
+        other = f"another phone of {self.luis.id}"
+        self.luis.register(other, sign_in="later")
+
+        self.ask(self.ana, self.luis)
+
+        self.assertEqual([("RequestReceived", "Ana", {other: "later", self.phones[self.luis]: "now"})], self.sent())
+
+    def test_a_phone_belongs_to_the_last_player_who_signed_in_on_it(self):
+        eva = named_player("Eva")
+        eva.register(self.phones[self.luis], sign_in="later")
+
+        self.ask(self.ana, self.luis)
+        self.assertEqual([], self.sent())
+        self.ask(self.ana, eva)
+        self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "later"})], self.sent())
+
+    def test_a_restored_backup_and_a_transaction_that_fails_notify_nobody(self):
+        self.ask(self.ana, self.luis)
+        self.luis.call("accept_request", sender=self.ana.id)
+        self.sent()
+        both = f"('{self.ana.id}', '{self.luis.id}'), ('{self.luis.id}', '{self.ana.id}')"
+        sql(f"delete from public.friend_requests where (sender, receiver) in ({both});"
+            f"insert into public.friend_requests (sender, receiver) values {both};")
+        self.assertEqual({"friends": ["Luis"], "received": [], "sent": []}, self.ana.friends())
+        self.assertEqual([], self.sent())
+
+        eva = named_player("Eva")
+        claims = json.dumps({"sub": eva.id})
+        with self.assertRaisesRegex(AssertionError, "on purpose"):
+            sql(f"select set_config('request.jwt.claims', '{claims}', true);"
+                f"select public.request_friend('{self.luis.code()}');"
+                "do $$ begin raise 'on purpose'; end $$;")
+        self.assertEqual([], self.sent())
+
+    def test_a_push_that_cannot_leave_blocks_no_request(self):
+        for secrets in ({}, {"push_url": "nowhere", "push_secret": "x"}, {"push_url": "http://host.docker.internal:9", "push_secret": "x"}):
+            with self.subTest(secrets=secrets):
+                self.set_secrets(**secrets)
+                eva = named_player("Eva")
+                self.ask(eva, self.luis)
+                self.assertEqual(["Luis"], eva.friends()["sent"])
+
+    def test_a_phone_goes_with_its_account(self):
+        sql(f"delete from auth.users where id = '{self.luis.id}'")
+
+        self.assertEqual("0", sql(f"select count(*) from public.phones where fid = '{self.phones[self.luis]}'"))
+
+
 class AccessTest(unittest.TestCase):
     """No other player, and nobody without an account, reads or changes a Collection or a Deck. A Friend neither, except to
     read the Collection, which has its own function."""
@@ -1346,6 +1513,7 @@ class AccessTest(unittest.TestCase):
             "friend_requests": {"sender": self.ana.id, "receiver": self.others["another player"].id},
             "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
             "trade_copies": {"trade": str(uuid.uuid4()), "is_given": True, "language": "en", "printing": "OP01-016", "quantity": 1},
+            "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
         }
         # Not even Ana: only the functions touch them.
         for who, player in {**self.others, "Ana": self.ana}.items():
@@ -1380,6 +1548,7 @@ class AccessTest(unittest.TestCase):
             "cancel_request": {"receiver": self.ana.id},
             "end_friendship": {"friend": self.ana.id},
             "replace_code": {},
+            "register_phone": {"fid": "phone", "sign_in": "now"},
         }.items():
             with self.subTest(function=function):
                 status, answer = nobody.call(function, **parameters)
@@ -1388,6 +1557,10 @@ class AccessTest(unittest.TestCase):
     def test_nobody_can_make_codes(self):
         for player in self.others.values():
             self.assertIn(player.call("new_code")[0], (401, 403))
+
+    def test_nobody_can_send_a_notification_directly(self):
+        for player in self.others.values():
+            self.assertIn(player.call("notify_player", receiver=self.ana.id, kind="RequestReceived")[0], (401, 403))
 
     def test_nobody_can_change_the_state_of_a_trade_directly(self):
         for player in self.others.values():

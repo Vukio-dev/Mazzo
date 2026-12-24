@@ -2,7 +2,7 @@
 
 Supabase's free plan pauses a project after about a week of low activity and makes no backups. Every day, `.github/workflows/backup.yml` runs a small query, so that the project counts as active, and exports the players' data to `backups`, a private bucket in Supabase Storage. Each export is named after its day and time in UTC, such as `2026-12-24T0329.sql.gz`, and is **deleted after 30 days**.
 
-- **What an export has**: every table of `public` except the prices, which their own job stores again, and who each account belongs to, emails included. It has no sessions, so after a restore into another project the players have to sign in again.
+- **What an export has**: every table of `public` except the prices, which their own job stores again, and the phones that get notifications, which register again when Mazzo opens. Also who each account belongs to, emails included. It has no sessions, so after a restore into another project the players have to sign in again.
 - **Never put an export in this repo, in a CI artifact or in a log.** The repo is public.
 - **The exports live in the same project as the data.** They help after a mistake or a bad migration, but they would be lost with the project. Download one now and then, and keep it somewhere private.
 - **If the query or the export fails**, the workflow fails and GitHub emails whoever last edited its schedule, if their [notifications](https://github.com/settings/notifications) for Actions are on. Old exports are only deleted after a new one is stored.
