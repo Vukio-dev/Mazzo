@@ -9,6 +9,7 @@
     <string name="more_actions">Más acciones</string>
     <string name="copies">Copias: %1$d</string>
     <string name="name_or_number">Nombre o número</string>
+    <string name="clear_search">Borrar búsqueda</string>
     <string name="no_cards_found">No se encontraron cartas</string>
     <string name="tray">Bandeja</string>
     <string name="in_tray">En la bandeja: %1$d</string>

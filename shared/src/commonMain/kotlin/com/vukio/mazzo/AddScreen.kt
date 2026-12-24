@@ -83,6 +83,7 @@ import com.vukio.mazzo.resources.card_not_recognised
 import com.vukio.mazzo.resources.change_version
 import com.vukio.mazzo.resources.choose_version
 import com.vukio.mazzo.resources.choose_versions_first
+import com.vukio.mazzo.resources.clear_search
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.complete_playset
 import com.vukio.mazzo.resources.copies
@@ -281,6 +282,13 @@ fun SearchField(
     label,
     modifier,
     KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+    end = if (query.isEmpty()) null else {
+        {
+            IconButton({ onQuery("") }) {
+                Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.clear_search))
+            }
+        }
+    },
 )
 
 @Composable
@@ -290,6 +298,7 @@ fun MazzoTextField(
     label: String,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    end: (@Composable () -> Unit)? = null,
 ) {
     val background = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     TextField(
@@ -297,6 +306,7 @@ fun MazzoTextField(
         onValueChange = onText,
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         label = { Text(label) },
+        trailingIcon = end,
         singleLine = true,
         keyboardOptions = keyboardOptions,
         shape = RoundedCornerShape(12.dp),
