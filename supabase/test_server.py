@@ -924,6 +924,23 @@ class TradesTest(TradesCase):
 
         self.assert_states([], [])
 
+    def test_a_trade_that_the_app_cannot_read_is_never_recorded(self):
+        whole = trade(self.luis, gives={"OP01-016": 1})
+        (copies,) = whole["copies"]
+        broken = [{key: value for key, value in whole.items() if key != "copies"}]
+        broken += [{**whole, "copies": value} for value in (None, 1, "", {}, [None], [1], [[]], [copies, None])]
+        for key in copies:
+            broken.append({**whole, "copies": [{**copies, key: None}]})
+            broken.append({**whole, "copies": [{name: value for name, value in copies.items() if name != key}]})
+
+        for fields in broken:
+            # Another id, because one already recorded would only be a retry.
+            sent = {**fields, "id": str(uuid.uuid4())}
+            with self.subTest(sent=sent):
+                status, body = self.ana.call("sync_account", new_changes=[], new_decks=[], new_trades=[sent], since=0, joining=False)
+                self.assertTrue(status == 400 or body["rejected"] == [sent["id"]], (status, body))
+                self.assert_states([], [])
+
     def test_a_trade_is_never_from_the_future(self):
         self.record(trade(self.luis, gives={"OP01-016": 1}, recorded=datetime.now(timezone.utc) + timedelta(days=9)))
 

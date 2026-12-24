@@ -75,7 +75,7 @@ begin
         if exists (select from public.trades where id = new_trade.id)
             or not public.is_friend(new_trade.friend)
             -- The app cannot read a Trade without Copies.
-            or jsonb_array_length(new_trade.copies) = 0
+            or coalesce(jsonb_array_length(new_trade.copies), 0) = 0
         then
             rejected := rejected || new_trade.id;
             continue;
