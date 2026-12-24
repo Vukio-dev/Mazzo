@@ -21,8 +21,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Mazzo">
+        <!-- Rotating or resizing must not recreate it, or a sheet can come back over the card opened from it. -->
+        <!-- shortcut: other changes still recreate it, order the windows in code if one shows the problem. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
