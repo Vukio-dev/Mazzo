@@ -53,7 +53,7 @@ The generated face that identifies a player next to their name. It never changes
 _Avoid_: Photo, picture (what a Printing has), icon
 
 **Trade**:
-A handover of Copies between two Friends, in one or both directions, that has already happened in person and is recorded so both Collections reflect it.
+A handover of Copies between two Friends, in one or both directions, that has already happened in person. One of them records it, and both Collections reflect it once the other accepts.
 _Avoid_: Loan, sale, swap
 
 ### Decks

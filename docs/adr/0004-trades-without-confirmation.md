@@ -1,5 +1,7 @@
 # Apply Trades without confirmation
 
+Replaced by [ADR 0006](0006-trades-need-acceptance.md).
+
 Either Friend can record a Trade, and the server applies it to both Collections without asking the other one, who can undo it at any time. A Trade records something that already happened between two players who accepted each other as Friends, so waiting for approval would mostly leave both Collections wrong while one of them does not open the app.
 
 ## Considered Options
