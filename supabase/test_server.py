@@ -1478,6 +1478,127 @@ class PushTest(unittest.TestCase):
                 self.ask(eva, self.luis)
                 self.assertEqual(["Luis"], eva.friends()["sent"])
 
+    def record(self, **options):
+        """A Trade that Ana records with Luis."""
+        sent = trade(self.luis, gives={"OP01-016": 1}, **options)
+        self.ana.sync(trades=[sent])
+        return sent
+
+    def friends_with_a_trade(self):
+        make_friends(self.ana, self.luis)
+        sent = self.record()
+        self.assertTrue(self.luis.accept(sent))
+        self.sent()
+        return sent
+
+    def test_a_trade_and_its_acceptance_notify_the_other_player_once(self):
+        make_friends(self.ana, self.luis)
+        self.sent()
+
+        # Recorded offline days ago, so it notifies now that it arrives. Then the answer got lost.
+        sent = self.record(recorded=datetime.now(timezone.utc) - timedelta(days=3))
+        self.ana.sync(trades=[sent])
+        self.assertEqual([("TradeRecorded", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
+        for _ in range(2):
+            self.assertTrue(self.luis.accept(sent))
+        self.assertEqual([("TradeAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
+    def test_a_request_to_undo_a_trade_notifies_the_other_player_once_whoever_recorded_it(self):
+        for asker, name, other in ((self.ana, "Ana", self.luis), (self.luis, "Luis", self.ana)):
+            with self.subTest(asker=name):
+                sent = self.friends_with_a_trade()
+                for _ in range(2):
+                    self.assertTrue(asker.ask_undo(sent))
+                self.assertEqual([("UndoRequested", name, {self.phones[other]: "now"})], self.sent())
+
+    def test_asking_again_to_undo_a_trade_notifies_again(self):
+        sent = self.friends_with_a_trade()
+        self.ana.ask_undo(sent)
+        self.luis.answer_undo(sent, False)
+        self.sent()
+
+        self.ana.ask_undo(sent)
+        self.assertEqual([("UndoRequested", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
+        # The one who declined may ask too.
+        self.luis.answer_undo(sent, False)
+        self.luis.ask_undo(sent)
+        self.assertEqual([("UndoRequested", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
+    def test_declining_cancelling_and_deleting_a_trade_notify_nobody(self):
+        make_friends(self.ana, self.luis)
+        declined, cancelled = self.record(), self.record()
+        self.sent()
+
+        self.assertTrue(self.luis.decline(declined))
+        self.assertTrue(self.ana.remove(declined, True))
+        self.assertTrue(self.ana.cancel(cancelled))
+
+        self.assertEqual([], self.sent())
+
+    def test_no_answer_to_a_request_to_undo_notifies_anybody(self):
+        for answer in (
+            lambda sent: self.luis.answer_undo(sent, True),
+            lambda sent: self.luis.answer_undo(sent, False),
+            lambda sent: self.ana.withdraw_undo(sent),
+            # Asking for the same is accepting it.
+            lambda sent: self.luis.ask_undo(sent),
+        ):
+            sent = self.friends_with_a_trade()
+            self.ana.ask_undo(sent)
+            self.sent()
+
+            self.assertTrue(answer(sent))
+
+            self.assertEqual([], self.sent())
+
+    def test_two_requests_to_undo_at_the_same_time_notify_only_the_first(self):
+        sent = self.friends_with_a_trade()
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda player: player.ask_undo(sent), (self.ana, self.luis)))
+
+        self.assertEqual(["UndoRequested"], [kind for kind, _, _ in self.sent()])
+
+    def test_ending_a_friendship_with_trades_that_wait_notifies_nobody(self):
+        asked = self.friends_with_a_trade()
+        self.ana.ask_undo(asked)
+        self.record()
+        self.sent()
+
+        self.luis.call("end_friendship", friend=self.ana.id)
+
+        self.assertEqual([], self.sent())
+
+    def test_a_trade_that_is_not_recorded_notifies_nobody(self):
+        self.assertNotEqual([], self.ana.sync(trades=[trade(self.luis, gives={"OP01-016": 1})])["rejected"])
+
+        self.assertEqual([], self.sent())
+
+    def test_restored_trades_notify_nobody(self):
+        accepted = self.friends_with_a_trade()
+        self.ana.ask_undo(accepted)
+        pending = self.record()
+        self.sent()
+
+        both = f"('{accepted['id']}', '{pending['id']}')"
+        sql(f"create temporary table kept as select * from public.trades where id in {both};"
+            f"delete from public.trades where id in {both};"
+            "insert into public.trades select * from kept;"
+            f"update public.trades set state = 'Accepted' where id = '{pending['id']}';")
+
+        self.assertEqual([], self.sent())
+
+    def test_a_push_that_cannot_leave_blocks_no_trade(self):
+        make_friends(self.ana, self.luis)
+        self.set_secrets(push_url="nowhere", push_secret="x")
+
+        sent = self.record()
+        self.assertTrue(self.luis.accept(sent))
+        self.assertTrue(self.ana.ask_undo(sent))
+
+        self.assertEqual([("Accepted", "AskedByFriend")], [(row["state"], row["undo"]) for row in self.luis.trades()])
+
     def test_a_phone_goes_with_its_account(self):
         sql(f"delete from auth.users where id = '{self.luis.id}'")
 
