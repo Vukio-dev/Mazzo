@@ -187,7 +187,7 @@
     <string name="your_code">Your code</string>
     <string name="share_code">Share</string>
     <!-- The code goes last, because the server reads the end of what is pasted. -->
-    <string name="share_code_text">Add me as a Friend in Mazzo. My code: %1$s</string>
+    <string name="share_code_text">Add me as a Friend in Mazzo: https://mazzo.vukio.dev/add/%1$s</string>
     <string name="new_code">Get a new code</string>
     <string name="new_code_title">Get a new code?</string>
     <string name="new_code_explained">The old one stops working. Your Friends and requests stay.</string>

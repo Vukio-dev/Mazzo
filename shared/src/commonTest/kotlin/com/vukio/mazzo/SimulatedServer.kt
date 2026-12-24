@@ -169,8 +169,10 @@ class SimulatedServer {
             }
         }
 
-        /** Unlike the real one, it only takes the code as it is written, in any case. */
-        private fun written(code: String) = code.trim().uppercase()
+        /** The code is at the end of what the player types or pastes. */
+        private fun written(code: String) =
+            "MZ-" + code.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.uppercase()
+                .replace('O', '0').replace('I', '1').replace('L', '1').takeLast(5)
 
         private fun find(player: String, code: String): String? {
             player(player)

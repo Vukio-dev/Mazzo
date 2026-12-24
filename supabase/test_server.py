@@ -331,7 +331,7 @@ class FriendsTest(unittest.TestCase):
         plain = code.replace("-", "")
         misread = "MZ" + plain[2:].replace("0", "o").replace("1", "l")
 
-        for typed in (code, f" {code.lower()} ", plain, plain[2:], misread, f"My code: {code}"):
+        for typed in (code, f" {code.lower()} ", plain, plain[2:], misread, f"My code: {code}", f"Add me: https://mazzo.vukio.dev/add/{code}"):
             with self.subTest(typed=typed):
                 self.assertEqual((200, "Ana"), self.luis.call("find_player", typed_code=typed))
                 self.assertEqual((200, {"type": "none", "name": "Ana"}), self.luis.call("find_code_owner", typed_code=typed))

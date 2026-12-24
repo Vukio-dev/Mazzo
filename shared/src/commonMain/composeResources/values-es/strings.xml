@@ -188,7 +188,7 @@
     <string name="your_code">Tu código</string>
     <string name="share_code">Compartir</string>
     <!-- El código va al final, porque el servidor lee el final de lo que se pega. -->
-    <string name="share_code_text">Añádeme como Amigo en Mazzo. Mi código: %1$s</string>
+    <string name="share_code_text">Añádeme como Amigo en Mazzo: https://mazzo.vukio.dev/add/%1$s</string>
     <string name="new_code">Obtener otro código</string>
     <string name="new_code_title">¿Obtener otro código?</string>
     <string name="new_code_explained">El anterior deja de funcionar. Tus Amigos y solicitudes se mantienen.</string>
