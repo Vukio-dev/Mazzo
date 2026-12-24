@@ -390,6 +390,12 @@ class Mazzo(
             catalogue.searchForDeck(query, withIllegal, deck, decks, holdings, now)
         }.flowOn(Dispatchers.Default)
 
+    /** Goes to Decks and asks for the name of a new one, which [createDeck] creates. */
+    fun nameNewDeck() = navigate { it.nameDeck() }
+
+    /** The player has given the name of the new Deck, or does not want it. */
+    fun stopNamingDeck() = navigate { it.copy(isNamingDeck = false) }
+
     /** Creates an empty Deck and opens it, unless [name] is blank. */
     fun createDeck(name: String) {
         if (name.isBlank()) return
@@ -519,6 +525,16 @@ class Mazzo(
                 (before - now).forEach { gone -> _navigation.update { it.close(gone) } }
                 before = now
             }
+        }
+    }
+
+    /** Does what [opening] asks for, whether Mazzo was closed or open. Call it once for each time that something opens Mazzo. */
+    fun handle(opening: Opening) {
+        // It would cover what opens now.
+        closeLarge()
+        when (opening) {
+            Opening.AddCards -> startAdding()
+            Opening.NewDeck -> nameNewDeck()
         }
     }
 

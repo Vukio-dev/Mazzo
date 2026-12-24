@@ -114,9 +114,8 @@ private const val LONGEST_DECK_NAME = 100
 @Composable
 fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
     val decks by mazzo.decks.collectAsState()
-    var isCreating by rememberSaveable { mutableStateOf(false) }
     Page(stringResource(Res.string.decks), padding) {
-        item { MainButton(stringResource(Res.string.new_deck), mainButtonPlace, isEnabled = true) { isCreating = true } }
+        item { MainButton(stringResource(Res.string.new_deck), mainButtonPlace, isEnabled = true, onClick = mazzo::nameNewDeck) }
         if (decks?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_decks)) }
         items(decks.orEmpty(), key = { it.id }) { deck ->
             Column(
@@ -137,10 +136,12 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
             }
         }
     }
-    if (isCreating) {
-        NameDialog(Res.string.new_deck, Res.string.create, name = "", onName = mazzo::createDeck, onClose = { isCreating = false })
-    }
 }
+
+/** Asks for the name of a new Deck. */
+@Composable
+fun NewDeckDialog(mazzo: Mazzo) =
+    NameDialog(Res.string.new_deck, Res.string.create, name = "", onName = mazzo::createDeck, onClose = mazzo::stopNamingDeck)
 
 /** The Format, how far the Deck is from finished, what is missing and whether it breaks a rule or soon will. */
 @Composable
@@ -555,8 +556,6 @@ private fun NameDialog(title: StringResource, action: StringResource, name: Stri
     ) {
         DialogButton(stringResource(action), isEnabled = text.isNotBlank()) {
             onName(text)
-            // Creating a Deck opens it at once, so the list would save the name and show it in the next dialog.
-            text = ""
             onClose()
         }
     }

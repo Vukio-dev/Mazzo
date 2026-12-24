@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a long press on the icon offers, in this order. MainActivity reads the actions. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_add_cards"
+        android:shortcutId="add_cards"
+        android:shortcutShortLabel="@string/add_cards">
+        <intent
+            android:action="com.vukio.mazzo.ADD_CARDS"
+            android:targetClass="com.vukio.mazzo.MainActivity"
+            android:targetPackage="com.vukio.mazzo" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_new_deck"
+        android:shortcutId="new_deck"
+        android:shortcutShortLabel="@string/new_deck">
+        <intent
+            android:action="com.vukio.mazzo.NEW_DECK"
+            android:targetClass="com.vukio.mazzo.MainActivity"
+            android:targetPackage="com.vukio.mazzo" />
+    </shortcut>
+</shortcuts>

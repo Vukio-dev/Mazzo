@@ -11,6 +11,8 @@ data class Navigation(
     val tab: Tab = Tab.Collection,
     /** The add screen covers everything, bar included. */
     val isAdding: Boolean = false,
+    /** Whether the name of a new Deck is being asked, over the screen. The add screen hides it. */
+    val isNamingDeck: Boolean = false,
     /** Which of its two parts Friends shows. */
     val isShowingTrades: Boolean = false,
     private val opened: Map<Tab, List<Screen>> = emptyMap(),
@@ -30,6 +32,14 @@ data class Navigation(
     /** Unlike [select], it never goes to another screen that was open there. */
     internal fun openFriends(isShowingTrades: Boolean) =
         copy(tab = Tab.Friends, isShowingTrades = isShowingTrades, opened = opened - Tab.Friends)
+
+    /** Goes to the list of Decks, unless a Trade is being filled in there, and asks for the name of a new one. */
+    internal fun nameDeck() = copy(
+        tab = Tab.Decks,
+        isAdding = false,
+        isNamingDeck = true,
+        opened = if (opened[Tab.Decks].orEmpty().any { it is OpenTrade }) opened else opened - Tab.Decks,
+    )
 
     internal fun open(screen: Screen) =
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
