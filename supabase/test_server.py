@@ -174,6 +174,11 @@ class Player:
         status, body = self.call("register_phone", fid=fid, sign_in=sign_in)
         assert status == 204, body
 
+    def remove_phone(self, sign_in):
+        """What signing out does, with the value that the phone had registered."""
+        status, body = self.call("remove_phone", sign_in=sign_in)
+        assert status == 204, body
+
     def friend_collections(self, **versions):
         """What the player downloads of each Friend, by name, having the `versions` by id."""
         status, body = self.call("get_friend_collections", versions=versions)
@@ -1453,6 +1458,22 @@ class PushTest(unittest.TestCase):
         self.ask(self.ana, eva)
         self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "later"})], self.sent())
 
+    def test_a_phone_that_is_removed_gets_no_more_and_the_others_do(self):
+        other = f"another phone of {self.luis.id}"
+        self.luis.register(other, sign_in="later")
+
+        self.luis.remove_phone("later")
+        self.ask(self.ana, self.luis)
+
+        self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
+    def test_nobody_removes_the_phone_of_another_player(self):
+        # With the same value as that of Luis.
+        self.ana.remove_phone("now")
+        self.ask(self.ana, self.luis)
+
+        self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
     def test_a_restored_backup_and_a_transaction_that_fails_notify_nobody(self):
         self.ask(self.ana, self.luis)
         self.luis.call("accept_request", sender=self.ana.id)
@@ -1671,6 +1692,7 @@ class AccessTest(unittest.TestCase):
             "end_friendship": {"friend": self.ana.id},
             "replace_code": {},
             "register_phone": {"fid": "phone", "sign_in": "now"},
+            "remove_phone": {"sign_in": "now"},
         }.items():
             with self.subTest(function=function):
                 status, answer = nobody.call(function, **parameters)
