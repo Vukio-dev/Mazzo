@@ -163,10 +163,9 @@
     <string name="share_list">Compartir lista</string>
     <string name="buy_on_cardmarket">Comprar en Cardmarket</string>
     <string name="copy_and_open_cardmarket">Copiar lista y abrir Cardmarket</string>
-    <!-- Por comprobar en la web en español: “Añadir una carta querida” sale en su ayuda, pero “Añadir lista de mazo”
-         y “Wants - Cartas” son suposiciones. -->
+    <!-- Los pasos citan las etiquetas de Cardmarket en español. -->
     <string name="cardmarket_step_create">Crea una lista y ábrela.</string>
-    <string name="cardmarket_step_deck_list">Toca la flechita junto a “Añadir una carta querida” y luego “Añadir lista de mazo”.</string>
+    <string name="cardmarket_step_deck_list">Toca la flechita junto a “Añadir una carta wanted” y luego “Añadir lista”.</string>
     <string name="cardmarket_step_paste">Pega y confirma.</string>
     <string name="cardmarket_step_compare">Tu lista debería mostrar %1$d Wants - %2$d Cartas. Si muestra menos, compárala con la de Mazzo y añade a mano lo que falte.</string>
     <string name="cardmarket_step_language">Opcional: los precios de Mazzo son de cartas en inglés. Para ver solo esas, marca la casilla de encima de la lista, toca el lápiz y elige el idioma.</string>
