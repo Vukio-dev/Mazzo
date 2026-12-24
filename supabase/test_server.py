@@ -1365,7 +1365,8 @@ class PushTest(unittest.TestCase):
         self.phones = {player: f"phone of {player.id}" for player in (self.ana, self.luis)}
         for player, fid in self.phones.items():
             player.register(fid)
-        self.arrived.clear()
+        # Those of the test before may still be on their way.
+        self.sent()
 
     def set_secrets(self, **secrets):
         sql("delete from vault.secrets where name like 'push_%';" + "".join(
