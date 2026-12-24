@@ -616,11 +616,16 @@ class Mazzo(
         if (opening !is Opening.FriendLink) {
             closeLarge()
             closeImport()
+            if (friendLink.value?.isWaiting == false) closeFriendLink()
         }
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
             is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
+            is Opening.SharedDeck -> {
+                stopNamingDeck()
+                importDeck(opening.text)
+            }
         }
     }
 

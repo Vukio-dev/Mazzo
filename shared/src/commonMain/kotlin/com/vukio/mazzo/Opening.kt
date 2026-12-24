@@ -13,4 +13,7 @@ sealed interface Opening {
         /** Null if Mazzo does not share such an address, because anyone can send any. */
         val code = Regex("""https://mazzo\.vukio\.dev/add/(MZ-[0-9A-HJKMNP-TV-Z]{5})""").matchEntire(address)?.groupValues?.get(1)
     }
+
+    /** The [text] that another app shares, which may have a Deck. */
+    data class SharedDeck(val text: String) : Opening
 }

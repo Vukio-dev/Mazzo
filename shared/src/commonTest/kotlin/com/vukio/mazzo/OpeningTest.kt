@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -89,6 +90,51 @@ class OpeningTest {
             assertNull(mazzo.large.value)
             assertNull(mazzo.importing.value)
         }
+    }
+
+    @Test
+    fun aSharedDeckOpensOverATradeAndKeepsIt() = tradeTest { ana, luis ->
+        ana.selectTab(Tab.Friends)
+        ana.startTrade(luis)
+        fillIn(ana)
+
+        ana.handle(Opening.SharedDeck("Look at my deck:\n4xOP01-016"))
+        runCurrent()
+        assertEquals("4/50", assertIs<DeckImport.Ready>(ana.importing.value).counter)
+        assertEquals(OpenTrade(luis.player), ana.navigation.value.screen)
+        assertEquals(1, given(ana))
+
+        ana.createImported("Nami")
+        assertEquals(OpenDeck(decks(ana).single().id), ana.navigation.value.screen)
+        ana.selectTab(Tab.Friends)
+        assertEquals(OpenTrade(luis.player), ana.navigation.value.screen)
+        assertEquals(1, given(ana))
+    }
+
+    /** An image without a text arrives as an empty one. */
+    @Test
+    fun aShareWithoutADeckSaysSo() = mazzoTest { mazzo ->
+        for (text in listOf("", "See you at 18:00 at the shop?")) {
+            mazzo.handle(Opening.SharedDeck(text))
+            runCurrent()
+            assertEquals(DeckImport.NoDeck, mazzo.importing.value)
+        }
+        assertEquals(emptyList(), decks(mazzo))
+    }
+
+    @Test
+    fun aSharedDeckTakesThePlaceOfWhatWouldCoverIt() = mazzoTest { mazzo ->
+        mazzo.nameNewDeck()
+        mazzo.enlarge(mazzo.search("OP01-016").first().printing)
+        mazzo.importDeck("4xOP01-016")
+        runCurrent()
+
+        mazzo.handle(Opening.SharedDeck("2xOP01-016"))
+        runCurrent()
+
+        assertFalse(mazzo.navigation.value.isNamingDeck)
+        assertNull(mazzo.large.value)
+        assertEquals("2/50", assertIs<DeckImport.Ready>(mazzo.importing.value).counter)
     }
 
     @Test
@@ -276,6 +322,23 @@ class OpeningTest {
         runCurrent()
         assertEquals("MZ-7K4QP", asked(other))
         databases.forEach { it.close() }
+    }
+
+    @Test
+    fun aShortcutTakesThePlaceOfTheQuestionOfALinkButNotOfOneThatWaits() = tradeTest { ana, _ ->
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        ana.handle(Opening.AddCards)
+        runCurrent()
+        assertNull(ana.friendLink.value)
+
+        ana.signOut()
+        ana.handle(link("MZ-7K4QP"))
+        runCurrent()
+        ana.handle(Opening.AddCards)
+        runCurrent()
+        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.navigation.value.isAdding)
     }
 
     private fun link(code: String) = Opening.FriendLink("https://mazzo.vukio.dev/add/$code")

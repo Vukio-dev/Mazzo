@@ -44,6 +44,16 @@
                 <data android:scheme="https" android:host="mazzo.vukio.dev" android:pathPrefix="/add/" />
             </intent-filter>
 
+            <!-- oplaytcg.com shares a Deck as an image with a text. Not BROWSABLE, so that web pages cannot start it. -->
+            <intent-filter android:label="@string/new_deck">
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/png" />
+            </intent-filter>
+
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
     </application>

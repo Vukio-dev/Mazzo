@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
             "com.vukio.mazzo.ADD_CARDS" -> Opening.AddCards
             "com.vukio.mazzo.NEW_DECK" -> Opening.NewDeck
             Intent.ACTION_VIEW -> Opening.FriendLink(intent.dataString ?: return)
+            // Never the image or file that may come with the text.
+            Intent.ACTION_SEND -> Opening.SharedDeck(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
             else -> return
         }
         mazzo.handle(opening)
