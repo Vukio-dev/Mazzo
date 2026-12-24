@@ -34,10 +34,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -102,6 +105,7 @@ import com.vukio.mazzo.resources.which_version
 import com.vukio.mazzo.resources.wrong_card
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -419,8 +423,29 @@ fun Stepper(quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
     }
 }
 
-/** Gives one of the [printings] of [card] to [quantity] Copies: all of them, or fewer to split them. */
+/**
+ * A sheet to choose something in. What the [content] passes to `choose` runs once the sheet has gone down, because it
+ * can take away what the sheet is about. It runs once and always, even if something interrupts the sheet.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChoiceSheet(onClose: () -> Unit, content: @Composable (choose: (() -> Unit) -> Unit) -> Unit) {
+    val state = rememberBottomSheetState(SheetValue.Hidden)
+    val scope = rememberCoroutineScope()
+    var hasChosen by remember { mutableStateOf(false) }
+    ModalBottomSheet(onClose, sheetState = state) {
+        content { action ->
+            if (hasChosen) return@content
+            hasChosen = true
+            scope.launch { state.hide() }.invokeOnCompletion {
+                action()
+                onClose()
+            }
+        }
+    }
+}
+
+/** Gives one of the [printings] of [card] to [quantity] Copies: all of them, or fewer to split them. */
 @Composable
 fun PrintingPicker(
     card: Card,
@@ -436,7 +461,7 @@ fun PrintingPicker(
 ) {
     // Starts again if a sync changes the quantity, so that it never gives more Copies than there are.
     var copies by remember(quantity) { mutableStateOf(quantity) }
-    ModalBottomSheet(onClose) {
+    ChoiceSheet(onClose) { choose ->
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_version)) }
             item { SecondaryText("${card.name} · ${card.number}") }
@@ -457,10 +482,7 @@ fun PrintingPicker(
             if (onNotSure != null) {
                 item {
                     TextButton(
-                        {
-                            onNotSure(copies)
-                            onClose()
-                        },
+                        { choose { onNotSure(copies) } },
                         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 52.dp),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                     ) {
@@ -475,10 +497,7 @@ fun PrintingPicker(
                     Modifier.semantics { selected = printing == chosen },
                     picture = CardPrinting(card, printing),
                     onEnlarge = onEnlarge,
-                    onClick = {
-                        onChoose(printing, copies)
-                        onClose()
-                    },
+                    onClick = { choose { onChoose(printing, copies) } },
                 ) {
                     if (printing == chosen) RowNumber("$quantity")
                 }

@@ -12,11 +12,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -206,17 +204,13 @@ private fun HistorySide(title: String, side: List<TradedCopies>, mazzo: Mazzo) {
 }
 
 /** Asks which of the [friends] the Trade is with. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onClose) {
+    ChoiceSheet(onClose) { choose ->
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_friend)) }
             items(friends, key = { it.player }) { friend ->
-                CardRow(friend.name, details = null, onClick = {
-                    onClose()
-                    onChoose(friend)
-                }) {}
+                CardRow(friend.name, details = null, onClick = { choose { onChoose(friend) } }) {}
             }
         }
     }

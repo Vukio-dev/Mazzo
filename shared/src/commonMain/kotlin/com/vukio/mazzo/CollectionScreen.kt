@@ -369,10 +369,9 @@ private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Unit) {
-    ModalBottomSheet(onClose) {
+    ChoiceSheet(onClose) { choose ->
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_version)) }
             item { SecondaryText("${row.card.name} · ${row.card.number}") }
@@ -382,10 +381,7 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
                     details = printing.details,
                     picture = CardPrinting(row.card, printing),
                     onEnlarge = mazzo::enlarge,
-                    onClick = {
-                        mazzo.addPrinting(printing)
-                        onClose()
-                    },
+                    onClick = { choose { mazzo.addPrinting(printing) } },
                 ) {}
             }
         }
