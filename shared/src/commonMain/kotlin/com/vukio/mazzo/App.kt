@@ -63,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +95,7 @@ import com.vukio.mazzo.resources.discarded
 import com.vukio.mazzo.resources.more_actions
 import com.vukio.mazzo.resources.see_large
 import com.vukio.mazzo.resources.undo
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -112,6 +114,8 @@ fun App(mazzo: Mazzo) {
         onBackCompleted = mazzo::goBack,
     )
 
+    val messages = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
     // Derived, because the keyboard moves on every frame.
@@ -120,7 +124,10 @@ fun App(mazzo: Mazzo) {
     MazzoTheme {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { TrayMessage(mazzo) },
+            snackbarHost = {
+                TrayMessage(mazzo, messages)
+                SnackbarHost(messages)
+            },
             bottomBar = {
                 if (navigation.isAdding) TrayActions(mazzo)
                 // It leaves at once, so that the screen that covers it has all its height from the start. While the player
@@ -154,7 +161,9 @@ fun App(mazzo: Mazzo) {
                             when (screen) {
                                 Tab.Collection -> CollectionScreen(mazzo, padding)
                                 Tab.Decks -> DecksScreen(mazzo, padding)
-                                is OpenDeck -> DeckScreen(mazzo, screen.id, padding)
+                                is OpenDeck -> DeckScreen(mazzo, screen.id, padding) { message ->
+                                    scope.launch { messages.showSnackbar(message, duration = SnackbarDuration.Long) }
+                                }
                                 Tab.Friends -> FriendsScreen(mazzo, padding)
                                 is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
                                 is OpenTrade -> TradeScreen(mazzo, padding)
@@ -218,9 +227,8 @@ private fun Modifier.ignoreTouches(isIgnoring: Boolean) = pointerInput(isIgnorin
 
 /** Confirms that the tray was added or discarded and, for a while, offers to undo it. */
 @Composable
-private fun TrayMessage(mazzo: Mazzo) {
+private fun TrayMessage(mazzo: Mazzo, host: SnackbarHostState) {
     val batch by mazzo.justEmptied.collectAsState()
-    val host = remember { SnackbarHostState() }
     val message = pluralStringResource(
         if (batch?.isDiscarded == true) Res.plurals.discarded else Res.plurals.added, batch?.copies ?: 0, batch?.copies ?: 0,
     )
@@ -232,7 +240,6 @@ private fun TrayMessage(mazzo: Mazzo) {
             SnackbarResult.Dismissed -> mazzo.forgetJustEmptied()
         }
     }
-    SnackbarHost(host)
 }
 
 /** A large title and its rows. [padding] is what the bar and the system cover, so the last row can scroll clear of them. */
@@ -350,10 +357,18 @@ fun CardRow(
 
 /**
  * The way back and, at the other end, a menu with the [actions] that are seldom needed, if any. It goes above the list,
- * so that it is always at hand. Between them, the [title] and its [details] once the large ones have scrolled away.
+ * so that it is always at hand. Between them, the [title] and its [details] once the large ones have scrolled away, and
+ * beside the menu the [button] that is needed more often.
  */
 @Composable
-fun BackRow(onBack: () -> Unit, actions: List<Pair<String, () -> Unit>>, title: String, details: String, isScrolled: Boolean) {
+fun BackRow(
+    onBack: () -> Unit,
+    actions: List<Pair<String, () -> Unit>>,
+    title: String,
+    details: String,
+    isScrolled: Boolean,
+    button: @Composable () -> Unit = {},
+) {
     Row(
         Modifier
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -382,6 +397,7 @@ fun BackRow(onBack: () -> Unit, actions: List<Pair<String, () -> Unit>>, title: 
                 }
             }
         }
+        button()
         if (actions.isNotEmpty()) MoreMenu(actions)
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.uikit.LocalUIViewController
 import platform.UIKit.UIActivityViewController
+import platform.UIKit.UIPasteboard
 
 @Composable
 actual fun rememberShare(): (text: String) -> Unit {
@@ -14,3 +15,6 @@ actual fun rememberShare(): (text: String) -> Unit {
         }
     }
 }
+
+@Composable
+actual fun rememberCopy(): (text: String) -> Unit = remember { { text -> UIPasteboard.generalPasteboard.string = text } }
