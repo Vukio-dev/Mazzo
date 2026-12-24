@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -53,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
@@ -102,14 +105,20 @@ fun App(mazzo: Mazzo) {
         onBackCompleted = mazzo::goBack,
     )
 
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    // Derived, because the keyboard moves on every frame.
+    val hasKeyboard by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+
     MazzoTheme {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { AddedMessage(mazzo) },
             bottomBar = {
                 if (navigation.isAdding) TrayActions(mazzo)
-                // It leaves at once, so that the screen that covers it has all its height from the start.
-                AnimatedVisibility(navigation.hasBar, enter = fadeIn(tween(120)), exit = ExitTransition.None) {
+                // It leaves at once, so that the screen that covers it has all its height from the start. While the player
+                // types, it would cover the results.
+                AnimatedVisibility(navigation.hasBar && !hasKeyboard, enter = fadeIn(tween(120)), exit = ExitTransition.None) {
                     Bar(navigation.tab, onTab = mazzo::selectTab, waiting = tray.sumOf { it.quantity }, news = news.badge, onAdd = mazzo::startAdding)
                 }
             },

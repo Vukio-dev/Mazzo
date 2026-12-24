@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -174,6 +175,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val isSearching = query.isNotBlank()
+    val focus = LocalFocusManager.current
     /** Whether the search finds nothing only because it leaves out what is not Legal. */
     var hasHidden by remember { mutableStateOf(false) }
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
@@ -237,7 +239,10 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                 )
                 FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isSearching) {
-                        RowButton(stringResource(Res.string.done)) { query = "" }
+                        RowButton(stringResource(Res.string.done)) {
+                            focus.clearFocus()
+                            query = ""
+                        }
                         if (deck.leader != null) {
                             RowButton(stringResource(if (withIllegal) Res.string.hide_not_legal else Res.string.show_not_legal)) {
                                 withIllegal = !withIllegal
