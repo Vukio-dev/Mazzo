@@ -4,27 +4,52 @@
 
 # Mazzo
 
-A mobile app to manage your TCG collection, build decks, and see what you own, what your friends have and what you still need to buy.
+An Android app to manage your TCG collection, build decks, and see what you own, what your friends have and what you still need to buy.
+
+**[Download for Android](https://github.com/Vukio-dev/Mazzo/releases/latest/download/mazzo.apk)** · [Website](https://mazzo.vukio.dev) · [All versions](https://github.com/Vukio-dev/Mazzo/releases)
 
 ## What is this?
 
-Mazzo is an Android app for trading card game players. You scan or manually add all your cards, and the app keeps an organized collection for you.
+Everyone keeps their cards in boxes and binders, so nobody is sure what they own, let alone what the others own. Mazzo brings those collections together so that, before you buy a card, you know whom to ask for it.
+
+It is a personal project in development, made for a small group of friends. It covers the One Piece card game, with English printings only for now.
 
 ## Install
 
-On Android 12 or later, download the APK from the [latest release](https://github.com/Vukio-dev/Mazzo/releases/latest) and open it. To update, install a newer one over it: your cards stay.
+1. On a phone with Android 12 or later, download the [latest APK](https://github.com/Vukio-dev/Mazzo/releases/latest/download/mazzo.apk) (about 140 MB).
+2. Open it. If Android asks, allow your browser to install apps.
+
+To update, install a newer one over it without uninstalling first: your cards stay. There is no iPhone version.
 
 ## Features
 
-- **Collection:** scan or add your cards and keep track of everything you own.
-- **Friends:** add friends, and each one has their own collection.
-- **Deck builder (core):** build decks inside the app. Mazzo tells you which cards you already have, which ones your friends own, and which ones you should buy.
-- **Auto-selling (planned):** put your extra cards up for sale automatically.
-- **Multi-TCG (planned):** One Piece first, then Magic and Pokémon.
+- **Collection:** scan your cards with the camera, or search for them by name or number.
+- **Friends:** share your friend link, and once the request is accepted you see each other's whole collection.
+- **Trades:** record the cards you handed each other. Both collections change once the other one accepts.
+- **Decks:** see which cards you own, which ones your friends have and which ones to buy, with a rough price. Mazzo warns you when a deck breaks the rules of its format.
+- **Other apps:** move decks to and from OPTCGSim and oplaytcg.com, and take the shopping list to Cardmarket.
+- **Notifications:** know when a friend sends you a request or a trade.
 
-## Status
+Your collection and decks work without an account or a connection. Signing in with Google adds friends, trades, notifications, a backup and your other devices.
 
-Work in progress. The brand identity is done: see the [logo guidelines](brand/logo/GUIDELINES.md) and the [presentation](brand/presentation.html) (download it and open it in a browser).
+Planned: more games, such as Magic and Pokémon, and putting your extra cards up for sale automatically.
+
+## Build
+
+Mazzo is made with Kotlin and Compose Multiplatform, and its server is Supabase. You need JDK 25, the Android SDK and a `.env` file with the [public values](docs/secrets.md#github-actions-variables). Then:
+
+```sh
+./gradlew :app:assembleDebug -Ppictures=false
+```
+
+Without `-Ppictures=false`, the build also downloads more than 1 GB of card pictures.
+
+## Documentation
+
+- [Glossary](GLOSSARY.md): what each term means.
+- [Decisions](docs/adr): why Mazzo is built this way.
+- [Server](docs/server.md), [release](docs/release.md), [secrets](docs/secrets.md), [prices](docs/prices.md) and [backup](docs/backup.md).
+- [Logo guidelines](brand/logo/GUIDELINES.md).
 
 ## License
 
