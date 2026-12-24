@@ -102,12 +102,14 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
         AskForNotifications(onAllowed = mazzo::askForPhone)
     }
 
-    // Again if something arrives while the player is looking.
-    LaunchedEffect(hasName, isShowingTrades, news, friends) {
-        if (!hasName) return@LaunchedEffect
-        if (isShowingTrades) mazzo.seeTrades()
-        // Until then the requests are not on the screen.
-        else if (friends != null) mazzo.seeRequests()
+    // Again if something arrives while the player is looking, and when they come back, for the notifications shown meanwhile.
+    LifecycleStartEffect(hasName, isShowingTrades, news, friends) {
+        if (hasName) {
+            if (isShowingTrades) mazzo.seeTrades()
+            // Until then the requests are not on the screen.
+            else if (friends != null) mazzo.seeRequests()
+        }
+        onStopOrDispose {}
     }
 
     val refresh: suspend () -> Unit = if (isShowingTrades) mazzo::sync else actions::refresh

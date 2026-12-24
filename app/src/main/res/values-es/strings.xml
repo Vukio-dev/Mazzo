@@ -6,4 +6,11 @@
     <string name="request_received_text">Acepta o rechaza la solicitud</string>
     <string name="request_accepted">%s ha aceptado tu solicitud</string>
     <string name="request_accepted_text">Ya podéis ver la Colección del otro</string>
+    <string name="trades">Intercambios</string>
+    <string name="trade_recorded">%s ha registrado un Intercambio contigo</string>
+    <string name="trade_recorded_text">Comprueba las cartas y acéptalo o recházalo</string>
+    <string name="trade_accepted">%s ha aceptado tu Intercambio</string>
+    <string name="trade_accepted_text">Vuestras Colecciones ya están al día</string>
+    <string name="undo_requested">%s quiere deshacer un Intercambio</string>
+    <string name="undo_requested_text">Acepta o rechaza el cambio</string>
 </resources>

@@ -259,6 +259,7 @@ class Mazzo(
 
     /** The player is looking at the history of Trades. */
     fun seeTrades() {
+        notifications?.clear(PushKind.entries.filter { it.isAboutTrades }.toSet())
         scope.launch { database.trades().seeTrades() }
     }
 
@@ -648,6 +649,7 @@ class Mazzo(
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
             Opening.Friends -> navigate { it.openFriendsOverTrade(isShowingTrades = false) }
+            Opening.Trades -> navigate { it.openFriendsOverTrade(isShowingTrades = true) }
             is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
             is Opening.SharedDeck -> {
                 stopNamingDeck()

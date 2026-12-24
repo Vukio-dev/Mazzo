@@ -12,10 +12,19 @@ interface Notifications {
 
     /** Tells the player what the one with that [name] did. */
     fun show(kind: PushKind, name: String)
+
+    /** Takes away those of these [kinds] that are still showing. */
+    fun clear(kinds: Set<PushKind>)
 }
 
 /** What a push can say. The server sends these names. */
-enum class PushKind { RequestReceived, RequestAccepted }
+enum class PushKind(val isAboutTrades: Boolean = false) {
+    RequestReceived,
+    RequestAccepted,
+    TradeRecorded(isAboutTrades = true),
+    TradeAccepted(isAboutTrades = true),
+    UndoRequested(isAboutTrades = true),
+}
 
 /**
  * Asks the player to allow notifications with the phone's own dialog, only the first time that it is shown and only where

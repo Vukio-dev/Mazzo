@@ -25,6 +25,36 @@ class NotificationsTest {
     }
 
     @Test
+    fun whatAFriendDoesWithATradeIsShown() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        for (kind in listOf("TradeRecorded", "TradeAccepted", "UndoRequested")) push("ana", kind, "Luis", ana)
+
+        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested).map { it to "Luis" }, ana.shown)
+    }
+
+    @Test
+    fun seeingTheTradesClearsTheirNotificationsAndKeepsThoseOfFriends() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        for (kind in PushKind.entries) push("ana", kind.name, "Luis", ana)
+
+        ana.mazzo.seeTrades()
+
+        assertEquals(listOf(PushKind.RequestReceived, PushKind.RequestAccepted).map { it to "Luis" }, ana.shown)
+    }
+
+    @Test
+    fun seeingTheFriendsKeepsTheNotificationsOfTrades() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        push("ana", "TradeRecorded", "Luis", ana)
+
+        ana.mazzo.seeRequests()
+        runCurrent()
+
+        assertEquals(listOf(PushKind.TradeRecorded to "Luis"), ana.shown)
+    }
+
+    @Test
     fun onlyAPhoneWithAnAccountAndPermissionRegisters() = notificationsTest { ana ->
         ana.open()
         assertEquals(0, ana.asked)
@@ -113,9 +143,25 @@ class NotificationsTest {
         assertEquals(trade, ana.mazzo.navigation.value.screen)
     }
 
+    @Test
+    fun aTapOnOneAboutATradeOpensTheTradesAndKeepsAnotherBehind() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val trade = OpenTrade("luis")
+        ana.mazzo.selectTab(Tab.Friends)
+        ana.mazzo.open(trade)
+        ana.mazzo.startAdding()
+
+        ana.mazzo.handle(Opening.Trades)
+
+        with(ana.mazzo.navigation.value) { assertEquals(listOf<Any>(Tab.Friends, true, false), listOf(screen, isShowingTrades, isAdding)) }
+        ana.mazzo.goBack()
+        assertEquals(trade, ana.mazzo.navigation.value.screen)
+    }
+
     /** A phone whose Firebase answers at once. */
     private inner class Phone(private val id: String, private val test: TestScope, open: (Phone) -> Mazzo) : Notifications {
         override var areAllowed = true
+        /** Those on the screen of the phone. */
         val shown = mutableListOf<Pair<PushKind, String>>()
         val device = server.device()
 
@@ -131,6 +177,10 @@ class NotificationsTest {
 
         override fun show(kind: PushKind, name: String) {
             shown += kind to name
+        }
+
+        override fun clear(kinds: Set<PushKind>) {
+            shown.removeAll { (kind) -> kind in kinds }
         }
 
         /** The player opens Mazzo and leaves it. */

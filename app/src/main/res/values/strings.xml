@@ -7,4 +7,11 @@
     <string name="request_received_text">Accept or decline the request</string>
     <string name="request_accepted">%s accepted your request</string>
     <string name="request_accepted_text">You can now see each other\'s Collection</string>
+    <string name="trades">Trades</string>
+    <string name="trade_recorded">%s recorded a Trade with you</string>
+    <string name="trade_recorded_text">Check the cards, then accept or decline it</string>
+    <string name="trade_accepted">%s accepted your Trade</string>
+    <string name="trade_accepted_text">Both Collections are up to date</string>
+    <string name="undo_requested">%s wants to undo a Trade</string>
+    <string name="undo_requested_text">Accept or decline the change</string>
 </resources>
