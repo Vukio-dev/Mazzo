@@ -41,7 +41,7 @@ data class Trade(
     val received: List<TradedCopies>,
     /** Null unless someone asked to undo it, or undid it. */
     val undo: Undo?,
-    /** Whether the player can ask to undo it. Only a Friend, and while nobody has. */
+    /** Whether the player can ask to undo it. Only with a Friend, and not while a request waits or once undone. */
     val canBeUndone: Boolean,
 ) {
     /** Whether it is the player who has to accept or decline it. */

@@ -17,8 +17,9 @@ alter table public.trade_copies alter column removed drop not null;
 -- but nothing brings back a deleted one.
 -- A device that is not part of the account yet sends all its Copies and Decks with `joining`. If the account already has
 -- some of either, it is refused and nothing changes.
--- A new Trade changes no Collection until `answer_trade`. Those `rejected`, which are the ones with someone who is not a
--- Friend, are not recorded. Those `removed` are the ones that the caller does not see any more.
+-- A new Trade changes no Collection until `answer_trade`. Those `rejected` are not recorded: the ones with someone who is not
+-- a Friend, without Copies, or with the id of a Trade that someone else recorded. Those `removed` are the ones that the
+-- caller does not see any more.
 create function public.sync_account(new_changes jsonb, since bigint, joining boolean, new_decks jsonb, new_trades jsonb)
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -163,7 +164,8 @@ begin
 end
 $$;
 
--- Moves a Trade to another state, so that every phone of both players downloads it. The caller has both players locked.
+-- Gives a Trade that state, which may be the one it has, and raises the versions of both players, so that all their phones
+-- download it. The caller has both players locked.
 create function public.set_trade_state(trade uuid, new_state text) returns public.trades
 language sql security definer set search_path = '' as $$
     update public.players
