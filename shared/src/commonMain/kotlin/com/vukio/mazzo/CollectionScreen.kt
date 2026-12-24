@@ -249,23 +249,33 @@ private fun NewsStrip(mazzo: Mazzo) {
     if (!news.hasUnseen) return
     Surface(
         onClick = mazzo::openFriends,
-        Modifier.fillMaxWidth().padding(start = 20.dp, top = 14.dp, end = 20.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, top = 16.dp, end = 20.dp),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(MazzoIcons.Friends.outline, contentDescription = null)
             Column(Modifier.weight(1f)) {
-                if (news.newRequests > 0) Text(stringResource(Res.string.new_requests, news.newRequests))
-                if (news.accepted > 0) Text(stringResource(Res.string.accepted_requests, news.accepted))
-                if (news.trades > 0) Text(stringResource(Res.string.new_trades, news.trades))
+                NewsLine(stringResource(Res.string.new_requests), news.newRequests)
+                NewsLine(stringResource(Res.string.accepted_requests), news.accepted)
+                NewsLine(stringResource(Res.string.new_trades), news.trades)
             }
             Icon(MazzoIcons.Next.outline, contentDescription = null)
         }
+    }
+}
+
+@Composable
+private fun NewsLine(text: String, count: Int) {
+    if (count == 0) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f))
+        NewsBadge(count)
     }
 }
 

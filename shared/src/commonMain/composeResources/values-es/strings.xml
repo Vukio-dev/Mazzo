@@ -211,9 +211,9 @@
     <string name="same_trade">Es el mismo</string>
     <string name="two_trades">Son dos Intercambios</string>
     <string name="waiting_for_you">Nuevo o pendiente: %1$d</string>
-    <string name="new_requests">Solicitudes nuevas: %1$d</string>
-    <string name="accepted_requests">Nuevos Amigos que aceptaron tu solicitud: %1$d</string>
-    <string name="new_trades">Intercambios que registraron o deshicieron tus Amigos: %1$d</string>
+    <string name="new_requests">Solicitudes nuevas</string>
+    <string name="accepted_requests">Solicitudes aceptadas</string>
+    <string name="new_trades">Novedades en tus Intercambios</string>
     <!-- El idioma de este archivo, para las fechas. -->
     <string name="language">es</string>
 </resources>
