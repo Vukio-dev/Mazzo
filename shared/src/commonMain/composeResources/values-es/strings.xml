@@ -187,7 +187,7 @@
     <string name="about_prices">Tendencia de Cardmarket, sin contar el envío</string>
     <string name="your_code">Tu código</string>
     <string name="share_code">Compartir</string>
-    <!-- El código va al final, porque el servidor lee el final de lo que se pega. -->
+    <!-- El enlace va al final, porque en versiones anteriores de Mazzo el servidor lee el final de lo que se pega. -->
     <string name="share_link_text">Añádeme como Amigo en Mazzo: %1$s</string>
     <string name="new_code">Obtener otro código</string>
     <string name="new_code_title">¿Obtener otro código?</string>

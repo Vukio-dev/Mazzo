@@ -187,6 +187,18 @@ class OpeningTest {
         assertEquals(OpenFriend(luis.player), ana.navigation.value.screen)
     }
 
+    /** Some apps add them to the links that they show. */
+    @Test
+    fun theQueryAndTheFragmentOfAFriendLinkAreIgnored() = tradeTest { ana, _ ->
+        for (added in listOf("?fbclid=IwAR0-x_y", "#top", "?a=1&b=/2#top", "?")) {
+            ana.handle(link("MZ-7K4QP$added"))
+            runCurrent()
+            assertEquals("MZ-7K4QP", asked(ana), added)
+            ana.closeFriendLink()
+            runCurrent()
+        }
+    }
+
     @Test
     fun onlyTheLinksThatMazzoSharesAreAccepted() = tradeTest { ana, _ ->
         for (address in listOf(
@@ -200,6 +212,10 @@ class OpeningTest {
             "https://mazzo.vukio.dev/add/MZ-7K4QU",
             "https://mazzo.vukio.dev/add/mz-7k4qp",
             "https://mazzo.vukio.dev/add/MZ-7K4QP/more",
+            "https://mazzo.vukio.dev/add/MZ-7K4QP/?a=1",
+            "https://mazzo.vukio.dev/add/MZ-7K4QPP?a=1",
+            "https://mazzo.vukio.dev/add/?code=MZ-7K4QP",
+            "https://example.com/?to=https://mazzo.vukio.dev/add/MZ-7K4QP",
         )) {
             ana.handle(Opening.FriendLink(address))
             runCurrent()

@@ -51,10 +51,13 @@ class FriendsTest {
     @Test
     fun pastingTheLinkOrTheWholeMessageIsLikeTypingTheCode() = friendsTest { ana, luis ->
         val link = "https://mazzo.vukio.dev/add/${luis.friends.value!!.code}"
-        for (pasted in listOf(link, "Add me as a Friend in Mazzo: $link", "Añádeme como Amigo en Mazzo: $link\n")) {
-            assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(pasted))
+        for (pasted in listOf(
+            link, "Add me as a Friend in Mazzo: $link", "Añádeme como Amigo en Mazzo: $link\n",
+            "$link?fbclid=IwAR0x", "$link#top", "Add me as a Friend in Mazzo: $link?fbclid=IwAR0x See you on Friday!", "($link), please",
+        )) {
+            assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(pasted), pasted)
         }
-        assertEquals(RequestResult.Done, ana.requestFriend(link))
+        assertEquals(RequestResult.Done, ana.requestFriend("$link?fbclid=IwAR0x"))
         assertEquals("sent Luis", seen(ana))
     }
 

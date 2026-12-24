@@ -186,7 +186,7 @@
     <string name="about_prices">Cardmarket trend, shipping not included</string>
     <string name="your_code">Your code</string>
     <string name="share_code">Share</string>
-    <!-- The code goes last, because the server reads the end of what is pasted. -->
+    <!-- The link goes last, because older versions of Mazzo let the server read the end of what is pasted. -->
     <string name="share_link_text">Add me as a Friend in Mazzo: %1$s</string>
     <string name="new_code">Get a new code</string>
     <string name="new_code_title">Get a new code?</string>
