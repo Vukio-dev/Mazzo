@@ -1,5 +1,7 @@
 <resources>
     <style name="Theme.Mazzo" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#1F0A11</item>
+        <item name="android:windowSplashScreenBackground">#1F0A11</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFAE1F</item>
     </style>
 </resources>
