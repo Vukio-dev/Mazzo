@@ -5,8 +5,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -120,6 +123,26 @@ class NotificationsTest {
 
         // The server still has the phone with the value of before, until Firebase says that it no longer exists.
         assertEquals(false, ana.isKnownToGoogle)
+    }
+
+    @Test
+    fun aPushThatArrivesDuringASignOutLeavesNothingShown() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val isShowing = CompletableDeferred<Unit>()
+        val hasSignedOut = CompletableDeferred<Unit>()
+        ana.whileShowing = {
+            isShowing.complete(Unit)
+            runBlocking { hasSignedOut.await() }
+        }
+
+        // As on Android, on a thread of its own.
+        val receiving = launch(Dispatchers.Default) { push("ana", "RequestReceived", "Luis", ana) }
+        isShowing.await()
+        ana.mazzo.signOut()
+        hasSignedOut.complete(Unit)
+        receiving.join()
+
+        assertEquals(emptyList(), ana.shown)
     }
 
     @Test
@@ -314,7 +337,11 @@ class NotificationsTest {
             test.backgroundScope.launch { mazzo.registerPhone(id) }
         }
 
+        /** What happens between receiving a push and its notification being on the screen. */
+        var whileShowing: () -> Unit = {}
+
         override fun show(kind: PushKind, name: String) {
+            whileShowing()
             shown += kind to name
         }
 

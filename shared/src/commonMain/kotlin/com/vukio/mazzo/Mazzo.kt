@@ -165,7 +165,10 @@ class Mazzo(
         val account = database.sync().readAccount() ?: return
         if (push["signIn"] != account.signIn) return
         val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
-        if (sync.isInFront.value) sync() else notifications?.show(kind, push["name"].orEmpty())
+        if (sync.isInFront.value) return sync()
+        notifications?.show(kind, push["name"].orEmpty())
+        // A sign-out meanwhile may have cleared them just before. Waiting for its turn could take as long as a slow sync.
+        if (database.sync().readAccount()?.signIn != account.signIn) notifications?.clear(setOf(kind))
     }
 
     /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
