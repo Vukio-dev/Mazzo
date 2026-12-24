@@ -494,7 +494,7 @@ private fun BrowsingSheet(
                 browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
             }
             // A chosen Set stays even without Copies, so that it can be turned off.
-            Choices(Res.string.card_set, (sets + browsing.sets).distinct().sorted(), browsing.sets, { it }) {
+            Choices(Res.string.card_set, (sets + browsing.sets).distinct().sortedWith(opFirst), browsing.sets, { it }) {
                 browse(browsing.copy(sets = browsing.sets.toggle(it)))
             }
             if (browsing.filters > 0) {

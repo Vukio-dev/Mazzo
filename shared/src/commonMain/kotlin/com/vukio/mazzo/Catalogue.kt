@@ -408,7 +408,7 @@ class Catalogue(
     /** How many Copies of each Card, by its number, whatever their Printing. */
     private fun ownedCopies(owned: List<OwnedPrinting>) = ownedCards(owned).associate { it.card.number to it.copies }
 
-    /** One row per Card, by number. The Printings in [kept] are there even without Copies. */
+    /** One row per Card, by Set and number. The Printings in [kept] are there even without Copies. */
     fun ownedCards(owned: List<OwnedPrinting>, kept: Set<PrintingId> = emptySet()): List<OwnedCard> {
         val quantities = owned.associate { it.identity to it.quantity }
         return cardPrintings
@@ -417,7 +417,7 @@ class Catalogue(
                 PrintingCopies(printing, quantities[printing.identity] ?: 0)
             })
             .map { (card, copies) -> OwnedCard(card, copies, offered(card) - copies.map { it.printing }.toSet()) }
-            .sortedBy { it.card.number }
+            .sortedWith(compareBy(opFirst) { it.card.number })
     }
 }
 

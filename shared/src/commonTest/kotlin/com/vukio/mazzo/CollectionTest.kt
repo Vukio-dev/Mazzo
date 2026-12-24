@@ -72,6 +72,17 @@ class CollectionTest {
     }
 
     @Test
+    fun theOpSetsGoBeforeTheOthers() {
+        val ids = listOf("EB01-001", "OP02-024", "P-001", "ST01-001", "OP01-016")
+        val catalogue = parseCatalogue(testCatalogue).withStandIns(setOf(PrintingId("en", "EB01-001"), PrintingId("en", "ST01-001")))
+
+        assertEquals(
+            listOf("OP01-016", "OP02-024", "EB01-001", "P-001", "ST01-001"),
+            catalogue.ownedCards(ids.map { OwnedPrinting("en", it, 1) }).map { it.card.number },
+        )
+    }
+
+    @Test
     fun theCollectionIsSortedByNumberNameCostOrMostCopies() = mazzoTest { mazzo ->
         own(mazzo, "OP01-001" to 1, "OP01-016" to 2, "OP01-025" to 1, "OP02-068" to 3, "OP02-024" to 1)
 

@@ -15,5 +15,8 @@ data class Browsing(
 /** In a Friend's Collection there is only [Incomplete], which means that the player still needs the Card. */
 enum class PlaysetFilter { Incomplete, Exceeded }
 
-/** [Copies] puts the most first. */
+/** Of card numbers or of Sets: the main ones, OP, go before EB, P, PRB and ST. */
+val opFirst = compareBy<String>({ !it.startsWith("OP") }, { it })
+
+/** [Number] goes Set by Set, as in [opFirst], and [Copies] puts the most first. */
 enum class Order { Number, Name, Cost, Copies }
