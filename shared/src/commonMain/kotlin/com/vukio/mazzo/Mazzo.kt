@@ -144,8 +144,13 @@ class Mazzo(
     fun askForPhone() {
         if (notifications == null) return
         scope.launch {
-            if (!notifications.areAllowed) sync.removePhone()
-            else if (database.sync().readAccount() != null) notifications.register()
+            if (!notifications.areAllowed) {
+                sync.removePhone()
+                // For a phone that the server has from an earlier sign-in, which it forgets once Firebase does not know the id.
+                notifications.unregister()
+            } else if (database.sync().readAccount() != null) {
+                notifications.register()
+            }
         }
     }
 

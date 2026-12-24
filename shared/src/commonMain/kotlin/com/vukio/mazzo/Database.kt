@@ -250,11 +250,15 @@ interface CopiesDao {
     @Query("SELECT MAX(position) FROM pending")
     fun lastPending(): Flow<Long?>
 
-    /** Keeps [account] unless there was one, and returns the player whose account it is. */
+    /**
+     * Keeps [account] unless there was one, and returns the player whose account it is. The same player gets the new value of
+     * the sign-in, because a phone restored from a backup has that of another phone.
+     */
     @Transaction
     suspend fun signIn(account: Account): String {
         val before = readAccount()
         if (before == null) saveAccount(account)
+        else if (before.player == account.player) saveAccount(before.copy(signIn = account.signIn))
         return before?.player ?: account.player
     }
 

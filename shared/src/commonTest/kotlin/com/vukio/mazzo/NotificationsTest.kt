@@ -91,6 +91,37 @@ class NotificationsTest {
         assertEquals(mapOf("ana's phone" to "ana"), registered())
     }
 
+    /** A phone restored from the backup of another has its value until it signs in, and must not take the other one away. */
+    @Test
+    fun signingInAgainAfterTheSessionExpiredRegistersThePhoneWithAnotherValue() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val before = server.phones.getValue("ana's phone")
+        ana.device.expire()
+        ana.open()
+        assertEquals(before, server.phones["ana's phone"])
+
+        signIn(ana.mazzo, "Ana")
+
+        val (player, signIn) = server.phones.getValue("ana's phone")
+        assertEquals("ana", player)
+        assertNotEquals(before.second, signIn)
+        push("ana", "RequestReceived", "Luis", ana)
+        assertEquals(listOf(PushKind.RequestReceived to "Luis"), ana.shown)
+    }
+
+    @Test
+    fun notificationsTurnedOffWhileTheSessionWasExpiredTakeTheIdAwayFromGoogle() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        ana.device.expire()
+        ana.open()
+        ana.areAllowed = false
+
+        signIn(ana.mazzo, "Ana")
+
+        // The server still has the phone with the value of before, until Firebase says that it no longer exists.
+        assertEquals(false, ana.isKnownToGoogle)
+    }
+
     @Test
     fun aPushForAnAccountThatLeftThePhoneIsDiscarded() = notificationsTest { ana ->
         signIn(ana.mazzo, "Ana")
