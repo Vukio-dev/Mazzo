@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,7 @@ import com.vukio.mazzo.resources.no_decks
 import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_in_standard
 import com.vukio.mazzo.resources.nothing_missing
+import com.vukio.mazzo.resources.only_not_legal
 import com.vukio.mazzo.resources.over_copy_limit
 import com.vukio.mazzo.resources.own_deck_rule
 import com.vukio.mazzo.resources.play_in
@@ -99,6 +101,7 @@ import com.vukio.mazzo.resources.too_many_cards
 import com.vukio.mazzo.resources.updated_on
 import com.vukio.mazzo.resources.wrong_colour
 import com.vukio.mazzo.resources.you_have
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -171,9 +174,14 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val isSearching = query.isNotBlank()
+    /** Whether the search finds nothing only because it leaves out what is not Legal. */
+    var hasHidden by remember { mutableStateOf(false) }
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
     val results by produceState<List<DeckCard>?>(null, query, withIllegal) {
-        if (isSearching) mazzo.searchForDeck(id, query, withIllegal).collect { value = it } else value = null
+        if (isSearching) mazzo.searchForDeck(id, query, withIllegal).collect {
+            hasHidden = it.isEmpty() && !withIllegal && mazzo.searchForDeck(id, query, withIllegal = true).first().isNotEmpty()
+            value = it
+        } else value = null
     }
     // Only while the shopping list is open.
     val prices by produceState(emptyMap<String, Int?>(), id, isGetting) {
@@ -246,7 +254,9 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         if (isGetting) {
             missingCards(deck, prices, mazzo, onGotIt = { choosing = it.number })
         } else if (isSearching) {
-            if (results?.isEmpty() == true) fullWidth { SecondaryText(stringResource(Res.string.no_cards_found)) }
+            if (results?.isEmpty() == true) {
+                fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
+            }
             rows(results.orEmpty(), id, mazzo)
         } else {
             if (deck.leaderRows.isEmpty() && deck.main.isEmpty()) fullWidth { SecondaryText(stringResource(Res.string.deck_is_empty)) }

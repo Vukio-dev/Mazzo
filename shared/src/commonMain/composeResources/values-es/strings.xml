@@ -123,6 +123,7 @@
     <string name="rule_changes">Próximos cambios de reglas</string>
     <string name="from_day">Desde el %1$s: %2$s</string>
     <string name="play_in">Cambiar a %1$s</string>
+    <string name="only_not_legal">Solo coinciden cartas que no son Legales</string>
     <string name="show_not_legal">Mostrar cartas que no son Legales</string>
     <string name="hide_not_legal">Ocultar cartas que no son Legales</string>
     <string name="own_deck_rule">Este Leader tiene su propia regla de Mazo</string>

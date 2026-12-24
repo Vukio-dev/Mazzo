@@ -123,6 +123,7 @@
     <string name="rule_changes">Coming rule changes</string>
     <string name="from_day">From %1$s: %2$s</string>
     <string name="play_in">Change to %1$s</string>
+    <string name="only_not_legal">Only cards that are not Legal match</string>
     <string name="show_not_legal">Show cards that are not Legal</string>
     <string name="hide_not_legal">Hide cards that are not Legal</string>
     <string name="own_deck_rule">This Leader has its own deck rule</string>
