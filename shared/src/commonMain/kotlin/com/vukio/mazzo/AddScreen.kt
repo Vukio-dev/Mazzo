@@ -1,7 +1,6 @@
 package com.vukio.mazzo
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -314,7 +313,7 @@ private fun BoxScope.ScannedCard(mazzo: Mazzo, rowPicture: (TrayRow) -> LayoutCo
             appearing.animateTo(1f, tween(150, easing = StrongEaseOut))
             delay(600)
             // Zero when the player turned the animations of the system off.
-            if (system?.scaleFactor == 0f) delay(150) else flight.animateTo(1f, tween(350, easing = EaseInOut))
+            if (system?.scaleFactor == 0f) delay(150) else flight.animateTo(1f, tween(550, easing = StrongEaseOut))
             row = null
         }
     }
