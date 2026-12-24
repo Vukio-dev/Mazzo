@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -56,15 +57,18 @@ private val unselectedColor = Color(0xFFE6CFC8)
 @Composable
 fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () -> Unit) {
     val inTray = stringResource(Res.string.in_tray, waiting)
+    val page = MaterialTheme.colorScheme.background
     Surface(
         modifier = Modifier
+            // The rows fade out before they reach the bar, so that none shows below it.
+            .background(Brush.verticalGradient(0f to page.copy(alpha = 0f), 0.5f to page))
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-            .padding(14.dp),
-        shape = RoundedCornerShape(26.dp),
+            .padding(16.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.inverseSurface,
         shadowElevation = 8.dp,
     ) {
-        Row(Modifier.padding(6.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(8.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
             BarTab(Tab.Collection, MazzoIcons.Collection, stringResource(Res.string.collection), selected, onTab)
             BarTab(Tab.Decks, MazzoIcons.Decks, stringResource(Res.string.decks), selected, onTab)
             BadgedBox(
@@ -122,7 +126,7 @@ private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: 
             .selectable(selected = isSelected, role = Role.Tab) { onTab(tab) }
             .heightIn(min = 52.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         BadgedBox(badge = { NewsBadge(news) }) {
             Icon(if (isSelected) icon.filled else icon.outline, contentDescription = null, tint = color)
