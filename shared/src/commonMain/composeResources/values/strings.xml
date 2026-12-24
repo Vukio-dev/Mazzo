@@ -60,7 +60,7 @@
     <string name="filters_on">Filter and sort (%1$d)</string>
     <string name="clear_filters">Clear filters</string>
     <string name="sort_by">Sort by</string>
-    <string name="by_number">Number</string>
+    <string name="by_number">Set and number</string>
     <string name="by_name">Name</string>
     <string name="by_cost">Cost</string>
     <string name="by_copies">Most Copies</string>

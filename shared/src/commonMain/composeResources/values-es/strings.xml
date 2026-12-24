@@ -60,7 +60,7 @@
     <string name="filters_on">Filtrar y ordenar (%1$d)</string>
     <string name="clear_filters">Quitar filtros</string>
     <string name="sort_by">Ordenar por</string>
-    <string name="by_number">Número</string>
+    <string name="by_number">Set y número</string>
     <string name="by_name">Nombre</string>
     <string name="by_cost">Coste</string>
     <string name="by_copies">Más Copias</string>
