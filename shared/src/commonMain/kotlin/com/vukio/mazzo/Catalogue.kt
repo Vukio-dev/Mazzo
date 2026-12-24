@@ -105,6 +105,9 @@ data class TrayRow(
     val total = card.total(copiesAfterAdding)
     val isOverPlayset = card.playset != null && copiesAfterAdding > card.playset
 
+    /** Whether the Copies of the Card that the camera counts go to this row, as [Mazzo.putInTray] decides. */
+    val takesScanned = printing == printings.singleOrNull()
+
     /** Copies that would complete the Playset. */
     val lacking = if (card.playset == null) 0 else (card.playset - copiesAfterAdding).coerceAtLeast(0)
 }

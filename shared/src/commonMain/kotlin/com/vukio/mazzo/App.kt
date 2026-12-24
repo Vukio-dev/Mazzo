@@ -298,6 +298,7 @@ fun CardRow(
     details: String?,
     modifier: Modifier = Modifier,
     picture: CardPrinting? = null,
+    pictureModifier: Modifier = Modifier,
     avatar: @Composable () -> Unit = {},
     onEnlarge: (Printing) -> Unit = {},
     onClickLabel: String? = null,
@@ -328,7 +329,7 @@ fun CardRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (picture != null) CardPicture(picture, Modifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
+        if (picture != null) CardPicture(picture, pictureModifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
         avatar()
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)

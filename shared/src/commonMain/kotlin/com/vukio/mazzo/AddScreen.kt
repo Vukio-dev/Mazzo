@@ -1,10 +1,12 @@
 package com.vukio.mazzo
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,15 +59,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -73,6 +83,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -118,6 +129,7 @@ import com.vukio.mazzo.resources.which_version
 import com.vukio.mazzo.resources.wrong_card
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -157,13 +169,15 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
         onBackCompleted = ::stopTyping,
     )
 
+    // Where the picture of each row of the tray is, for the scanned card to fly to.
+    val rowPictures = remember { mutableMapOf<List<String>, LayoutCoordinates>() }
     val camera = @Composable { modifier: Modifier ->
         if (scanner != null && !isTyping) {
             // Behind a version picker or a large card nothing counts.
             val onText = { text: String, time: Long ->
                 if (choosing == null && mazzo.large.value == null) mazzo.read(text, time)
             }
-            ScannerView(scanner, mazzo, onText, modifier)
+            ScannerView(scanner, mazzo, onText, rowPicture = { rowPictures[it.key] }, modifier)
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -216,6 +230,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                                 WaitingRow(
                                     row,
                                     mazzo,
+                                    Modifier.onGloballyPositioned { rowPictures[row.key] = it },
                                     onChoose = { mazzo.startChoosing(row) },
                                     onWrong = {
                                         replacing = row.key
@@ -232,9 +247,15 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     choosing?.let { TrayPicker(it, trayCopies = tray.sumOf { row -> row.quantity }, mazzo) }
 }
 
-/** What the camera sees, with a flash and a vibration on each card that goes to the tray. */
+/** What the camera sees. Each card that goes to the tray gives a flash and a vibration, and flies to its [rowPicture]. */
 @Composable
-private fun ScannerView(scanner: Scanner, mazzo: Mazzo, onText: (String, Long) -> Unit, modifier: Modifier) {
+private fun ScannerView(
+    scanner: Scanner,
+    mazzo: Mazzo,
+    onText: (String, Long) -> Unit,
+    rowPicture: (TrayRow) -> LayoutCoordinates?,
+    modifier: Modifier,
+) {
     var last by remember { mutableStateOf<Card?>(null) }
     val isUnreadable by mazzo.isUnreadable.collectAsState()
     val flash = remember { Animatable(0f) }
@@ -249,11 +270,13 @@ private fun ScannerView(scanner: Scanner, mazzo: Mazzo, onText: (String, Long) -
         }
     }
     val flashColor = MaterialTheme.colorScheme.primary
-    Box(modifier.fillMaxWidth().clipToBounds()) {
-        scanner.Camera(onText, Modifier.fillMaxSize().drawWithContent {
+    // Over the rest of the screen, which the card crosses.
+    Box(modifier.zIndex(1f).fillMaxWidth()) {
+        scanner.Camera(onText, Modifier.fillMaxSize().clipToBounds().drawWithContent {
             drawContent()
             drawRect(flashColor, alpha = flash.value)
         })
+        ScannedCard(mazzo, rowPicture)
         val card = last
         Text(
             when {
@@ -272,6 +295,57 @@ private fun ScannerView(scanner: Scanner, mazzo: Mazzo, onText: (String, Long) -
         )
     }
 }
+
+/** The last card scanned, large for a moment so that the player can check it, and then on its way to its [rowPicture]. */
+@Composable
+private fun BoxScope.ScannedCard(mazzo: Mazzo, rowPicture: (TrayRow) -> LayoutCoordinates?) {
+    var row by remember { mutableStateOf<TrayRow?>(null) }
+    val appearing = remember { Animatable(0f) }
+    val flight = remember { Animatable(0f) }
+    LaunchedEffect(mazzo) {
+        val system = coroutineContext[MotionDurationScale]
+        // The next card does not wait for this one to land.
+        mazzo.counted.collectLatest { card ->
+            row = null
+            appearing.snapTo(0f)
+            flight.snapTo(0f)
+            // It may take a moment to get to the tray.
+            row = mazzo.tray.first { tray -> tray.any { it.isFor(card) } }.first { it.isFor(card) }
+            appearing.animateTo(1f, tween(150, easing = StrongEaseOut))
+            delay(600)
+            // Zero when the player turned the animations of the system off.
+            if (system?.scaleFactor == 0f) delay(150) else flight.animateTo(1f, tween(350, easing = EaseInOut))
+            row = null
+        }
+    }
+    val shown = row ?: return
+    // The original stands for the Card, as in its row.
+    val printing = shown.printings.firstOrNull() ?: return
+    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(Modifier.align(Alignment.Center).padding(12.dp).aspectRatio(600f / 838f).onGloballyPositioned { place = it }) {
+        CardPicture(
+            CardPrinting(shown.card, printing),
+            Modifier.fillMaxSize().graphicsLayer {
+                val start = size.toRect()
+                // Asked on every frame, because the row may be moving too.
+                val end = rowPicture(shown)?.takeIf { it.isAttached }
+                    ?.let { place?.localBoundingBoxOf(it, clipBounds = false) }
+                val now = lerp(start, end ?: start, flight.value)
+                val scale = now.width / start.width * (0.9f + 0.1f * appearing.value)
+                scaleX = scale
+                scaleY = scale
+                translationX = now.center.x - start.center.x
+                translationY = now.center.y - start.center.y
+                // Without a row in view to land on, it fades where it is.
+                alpha = if (end == null) appearing.value * (1 - flight.value) else appearing.value
+            }.clearAndSetSemantics {},
+            isLarge = true,
+            onClick = null,
+        )
+    }
+}
+
+private fun TrayRow.isFor(scanned: Card) = card.number == scanned.number && takesScanned
 
 val Printing.key get() = "$language/$id"
 private val TrayRow.key get() = listOf(card.number, printing?.language.orEmpty(), printing?.id.orEmpty())
@@ -367,7 +441,13 @@ private val smallWords = setOf("and", "in", "of", "on", "the")
 
 /** A row of the tray, to check and correct before adding it. */
 @Composable
-private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong: () -> Unit) {
+private fun WaitingRow(
+    row: TrayRow,
+    mazzo: Mazzo,
+    pictureModifier: Modifier,
+    onChoose: () -> Unit,
+    onWrong: () -> Unit,
+) {
     val printings = row.printings.size
     CardRow(
         name = row.card.name,
@@ -375,6 +455,7 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
             ?: "${row.card.number} · ${pluralStringResource(Res.plurals.versions, printings, printings)}",
         // Without a Printing yet, the original stands for the Card.
         picture = (row.printing ?: row.printings.firstOrNull())?.let { CardPrinting(row.card, it) },
+        pictureModifier = pictureModifier,
         onEnlarge = mazzo::enlarge,
         below = {
             val color = MaterialTheme.colorScheme.onSurfaceVariant

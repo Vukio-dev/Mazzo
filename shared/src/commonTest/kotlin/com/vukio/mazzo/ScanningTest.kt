@@ -153,6 +153,23 @@ class ScanningTest {
     }
 
     @Test
+    fun aScannedCopyGoesToTheRowWithoutAChosenPrinting() = mazzoTest { mazzo ->
+        fun rowsThatTakeScanned(): List<Pair<String?, Int>> {
+            runCurrent()
+            return mazzo.tray.value.filter { it.takesScanned }.map { it.printing?.id to it.quantity }
+        }
+
+        mazzo.putInTray(mazzo.search("OP01-016").first { it.printing.id == "OP01-016" })
+        assertEquals(emptyList(), rowsThatTakeScanned())
+        mazzo.show(NAMI, 0, 200)
+        assertEquals(listOf<Pair<String?, Int>>(null to 1), rowsThatTakeScanned())
+
+        // Nothing to choose, so its only Printing takes them.
+        mazzo.show("6000\nArlong\nL OP03-022", 400, 600)
+        assertEquals(listOf("OP03-022" to 1, null to 1), rowsThatTakeScanned())
+    }
+
+    @Test
     fun aWrongCardIsReplacedKeepingItsQuantity() = mazzoTest { mazzo ->
         val right = mazzo.search("arlong").single()
         mazzo.show(NAMI, 0, 200)

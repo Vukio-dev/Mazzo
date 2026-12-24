@@ -87,16 +87,20 @@ fun CardPicture(
     onClickLabel: String = stringResource(Res.string.see_large),
     /** Also loads the full-size picture. */
     isLarge: Boolean = false,
-    onClick: () -> Unit,
+    /** Null for one that only shows, which lets touches through. */
+    onClick: (() -> Unit)?,
 ) {
     val (card, printing) = cardPrinting
     val shape = RoundedCornerShape(percent = 5)
+    val touch = if (onClick == null) Modifier else {
+        // The picture takes the touch from its row, so it answers to holding too.
+        Modifier.combinedClickable(onClickLabel = onClickLabel, onLongClick = onClick.takeIf { !isLarge }, onClick = onClick)
+    }
     Box(
         modifier
             .aspectRatio(600f / 838f)
             .clip(shape)
-            // The picture takes the touch from its row, so it answers to holding too.
-            .combinedClickable(onClickLabel = onClickLabel, onLongClick = onClick.takeIf { !isLarge }, onClick = onClick)
+            .then(touch)
             .clearAndSetSemantics { contentDescription = "${card.name}, ${printing.id}" },
     ) {
         PictureOr(printing, isLarge) {
