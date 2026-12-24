@@ -1,5 +1,11 @@
 package com.vukio.mazzo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -216,7 +222,13 @@ private fun Cards(
                         onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
                         onClick = { opened = if (isOpen) opened - number else opened + number },
                     )
-                    if (isOpen) OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
+                    AnimatedVisibility(
+                        isOpen,
+                        enter = expandVertically(tween(200, easing = StrongEaseOut), expandFrom = Alignment.Top) + fadeIn(tween(150)),
+                        exit = shrinkVertically(tween(150, easing = StrongEaseOut), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
+                    ) {
+                        OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
+                    }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.vukio.mazzo
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -14,6 +15,12 @@ import androidx.compose.ui.unit.sp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.gabarito
 import org.jetbrains.compose.resources.Font
+
+/** For what appears or answers to the player: it starts fast. */
+val StrongEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+/** For screens that rise from the bottom. */
+val EaseDrawer = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 private val Marigold = Color(0xFFFFAE1F)
 private val Ink = Color(0xFF33111C)
