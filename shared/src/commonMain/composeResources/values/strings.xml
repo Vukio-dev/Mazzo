@@ -26,14 +26,14 @@
     <string name="not_sure">I'm not sure: use the original</string>
     <string name="one_less">One less</string>
     <string name="one_more">One more</string>
-    <string name="choose_versions_first">Choose the missing versions before adding.</string>
+    <string name="choose_versions_first">Choose the missing versions before adding</string>
     <string name="wrong_card">Wrong card</string>
     <string name="which_card">Which card is it?</string>
     <string name="instead_of">Instead of %1$s · %2$s</string>
     <string name="use_this_card">Use this card</string>
     <string name="back_to_camera">Back to camera</string>
     <string name="cancel">Cancel</string>
-    <string name="how_to_scan">Show one card at a time and wait for the flash.</string>
+    <string name="how_to_scan">Show one card at a time and wait for the flash</string>
     <string name="card_counted">In the tray: %1$s · %2$s</string>
     <string name="card_not_recognised">This card is not recognised. Tilt it, or type it below.</string>
     <string name="undo">Undo</string>
@@ -79,7 +79,7 @@
     <string name="other_account">This phone has the Collection of another account. Sign in with that one.</string>
     <string name="display_name">Display name</string>
     <string name="choose_display_name">Choose the name that Friends will see. They never see your email or photo.</string>
-    <string name="display_name_use">Friends see this name, never your email or photo.</string>
+    <string name="display_name_use">Friends see this name, never your email or photo</string>
     <string name="change">Change</string>
     <string name="save">Save</string>
     <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
@@ -96,7 +96,7 @@
     <string name="unsynced_will_be_lost">This phone has cards, Decks or changes that have not reached your account. They will be lost.</string>
     <string name="tray_will_be_lost">Cards waiting in the tray, which will be lost: %1$d</string>
     <string name="new_deck">New Deck</string>
-    <string name="no_decks">You have no Decks yet.</string>
+    <string name="no_decks">You have no Decks yet</string>
     <string name="deck_name">Deck name</string>
     <string name="create">Create</string>
     <string name="rename">Rename</string>
@@ -148,7 +148,7 @@
         <item quantity="one">%1$d card without price</item>
         <item quantity="other">%1$d cards without price</item>
     </plurals>
-    <string name="shipping_not_included">Shipping is not included.</string>
+    <string name="shipping_not_included">Shipping is not included</string>
     <string name="your_code">Your code</string>
     <string name="share_code">Share</string>
     <!-- The code goes last, because the server reads the end of what is pasted. -->
@@ -173,7 +173,7 @@
     <string name="accept_title">Accept %1$s?</string>
     <string name="accept_explained">%1$s will see your whole Collection and can record Trades that change it. You will be able to do the same with theirs.</string>
     <string name="cancel_request">Cancel request</string>
-    <string name="no_friends">You have no Friends yet.</string>
+    <string name="no_friends">You have no Friends yet</string>
     <string name="friends_failed">Friends need a connection. Check yours and try again.</string>
     <string name="try_again">Try again</string>
     <string name="see_collection">See Collection</string>
@@ -184,8 +184,8 @@
     <string name="updated_on">Updated: %1$s</string>
     <string name="trades">Trades</string>
     <string name="record_trade">Record Trade</string>
-    <string name="no_trades">You have no Trades yet.</string>
-    <string name="trades_need_friends">To record a Trade you need a Friend first.</string>
+    <string name="no_trades">You have no Trades yet</string>
+    <string name="trades_need_friends">To record a Trade you need a Friend first</string>
     <string name="which_friend">With which Friend?</string>
     <string name="trade_with">Trade with %1$s</string>
     <string name="you_give">You give</string>

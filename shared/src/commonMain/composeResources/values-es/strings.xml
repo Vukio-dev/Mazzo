@@ -26,14 +26,14 @@
     <string name="not_sure">No estoy seguro: usar la original</string>
     <string name="one_less">Una menos</string>
     <string name="one_more">Una más</string>
-    <string name="choose_versions_first">Elige las versiones que faltan antes de añadir.</string>
+    <string name="choose_versions_first">Elige las versiones que faltan antes de añadir</string>
     <string name="wrong_card">No es esta carta</string>
     <string name="which_card">¿Qué carta es?</string>
     <string name="instead_of">En lugar de %1$s · %2$s</string>
     <string name="use_this_card">Usar esta carta</string>
     <string name="back_to_camera">Volver a la cámara</string>
     <string name="cancel">Cancelar</string>
-    <string name="how_to_scan">Enseña las cartas de una en una y espera al destello.</string>
+    <string name="how_to_scan">Enseña las cartas de una en una y espera al destello</string>
     <string name="card_counted">En la bandeja: %1$s · %2$s</string>
     <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
@@ -79,7 +79,7 @@
     <string name="other_account">Este teléfono tiene la Colección de otra cuenta. Inicia sesión con esa.</string>
     <string name="display_name">Nombre visible</string>
     <string name="choose_display_name">Elige el nombre que verán tus Amigos. Nunca ven tu correo ni tu foto.</string>
-    <string name="display_name_use">Tus Amigos ven este nombre, nunca tu correo ni tu foto.</string>
+    <string name="display_name_use">Tus Amigos ven este nombre, nunca tu correo ni tu foto</string>
     <string name="change">Cambiar</string>
     <string name="save">Guardar</string>
     <string name="name_not_saved">No se pudo guardar el nombre. Comprueba tu conexión e inténtalo de nuevo.</string>
@@ -96,7 +96,7 @@
     <string name="unsynced_will_be_lost">Este teléfono tiene cartas, Mazos o cambios que no han llegado a tu cuenta. Se perderán.</string>
     <string name="tray_will_be_lost">Cartas que esperan en la bandeja y se perderán: %1$d</string>
     <string name="new_deck">Nuevo Mazo</string>
-    <string name="no_decks">Aún no tienes ningún Mazo.</string>
+    <string name="no_decks">Aún no tienes ningún Mazo</string>
     <string name="deck_name">Nombre del Mazo</string>
     <string name="create">Crear</string>
     <string name="rename">Cambiar nombre</string>
@@ -148,7 +148,7 @@
         <item quantity="one">%1$d carta sin precio</item>
         <item quantity="other">%1$d cartas sin precio</item>
     </plurals>
-    <string name="shipping_not_included">El envío no está incluido.</string>
+    <string name="shipping_not_included">El envío no está incluido</string>
     <string name="your_code">Tu código</string>
     <string name="share_code">Compartir</string>
     <!-- El código va al final, porque el servidor lee el final de lo que se pega. -->
@@ -173,7 +173,7 @@
     <string name="accept_title">¿Aceptar a %1$s?</string>
     <string name="accept_explained">%1$s verá tu Colección completa y podrá registrar Intercambios que la cambien. Tú podrás hacer lo mismo con la suya.</string>
     <string name="cancel_request">Cancelar solicitud</string>
-    <string name="no_friends">Aún no tienes ningún Amigo.</string>
+    <string name="no_friends">Aún no tienes ningún Amigo</string>
     <string name="friends_failed">Los Amigos necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
     <string name="try_again">Reintentar</string>
     <string name="see_collection">Ver Colección</string>
@@ -184,8 +184,8 @@
     <string name="updated_on">Actualizada: %1$s</string>
     <string name="trades">Intercambios</string>
     <string name="record_trade">Registrar Intercambio</string>
-    <string name="no_trades">Aún no tienes ningún Intercambio.</string>
-    <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo.</string>
+    <string name="no_trades">Aún no tienes ningún Intercambio</string>
+    <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo</string>
     <string name="which_friend">¿Con qué Amigo?</string>
     <string name="trade_with">Intercambio con %1$s</string>
     <string name="you_give">Das</string>
