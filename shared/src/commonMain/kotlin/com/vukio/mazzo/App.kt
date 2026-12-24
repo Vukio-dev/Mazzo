@@ -1,9 +1,20 @@
 package com.vukio.mazzo
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -51,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,32 +108,44 @@ fun App(mazzo: Mazzo) {
             snackbarHost = { AddedMessage(mazzo) },
             bottomBar = {
                 if (navigation.isAdding) TrayActions(mazzo)
-                else if (navigation.hasBar) {
+                // It leaves at once, so that the screen that covers it has all its height from the start.
+                AnimatedVisibility(navigation.hasBar, enter = fadeIn(tween(120)), exit = ExitTransition.None) {
                     Bar(navigation.tab, onTab = mazzo::selectTab, waiting = tray.sumOf { it.quantity }, news = news.badge, onAdd = mazzo::startAdding)
                 }
             },
         ) { padding ->
-            if (navigation.isAdding) {
-                AddScreen(mazzo, padding)
-            } else {
-                val tab = navigation.tab
-                screenStates.SaveableStateProvider("$tab/${navigation.screen}") {
-                    val screen = navigation.screen
-                    DisposableEffect(screen) {
-                        // A screen that was closed opens again from the start.
-                        onDispose {
-                            if (screen !is Tab && !mazzo.navigation.value.isOpen(screen)) screenStates.removeState("$tab/$screen")
+            // Another tab starts from scratch, so that moving between tabs has no transition.
+            key(navigation.tab) {
+                AnimatedContent(
+                    navigation,
+                    transitionSpec = { screenChange() },
+                    contentKey = { if (it.isAdding) null else it.screen },
+                ) { shown ->
+                    Box(Modifier.ignoreTouches(transition.targetState != EnterExitState.Visible)) {
+                        if (shown.isAdding) {
+                            AddScreen(mazzo, padding)
+                            return@Box
                         }
-                    }
-                    when (screen) {
-                        Tab.Collection -> CollectionScreen(mazzo, padding)
-                        Tab.Decks -> DecksScreen(mazzo, padding)
-                        is OpenDeck -> DeckScreen(mazzo, screen.id, padding)
-                        Tab.Friends -> FriendsScreen(mazzo, padding)
-                        is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
-                        is OpenTrade -> TradeScreen(mazzo, padding)
-                        Tab.Profile -> ProfileScreen(mazzo, padding)
-                        else -> error("Nothing shows $screen")
+                        val tab = shown.tab
+                        val screen = shown.screen
+                        screenStates.SaveableStateProvider("$tab/$screen") {
+                            DisposableEffect(screen) {
+                                // A screen that was closed opens again from the start.
+                                onDispose {
+                                    if (screen !is Tab && !mazzo.navigation.value.isOpen(screen)) screenStates.removeState("$tab/$screen")
+                                }
+                            }
+                            when (screen) {
+                                Tab.Collection -> CollectionScreen(mazzo, padding)
+                                Tab.Decks -> DecksScreen(mazzo, padding)
+                                is OpenDeck -> DeckScreen(mazzo, screen.id, padding)
+                                Tab.Friends -> FriendsScreen(mazzo, padding)
+                                is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
+                                is OpenTrade -> TradeScreen(mazzo, padding)
+                                Tab.Profile -> ProfileScreen(mazzo, padding)
+                                else -> error("Nothing shows $screen")
+                            }
+                        }
                     }
                 }
             }
@@ -133,6 +158,44 @@ fun App(mazzo: Mazzo) {
             mazzo.opened()
             onStopOrDispose { mazzo.closed() }
         }
+    }
+}
+
+/** What closes with a ✕ rises from the bottom and goes back there. The rest comes in from the side. */
+private fun AnimatedContentTransitionScope<Navigation>.screenChange(): ContentTransform {
+    val before = initialState.screen
+    val isClosing =
+        if (initialState.isAdding != targetState.isAdding) initialState.isAdding
+        else before !is Tab && !targetState.isOpen(before)
+    val moving = if (isClosing) initialState else targetState
+    val fromBottom = moving.isAdding || moving.screen is OpenTrade
+    val appear = fadeIn(tween(180, delayMillis = 40, easing = StrongEaseOut))
+    val disappear = fadeOut(tween(80))
+    // Without a size animation, because every screen fills the same space.
+    return when {
+        !fromBottom -> ContentTransform(
+            appear + slideInHorizontally(tween(220, easing = StrongEaseOut)) { if (isClosing) -it / 10 else it / 10 },
+            disappear,
+            sizeTransform = null,
+        )
+        isClosing -> ContentTransform(
+            appear,
+            slideOutVertically(tween(160, easing = StrongEaseOut)) { it / 8 } + fadeOut(tween(120)),
+            sizeTransform = null,
+        )
+        else -> ContentTransform(
+            slideInVertically(tween(240, easing = EaseDrawer)) { it / 8 } + fadeIn(tween(150)),
+            disappear,
+            sizeTransform = null,
+        )
+    }
+}
+
+/** For a screen on its way out, where a second tap would open or close something twice. */
+private fun Modifier.ignoreTouches(isIgnoring: Boolean) = pointerInput(isIgnoring) {
+    if (!isIgnoring) return@pointerInput
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
     }
 }
 
