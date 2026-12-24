@@ -67,19 +67,24 @@ class Mazzo(
     // The answers to requests arrive with a sync, so that the player notices them from any screen.
     private val sync = Sync(database, scope, server, connection, clock, onSynced = { scope.launch { refreshFriends() } })
 
+    /** Two for a moment when a shortcut starts the activity again, because Android stops the old one after starting the new one. */
+    private var activitiesInFront = 0
+
     /**
      * The app came to the front. Applies the Deck rules of the day, syncs, downloads missing pictures on Wi-Fi, and looks
      * for a newer Catalogue at most once a day.
      */
     fun opened() {
         now.value = clock.now()
+        activitiesInFront++
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
     }
 
     /** The app is no longer in front. */
     fun closed() {
-        sync.isInFront.value = false
+        activitiesInFront--
+        sync.isInFront.value = activitiesInFront > 0
     }
 
     init {
