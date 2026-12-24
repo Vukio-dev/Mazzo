@@ -305,7 +305,7 @@ private fun OwnedCardRow(
         onClick = onClick,
         below = {
             row.playerCopies?.let {
-                Text(stringResource(Res.string.you_have, it), style = MaterialTheme.typography.bodyMedium)
+                SmallText(stringResource(Res.string.you_have, it))
             }
         },
     ) {

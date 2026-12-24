@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -376,11 +377,12 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
 
 /** A state, which is always an icon plus words. */
 @Composable
-fun StateText(icon: MazzoIcon, text: String) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon.outline, contentDescription = null, Modifier.size(16.dp), tint = color)
-        Text(text, color = color, style = MaterialTheme.typography.bodyMedium)
+fun StateText(icon: MazzoIcon, text: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    val style = MaterialTheme.typography.bodyMedium
+    val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon.outline, contentDescription = null, Modifier.size(16.dp, firstLine), tint = tint)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = style)
     }
 }
 
