@@ -39,8 +39,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.compose.AsyncImage
@@ -198,7 +196,7 @@ fun LargeCardDialog(mazzo: Mazzo) {
     val large by mazzo.large.collectAsState()
     val shown = large ?: return
     val (card, printing) = shown
-    Dialog(mazzo::closeLarge, DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreenDialog(mazzo::closeLarge) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding()) {
                 IconButton(mazzo::closeLarge, Modifier.padding(start = 8.dp)) {
