@@ -99,8 +99,12 @@ data class Deck(
 
     val copiesToBuy get() = toBuy.sumOf { it.toBuy }
 
-    /** Every Card, the Leader first, as simulators read them: `4xOP01-016`. */
-    val list get() = (leaderRows + main).filter { it.quantity > 0 }.joinToString("\n") { "${it.quantity}x${it.card.number}" }
+    /**
+     * Every Card, the Leader first, as simulators read them: `4xOP01-016`. More than 9 Copies take several lines, because
+     * OPTCGSim reads a single digit and loses the rest of the Deck after a `10x`.
+     */
+    val list get() = (leaderRows + main).flatMap { row -> (1..row.quantity).chunked(9) { "${it.size}x${row.card.number}" } }
+        .joinToString("\n")
 
     /** Opens the Deck in oplaytcg.com, or null if its code cannot hold it. */
     val link: String? get() {

@@ -175,6 +175,14 @@ class DecksTest {
         assertEquals("1xOP03-022\n5xOP01-016\n2xOP01-025", decks(mazzo).single().list)
     }
 
+    @Test
+    fun aCopiedDeckNeverHasAQuantityOfTwoDigits() = mazzoTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-016" to 9, "OP01-025" to 19, "OP01-075" to 10)
+        val list = "9xOP01-016\n9xOP01-025\n9xOP01-025\n1xOP01-025\n9xOP01-075\n1xOP01-075"
+        assertEquals(list, decks(mazzo).single().list)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aCardLeavesTheShoppingListOnceItsCopiesAreInTheCollection() = mazzoTest { mazzo ->
