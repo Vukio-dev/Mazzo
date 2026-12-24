@@ -183,8 +183,9 @@ class Mazzo(
     fun openFriend(friend: Friend) {
         _friendBrowsing.value = Browsing()
         closeLarge()
+        closeImport()
         val screen = OpenFriend(friend.player)
-        navigate { now -> now.copy(isAdding = false).let { if (it.screen == screen) it else it.open(screen) } }
+        navigate { now -> now.copy(isAdding = false, isNamingDeck = false).let { if (it.screen == screen) it else it.open(screen) } }
     }
 
     fun browseFriend(browsing: Browsing) {

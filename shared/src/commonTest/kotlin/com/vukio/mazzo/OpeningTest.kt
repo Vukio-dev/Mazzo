@@ -174,6 +174,20 @@ class OpeningTest {
     }
 
     @Test
+    fun seeCollectionClosesWhatWouldCoverIt() = tradeTest { ana, luis ->
+        ana.nameNewDeck()
+        ana.importDeck("4xOP01-016")
+        runCurrent()
+
+        ana.openFriend(luis)
+        runCurrent()
+
+        assertFalse(ana.navigation.value.isNamingDeck)
+        assertNull(ana.importing.value)
+        assertEquals(OpenFriend(luis.player), ana.navigation.value.screen)
+    }
+
+    @Test
     fun onlyTheLinksThatMazzoSharesAreAccepted() = tradeTest { ana, _ ->
         for (address in listOf(
             "http://mazzo.vukio.dev/add/MZ-7K4QP",
