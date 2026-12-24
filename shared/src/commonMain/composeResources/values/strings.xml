@@ -8,6 +8,7 @@
     <string name="close">Close</string>
     <string name="more_actions">More actions</string>
     <string name="copies">Copies: %1$d</string>
+    <string name="collection_is_empty">Your Collection is empty. Add your first cards to see what you own and what your Decks still need.</string>
     <string name="name_or_number">Name or number</string>
     <string name="clear_search">Clear search</string>
     <string name="no_cards_found">No cards found</string>

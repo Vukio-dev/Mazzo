@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.accepted_requests
+import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_version
 import com.vukio.mazzo.resources.black
 import com.vukio.mazzo.resources.blue
@@ -64,6 +65,7 @@ import com.vukio.mazzo.resources.card_set
 import com.vukio.mazzo.resources.card_type
 import com.vukio.mazzo.resources.clear_filters
 import com.vukio.mazzo.resources.collection
+import com.vukio.mazzo.resources.collection_is_empty
 import com.vukio.mazzo.resources.colour
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.end_friendship
@@ -173,6 +175,15 @@ private fun Cards(
                     if (friend == null) NewsStrip(mazzo)
                     PageTitle(friend?.name ?: stringResource(Res.string.collection))
                     if (updated != null) SecondaryText(updated)
+                }
+                // There is nothing to search yet.
+                if (friend == null && collection?.isEmpty() == true && browsing == Browsing()) {
+                    fullWidth {
+                        SyncNotice(syncState)
+                        SecondaryText(stringResource(Res.string.collection_is_empty))
+                        MainButton(stringResource(Res.string.add_cards), mainButtonPlace, isEnabled = true, onClick = mazzo::startAdding)
+                    }
+                    return@LazyVerticalGrid
                 }
                 // Stays at the top, over the rows.
                 stickyHeader {

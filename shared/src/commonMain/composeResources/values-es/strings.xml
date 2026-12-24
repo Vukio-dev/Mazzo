@@ -8,6 +8,7 @@
     <string name="close">Cerrar</string>
     <string name="more_actions">Más acciones</string>
     <string name="copies">Copias: %1$d</string>
+    <string name="collection_is_empty">Tu Colección está vacía. Añade tus primeras cartas para ver qué tienes y qué les falta a tus Mazos.</string>
     <string name="name_or_number">Nombre o número</string>
     <string name="clear_search">Borrar búsqueda</string>
     <string name="no_cards_found">No se encontraron cartas</string>
