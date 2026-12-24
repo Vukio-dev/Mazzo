@@ -116,10 +116,10 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
         items(decks.orEmpty(), key = { it.id }) { deck ->
             Column(
                 Modifier
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { mazzo.open(OpenDeck(deck.id)) }
-                    .padding(bottom = 6.dp),
+                    .padding(bottom = 8.dp),
             ) {
                 LeaderArt(deck.leader?.picture, Modifier.clip(RoundedCornerShape(12.dp)))
                 Text(
@@ -311,7 +311,7 @@ fun TwoTabs(
 
 @Composable
 private fun TabText(text: String, news: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text)
         NewsBadge(news)
     }
@@ -435,7 +435,7 @@ private fun ProblemsSheet(deck: Deck, onClose: () -> Unit) {
 /** The Card, unless the [problem] is about the whole Deck, and what is wrong. */
 @Composable
 private fun ProblemRow(problem: DeckProblem, icon: MazzoIcon, text: String) {
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 11.dp)) {
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 12.dp)) {
         problem.card?.let {
             Text("${it.name} · ${it.number}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
         }

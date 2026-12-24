@@ -171,7 +171,7 @@ fun PaddingValues.withoutTop(): PaddingValues {
 fun PageTitle(title: String) {
     Text(
         title,
-        Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
+        Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.headlineLarge,
     )
 }
@@ -180,7 +180,7 @@ fun PageTitle(title: String) {
 fun SectionTitle(title: String, color: Color = Color.Unspecified) {
     Text(
         title,
-        Modifier.padding(start = 20.dp, top = 22.dp, end = 20.dp, bottom = 6.dp).semantics { heading() },
+        Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
         color = color,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
@@ -229,7 +229,7 @@ fun CardRow(
     }
     Row(
         // First the touch, so that the whole row answers to it.
-        modifier.then(touch).fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 11.dp),
+        modifier.then(touch).fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -250,7 +250,7 @@ private fun ScannerView(scanner: Scanner, mazzo: Mazzo, onText: (String, Long) -
                 .align(Alignment.BottomCenter)
                 .padding(12.dp)
                 .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             color = MaterialTheme.colorScheme.inverseOnSurface,
             style = MaterialTheme.typography.bodyMedium,
@@ -287,7 +287,7 @@ fun MazzoTextField(
     TextField(
         value = text,
         onValueChange = onText,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = keyboardOptions,
@@ -504,7 +504,7 @@ fun TrayActions(mazzo: Mazzo) {
 @Composable
 private fun TrayButtons(mazzo: Mazzo, copies: Int, isReady: Boolean) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

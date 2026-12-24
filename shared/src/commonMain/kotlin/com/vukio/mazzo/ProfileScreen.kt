@@ -60,7 +60,7 @@ import org.jetbrains.compose.resources.stringResource
 /** The same limit as the server's. */
 private const val LONGEST_NAME = 40
 
-val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
+val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
 
 @Composable
 fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
@@ -164,7 +164,7 @@ private fun CodeSettings(mazzo: Mazzo, syncState: SyncState?) {
     RefreshFriends(actions, syncState)
     friends?.let {
         PersonalCode(it.code)
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             RowButton(stringResource(Res.string.new_code)) { isAsking = true }
         }
     }
@@ -187,7 +187,7 @@ private fun SignOut(mazzo: Mazzo) {
     val scope = rememberCoroutineScope()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf<Job?>(null) }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
         RowButton(stringResource(Res.string.sign_out)) { isAsking = true }
     }
     if (!isAsking) return
