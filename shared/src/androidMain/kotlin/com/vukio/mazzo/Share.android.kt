@@ -1,5 +1,7 @@
 package com.vukio.mazzo
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,5 +15,13 @@ actual fun rememberShare(): (text: String) -> Unit {
             val message = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
             context.startActivity(Intent.createChooser(message, null))
         }
+    }
+}
+
+@Composable
+actual fun rememberCopy(): (text: String) -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        { text -> context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text)) }
     }
 }
