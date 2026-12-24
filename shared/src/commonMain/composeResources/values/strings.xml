@@ -105,6 +105,8 @@
     <string name="join_explained">On this phone\nCards: %1$d\nDecks: %2$d\n\nIn your account\nCards: %3$d\nDecks: %4$d\n\nYou can add what is on this phone to your account, which keeps all the Decks and sums the quantities: a card recorded in both places counts twice. Or keep only what is in your account, which deletes the cards and Decks on this phone.</string>
     <string name="add_to_account">Add what is on this phone</string>
     <string name="keep_only_account">Keep only what is in my account</string>
+    <string name="notifications">Notifications</string>
+    <string name="notifications_explained">Turn them on or off in your phone's settings</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
     <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>

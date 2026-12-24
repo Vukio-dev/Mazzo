@@ -113,6 +113,12 @@ class SimulatedServer {
             phones[phone] = player to signIn
         }
 
+        override suspend fun removePhone(player: String, signIn: String) = answer {
+            player(player)
+            phones.values.removeAll { it == player to signIn }
+            Unit
+        }
+
         override suspend fun signOut() = expire()
 
         override suspend fun changeName(player: String, name: String) = answer { player(player).name = name.trim() }

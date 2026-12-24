@@ -15,6 +15,9 @@ interface Notifications {
 
     /** Takes away those of these [kinds] that are still showing. */
     fun clear(kinds: Set<PushKind>)
+
+    /** Asks for the id of this phone to be deleted, if it has one. Without a connection it does nothing. Returns when it is over. */
+    suspend fun unregister()
 }
 
 /** What a push can say. The server sends these names. */
@@ -32,3 +35,7 @@ enum class PushKind(val isAboutTrades: Boolean = false) {
  */
 @Composable
 expect fun AskForNotifications(onAllowed: () -> Unit)
+
+/** Opens the part of the phone's settings where the player allows or silences Mazzo's notifications. */
+@Composable
+expect fun rememberNotificationSettings(): () -> Unit

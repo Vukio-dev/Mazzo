@@ -34,6 +34,9 @@ interface Server {
      */
     suspend fun registerPhone(player: String, phone: String, signIn: String)
 
+    /** Sends no more pushes to the phone that registered with [signIn]. Fails as [sync] does. */
+    suspend fun removePhone(player: String, signIn: String)
+
     /** Forgets the session on this phone. */
     suspend fun signOut()
 
@@ -161,6 +164,7 @@ internal class Sync(
     /** Starting with how it is now. */
     private val connection: Flow<Connection>,
     private val clock: Clock,
+    private val notifications: Notifications?,
     /** After each sync that worked. */
     private val onSynced: () -> Unit,
 ) {
@@ -308,11 +312,17 @@ internal class Sync(
         exchange()
     }
 
+    /** Sends the pushes for the account to the [phone] from now on. */
+    suspend fun registerPhone(phone: String) = changePhone { server.registerPhone(it.player, phone, it.signIn) }
+
+    /** Sends no more pushes for the account to this phone. */
+    suspend fun removePhone() = changePhone { server.removePhone(it.player, it.signIn) }
+
     /** Never during a sign-in or a sign-out, so that the phone is never left to the account before. */
-    suspend fun registerPhone(phone: String) = syncing.withLock {
+    private suspend fun changePhone(change: suspend (Account) -> Unit) = syncing.withLock {
         val account = dao.readAccount() ?: return@withLock
         try {
-            server.registerPhone(account.player, phone, account.signIn)
+            change(account)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SessionExpired) {
@@ -330,8 +340,24 @@ internal class Sync(
 
     /** Undoes a sign-in to an account that refused what is on the phone. */
     suspend fun cancelSignIn() = syncing.withLock {
-        if (!dao.leaveRefused()) return@withLock
+        val account = dao.readAccount()
+        if (dao.leaveRefused()) leave(account)
+    }
+
+    /** Ends the session of the [account] that is no longer on the phone, and its notifications. */
+    private suspend fun leave(account: Account?) {
         state.value = null
+        if (account != null && notifications != null) {
+            notifications.clear(PushKind.entries.toSet())
+            try {
+                server.removePhone(account.player, account.signIn)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The server goes on sending, and the phone discards what arrives.
+            }
+            notifications.unregister()
+        }
         server.signOut()
     }
 
@@ -341,9 +367,10 @@ internal class Sync(
      */
     suspend fun signOut() = syncing.withLock {
         withContext(NonCancellable) {
+            val account = dao.readAccount()
+            // First, because the rest may wait for a connection.
             dao.signOut()
-            state.value = null
-            server.signOut()
+            leave(account)
         }
     }
 

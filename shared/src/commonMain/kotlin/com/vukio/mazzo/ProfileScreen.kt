@@ -42,6 +42,8 @@ import com.vukio.mazzo.resources.name_not_saved
 import com.vukio.mazzo.resources.new_code
 import com.vukio.mazzo.resources.new_code_explained
 import com.vukio.mazzo.resources.new_code_title
+import com.vukio.mazzo.resources.notifications
+import com.vukio.mazzo.resources.notifications_explained
 import com.vukio.mazzo.resources.other_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
@@ -79,6 +81,13 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                     DisplayName(account, mazzo)
                     // Nobody finds a player without a name.
                     if (account.name != null) CodeSettings(mazzo, syncState)
+                    if (mazzo.hasNotifications) {
+                        CardRow(
+                            stringResource(Res.string.notifications),
+                            details = stringResource(Res.string.notifications_explained),
+                            onClick = rememberNotificationSettings(),
+                        ) {}
+                    }
                     SignOut(mazzo)
                 }
             }

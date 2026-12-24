@@ -7,10 +7,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import java.util.concurrent.ExecutionException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /** What a tap on a notification about Friends or requests does. MainActivity reads it. */
 const val OPEN_FRIENDS = "com.vukio.mazzo.OPEN_FRIENDS"
@@ -61,6 +66,9 @@ class AndroidNotifications(private val context: Context) : Notifications {
             .setContentTitle(context.getString(title, name))
             .setContentText(context.getString(text))
             .setContentIntent(PendingIntent.getActivity(context, 0, opening, PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true)
+            // One that replaces another makes no sound.
+            .setOnlyAlertOnce(true)
             .build()
         // One for each kind and player.
         manager.notify("$kind $name", 0, notification)
@@ -71,6 +79,17 @@ class AndroidNotifications(private val context: Context) : Notifications {
             // Android adds one of its own, without our tag, when it groups several.
             val tag = shown.tag ?: continue
             if (kinds.any { tag.startsWith("$it ") }) manager.cancel(tag, shown.id)
+        }
+    }
+
+    override suspend fun unregister() {
+        withContext(Dispatchers.IO) {
+            try {
+                // Not `unregister` of Firebase Messaging, which leaves the id with Google.
+                Tasks.await(FirebaseInstallations.getInstance().delete())
+            } catch (e: ExecutionException) {
+                Log.w("Mazzo", "Google did not delete the id of this phone", e)
+            }
         }
     }
 }

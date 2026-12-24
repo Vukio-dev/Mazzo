@@ -105,6 +105,8 @@
     <string name="join_explained">En este teléfono\nCartas: %1$d\nMazos: %2$d\n\nEn tu cuenta\nCartas: %3$d\nMazos: %4$d\n\nPuedes añadir lo de este teléfono a tu cuenta, lo que conserva todos los Mazos y suma las cantidades: una carta registrada en los dos sitios cuenta dos veces. O quedarte solo con lo de tu cuenta, lo que borra las cartas y los Mazos de este teléfono.</string>
     <string name="add_to_account">Añadir lo de este teléfono</string>
     <string name="keep_only_account">Solo lo de mi cuenta</string>
+    <string name="notifications">Notificaciones</string>
+    <string name="notifications_explained">Actívalas o desactívalas en los ajustes del teléfono</string>
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
     <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>

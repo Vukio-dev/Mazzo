@@ -3,9 +3,12 @@ package com.vukio.mazzo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -41,17 +44,6 @@ class NotificationsTest {
         ana.mazzo.seeTrades()
 
         assertEquals(listOf(PushKind.RequestReceived, PushKind.RequestAccepted).map { it to "Luis" }, ana.shown)
-    }
-
-    @Test
-    fun seeingTheFriendsKeepsTheNotificationsOfTrades() = notificationsTest { ana ->
-        signIn(ana.mazzo, "Ana")
-        push("ana", "TradeRecorded", "Luis", ana)
-
-        ana.mazzo.seeRequests()
-        runCurrent()
-
-        assertEquals(listOf(PushKind.TradeRecorded to "Luis"), ana.shown)
     }
 
     @Test
@@ -128,6 +120,117 @@ class NotificationsTest {
     }
 
     @Test
+    fun withMazzoOnScreenAPushSyncsAtOnceAndShowsNothing() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val database = testDatabase()
+        val luis = signedIn(database, "Luis", server.device())
+        ana.mazzo.opened()
+        runCurrent()
+        luis.requestFriend(ana.mazzo.friends.value!!.code)
+        runCurrent()
+        assertEquals(0, ana.mazzo.friendNews.value.requests)
+
+        for (kind in PushKind.entries) push("ana", kind.name, "Luis", ana)
+        runCurrent()
+
+        assertEquals(emptyList(), ana.shown)
+        assertEquals(1, ana.mazzo.friendNews.value.requests)
+        database.close()
+    }
+
+    @Test
+    fun seeingTheFriendsAndRequestsTakesTheirNotificationsAwayOnThatPhoneOnly() = runTest {
+        val databases = List(2) { testDatabase() }
+        val (one, other) = databases.mapIndexed { index, database ->
+            Phone("phone $index", this) { mazzo(database, server = it.device, notifications = it) }
+        }
+        signIn(one.mazzo, "Ana")
+        signIn(other.mazzo, "Ana")
+        for (kind in PushKind.entries) push("ana", kind.name, "Luis", one, other)
+
+        one.mazzo.seeRequests()
+
+        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested).map { it to "Luis" }, one.shown)
+        assertEquals(PushKind.entries.map { it to "Luis" }, other.shown)
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun signingOutTakesTheNotificationsAndThePhoneAway() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        for (kind in PushKind.entries) push("ana", kind.name, "Luis", ana)
+
+        ana.mazzo.signOut()
+
+        assertEquals(emptyList(), ana.shown)
+        assertEquals(emptyMap(), registered())
+        assertEquals(false, ana.isKnownToGoogle)
+    }
+
+    @Test
+    fun signingOutWorksWithoutAConnectionAndTheNextPlayerGetsThePhone() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        push("ana", "RequestReceived", "Luis", ana)
+        server.isReachable = false
+
+        ana.mazzo.signOut()
+        runCurrent()
+
+        assertEquals(null, ana.mazzo.account.value)
+        assertEquals(emptyList(), ana.shown)
+        // The server did not know, so it goes on sending.
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+        push("ana", "RequestReceived", "Luis", ana)
+        assertEquals(emptyList(), ana.shown)
+
+        server.isReachable = true
+        signIn(ana.mazzo, "Eva")
+        assertEquals(mapOf("ana's phone" to "eva"), registered())
+    }
+
+    @Test
+    fun cancellingASignInTakesThePhoneAwayToo() = notificationsTest { ana ->
+        val database = testDatabase()
+        own(signedIn(database, "Ana", server.device()), "OP01-016" to 1)
+        advanceTimeBy(2.seconds)
+        own(ana.mazzo, "OP01-025" to 1)
+        signIn(ana.mazzo, "Ana")
+        assertNotNull(ana.mazzo.joinChoice.value)
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+
+        ana.mazzo.cancelSignIn()
+        runCurrent()
+
+        assertEquals(emptyMap(), registered())
+        assertEquals(false, ana.isKnownToGoogle)
+        database.close()
+    }
+
+    @Test
+    fun anExpiredSessionKeepsThePhoneAndItsNotifications() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        ana.device.expire()
+        ana.open()
+
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+        push("ana", "RequestReceived", "Luis", ana)
+        assertEquals(listOf(PushKind.RequestReceived to "Luis"), ana.shown)
+    }
+
+    @Test
+    fun openingMazzoWithNotificationsOffTakesThePhoneAwayUntilTheyAreOnAgain() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        ana.areAllowed = false
+        ana.open()
+        assertEquals(emptyMap(), registered())
+
+        ana.areAllowed = true
+        ana.open()
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+    }
+
+    @Test
     fun aTapOpensFriendsAndKeepsATradeBehind() = notificationsTest { ana ->
         signIn(ana.mazzo, "Ana")
         val trade = OpenTrade("luis")
@@ -168,10 +271,15 @@ class NotificationsTest {
         /** How many times Mazzo asked Firebase for the id. */
         var asked = 0
             private set
+
+        /** Whether Google has an id of this phone. */
+        var isKnownToGoogle = false
+            private set
         val mazzo = open(this)
 
         override fun register() {
             asked++
+            isKnownToGoogle = true
             test.backgroundScope.launch { mazzo.registerPhone(id) }
         }
 
@@ -181,6 +289,10 @@ class NotificationsTest {
 
         override fun clear(kinds: Set<PushKind>) {
             shown.removeAll { (kind) -> kind in kinds }
+        }
+
+        override suspend fun unregister() {
+            if (server.isReachable) isKnownToGoogle = false
         }
 
         /** The player opens Mazzo and leaves it. */

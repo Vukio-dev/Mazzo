@@ -71,6 +71,10 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         call(player, "register_phone", "fid" to phone, "sign_in" to signIn)
     }
 
+    override suspend fun removePhone(player: String, signIn: String) {
+        call(player, "remove_phone", "sign_in" to signIn)
+    }
+
     override suspend fun signOut() = connecting.await().auth.clearSession()
 
     override suspend fun changeName(player: String, name: String) {

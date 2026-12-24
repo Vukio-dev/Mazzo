@@ -69,7 +69,7 @@ class Mazzo(
     private val now = MutableStateFlow(clock.now())
 
     // The answers to requests arrive with a sync, so that the player notices them from any screen.
-    private val sync = Sync(database, scope, server, connection, clock, onSynced = { scope.launch { refreshFriends() } })
+    private val sync = Sync(database, scope, server, connection, clock, notifications, onSynced = { scope.launch { refreshFriends() } })
 
     /** Two for a moment when a shortcut starts the activity again, because Android stops the old one after starting the new one. */
     private var activitiesInFront = 0
@@ -137,23 +137,30 @@ class Mazzo(
     val hasNotifications = notifications != null
 
     /**
-     * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in and allows notifications. Every
-     * time that the app opens, because the id can change and the server forgets those that fail.
+     * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in and allows notifications. If they
+     * do not, the server stops sending. Every time that the app opens, because the id can change, the server forgets those
+     * that fail, and the player can turn them off outside the app.
      */
     fun askForPhone() {
-        if (notifications?.areAllowed != true) return
-        scope.launch { if (database.sync().readAccount() != null) notifications.register() }
+        if (notifications == null) return
+        scope.launch {
+            if (!notifications.areAllowed) sync.removePhone()
+            else if (database.sync().readAccount() != null) notifications.register()
+        }
     }
 
     /** Lets the server send pushes to this phone, by its [id]. Returns when it is over, as Android may close the app then. */
     suspend fun registerPhone(id: String) = sync.registerPhone(id)
 
-    /** Shows what a push says, unless it is for an account that left this phone or it comes from a newer server. */
+    /**
+     * Shows what a push says, or syncs to bring it if the player is looking at the app. Nothing if it is for an account that
+     * left this phone or it comes from a newer server.
+     */
     suspend fun receive(push: Map<String, String>) {
         val account = database.sync().readAccount() ?: return
         if (push["signIn"] != account.signIn) return
         val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
-        notifications?.show(kind, push["name"].orEmpty())
+        if (sync.isInFront.value) sync() else notifications?.show(kind, push["name"].orEmpty())
     }
 
     /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
@@ -254,6 +261,7 @@ class Mazzo(
 
     /** The player is looking at their Friends and requests. */
     fun seeRequests() {
+        notifications?.clear(PushKind.entries.filterNot { it.isAboutTrades }.toSet())
         scope.launch { database.sync().seeRequests() }
     }
 
