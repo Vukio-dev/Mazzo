@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      pictures:
+        description: Ship the card pictures inside the APK
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  publish:
+    name: Build, sign and publish the APK
+    runs-on: ubuntu-latest
+    env:
+      # Goes up with every run. If this file is ever renamed it starts again from 1, and phones reject lower ones.
+      VERSION_CODE: ${{ github.run_number }}
+      PICTURES: ${{ inputs.pictures }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Build it
+        # Downloads the latest Catalogue and more than 1 GB of pictures.
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+        run: >
+          ./gradlew :app:assembleRelease -Ppictures="$PICTURES" -PversionCode="$VERSION_CODE"
+      - name: Make sure that nothing is missing
+        run: python3 catalogue/check_apk.py app/build/outputs/apk/release/app-release-unsigned.apk "$PICTURES"
+      - name: Sign it
+        # Apart from the build, so that no build plugin can read the key.
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          base64 -d <<< "$RELEASE_KEYSTORE_BASE64" > "$keystore"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$keystore" --ks-key-alias mazzo --ks-pass env:RELEASE_KEYSTORE_PASSWORD \
+            --out mazzo.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          "$apksigner" verify --print-certs mazzo.apk
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v1.0.$VERSION_CODE" mazzo.apk
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mazzo 1.0.$VERSION_CODE" --generate-notes

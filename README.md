@@ -10,6 +10,10 @@ A mobile app to manage your TCG collection, build decks, and see what you own, w
 
 Mazzo is an Android app for trading card game players. You scan or manually add all your cards, and the app keeps an organized collection for you.
 
+## Install
+
+On Android 12 or later, download the APK from the [latest release](https://github.com/Vukio-dev/Mazzo/releases/latest) and open it. To update, install a newer one over it: your cards stay.
+
 ## Features
 
 - **Collection:** scan or add your cards and keep track of everything you own.

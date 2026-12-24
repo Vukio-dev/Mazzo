@@ -8,7 +8,7 @@ What the app, the daily jobs and the release build need, and what each value is 
 | --- | --- |
 | `SUPABASE_SECRET_KEY` | Lets the daily jobs write to Supabase, such as publishing the Catalogue in Storage and storing the prices. It bypasses every access rule, so it must never reach the app. |
 | `SUPABASE_DB_URL` | Postgres connection string, password included, for the daily query, the scheduled export and publishing migrations (see `server.md`). It uses the session pooler because GitHub's runners have no IPv6. |
-| `RELEASE_KEYSTORE_BASE64` | The release signing keystore (PKCS12), encoded in base64. The release build signs the APK with it. |
+| `RELEASE_KEYSTORE_BASE64` | The release signing keystore (PKCS12), encoded in base64. The release build signs the APK with it (see `release.md`). |
 | `RELEASE_KEYSTORE_PASSWORD` | Password of that keystore and of the key inside it. The key's alias is `mazzo`. |
 
 ## GitHub Actions variables

@@ -15,8 +15,9 @@ android {
         applicationId = "com.vukio.mazzo"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // Android only installs an update with a higher one. The release workflow sets it.
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
+        versionName = "1.0.$versionCode"
     }
 
     buildTypes {
