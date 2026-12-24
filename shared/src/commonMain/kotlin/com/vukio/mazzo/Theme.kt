@@ -102,7 +102,8 @@ private fun gabaritoTypography(): Typography {
                 letterSpacing = (-0.02).em,
             ),
             headlineMedium = headlineMedium.copy(fontFamily = gabarito),
-            headlineSmall = headlineSmall.copy(fontFamily = gabarito),
+            // The title of a dialog.
+            headlineSmall = headlineSmall.copy(fontFamily = gabarito, fontWeight = FontWeight.Bold),
             titleLarge = titleLarge.copy(fontFamily = gabarito),
             titleMedium = titleMedium.copy(fontFamily = gabarito),
             titleSmall = titleSmall.copy(fontFamily = gabarito),
