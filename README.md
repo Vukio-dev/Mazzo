@@ -15,7 +15,6 @@ Mazzo is an Android app for trading card game players. You scan or manually add 
 - **Collection:** scan or add your cards and keep track of everything you own.
 - **Friends:** add friends, and each one has their own collection.
 - **Deck builder (core):** build decks inside the app. Mazzo tells you which cards you already have, which ones your friends own, and which ones you should buy.
-- **Playset alerts:** get notified when you reach a playset of a card.
 - **Auto-selling (planned):** put your extra cards up for sale automatically.
 - **Multi-TCG (planned):** One Piece first, then Magic and Pokémon.
 
