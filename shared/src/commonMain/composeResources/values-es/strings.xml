@@ -85,6 +85,7 @@
     <string name="name_not_saved">No se pudo guardar el nombre. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="account_unreachable">Sin conexión con tu cuenta. Tus cambios se enviarán más tarde.</string>
     <string name="account_expired">Tu sesión caducó. Tu Colección y tus Mazos siguen en este teléfono. Para sincronizarlos, inicia sesión de nuevo en Perfil.</string>
+    <string name="account_expired_here">Tu sesión caducó. Tu Colección y tus Mazos siguen en este teléfono. Inicia sesión de nuevo para sincronizarlos.</string>
     <string name="join_title">Tu cuenta ya tiene datos</string>
     <string name="join_explained">En este teléfono\nCartas: %1$d\nMazos: %2$d\n\nEn tu cuenta\nCartas: %3$d\nMazos: %4$d\n\nPuedes añadir lo de este teléfono a tu cuenta, lo que conserva todos los Mazos y suma las cantidades: una carta registrada en los dos sitios cuenta dos veces. O quedarte solo con lo de tu cuenta, lo que borra las cartas y los Mazos de este teléfono.</string>
     <string name="add_to_account">Añadir lo de este teléfono</string>

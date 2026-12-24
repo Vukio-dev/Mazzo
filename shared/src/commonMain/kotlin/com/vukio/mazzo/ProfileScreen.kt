@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.account_expired
+import com.vukio.mazzo.resources.account_expired_here
 import com.vukio.mazzo.resources.account_unreachable
 import com.vukio.mazzo.resources.add_to_account
 import com.vukio.mazzo.resources.cancel
@@ -73,7 +74,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                     SignInButton(mazzo)
                 }
                 else -> {
-                    SyncNotice(syncState)
+                    SyncNotice(syncState, hasButton = true)
                     if (syncState == SyncState.Expired) SignInButton(mazzo)
                     DisplayName(account, mazzo)
                     // Nobody finds a player without a name.
@@ -85,12 +86,12 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
     }
 }
 
-/** Says why the phone and the account may differ. Nothing if they are the same. */
+/** Says why the phone and the account may differ. Nothing if they are the same. [hasButton] is whether [SignInButton] is below. */
 @Composable
-fun SyncNotice(state: SyncState?) {
+fun SyncNotice(state: SyncState?, hasButton: Boolean = false) {
     val text = when (state) {
         SyncState.Unreachable -> Res.string.account_unreachable
-        SyncState.Expired -> Res.string.account_expired
+        SyncState.Expired -> if (hasButton) Res.string.account_expired_here else Res.string.account_expired
         // A dialog asks what to do when the account refuses.
         SyncState.Refused, SyncState.Synced, null -> return
     }

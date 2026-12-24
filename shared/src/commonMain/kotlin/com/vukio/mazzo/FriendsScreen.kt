@@ -93,7 +93,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             }
             if (syncState == SyncState.Expired) {
                 item {
-                    SyncNotice(syncState)
+                    SyncNotice(syncState, hasButton = true)
                     SignInButton(mazzo)
                 }
             }
