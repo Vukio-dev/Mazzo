@@ -149,6 +149,17 @@ class DecksTest {
         assertEquals("1x Arlong (OP03-022)\n3x Nami (OP01-016)", decks(mazzo).single().shoppingText)
     }
 
+    @Test
+    fun theListForCardmarketHasNoBracketsAndTellsTheTotalsToExpect() = mazzoTest { mazzo ->
+        own(mazzo, "OP01-016" to 1)
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-016" to 4, "OP01-075" to 2, "OP03-022" to 1)
+
+        val bought = decks(mazzo).single()
+        assertEquals("1x Arlong OP03-022\n3x Nami OP01-016\n2x Mr.1 Daz.Bonez OP01-075", bought.cardmarketText)
+        assertEquals("3 Wants - 6 Cards", "${bought.toBuy.size} Wants - ${bought.copiesToBuy} Cards")
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aCardLeavesTheShoppingListOnceItsCopiesAreInTheCollection() = mazzoTest { mazzo ->

@@ -55,6 +55,7 @@ import com.vukio.mazzo.resources.build
 import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_copies
 import com.vukio.mazzo.resources.buy_instead
+import com.vukio.mazzo.resources.buy_on_cardmarket
 import com.vukio.mazzo.resources.buy_total
 import com.vukio.mazzo.resources.cards_without_price
 import com.vukio.mazzo.resources.copies
@@ -172,6 +173,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     var isRenaming by rememberSaveable { mutableStateOf(false) }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
     var isShowingProblems by rememberSaveable { mutableStateOf(false) }
+    var isBuying by rememberSaveable { mutableStateOf(false) }
     var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val isSearching = query.isNotBlank()
@@ -263,7 +265,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
                 }
             }
             if (isGetting) {
-                missingCards(deck, prices, mazzo, onGotIt = { choosing = it.number })
+                missingCards(deck, prices, mazzo, onCardmarket = { isBuying = true }, onGotIt = { choosing = it.number })
             } else if (isSearching) {
                 if (results?.isEmpty() == true) {
                     fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
@@ -291,6 +293,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         )
     }
     if (isShowingProblems) ProblemsSheet(deck, onClose = { isShowingProblems = false })
+    if (isBuying) CardmarketDialog(deck, onClose = { isBuying = false })
     if (isRenaming) {
         NameDialog(
             Res.string.rename,
@@ -349,10 +352,16 @@ private fun TabText(text: String, news: Int, isSelected: Boolean) {
 }
 
 /** Every Missing card: first what to ask each Friend for, and then what to buy with, if there are any [prices], what it costs. */
-private fun LazyGridScope.missingCards(deck: Deck, prices: Map<String, Int?>, mazzo: Mazzo, onGotIt: (Card) -> Unit) {
+private fun LazyGridScope.missingCards(
+    deck: Deck,
+    prices: Map<String, Int?>,
+    mazzo: Mazzo,
+    onCardmarket: () -> Unit,
+    onGotIt: (Card) -> Unit,
+) {
     if (deck.missing == 0) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
     deck.toAsk.forEach { askedCards(deck.id, it, mazzo) }
-    if (deck.toBuy.isNotEmpty()) shoppingList(deck, prices, mazzo, onGotIt)
+    if (deck.toBuy.isNotEmpty()) shoppingList(deck, prices, mazzo, onCardmarket, onGotIt)
 }
 
 /** What to ask a Friend for, who may not have it any more if their Collection was downloaded long ago. */
@@ -380,7 +389,13 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     }
 }
 
-private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, mazzo: Mazzo, onGotIt: (Card) -> Unit) {
+private fun LazyGridScope.shoppingList(
+    deck: Deck,
+    prices: Map<String, Int?>,
+    mazzo: Mazzo,
+    onCardmarket: () -> Unit,
+    onGotIt: (Card) -> Unit,
+) {
     val total = deck.buyTotal(prices)
     fullWidth(movingKey = "buy") {
         val share = rememberShare()
@@ -388,7 +403,10 @@ private fun LazyGridScope.shoppingList(deck: Deck, prices: Map<String, Int?>, ma
             SectionTitle(stringResource(Res.string.buy), MaterialTheme.colorScheme.tertiary)
             Column(Modifier.padding(horizontal = 20.dp)) {
                 if (total != null) TotalText(total)
-                RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RowButton(stringResource(Res.string.buy_on_cardmarket), onCardmarket)
+                    RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
+                }
             }
         }
     }
