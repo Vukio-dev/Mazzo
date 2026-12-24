@@ -223,6 +223,7 @@
     <string name="declined_by">Declined by %1$s</string>
     <string name="accept_trade_title">Accept this Trade?</string>
     <string name="accept_trade_explained">It changes your Collection and that of %1$s at once.</string>
+    <string name="trade_may_be_duplicate">It may be a Trade that you already have, shown below the line. If so, its cards would count twice. You can accept it anyway.</string>
     <string name="decline_trade_title">Decline this Trade?</string>
     <string name="decline_trade_explained">Neither Collection changes. You will not see it any more, and %1$s will see it as declined.</string>
     <string name="trade_needs_connection">Answering a Trade needs a connection. Check yours and try again.</string>

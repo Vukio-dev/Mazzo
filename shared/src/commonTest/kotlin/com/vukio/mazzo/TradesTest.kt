@@ -186,6 +186,85 @@ class TradesTest {
     }
 
     @Test
+    fun acceptingWarnsOfATradeThatMovesTheSamePrintingTheSameWay() = tradeTest { ana, luis ->
+        val database = testDatabase()
+        val zoe = signedIn(database, "Zoe", server.device(), clock)
+        zoe.requestFriend(luis.friends.value!!.code)
+        luis.requestFriend(zoe.friends.value!!.code)
+        syncAll(zoe, luis)
+        server.isReachable = false
+        suspend fun record(friend: String, isGiven: Boolean, id: String) {
+            luis.startTrade(luis.friendList.value.single { it.name == friend })
+            change(luis, isGiven, id, 1)
+            luis.recordTrade()
+            runCurrent()
+        }
+        record("Ana", isGiven = true, "OP01-016")
+        record("Ana", isGiven = false, "OP01-016_p1")
+        record("Zoe", isGiven = false, "OP01-016")
+        server.isReachable = true
+        giveOne(ana)
+        syncAll(ana, luis)
+        assertEquals(emptyList(), duplicates(luis))
+
+        // One Printing in common is enough, whatever the quantity, even before it is sent.
+        server.isReachable = false
+        luis.startTrade(luis.friendList.value.single { it.name == "Ana" })
+        receive(luis, "OP01-016", 2)
+        give(luis, "OP01-025", 1)
+        luis.recordTrade()
+        runCurrent()
+        assertEquals(1, duplicates(luis).size)
+        assertFalse(duplicates(luis).single().isSent)
+        server.isReachable = true
+        syncAll(luis)
+        assertTrue(duplicates(luis).single().isSent)
+        assertEquals("OP01-025 x1", text(duplicates(luis).single().given))
+
+        // And it can be accepted anyway.
+        assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
+        database.close()
+    }
+
+    @Test
+    fun acceptingWarnsOnlyOfTradesLessThan3DaysApart() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        now += 3.days - 1.seconds
+        giveOne(ana)
+        syncAll(ana, luis)
+        assertEquals(listOf(TradeState.Accepted), duplicates(luis).map { it.state })
+
+        luis.declineTrade(luis.trades.value!!.single { it.waitsForPlayer })
+        now += 1.seconds
+        giveOne(ana)
+        syncAll(ana, luis)
+        assertEquals(emptyList(), duplicates(luis))
+    }
+
+    @Test
+    fun acceptingDoesNotWarnOfDeclinedOrUndoneTrades() = tradeTest { ana, luis ->
+        luis.startTrade(luis.friendList.value.single())
+        receive(luis, "OP01-016", 1)
+        luis.recordTrade()
+        syncAll(luis, ana)
+        ana.declineTrade(ana.trades.value!!.single())
+        giveOne(ana)
+        accept(ana, luis)
+        giveOne(ana)
+        syncAll(ana, luis)
+        assertEquals(listOf(TradeState.Accepted), duplicates(luis).map { it.state })
+
+        // Not even before the undo is sent.
+        server.isReachable = false
+        luis.undoTrade(duplicates(luis).single())
+        assertEquals(emptyList(), duplicates(luis))
+        server.isReachable = true
+        syncAll(luis)
+        assertEquals(emptyList(), duplicates(luis))
+    }
+
+    @Test
     fun aTradeFromAFriendsCollectionStartsWithTheCardAndHidesTheBar() = tradeTest { ana, _ ->
         val luis = ana.friendList.value.single()
         ana.selectTab(Tab.Friends)
@@ -634,7 +713,7 @@ class TradesTest {
     private suspend fun TestScope.receive(mazzo: Mazzo, id: String, copies: Int) = change(mazzo, isGiven = false, id, copies)
 
     private suspend fun TestScope.change(mazzo: Mazzo, isGiven: Boolean, id: String, copies: Int) {
-        mazzo.changeTrade(isGiven, mazzo.search(id).first { it.printing.id == id }.printing, copies)
+        mazzo.changeTrade(isGiven, mazzo.search(id.substringBefore('_')).first { it.printing.id == id }.printing, copies)
         runCurrent()
     }
 
@@ -650,6 +729,14 @@ class TradesTest {
         syncAll(ana, luis)
         assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
         syncAll(ana)
+    }
+
+    /** What Luis is warned of when he is about to accept the Trade that waits for him. */
+    private fun TestScope.duplicates(luis: Mazzo): List<Trade> {
+        runCurrent()
+        val trades = luis.trades.value!!
+        val waiting = trades.single { it.waitsForPlayer }
+        return trades.filter { it.mayBeTheSameAs(waiting) }
     }
 
     private suspend fun Mazzo.retired(id: String): Printing =

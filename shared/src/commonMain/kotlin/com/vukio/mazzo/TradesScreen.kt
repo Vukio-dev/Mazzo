@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -59,6 +60,7 @@ import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
 import com.vukio.mazzo.resources.trade_changed_explained
 import com.vukio.mazzo.resources.trade_changed_title
+import com.vukio.mazzo.resources.trade_may_be_duplicate
 import com.vukio.mazzo.resources.trade_needs_connection
 import com.vukio.mazzo.resources.trade_rejected_explained
 import com.vukio.mazzo.resources.trade_rejected_title
@@ -186,8 +188,7 @@ fun LazyListScope.tradeHistory(
         MovingRow {
             SectionTitle(stringResource(Res.string.trade_with, trade.friendName)) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
-                val by = if (trade.isMine) stringResource(Res.string.recorded_by_you) else stringResource(Res.string.recorded_by, trade.friendName)
-                SmallText("${dateText(trade.date, stringResource(Res.string.language))} · $by")
+                SmallText(dateAndRecorder(trade))
                 if (!trade.isSent) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))
                     RowButton(stringResource(Res.string.delete)) { onDelete(trade) }
@@ -212,6 +213,12 @@ fun LazyListScope.tradeHistory(
             HistorySide(stringResource(Res.string.you_got), trade.received, mazzo)
         }
     }
+}
+
+@Composable
+private fun dateAndRecorder(trade: Trade): String {
+    val by = if (trade.isMine) stringResource(Res.string.recorded_by_you) else stringResource(Res.string.recorded_by, trade.friendName)
+    return "${dateText(trade.date, stringResource(Res.string.language))} · $by"
 }
 
 @Composable
@@ -259,6 +266,8 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, isAccepting: Boolean, onClo
     }
     if (trade == null) return
     val syncState by mazzo.syncState.collectAsState()
+    val trades by mazzo.trades.collectAsState()
+    val duplicates = if (isAccepting) trades.orEmpty().filter { it.mayBeTheSameAs(trade) } else emptyList()
     Question(
         title = stringResource(if (isAccepting) Res.string.accept_trade_title else Res.string.decline_trade_title),
         onCancel = onClose,
@@ -269,7 +278,13 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, isAccepting: Boolean, onClo
                 }
                 val explanation = if (isAccepting) Res.string.accept_trade_explained else Res.string.decline_trade_explained
                 Text(stringResource(explanation, trade.friendName))
+                if (duplicates.isNotEmpty()) StateText(MazzoIcons.Warning, stringResource(Res.string.trade_may_be_duplicate))
                 DialogSides(trade)
+                duplicates.forEach {
+                    HorizontalDivider(Modifier.padding(top = 12.dp))
+                    Text(dateAndRecorder(it), Modifier.padding(top = 12.dp))
+                    DialogSides(it)
+                }
             }
         },
     ) {

@@ -223,6 +223,7 @@
     <string name="declined_by">Rechazado por %1$s</string>
     <string name="accept_trade_title">¿Aceptar este Intercambio?</string>
     <string name="accept_trade_explained">Cambia a la vez tu Colección y la de %1$s.</string>
+    <string name="trade_may_be_duplicate">Puede ser un Intercambio que ya tienes, el que aparece bajo la línea. Si lo es, sus cartas contarían dos veces. Puedes aceptarlo igualmente.</string>
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
     <string name="trade_needs_connection">Para responder a un Intercambio hace falta conexión. Comprueba la tuya e inténtalo de nuevo.</string>
