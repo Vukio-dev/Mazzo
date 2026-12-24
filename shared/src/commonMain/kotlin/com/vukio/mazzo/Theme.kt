@@ -19,6 +19,7 @@ private val Marigold = Color(0xFFFFAE1F)
 private val Ink = Color(0xFF33111C)
 private val Paper = Color(0xFFFFF7EA)
 private val Night = Color(0xFF1F0A11)
+private val RaisedNight = Color(0xFF2F131D)
 
 private val lightColors = lightColorScheme(
     primary = Marigold,
@@ -26,6 +27,10 @@ private val lightColors = lightColorScheme(
     background = Paper,
     onBackground = Ink,
     surface = Paper,
+    // Sheets, menus and dialogs.
+    surfaceContainerLow = Paper,
+    surfaceContainer = Paper,
+    surfaceContainerHigh = Paper,
     onSurface = Ink,
     onSurfaceVariant = Color(0xFF7A5A60),
     // Friends.
@@ -46,6 +51,10 @@ private val darkColors = darkColorScheme(
     background = Night,
     onBackground = Paper,
     surface = Night,
+    // Sheets, menus and dialogs, which without it would have no edge.
+    surfaceContainerLow = RaisedNight,
+    surfaceContainer = RaisedNight,
+    surfaceContainerHigh = RaisedNight,
     onSurface = Paper,
     onSurfaceVariant = Color(0xFFC5A9A5),
     // Friends.

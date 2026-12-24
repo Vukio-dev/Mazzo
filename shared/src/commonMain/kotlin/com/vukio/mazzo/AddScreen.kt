@@ -434,7 +434,7 @@ fun PrintingPicker(
 ) {
     // Starts again if a sync changes the quantity, so that it never gives more Copies than there are.
     var copies by remember(quantity) { mutableStateOf(quantity) }
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onClose) {
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_version)) }
             item { SecondaryText("${card.name} · ${card.number}") }

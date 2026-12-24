@@ -363,7 +363,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddAnother: () -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             OwnedCardRow(row, mazzo::enlarge)
             OwnedPrintings(row, mazzo, friend, onAddAnother)
@@ -374,7 +374,7 @@ private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onClose) {
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_version)) }
             item { SecondaryText("${row.card.name} · ${row.card.number}") }
@@ -452,7 +452,7 @@ private fun BrowsingSheet(
     onClose: () -> Unit,
 ) {
     val playsetNames = if (isOfFriend) friendPlaysetFilterNames else playsetFilterNames
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
                 browse(browsing.copy(order = it))

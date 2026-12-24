@@ -209,7 +209,7 @@ private fun HistorySide(title: String, side: List<TradedCopies>, mazzo: Mazzo) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onClose) {
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_friend)) }
             items(friends, key = { it.player }) { friend ->
@@ -260,7 +260,6 @@ fun RejectionDialog(mazzo: Mazzo) {
             }
         },
         confirmButton = { DialogButton(stringResource(Res.string.close)) { mazzo.closeRejection(trade) } },
-        containerColor = MaterialTheme.colorScheme.surface,
     )
 }
 
@@ -289,7 +288,6 @@ fun DuplicateQuestion(mazzo: Mazzo) {
                 DialogButton(stringResource(Res.string.two_trades)) { mazzo.keepBoth(duplicate) }
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface,
     )
 }
 

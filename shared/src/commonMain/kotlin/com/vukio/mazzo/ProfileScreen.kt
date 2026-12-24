@@ -247,7 +247,6 @@ fun Question(title: String, onCancel: () -> Unit, content: @Composable () -> Uni
                 DialogButton(stringResource(Res.string.cancel), onClick = onCancel)
             }
         },
-        containerColor = MaterialTheme.colorScheme.surface,
     )
 }
 

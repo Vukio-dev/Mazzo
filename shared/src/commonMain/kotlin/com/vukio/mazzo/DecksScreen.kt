@@ -426,7 +426,7 @@ private fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "$
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProblemsSheet(deck: Deck, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surface) {
+    ModalBottomSheet(onClose) {
         LazyColumn {
             if (deck.problems.isNotEmpty()) item { PageTitle(stringResource(Res.string.problems_title, deck.format.name)) }
             items(deck.problems) { ProblemRow(it, MazzoIcons.Warning, reason(it)) }
