@@ -1,13 +1,19 @@
 package com.vukio.mazzo
 
 import androidx.room3.Room
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -48,32 +54,387 @@ class UpdateTest {
     }
 
     @Test
-    fun theTradesFromBeforeTheyHadToBeAcceptedStayAcceptedOrUndone() = runTest {
-        val file = File.createTempFile("mazzo", ".db")
-        createDatabase(file, version = 12)
-        val connection = BundledSQLiteDriver().open(file.path)
-        connection.execSQL("INSERT INTO account (player, version, stage, `row`) VALUES ('ana', 7, 'Joined', 0)")
-        connection.execSQL("INSERT INTO owned (language, printing, quantity) VALUES ('en', 'OP01-016', 2)")
-        for ((id, isSent, undone) in listOf(Triple(3, 1, "NULL"), Triple(2, 1, "'ByFriend'"), Triple(1, 0, "NULL"))) {
-            connection.execSQL(
-                "INSERT INTO trades (id, friend, friendName, isMine, date, isSent, undone, heldBy) VALUES ('$id', 'luis', 'Luis', 1, $id, $isSent, $undone, NULL)"
-            )
-            connection.execSQL("INSERT INTO trade_copies (trade, isGiven, language, printing, quantity, removed) VALUES ('$id', 1, 'en', 'OP01-016', 2, 1)")
+    fun anUnsentTradeIsReversedOnceAndWaitsToBeAccepted() = updateTest { server, luis ->
+        // Ana gave 4 having 3 and got 1. Later she added 2 of the first and removed the other one.
+        val file = releasedPhone(
+            account(version = 1), owned("OP01-016", 2),
+            trade("mine", isSent = false), copies("mine", isGiven = true, "OP01-016", 4, removed = 3),
+            copies("mine", isGiven = false, "OP01-025", 1, removed = 1),
+            change("OP01-016", -4, trade = "mine"), change("OP01-025", 1, trade = "mine"), change("OP01-016", 2), change("OP01-025", -1),
+        )
+        // Without a connection, and closing the app.
+        val device = server.device().also { it.resume("ana") }
+        server.isReachable = false
+        repeat(2) {
+            opened(file, device) { ana ->
+                assertEquals(listOf("OP01-016 x5"), collection(ana))
+                assertEquals(listOf("mine by me, not sent: gave OP01-016 x4, got OP01-025 x1"), history(ana))
+                ana.sync()
+                assertEquals(SyncState.Unreachable, ana.syncState.value)
+            }
         }
-        connection.close()
+        server.isReachable = true
 
+        opened(file, server) { ana ->
+            ana.sync()
+            assertEquals(listOf("OP01-016 x5"), server.collection("ana"))
+            assertEquals(listOf("OP01-016 x5"), collection(ana))
+            assertEquals(listOf("mine by me, Pending: gave OP01-016 x4, got OP01-025 x1"), history(ana))
+            luis.sync()
+            assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single()))
+            ana.sync()
+            // The Copy that she removed had not arrived yet, so there was nothing to remove.
+            assertEquals(listOf("OP01-016 x1", "OP01-025 x1"), collection(ana))
+            assertEquals(listOf("OP01-016 x4", "OP01-025 x1"), server.collection("luis"))
+        }
+    }
+
+    @Test
+    fun aHeldTradeIsReversedWithoutLosingTheEditsThatWaitedForIt() = updateTest { server, _ ->
+        server.record("theirs", by = "luis", with = "ana", NewTradeCopies(isGiven = false, "en", "OP01-016", 1))
+        server.accept("theirs", "ana")
+        val file = releasedPhone(
+            account(version = 5), owned("OP01-016", 2),
+            trade("theirs", isSent = true, isMine = false, isUnseen = true), copies("theirs", isGiven = true, "OP01-016", 1, removed = 1),
+            trade("mine", isSent = false, heldBy = "theirs"), copies("mine", isGiven = true, "OP01-016", 1, removed = 1),
+            change("OP01-016", -1, trade = "mine"), change("OP01-016", 1),
+        )
+
+        opened(file, server) { ana ->
+            assertEquals(listOf("OP01-016 x3"), collection(ana))
+            ana.sync()
+            assertEquals(listOf("OP01-016 x3"), collection(ana))
+            assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
+            assertEquals(
+                listOf("mine by me, Pending: gave OP01-016 x1, got ", "theirs by them, Accepted: gave OP01-016 x1, got "), history(ana),
+            )
+            // What she had not seen before the update is still new.
+            assertEquals(FriendNews(trades = 1, newTrades = 1), ana.friendNews.value)
+        }
+    }
+
+    @Test
+    fun anUnsentUndoIsReversedAndTheTradeStaysAccepted() = updateTest { server, _ ->
+        server.record("sent", by = "ana", with = "luis", *gave2AndGot1)
+        server.accept("sent", "luis")
+        val file = releasedPhone(
+            account(version = 2), owned("OP01-016", 4),
+            trade("sent", isSent = true, undone = "NotSent"), copies("sent", isGiven = true, "OP01-016", 2, removed = 2),
+            copies("sent", isGiven = false, "OP01-025", 1, removed = 1),
+            change("OP01-025", -1, trade = "sent", isUndo = true), change("OP01-016", 2, trade = "sent", isUndo = true), change("OP01-016", 1),
+        )
+
+        opened(file, server) { ana ->
+            repeat(2) {
+                assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), collection(ana))
+                assertEquals(listOf("sent by me, Accepted: gave OP01-016 x2, got OP01-025 x1"), history(ana))
+                assertEquals(FriendNews(), ana.friendNews.value)
+                ana.sync()
+            }
+            assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), server.collection("ana"))
+            assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), server.collection("luis"))
+            assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.AskUndo))
+        }
+    }
+
+    @Test
+    fun whatTheServerHadRejectedIsStillExplained() = updateTest { server, _ ->
+        server.record("sent", by = "ana", with = "luis", NewTradeCopies(isGiven = true, "en", "OP01-016", 1))
+        server.accept("sent", "luis")
+        val file = releasedPhone(
+            account(version = 3), owned("OP01-016", 2),
+            trade("sent", isSent = true, isRejected = true), copies("sent", isGiven = true, "OP01-016", 1, removed = 1),
+            trade("mine", isSent = false, isRejected = true), copies("mine", isGiven = true, "OP01-016", 2, removed = 2),
+        )
+
+        opened(file, server) { ana ->
+            ana.sync()
+            runCurrent()
+            assertEquals(listOf("OP01-016 x2"), collection(ana))
+            val explained = List(2) { ana.rejection.value!!.also { ana.closeRejection(it) }.also { runCurrent() } }
+            assertEquals(setOf("sent" to 1, "mine" to 2), explained.map { it.id to it.given.single().quantity }.toSet())
+            assertNull(ana.rejection.value)
+            assertEquals(listOf("sent by me, Accepted: gave OP01-016 x1, got "), history(ana))
+            assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+        }
+    }
+
+    @Test
+    fun everythingIsDownloadedAgainAndNoneOfTheHistoryIsNew() = updateTest { server, _ ->
+        server.record("accepted", by = "luis", with = "ana", NewTradeCopies(isGiven = false, "en", "OP01-016", 1))
+        server.accept("accepted", "ana")
+        server.record("undone", by = "ana", with = "luis", NewTradeCopies(isGiven = true, "en", "OP01-016", 1))
+        server.accept("undone", "luis")
+        server.undo("undone", asking = "ana", answering = "luis")
+        server.record("pending", by = "luis", with = "ana", NewTradeCopies(isGiven = true, "en", "OP01-025", 1))
+        // An older app got the last version without any of these.
+        val file = releasedPhone(account(version = 1000), owned("OP01-016", 2))
+
+        opened(file, server) { ana ->
+            ana.sync()
+            assertEquals(
+                listOf(
+                    "accepted by them, Accepted: gave OP01-016 x1, got ",
+                    "pending by them, Pending: gave , got OP01-025 x1",
+                    "undone by me, Accepted, ByPlayer: gave OP01-016 x1, got ",
+                ),
+                history(ana),
+            )
+            // Only the one that waits for her answer.
+            assertEquals(FriendNews(trades = 1), ana.friendNews.value)
+        }
+    }
+
+    @Test
+    fun whatHadReachedTheServerIsNeitherRecordedNorAppliedTwice() = updateTest { server, luis ->
+        server.record("undone", by = "ana", with = "luis", NewTradeCopies(isGiven = true, "en", "OP01-016", 1))
+        server.accept("undone", "luis")
+        server.undo("undone", asking = "ana", answering = "luis")
+        server.record("mine", by = "ana", with = "luis", NewTradeCopies(isGiven = true, "en", "OP01-016", 2))
+        server.accept("mine", "luis")
+        // The answer never arrived.
+        val file = releasedPhone(
+            account(version = 2), owned("OP01-016", 1),
+            trade("undone", isSent = true, undone = "NotSent"), copies("undone", isGiven = true, "OP01-016", 1, removed = 1),
+            trade("mine", isSent = false), copies("mine", isGiven = true, "OP01-016", 2, removed = 2),
+            change("OP01-016", 1, trade = "undone", isUndo = true), change("OP01-016", -2, trade = "mine"),
+        )
+
+        opened(file, server) { ana ->
+            assertEquals(listOf("OP01-016 x2"), collection(ana))
+            ana.sync()
+            luis.sync()
+            assertEquals(listOf("OP01-016 x1"), collection(ana))
+            assertEquals(listOf("OP01-016 x1"), server.collection("ana"))
+            assertEquals(listOf("OP01-016 x2", "OP01-025 x2"), server.collection("luis"))
+            assertEquals(
+                listOf("mine by me, Accepted: gave OP01-016 x2, got ", "undone by me, Accepted, ByPlayer: gave OP01-016 x1, got "), history(ana),
+            )
+            assertEquals(2, history(luis).size)
+            assertEquals(FriendNews(), ana.friendNews.value)
+        }
+    }
+
+    @Test
+    fun aPhoneWhoseSessionExpiredOrThatLosesTheFirstAnswerSendsItsTradeOnce() = updateTest { server, luis ->
+        val file = releasedPhone(*severalOfOnePrinting)
+        server.recordForSeveral()
+        opened(file, server.device()) { ana ->
+            ana.sync()
+            assertEquals(SyncState.Expired, ana.syncState.value)
+            assertEquals(listOf("OP01-016 x1"), collection(ana))
+            server.losesAnswers = true
+            ana.signIn { GoogleToken("ana", "") }
+            runCurrent()
+            assertEquals(SyncState.Unreachable, ana.syncState.value)
+        }
+        server.losesAnswers = false
+
+        opened(file, server) { ana ->
+            ana.sync()
+            luis.sync()
+            assertEquals(listOf("OP01-016 x1"), collection(ana))
+            assertEquals(listOf("OP01-016 x1"), server.collection("ana"))
+            assertEquals(3, history(ana).size)
+            assertEquals(2, luis.trades.value!!.count { it.waitsForPlayer })
+        }
+    }
+
+    @Test
+    fun aPhoneWithoutAnAccountKeepsItsCollection() = updateTest { server, _ ->
+        val file = releasedPhone(owned("OP01-016", 2), friends = false)
+
+        opened(file, server) { ana ->
+            ana.sync()
+            assertEquals(listOf("OP01-016 x2"), collection(ana))
+            assertNull(ana.syncState.value)
+            assertEquals(emptyList(), history(ana))
+        }
+    }
+
+    @Test
+    fun anUpdateThatStopsHalfwayStartsAgain() = updateTest { server, _ ->
+        val file = releasedPhone(*severalOfOnePrinting)
+        var stops = 0
+        while (true) {
+            // Dies before one more statement each time, so not even a rollback runs.
+            val driver = StoppingDriver(statements = stops)
+            val database = Room.databaseBuilder<MazzoDatabase>(file.path).setDriver(driver)
+                .setQueryCoroutineContext(StandardTestDispatcher(testScheduler)).build()
+            val isUpdated = runCatching { database.copies().readOwned() }.isSuccess
+            database.close()
+            driver.opened.forEach { it.close() }
+            if (isUpdated) break
+            stops++
+        }
+
+        assertTrue(stops > 20)
+        opened(file, server) { ana ->
+            assertEquals(listOf("OP01-016 x1"), collection(ana))
+            assertEquals(
+                listOf(
+                    "last by me, not sent: gave OP01-016 x1, got ",
+                    "mine by me, not sent: gave OP01-016 x3, got OP01-016 x1",
+                    "sent by me, Accepted: gave OP01-016 x2, got OP01-016 x1",
+                ),
+                history(ana),
+            )
+        }
+    }
+
+    @Test
+    fun aPhoneThatSkipsVersionsIsReversedToo() = updateTest { server, _ ->
+        // Since the first one with Trades.
+        for (version in 8..11) {
+            val file = phone(
+                version, account(version = 1), owned("OP01-016", 1),
+                trade("mine$version", isSent = false), copies("mine$version", isGiven = true, "OP01-016", 2, removed = 2),
+                change("OP01-016", -2, trade = "mine$version"),
+            )
+            opened(file, server) { ana ->
+                assertEquals(listOf("OP01-016 x3"), collection(ana))
+                ana.sync()
+                assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
+                assertTrue("mine$version by me, Pending: gave OP01-016 x2, got " in history(ana))
+            }
+        }
+    }
+
+    /** Luis has the Collection of a phone already updated, and Ana's phone is for the test. She has 3 OP01-016 and he 2 OP01-025. */
+    private fun updateTest(test: suspend TestScope.(SimulatedServer, Mazzo) -> Unit) = runTest {
+        val server = SimulatedServer()
+        val databases = List(2) { testDatabase() }
+        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device()) }
+        own(ana, "OP01-016" to 3)
+        own(luis, "OP01-025" to 2)
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.requestFriend(luis.friends.value!!.code)
+        repeat(2) { listOf(ana, luis).forEach { it.sync() } }
+        databases[0].close()
+        test(server, luis)
+        databases[1].close()
+    }
+
+    /** Opens the app over [file], as the phone of Ana, and closes it. */
+    private suspend fun TestScope.opened(file: File, server: SimulatedServer, test: suspend (Mazzo) -> Unit) =
+        opened(file, server.device().also { it.resume("ana") }, test)
+
+    private suspend fun TestScope.opened(file: File, device: Server, test: suspend (Mazzo) -> Unit) {
         val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
-        val updated = mazzo(database)
+        test(mazzo(database, server = device))
         runCurrent()
-
-        val trades = updated.trades.value!!
-        assertEquals(listOf(TradeState.Accepted, TradeState.Accepted, TradeState.Pending), trades.map { it.state })
-        assertEquals(listOf(null, Undo.ByFriend, null), trades.map { it.undo })
-        assertEquals(listOf(1, 1, 1), trades.map { it.given.single().inCollection })
-        assertEquals(FriendNews(), updated.friendNews.value)
-        assertEquals(2, updated.collection.value!!.single().copiesByPrinting.single().quantity)
         database.close()
-        file.delete()
+    }
+
+    private fun TestScope.collection(mazzo: Mazzo): List<String> {
+        runCurrent()
+        return mazzo.collection.value!!.flatMap { it.copiesByPrinting }.map { "${it.printing.id} x${it.quantity}" }
+    }
+
+    private fun TestScope.history(mazzo: Mazzo): List<String> {
+        runCurrent()
+        fun text(copies: List<TradedCopies>) = copies.joinToString { "${it.printing.id} x${it.quantity}" }
+        return mazzo.trades.value!!.map {
+            val state = (if (it.isSent) "${it.state}" else "not sent") + it.undo?.let { undo -> ", $undo" }.orEmpty()
+            "${it.id} by ${if (it.isMine) "me" else "them"}, $state: gave ${text(it.given)}, got ${text(it.received)}"
+        }.sorted()
+    }
+
+    private val gave2AndGot1 =
+        arrayOf(NewTradeCopies(isGiven = true, "en", "OP01-016", 2), NewTradeCopies(isGiven = false, "en", "OP01-025", 1))
+
+    /**
+     * Ana had 3 and gave 2 for 1 of the same Printing. Offline, she then gave 3 for 1, undid the first Trade, removed one and
+     * gave the last one.
+     */
+    private val severalOfOnePrinting = arrayOf(
+        account(version = 2),
+        trade("sent", isSent = true, undone = "NotSent"),
+        copies("sent", isGiven = true, "OP01-016", 2, removed = 2), copies("sent", isGiven = false, "OP01-016", 1, removed = 1),
+        trade("mine", isSent = false),
+        copies("mine", isGiven = true, "OP01-016", 3, removed = 2), copies("mine", isGiven = false, "OP01-016", 1, removed = 1),
+        trade("last", isSent = false), copies("last", isGiven = true, "OP01-016", 1, removed = 1),
+        change("OP01-016", -3, trade = "mine"), change("OP01-016", 1, trade = "mine"), change("OP01-016", 1, trade = "sent", isUndo = true),
+        change("OP01-016", -1), change("OP01-016", -1, trade = "last"),
+    )
+
+    private suspend fun SimulatedServer.recordForSeveral() {
+        record(
+            "sent", by = "ana", with = "luis",
+            NewTradeCopies(isGiven = true, "en", "OP01-016", 2), NewTradeCopies(isGiven = false, "en", "OP01-016", 1),
+        )
+        accept("sent", "luis")
+    }
+
+    private suspend fun SimulatedServer.record(id: String, by: String, with: String, vararg copies: NewTradeCopies) {
+        val trade = NewTrade(id, with, date = 0, copies.toList())
+        device().also { it.resume(by) }.sync(by, emptyList(), emptyList(), listOf(trade), since = 0, isJoining = false)
+    }
+
+    private suspend fun SimulatedServer.accept(id: String, by: String) =
+        assertTrue(device().also { it.resume(by) }.answerTrade(by, id, isAccepting = true))
+
+    private suspend fun SimulatedServer.undo(id: String, asking: String, answering: String) {
+        assertTrue(device().also { it.resume(asking) }.requestUndo(asking, id))
+        assertTrue(device().also { it.resume(answering) }.answerUndo(answering, id, isAccepting = true))
+    }
+
+    /** The session outlives the app. */
+    private suspend fun SimulatedServer.Device.resume(player: String) {
+        signIn(GoogleToken(player, ""))
+    }
+
+    // The rows as version 1.0.4 writes them, taken from what it left in each of these cases.
+
+    private suspend fun releasedPhone(vararg rows: String, friends: Boolean = true) =
+        phone(version = 12, *rows, *if (friends) arrayOf("INSERT INTO friends VALUES ('luis', 'Luis', 1, 0)") else emptyArray())
+
+    private suspend fun phone(version: Int, vararg rows: String): File {
+        val file = File.createTempFile("mazzo", ".db").also { it.deleteOnExit() }
+        createDatabase(file, version)
+        val connection = BundledSQLiteDriver().open(file.path)
+        rows.forEach { connection.execSQL(it) }
+        connection.close()
+        return file
+    }
+
+    private fun account(version: Int) = "INSERT INTO account VALUES ('ana', 'Google ana', 'Ana', $version, 'Joined', 0)"
+
+    private fun owned(printing: String, quantity: Int) = "INSERT INTO owned (language, printing, quantity) VALUES ('en', '$printing', $quantity)"
+
+    /** Only with the columns that it needs, because the first versions lack the others. */
+    private fun trade(
+        id: String, isSent: Boolean, isMine: Boolean = true, undone: String? = null, isRejected: Boolean = false,
+        heldBy: String? = null, isUnseen: Boolean = false,
+    ): String {
+        val others = listOfNotNull(
+            undone?.let { "undone" to "'$it'" }, ("isRejected" to "1").takeIf { isRejected },
+            heldBy?.let { "heldBy" to "'$it'" }, ("isUnseen" to "1").takeIf { isUnseen },
+        )
+        return "INSERT INTO trades (id, friend, friendName, isMine, date, isSent${others.joinToString("") { ", ${it.first}" }}) " +
+            "VALUES ('$id', 'luis', 'Luis', $isMine, 0, $isSent${others.joinToString("") { ", ${it.second}" }})"
+    }
+
+    private fun copies(trade: String, isGiven: Boolean, printing: String, quantity: Int, removed: Int) =
+        "INSERT INTO trade_copies VALUES ('$trade', $isGiven, 'en', '$printing', $quantity, $removed)"
+
+    private fun change(printing: String, change: Int, trade: String? = null, isUndo: Boolean = false) =
+        "INSERT INTO pending (id, language, printing, change, trade${if (isUndo) ", isUndo" else ""}) " +
+            "VALUES (lower(hex(randomblob(16))), 'en', '$printing', $change, ${trade?.let { "'$it'" } ?: "NULL"}${if (isUndo) ", 1" else ""})"
+
+    /** Fails from the statement after so many [statements], as if the app had closed. */
+    private class StoppingDriver(private var statements: Int) : SQLiteDriver {
+        val opened = mutableListOf<SQLiteConnection>()
+
+        override fun open(fileName: String): SQLiteConnection {
+            val connection = BundledSQLiteDriver().open(fileName).also { opened += it }
+            return object : SQLiteConnection by connection {
+                override fun prepare(sql: String): SQLiteStatement {
+                    check(statements-- > 0) { "The app closed" }
+                    return connection.prepare(sql)
+                }
+            }
+        }
     }
 
     private suspend fun createDatabase(file: File, version: Int) {

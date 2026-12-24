@@ -935,12 +935,56 @@ internal class SendDecks : AutoMigrationSpec {
     }
 }
 
-/** Every Trade that was sent had been applied. Those not sent wait to be accepted, as new ones do. */
+/**
+ * Every Trade that was sent had been applied. Those not sent, and the undos not sent, had changed the Collection on the phone,
+ * so this reverses them: the Trades wait to be accepted, as new ones do, and the undos have to be asked for. Room updates in
+ * a single transaction, so it happens whole and once.
+ */
 @DeleteColumn(tableName = "trades", columnName = "heldBy")
 @DeleteColumn(tableName = "trades", columnName = "toldApart")
 internal class AcceptTrades : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        reverseTrades(connection)
+        connection.execSQL("DELETE FROM pending WHERE trade IS NOT NULL")
         connection.execSQL("UPDATE trades SET state = 'Pending' WHERE NOT isSent")
+        connection.execSQL("UPDATE trade_copies SET removed = NULL WHERE trade IN (SELECT id FROM trades WHERE NOT isSent)")
+        connection.execSQL("UPDATE trades SET undone = NULL WHERE undone = 'NotSent'")
+        // Downloads everything, because the older version skipped the pending Trades. As the first time, so nothing counts as new.
+        connection.execSQL("UPDATE account SET version = -1")
+    }
+
+    private suspend fun reverseTrades(connection: SQLiteConnection) {
+        val changes = mutableMapOf<PrintingId, MutableList<Pair<Int, Boolean>>>()
+        // A Trade took away only as many as there were, but its change has all that it gives.
+        connection.prepare(
+            """
+            SELECT pending.language, pending.printing, COALESCE(-removed, change), pending.trade IS NOT NULL
+            FROM pending LEFT JOIN trade_copies AS moved ON moved.trade = pending.trade AND NOT isUndo AND isGiven AND change < 0
+                AND moved.language = pending.language AND moved.printing = pending.printing
+            ORDER BY position
+            """
+        ).use {
+            while (it.step()) {
+                changes.getOrPut(PrintingId(it.getText(0), it.getText(1))) { mutableListOf() } += it.getInt(2) to it.getBoolean(3)
+            }
+        }
+        for ((id, all) in changes.filterValues { all -> all.any { (_, isOfTrade) -> isOfTrade } }) {
+            val owned = connection.prepare("SELECT quantity FROM owned WHERE language = ? AND printing = ?").use {
+                it.bindText(1, id.language)
+                it.bindText(2, id.id)
+                if (it.step()) it.getInt(0) else 0
+            }
+            // Adding a quantity back is not enough, because a later change may have depended on it.
+            val quantity = all.filter { (_, isOfTrade) -> !isOfTrade }
+                .fold(owned - all.sumOf { (change) -> change }) { copies, (change) -> maxOf(0, copies + change) }
+            connection.prepare("INSERT OR REPLACE INTO owned (language, printing, quantity) VALUES (?, ?, ?)").use {
+                it.bindText(1, id.language)
+                it.bindText(2, id.id)
+                it.bindInt(3, quantity)
+                it.step()
+            }
+        }
+        connection.execSQL("DELETE FROM owned WHERE quantity <= 0")
     }
 }
 
