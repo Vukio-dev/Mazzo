@@ -331,13 +331,16 @@ class Mazzo(
         startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })))
     }
 
-    /** What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. */
+    /**
+     * What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. It takes the
+     * place of the one being filled in, if any.
+     */
     fun startTrade(asked: AskedCopies) {
         val player = asked.friend.player
         entries.value = asked.copies.fold(TradeEntries(player)) { all, (printing, quantity) ->
             all.change(isGiven = false, printing, quantity)
         }
-        open(OpenTrade(player))
+        navigate { it.startTrade(OpenTrade(player)) }
     }
 
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */

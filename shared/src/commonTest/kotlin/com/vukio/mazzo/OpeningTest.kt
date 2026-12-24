@@ -301,6 +301,17 @@ class OpeningTest {
         ana.goBack()
         assertEquals(OpenTrade(friend.player), ana.navigation.value.screen)
         assertEquals(1, given(ana))
+
+        // A Trade that starts over the screen to sign in leaves only one Friends behind.
+        phone.expire()
+        ana.handle(link(code))
+        ana.findPlayer(code)
+        runCurrent()
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+        ana.startTrade(friend)
+        ana.goBack()
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+        assertFalse(ana.navigation.value.canGoBack)
         databases.forEach { it.close() }
     }
 

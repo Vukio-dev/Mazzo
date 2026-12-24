@@ -56,6 +56,10 @@ data class Navigation(
     internal fun open(screen: Screen) =
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
 
+    /** Opens [trade] and closes any other in every tab, with the first screen of Friends that [openSignIn] put over it. */
+    internal fun startTrade(trade: OpenTrade) =
+        copy(opened = opened.mapValues { (_, screens) -> screens.filter { it !is OpenTrade && it !is Tab } }).open(trade)
+
     /** Takes [screen] away from every tab. */
     internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens.filter { it != screen } })
 

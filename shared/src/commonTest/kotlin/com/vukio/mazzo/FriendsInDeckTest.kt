@@ -2,6 +2,7 @@ package com.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -214,6 +215,33 @@ class FriendsInDeckTest {
         eva.recordTrade()
         assertEquals(listOf("OP01-016: 3 · Buy 0"), sources(eva))
         assertEquals(OpenDeck(deck), eva.navigation.value.screen)
+    }
+
+    @Test
+    fun aTradeTakesThePlaceOfTheOneHalfFilledInInAnotherTab() = deckTest("Ana", "Luis") { eva, (ana) ->
+        give(ana, "OP01-016" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1)
+        eva.sync()
+        val asked = decks(eva).single().toAsk.single().cards.single().copies
+
+        // With another Friend and with the same one.
+        for (name in listOf("Luis", "Ana")) {
+            eva.selectTab(Tab.Friends)
+            eva.startTrade(friend(eva, name))
+            eva.handle(Opening.NewDeck)
+            eva.stopNamingDeck()
+            eva.open(OpenDeck(deck))
+
+            eva.startTrade(asked)
+            assertEquals(OpenTrade(friend(eva, "Ana").player), eva.navigation.value.screen)
+
+            eva.goBack()
+            assertEquals(OpenDeck(deck), eva.navigation.value.screen)
+            eva.selectTab(Tab.Friends)
+            assertEquals(Tab.Friends, eva.navigation.value.screen)
+            assertFalse(eva.navigation.value.canGoBack)
+        }
     }
 
     @Test
