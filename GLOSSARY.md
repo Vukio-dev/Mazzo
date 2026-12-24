@@ -48,6 +48,14 @@ _Avoid_: Inventory, library, binder
 Another player linked by a mutually accepted request. Friends can see each other's whole Collection. Either one can end the friendship alone.
 _Avoid_: Contact, follower
 
+**Friend code**:
+The short code that identifies a player so that another one can send them a request. The player can replace it, and the old one stops working.
+_Avoid_: Personal code, invite code, ID
+
+**Friend link**:
+A web link that carries a player's Friend code. Opening it offers to send them a request, and never makes anyone Friends by itself.
+_Avoid_: Invitation, invite link
+
 **Avatar**:
 The generated face that identifies a player next to their name. It never changes, not even with the name, and nobody chooses theirs.
 _Avoid_: Photo, picture (what a Printing has), icon
