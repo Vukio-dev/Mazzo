@@ -28,7 +28,16 @@
     <string name="not_sure">I'm not sure: use the original</string>
     <string name="one_less">One less: %1$s</string>
     <string name="one_more">One more: %1$s</string>
-    <string name="choose_versions_first">Choose the missing versions before adding</string>
+    <string name="how_many_same">How many of the %1$d are the same version? Then tap which one.</string>
+    <string name="all_copies">All %1$d</string>
+    <string name="card_of">Card %1$d of %2$d</string>
+    <string name="start_again">Start again</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <plurals name="copies_left">
+        <item quantity="one">%1$d of %2$d left to choose</item>
+        <item quantity="other">%1$d of %2$d left to choose</item>
+    </plurals>
     <string name="wrong_card">Wrong card</string>
     <string name="which_card">Which card is it?</string>
     <string name="instead_of">Instead of %1$s · %2$s</string>

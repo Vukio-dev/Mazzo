@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,29 +80,36 @@ import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_to_collection
 import com.vukio.mazzo.resources.after_adding
+import com.vukio.mazzo.resources.all_copies
 import com.vukio.mazzo.resources.back_to_camera
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.card_counted
 import com.vukio.mazzo.resources.card_not_recognised
+import com.vukio.mazzo.resources.card_of
 import com.vukio.mazzo.resources.change_version
 import com.vukio.mazzo.resources.choose_version
-import com.vukio.mazzo.resources.choose_versions_first
 import com.vukio.mazzo.resources.clear_search
 import com.vukio.mazzo.resources.complete_playset
 import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.copies_left
 import com.vukio.mazzo.resources.copies_of_this_version
 import com.vukio.mazzo.resources.discard
+import com.vukio.mazzo.resources.done
+import com.vukio.mazzo.resources.how_many_same
 import com.vukio.mazzo.resources.how_to_scan
 import com.vukio.mazzo.resources.in_tray
 import com.vukio.mazzo.resources.instead_of
 import com.vukio.mazzo.resources.lower_to_split
 import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.name_or_number
+import com.vukio.mazzo.resources.next
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.not_sure
 import com.vukio.mazzo.resources.one_less
 import com.vukio.mazzo.resources.one_more
+import com.vukio.mazzo.resources.previous
 import com.vukio.mazzo.resources.put_in_tray
+import com.vukio.mazzo.resources.start_again
 import com.vukio.mazzo.resources.tray
 import com.vukio.mazzo.resources.use_this_card
 import com.vukio.mazzo.resources.versions
@@ -121,7 +131,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     val results by produceState<List<CardPrinting>?>(null, query) {
         value = if (query.isBlank()) null else mazzo.search(query)
     }
-    var choosing by remember { mutableStateOf<List<String>?>(null) }
+    val choosing by mazzo.choosing.collectAsState()
     val listState = rememberLazyListState()
     LaunchedEffect(results) { listState.scrollToItem(0) }
     // Up to the card just scanned.
@@ -206,7 +216,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                                 WaitingRow(
                                     row,
                                     mazzo,
-                                    onChoose = { choosing = row.key },
+                                    onChoose = { mazzo.startChoosing(row) },
                                     onWrong = {
                                         replacing = row.key
                                         searchFocus.requestFocus()
@@ -219,19 +229,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
             }
         }
     }
-    tray.find { it.key == choosing }?.let { row ->
-        PrintingPicker(
-            row.card,
-            row.printings,
-            row.quantity,
-            chosen = row.printing,
-            onEnlarge = mazzo::enlarge,
-            onChoose = { printing, copies -> if (printing != row.printing) mazzo.choose(row, printing, copies) },
-            onNotSure = { copies: Int -> mazzo.chooseOriginal(row, copies); Unit }
-                .takeIf { row.printing == null && row.printings.isNotEmpty() },
-            onClose = { choosing = null },
-        )
-    }
+    choosing?.let { TrayPicker(it, trayCopies = tray.sumOf { row -> row.quantity }, mazzo) }
 }
 
 /** What the camera sees, with a flash and a vibration on each card that goes to the tray. */
@@ -383,7 +381,6 @@ private fun WaitingRow(row: TrayRow, mazzo: Mazzo, onChoose: () -> Unit, onWrong
             val style = MaterialTheme.typography.bodyMedium
             Text(stringResource(Res.string.after_adding, row.total), color = color, style = style)
             if (row.isOverPlayset) StateText(MazzoIcons.Info, stringResource(Res.string.more_than_a_playset))
-            // Without it the tray cannot be added.
             if (row.printing == null) RowButton(stringResource(Res.string.choose_version), onChoose)
         },
     ) {
@@ -460,8 +457,16 @@ fun Stepper(name: String, quantity: Int, onLess: (() -> Unit)?, onMore: (() -> U
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChoiceSheet(onClose: () -> Unit, content: @Composable (choose: (() -> Unit) -> Unit) -> Unit) {
-    val state = rememberBottomSheetState(SheetValue.Hidden)
+fun ChoiceSheet(
+    onClose: () -> Unit,
+    /** Whether it opens at half height when it is tall, which hides what is at its bottom. */
+    opensHalfway: Boolean = true,
+    content: @Composable ColumnScope.(choose: (() -> Unit) -> Unit) -> Unit,
+) {
+    val state = rememberBottomSheetState(
+        SheetValue.Hidden,
+        if (opensHalfway) SheetValue.entries.toSet() else setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val scope = rememberCoroutineScope()
     var hasChosen by remember { mutableStateOf(false) }
     ModalBottomSheet(onClose, sheetState = state) {
@@ -487,8 +492,6 @@ fun PrintingPicker(
     /** Null when there is nothing to doubt. */
     onNotSure: ((copies: Int) -> Unit)?,
     onClose: () -> Unit,
-    /** The one they have now, if any. */
-    chosen: Printing? = null,
 ) {
     // Starts again if a sync changes the quantity, so that it never gives more Copies than there are.
     var copies by remember(quantity) { mutableStateOf(quantity) }
@@ -511,28 +514,132 @@ fun PrintingPicker(
                     }
                 }
             }
-            if (onNotSure != null) {
-                item {
-                    TextButton(
-                        { choose { onNotSure(copies) } },
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 52.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                    ) {
-                        Text(stringResource(Res.string.not_sure))
-                    }
-                }
-            }
+            if (onNotSure != null) item { NotSureButton { choose { onNotSure(copies) } } }
             items(printings, key = { it.key }) { printing ->
                 CardRow(
                     name = printing.id,
                     details = printing.details,
-                    Modifier.semantics { selected = printing == chosen },
                     picture = CardPrinting(card, printing),
                     onEnlarge = onEnlarge,
                     onClick = { choose { onChoose(printing, copies) } },
-                ) {
-                    if (printing == chosen) RowNumber("$quantity")
+                ) {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotSureButton(onClick: () -> Unit) {
+    TextButton(
+        onClick,
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 52.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) {
+        Text(stringResource(Res.string.not_sure))
+    }
+}
+
+/** Asks of which Printing the Copies of each row in [choosing] are. Several Copies can be split among Printings. */
+@Composable
+private fun TrayPicker(choosing: Choosing, trayCopies: Int, mazzo: Mazzo) {
+    val current = choosing.current
+    val (row, given) = current
+    val left = current.left
+    // All of them again after each tap, because they are usually all the same.
+    var copies by remember(choosing.position, left) { mutableStateOf(left) }
+    ChoiceSheet(mazzo::stopChoosing, opensHalfway = false) { choose ->
+        // What ends it waits for the sheet to go down.
+        fun act(ends: Boolean, action: () -> Unit) = if (ends) choose(action) else action()
+        val onPrinting = { printing: Printing ->
+            act(ends = current.isSingle && choosing.isLast) { mazzo.choose(current, printing, copies) }
+        }.takeIf { current.isSingle || left > 0 }
+        // Each row starts from the top.
+        val listState = remember(choosing.position) { LazyListState() }
+        LazyColumn(Modifier.weight(1f, fill = false), listState) {
+            item { PageTitle(stringResource(Res.string.which_version)) }
+            item {
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                    val card = "${row.card.name} · ${row.card.number}"
+                    val place = stringResource(Res.string.card_of, choosing.position + 1, choosing.rows.size)
+                    SecondaryText(if (choosing.rows.size > 1) "$place · $card" else card)
                 }
+            }
+            if (!current.isSingle) {
+                item {
+                    CopiesToGive(current, copies, onCopies = { copies = it }, onStartAgain = { mazzo.startAgain(current) })
+                }
+            }
+            val original = row.printings.firstOrNull()
+            if (row.printing == null && original != null && onPrinting != null) {
+                item { NotSureButton { onPrinting(original) } }
+            }
+            items(row.printings, key = { it.key }) { printing ->
+                val ofThis = current.copiesOf(printing)
+                val isChosen = printing in given || printing == row.printing && ofThis > 0
+                val copiesLabel = stringResource(Res.string.copies, ofThis)
+                CardRow(
+                    name = printing.id,
+                    details = printing.details,
+                    Modifier.semantics { selected = isChosen },
+                    picture = CardPrinting(row.card, printing),
+                    onEnlarge = mazzo::enlarge,
+                    onClick = onPrinting?.let { { it(printing) } },
+                ) {
+                    if (isChosen) RowNumber("$ofThis", Modifier.semantics { contentDescription = copiesLabel })
+                }
+            }
+        }
+        if (choosing.position == 0 && !current.canGoOn) return@ChoiceSheet
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (choosing.position > 0) {
+                TextButton(
+                    { mazzo.previousRow(current) },
+                    Modifier.heightIn(min = 52.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                ) {
+                    Text(stringResource(Res.string.previous))
+                }
+            }
+            if (current.canGoOn) {
+                MainButton(
+                    when {
+                        !choosing.isLast -> stringResource(Res.string.next)
+                        choosing.addsTray -> stringResource(Res.string.add_to_collection, trayCopies)
+                        else -> stringResource(Res.string.done)
+                    },
+                    Modifier.weight(1f),
+                    isEnabled = true,
+                ) {
+                    act(ends = choosing.isLast) { mazzo.nextRow(current) }
+                }
+            }
+        }
+    }
+}
+
+/** How many of the Copies left the next tap on a Printing takes. Not a stepper, which seems to take Copies out of the tray. */
+@Composable
+private fun CopiesToGive(row: ChoosingRow, copies: Int, onCopies: (Int) -> Unit, onStartAgain: () -> Unit) {
+    val left = row.left
+    val hasStarted = row.given.isNotEmpty()
+    Column {
+        if (hasStarted && left > 0) SecondaryText(pluralStringResource(Res.plurals.copies_left, left, left, row.row.quantity))
+        if (left > 1) {
+            if (!hasStarted) SecondaryText(stringResource(Res.string.how_many_same, left))
+            FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (some in 1..left) {
+                    val name = if (some == left) stringResource(Res.string.all_copies, left) else "$some"
+                    ChoiceChip(name, isChosen = some == copies, onTap = { onCopies(some) })
+                }
+            }
+        }
+        if (hasStarted) {
+            Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                RowButton(stringResource(Res.string.start_again), onStartAgain)
             }
         }
     }
@@ -543,17 +650,15 @@ fun PrintingPicker(
 fun TrayActions(mazzo: Mazzo) {
     val tray by mazzo.tray.collectAsState()
     if (tray.isEmpty()) return
-    val isReady = tray.all { it.printing != null }
     Column(
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
     ) {
-        if (!isReady) SecondaryText(stringResource(Res.string.choose_versions_first))
-        TrayButtons(mazzo, copies = tray.sumOf { it.quantity }, isReady)
+        TrayButtons(mazzo, copies = tray.sumOf { it.quantity })
     }
 }
 
 @Composable
-private fun TrayButtons(mazzo: Mazzo, copies: Int, isReady: Boolean) {
+private fun TrayButtons(mazzo: Mazzo, copies: Int) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -569,7 +674,7 @@ private fun TrayButtons(mazzo: Mazzo, copies: Int, isReady: Boolean) {
         MainButton(
             stringResource(Res.string.add_to_collection, copies),
             Modifier.weight(1f),
-            isEnabled = isReady,
+            isEnabled = true,
             onClick = mazzo::addTray,
         )
     }

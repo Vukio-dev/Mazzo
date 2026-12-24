@@ -523,24 +523,26 @@ private fun <T> Choices(
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
     )
-    val text = MaterialTheme.colorScheme.onSurface
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { option ->
-            val isChosen = option in chosen
-            FilterChip(
-                selected = isChosen,
-                onClick = { onTap(option) },
-                label = { Text(name(option)) },
-                leadingIcon = if (isChosen) {
-                    { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
-                } else null,
-                colors = FilterChipDefaults.filterChipColors(
-                    labelColor = text,
-                    selectedContainerColor = text.copy(alpha = 0.12f),
-                    selectedLabelColor = text,
-                    selectedLeadingIconColor = text,
-                ),
-            )
-        }
+        options.forEach { option -> ChoiceChip(name(option), isChosen = option in chosen, onTap = { onTap(option) }) }
     }
+}
+
+@Composable
+fun ChoiceChip(name: String, isChosen: Boolean, onTap: () -> Unit) {
+    val text = MaterialTheme.colorScheme.onSurface
+    FilterChip(
+        selected = isChosen,
+        onClick = onTap,
+        label = { Text(name) },
+        leadingIcon = if (isChosen) {
+            { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+        } else null,
+        colors = FilterChipDefaults.filterChipColors(
+            labelColor = text,
+            selectedContainerColor = text.copy(alpha = 0.12f),
+            selectedLabelColor = text,
+            selectedLeadingIconColor = text,
+        ),
+    )
 }

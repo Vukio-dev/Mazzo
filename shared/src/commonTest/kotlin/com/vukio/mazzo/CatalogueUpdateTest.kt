@@ -172,7 +172,7 @@ class CatalogueUpdateTest {
     }
 
     @Test
-    fun notBeingSureChangesNothingOnceEveryPrintingIsRetired() = updateTest { database ->
+    fun noPrintingIsOfferedOnceEveryOneIsRetired() = updateTest { database ->
         val mazzo = open(database)
         // Without a Printing chosen, as the camera leaves a Card with several.
         database.copies().changeTray("OP01-025", "", "", 1)
@@ -182,7 +182,9 @@ class CatalogueUpdateTest {
         mazzo.opened()
         runCurrent()
 
-        mazzo.chooseOriginal(mazzo.tray.value.single(), 1)
+        mazzo.addTray()
+        assertEquals(emptyList(), mazzo.choosing.value?.current?.row?.printings)
+        mazzo.stopChoosing()
         runCurrent()
         assertEquals(null, mazzo.tray.value.single().printing)
     }

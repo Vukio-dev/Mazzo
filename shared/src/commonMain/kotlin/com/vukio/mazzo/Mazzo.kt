@@ -658,9 +658,67 @@ class Mazzo(
         scope.launch { database.copies().fillTray(row.toWaitingCopies(), row.cardCopiesInTray + row.lacking) }
     }
 
-    /** Says that [copies] of the Copies in [row] are of [printing]. The others stay as they are. */
-    fun choose(row: TrayRow, printing: Printing, copies: Int) {
-        scope.launch { database.copies().moveInTray(row.toWaitingCopies(), row.card.number, printing.language, printing.id, copies) }
+    // shortcut: what is chosen is lost if the app is killed halfway, but the tray is not. Store it if that bothers anyone.
+    private val _choosing = MutableStateFlow<Choosing?>(null)
+
+    /** The rows of the tray whose Printings the player is choosing, or null. */
+    val choosing: StateFlow<Choosing?> = _choosing.asStateFlow()
+
+    /** Chooses the Printings of [row] alone. */
+    fun startChoosing(row: TrayRow) {
+        _choosing.value = Choosing(listOf(ChoosingRow(row)), addsTray = false)
+    }
+
+    /**
+     * Says that [copies] more of the Copies in [row] are of [printing]. A single Copy goes on to the next row at once.
+     * Like the others below, it does nothing if [row] is no longer the current one, as when tapping fast.
+     */
+    fun choose(row: ChoosingRow, printing: Printing, copies: Int) {
+        val now = choosingNow(row) ?: return
+        val next = now.withCurrent(row.give(printing, copies))
+        if (row.isSingle) goOn(next) else _choosing.value = next
+    }
+
+    /** Forgets how the Copies in [row] were split. */
+    fun startAgain(row: ChoosingRow) {
+        _choosing.value = choosingNow(row)?.withCurrent(ChoosingRow(row.row)) ?: return
+    }
+
+    fun previousRow(row: ChoosingRow) {
+        val now = choosingNow(row) ?: return
+        if (now.position > 0) _choosing.value = now.copy(position = now.position - 1)
+    }
+
+    /** Goes to the next row, or ends after the last one. */
+    fun nextRow(row: ChoosingRow) {
+        val now = choosingNow(row) ?: return
+        if (row.canGoOn) goOn(now)
+    }
+
+    /** Leaves halfway. The rows with every Copy given keep what was chosen, and nothing goes to the Collection. */
+    fun stopChoosing() {
+        val now = _choosing.getAndUpdate { null } ?: return
+        scope.launch { save(now.rows.filter { it.left == 0 }) }
+    }
+
+    private fun choosingNow(row: ChoosingRow) = _choosing.value?.takeIf { it.current == row }
+
+    private fun goOn(now: Choosing) {
+        if (!now.isLast) {
+            _choosing.value = now.copy(position = now.position + 1)
+            return
+        }
+        _choosing.value = null
+        scope.launch {
+            save(now.rows)
+            if (now.addsTray) addChosenTray()
+        }
+    }
+
+    private suspend fun save(rows: List<ChoosingRow>) = rows.forEach { (row, given) ->
+        given.forEach { (printing, copies) ->
+            database.copies().moveInTray(row.toWaitingCopies(), row.card.number, printing.language, printing.id, copies)
+        }
     }
 
     /** What "Wrong card" does: every Copy in [row] becomes one of [right]. */
@@ -673,9 +731,6 @@ class Mazzo(
         }
     }
 
-    /** What "I'm not sure" does, unless every Printing is retired. */
-    fun chooseOriginal(row: TrayRow, copies: Int) = row.printings.firstOrNull()?.let { choose(row, it, copies) }
-
     fun discardTray() {
         scope.launch {
             val discarded = database.copies().discardTray()
@@ -684,15 +739,20 @@ class Mazzo(
         }
     }
 
-    /** Moves the whole tray to the Collection and closes the add screen, if every row has its Printing. */
+    /** Adds the whole tray to the Collection, once the player has chosen the Printings that are not known yet. */
     fun addTray() {
-        scope.launch {
-            val added = database.copies().addTrayToOwned()
-            // Empty on a second tap, which must not replace what Undo brings back.
-            if (added.isEmpty()) return@launch
-            _justEmptied.value = EmptiedTray(added, isDiscarded = false)
-            _navigation.update { it.copy(isAdding = false) }
-        }
+        val undecided = tray.value.filter { it.printing == null }
+        if (undecided.isEmpty()) scope.launch { addChosenTray() }
+        else _choosing.value = Choosing(undecided.map { ChoosingRow(it) }, addsTray = true)
+    }
+
+    /** Moves the whole tray to the Collection and closes the add screen, if every row has its Printing. */
+    private suspend fun addChosenTray() {
+        val added = database.copies().addTrayToOwned()
+        // Empty on a second tap, which must not replace what Undo brings back.
+        if (added.isEmpty()) return
+        _justEmptied.value = EmptiedTray(added, isDiscarded = false)
+        _navigation.update { it.copy(isAdding = false) }
     }
 
     /** Puts the last tray added or discarded back, and takes it out of the Collection if it was added. */
