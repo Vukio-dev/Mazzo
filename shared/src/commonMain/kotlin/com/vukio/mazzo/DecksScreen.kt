@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab as TopTab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -303,16 +304,24 @@ fun TwoTabs(
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        // The main colour hardly shows on the light page.
+        indicator = {
+            TabRowDefaults.SecondaryIndicator(
+                Modifier.tabIndicatorOffset(if (isSecond) 1 else 0),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
     ) {
-        TopTab(!isSecond, onClick = { onTab(false) }, text = { TabText(first, firstNews) })
-        TopTab(isSecond, onClick = { onTab(true) }, text = { TabText(second, secondNews) })
+        val unselected = MaterialTheme.colorScheme.onSurfaceVariant
+        TopTab(!isSecond, onClick = { onTab(false) }, text = { TabText(first, firstNews, !isSecond) }, unselectedContentColor = unselected)
+        TopTab(isSecond, onClick = { onTab(true) }, text = { TabText(second, secondNews, isSecond) }, unselectedContentColor = unselected)
     }
 }
 
 @Composable
-private fun TabText(text: String, news: Int) {
+private fun TabText(text: String, news: Int, isSelected: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text)
+        Text(text, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
         NewsBadge(news)
     }
 }
