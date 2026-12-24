@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #65): where do importing a Deck, exporting it and buying on Cardmarket go on
+     the Decks list and the Deck screen, without crowding Build and Get?
+     Three variants of both screens, switchable via ?variant=A|B|C (and ?lang=en|es). Sample data, in memory only. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Mazzo import, export and buy</title>
+<style>
+@font-face{font-family:Gabarito;src:url(../../shared/src/commonMain/composeResources/font/gabarito.ttf);font-weight:400 900}
+:root{--ink:#33111C;--gold:#FFAE1F;--paper:#FFF7EA;--line:#33111c21;--mute:#7A5A60;--friend:#0F5F73;--buy:#A3380F}
+*{box-sizing:border-box}body{margin:0;background:#d9d2cc;font:16px/1.4 Gabarito,system-ui,sans-serif;color:var(--ink);display:flex;flex-wrap:wrap;justify-content:center;gap:32px;padding:20px 16px 96px}
+button,select,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;padding:0;text-align:left}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+.phone{width:396px;height:820px;background:var(--paper);border-radius:36px;border:8px solid #1b0a10;overflow:hidden;position:relative;display:flex;flex-direction:column;flex-shrink:0;padding-top:20px}
+.scroll{flex:1;overflow:auto;padding-bottom:120px}
+.back{display:flex;align-items:center;padding:0 8px;min-height:48px}.back i{flex:1}
+.icon{width:48px;height:48px;display:grid;place-items:center;border-radius:50%}.icon:hover{background:#33111c12}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+h1{font-size:32px;line-height:1.2;font-weight:800;letter-spacing:-.02em;margin:0;padding:24px 20px 8px}
+h2{font-size:16px;margin:0;padding:24px 20px 8px}.title{display:flex;align-items:flex-end;padding-right:8px}.title h1{flex:1}
+.pad{padding:0 20px}.mute{color:var(--mute);font-size:14px}.para{padding:8px 20px;color:var(--mute)}
+.main{display:block;width:100%;min-height:52px;border-radius:12px;background:var(--gold);font-weight:700;font-size:15px;text-align:center;padding:0 12px}
+.out{border:1px solid #33111c70;border-radius:12px;min-height:40px;padding:0 12px;font-size:14px;font-weight:500;margin:4px 0}
+.flow{display:flex;flex-wrap:wrap;gap:0 8px}.two{display:flex;gap:8px;padding:12px 20px}.two .main{flex:1}.two .out{flex:1;margin:0;min-height:52px;text-align:center;font-size:15px}
+.art{aspect-ratio:16/7;width:100%;overflow:hidden;background:#33111c12;display:grid;place-items:center;color:var(--mute);position:relative}
+.art img{position:absolute;width:100%;top:0;transform:translateY(-14%)}
+.deck{display:block;width:calc(100% - 40px);margin:12px 20px;padding-bottom:8px}.deck .art{border-radius:12px}.deck b{display:block;font-size:22px;margin-top:8px}
+.tabs{display:flex;margin:8px 20px;border-bottom:1px solid var(--line)}.tabs button{flex:1;height:48px;text-align:center;font-size:14px;color:var(--mute)}.tabs .on{font-weight:700;color:var(--ink);box-shadow:inset 0 -2px var(--ink)}
+.field{display:block;margin:8px 20px;background:#33111c12;border-radius:12px;padding:8px 16px;font-size:12px;color:var(--mute)}.field input{display:block;width:100%;border:0;background:none;outline:none;font-size:16px;color:var(--ink);padding:0}
+.search{margin:8px 20px;background:#33111c12;border-radius:12px;padding:16px;color:var(--mute)}
+.row{display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}.row .t{flex:1;min-width:0}.row b{font-weight:500}
+.pic{width:56px;height:78px;border-radius:4px;background:#33111c1c;overflow:hidden;flex-shrink:0}.pic img{width:100%;display:block}
+.num{font-size:22px;font-weight:700;font-feature-settings:"tnum"}
+.bar{position:absolute;left:16px;right:16px;bottom:16px;background:var(--ink);color:#E6CFC8;border-radius:28px;padding:8px;display:flex;align-items:center;box-shadow:0 8px 16px #0003;z-index:1}
+.bar span,.bar button{flex:1;display:flex;flex-direction:column;align-items:center;font-size:11px;gap:2px}.bar .on{color:var(--paper);font-weight:700}.bar .on svg{fill:currentColor}.bar .plus{flex:0 0 52px;height:52px;border-radius:50%;background:var(--gold);color:var(--ink);justify-content:center;margin:0 8px}
+.scrim{position:absolute;inset:0;background:#0006;z-index:3;display:grid;align-items:center}
+.dialog{background:var(--paper);border-radius:28px;margin:24px;padding:24px;max-height:740px;overflow:auto}.dialog h3{font-size:24px;line-height:1.25;margin:0 0 16px}.dialog .field{margin:0 0 12px}
+.dialog ol{padding-left:20px;margin:0}.dialog li{margin-bottom:10px}.answers{display:flex;flex-direction:column;align-items:flex-end;margin-top:12px}.answers button{min-height:44px;padding:0 12px;font-size:14px;font-weight:500;text-align:right}.answers button:disabled{opacity:.38}
+.left{display:flex;gap:8px;margin-top:10px;font-size:15px}
+.sheet{align-self:end;background:var(--paper);border-radius:28px 28px 0 0;padding:12px 0 28px}.sheet:before{content:"";display:block;width:32px;height:4px;border-radius:2px;background:#33111c60;margin:0 auto}
+.choice{display:flex;gap:16px;align-items:center;width:100%;padding:14px 20px}.choice:hover{background:#33111c0d}.choice b{display:block;font-weight:500}
+.menu{position:absolute;right:12px;background:var(--paper);border-radius:12px;box-shadow:0 4px 16px #0004;padding:8px 0;z-index:4;min-width:190px}.menu button{display:block;width:100%;padding:12px 16px}.menu button:hover{background:#33111c0d}
+.toast{position:absolute;left:16px;right:16px;bottom:104px;background:var(--ink);color:var(--paper);border-radius:8px;padding:14px 16px;font-size:14px;z-index:2}
+.panel{width:340px;font:14px/1.45 system-ui,sans-serif}.panel h4{margin:18px 0 6px;font-size:14px}.panel select,.panel .act{width:100%;padding:9px 10px;border:1px solid #0004;border-radius:8px;background:#fff;margin-bottom:8px}.panel pre{background:#fff8;border-radius:8px;padding:10px;font-size:12px;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin:0}
+.switch{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;gap:4px;padding:6px;box-shadow:0 6px 20px #0006;font:600 14px system-ui;z-index:9;white-space:nowrap}.switch button{padding:8px 14px;border-radius:99px;text-align:center}.switch button:hover{background:#fff3}
+</style></head><body>
+<div class="phone" id="phone"></div>
+<div class="panel" id="panel"></div>
+<div class="switch"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button></div>
+<script>
+const params=new URLSearchParams(location.search)
+const variants={A:'In the menus',B:'Buttons in sight',C:'One button, one sheet'}
+const about={
+A:['Paste Deck: ⋯ beside the title of Decks','Copy list and Open in oplaytcg.com: in the Deck’s ⋯ menu','Buy on Cardmarket: one more small button, beside Share list'],
+B:['Paste Deck: a button beside New Deck','Copy list and Open in oplaytcg.com: beside See as grid, in Build','Buy on Cardmarket: the big button of the Buy list, in Get'],
+C:['Paste Deck: inside the New Deck dialog','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet','Buy on Cardmarket: a single “Use this list” opens a sheet with it and Share list']}
+const en={decks:'Decks',newDeck:'New Deck',paste:'Paste Deck',name:'Deck name',create:'Create',cancel:'Cancel',close:'Close',build:'Build',get:'Get',buy:'Buy',share:'Share list',copy:'Copy list',open:'Open in oplaytcg.com',cm:'Buy on Cardmarket',use:'Use this list',exp:'Export',
+copyWhy:'For OPTCGSim or anywhere else',openWhy:'Opens the browser with the Deck loaded',cmWhy:'Copies it and explains how to paste it',shareWhy:'To send it to someone',
+format:'Change to Extra',rename:'Rename',del:'Delete',search:'Add by name or number',grid:'See as grid',have:n=>`You have ${n}`,buyN:n=>`Buy ${n}`,missing:n=>`Missing: ${n}`,none:'Nothing missing so far',got:'Got it',instead:'Buy instead',ask:'Ask Marta',updated:'Updated: 22 Dec',total:'About €25.70',prices:'Cardmarket trend, shipping not included',from:p=>`from €${p}`,empty:'This Deck is empty. Search for cards to add them, starting with its Leader.',noLeader:'No Leader',
+copied:'List copied. If cards are missing in OPTCGSim, it may not have one of them yet',imported:'Import Deck',cards:'cards',unknown:x=>`Mazzo does not know ${x}`,leaders:x=>`A Deck has one Leader. Left out: ${x}`,
+noDeck:'There is no Deck here',noDeckWhy:'Mazzo reads lists such as 4xOP01-016 and links from oplaytcg.com.',bad:'Mazzo cannot read this link',badWhy:'Try copying it again.',
+steps:(w,c)=>['Create a list and open it.','Tap the small arrow beside “Add a wanted card”, then “Add deck list”.','Paste and confirm.',`Your list should show <b>${w} Wants - ${c} Cards</b>. If it shows fewer, compare it with Mazzo’s and add what is missing by hand.`,'Optional: Mazzo’s prices are for English cards. To see only those, tick the box above the list, tap the pencil and choose the language.'],go:'Copy list and open Cardmarket',tabs:['Collection','Decks','Friends','Profile']}
+const es={...en,decks:'Mazos',newDeck:'Nuevo Mazo',paste:'Pegar Mazo',name:'Nombre del Mazo',create:'Crear',cancel:'Cancelar',close:'Cerrar',build:'Montar',get:'Conseguir',buy:'Comprar',share:'Compartir lista',copy:'Copiar lista',open:'Abrir en oplaytcg.com',cm:'Comprar en Cardmarket',use:'Usar esta lista',exp:'Exportar',
+copyWhy:'Para OPTCGSim o cualquier otro sitio',openWhy:'Abre el navegador con el Mazo cargado',cmWhy:'La copia y explica cómo pegarla',shareWhy:'Para enviársela a alguien',
+format:'Cambiar a Extra',rename:'Cambiar nombre',del:'Borrar',search:'Añadir por nombre o número',grid:'Ver en cuadrícula',have:n=>`Tienes ${n}`,buyN:n=>`Comprar ${n}`,missing:n=>`Faltan: ${n}`,none:'Por ahora no falta nada',got:'Ya la tengo',instead:'Mejor comprarla',ask:'Pedir a Marta',updated:'Actualizada: 22 dic',total:'Unos 25,70 €',prices:'Tendencia de Cardmarket, sin contar el envío',from:p=>`desde ${p.replace('.',',')} €`,empty:'Este Mazo está vacío. Busca cartas para añadirlas, empezando por su Leader.',noLeader:'Sin Leader',
+copied:'Lista copiada. Si faltan cartas en OPTCGSim, puede que aún no tenga alguna',imported:'Importar Mazo',cards:'cartas',unknown:x=>`Mazzo no conoce ${x}`,leaders:x=>`Un Mazo tiene un solo Leader. Se queda fuera: ${x}`,
+noDeck:'Aquí no hay ningún Mazo',noDeckWhy:'Mazzo lee listas como 4xOP01-016 y enlaces de oplaytcg.com.',bad:'Mazzo no puede leer este enlace',badWhy:'Prueba a copiarlo otra vez.',
+steps:(w,c)=>['Crea una lista y ábrela.','Toca la flechita junto a “Add a wanted card” y luego “Add deck list”.','Pega y confirma.',`Tu lista debería mostrar <b>${w} Wants - ${c} Cards</b>. Si muestra menos, compárala con la de Mazzo y añade a mano lo que falte.`,'Opcional: los precios de Mazzo son de cartas en inglés. Para ver solo esas, marca la casilla de encima de la lista, toca el lápiz y elige el idioma.'],go:'Copiar lista y abrir Cardmarket',tabs:['Colección','Mazos','Amigos','Perfil']}
+const names={'OP01-001':'Roronoa Zoro','OP01-060':'Donquixote Doflamingo','OP01-016':'Nami','OP01-025':'Roronoa Zoro','OP01-024':'Monkey.D.Luffy','OP01-017':'Nico Robin','OP01-013':'Sanji','OP01-005':'Uta','OP01-004':'Usopp','OP01-006':'Otama','OP01-007':'Caribou','OP01-008':'Cavendish','OP01-009':'Carrot','OP01-011':'Gordon','OP01-014':'Jinbe'}
+const leaders=['OP01-001','OP01-060']
+const zoro=[['OP01-016',4],['OP01-025',4],['OP01-024',4],['OP01-017',4],['OP01-013',4],['OP01-005',4],['OP01-004',4],['OP01-006',4],['OP01-007',4],['OP01-008',4],['OP01-009',4],['OP01-011',4],['OP01-014',2]]
+const toBuy=[['OP01-016',3,'0.40'],['OP01-025',4,'4.50'],['OP01-024',2,'2.40'],['OP01-005',2,'0.35'],['OP01-013',2,'0.50']]
+const lines=(l,m)=>[...(l?[`1x${l}`]:[]),...m.map(([n,q])=>`${q}x${n}`)].join('\n')
+const clips={
+'A full list, from OPTCGSim':lines('OP01-001',zoro),
+'A text with a link, from oplaytcg.com':'Mira mi mazo de One Piece! #onepiecetcg #optcg\nhttps://oplaytcg.com/deck-builder?d=2gBDwZD_iBxB4hcQ&s=share',
+'Unknown cards and two Leaders':lines('OP01-001',zoro.slice(0,10))+'\n1xOP01-060\n4xOP17-020\n4xOP17-031\n2xOP17-044_p1',
+'Unfinished, no Leader':'4xOP01-016\n4xOP01-025',
+'Something else':'See you at 18:00 at the shop?',
+'A damaged link':'https://oplaytcg.com/deck-builder?d=2gBDw'}
+let decks=[{id:1,name:'Zoro rojo',leader:'OP01-001',main:zoro,missing:15},{id:2,name:'Doffy',leader:'OP01-060',main:zoro.slice(0,9),missing:0},{id:3,name:'Prueba',leader:null,main:[],missing:0}]
+const s={v:variants[params.get('variant')]?params.get('variant'):'A',lang:params.get('lang')==='es'?'es':'en',deck:null,get:false,menu:null,over:null,toast:'',clip:Object.keys(clips)[0],log:'Nothing yet',name:''}
+let t=en,timer
+const esc=x=>x.replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`)
+const icons={Collection:'M4 7h10v14H4zM8 7V3h12v14h-6',Decks:'M7 4h10v5H7zM5 9h14v5H5zM3 14h18v6H3z',Friends:'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6zM16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3.5 2.5 3.5 5.5',Profile:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.5 3.5-7 8-7s8 2.5 8 7z',plus:'M12 5v14M5 12h14',back:'M15 5l-7 7 7 7',more:'M4.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0zM11.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0zM18.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0z',exp:'M12 15V4M8 8l4-4 4 4M5 12v8h14v-8',copy:'M8 8h12v12H8zM4 16V4h12',web:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',buy:'M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4',info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01'}
+const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[k]}"/></svg>`
+const btn=(cls,act,text)=>`<button class="${cls}" data-act="${act}">${text}</button>`
+const iconBtn=(act,k,label)=>`<button class="icon" data-act="${act}" aria-label="${label}">${icon(k)}</button>`
+const img=n=>`<img src="img/${n}.png" alt="" onerror="this.remove()">`
+const art=d=>`<div class="art">${d.leader?names[d.leader]+img(d.leader):t.noLeader}</div>`
+const count=d=>d.main.reduce((a,[,q])=>a+q,0)
+const summary=d=>`<span class="mute">Standard · ${count(d)}/50 &nbsp; ${d.missing?t.missing(d.missing):d.main.length?t.none:''}</span>`
+const choice=(act,k,title,why)=>`<button class="choice" data-act="${act}">${icon(k)}<span><b>${title}</b><span class="mute">${why}</span></span></button>`
+
+// --- Decks list: where "Paste Deck" goes ---
+const listTop={
+A:()=>`<div class="title"><h1>${t.decks}</h1>${iconBtn('menu:list','more','More')}</div><div class="pad" style="padding-block:12px">${btn('main','new',t.newDeck)}</div>`,
+B:()=>`<h1>${t.decks}</h1><div class="two">${btn('main','new',t.newDeck)}${btn('out','paste',t.paste)}</div>`,
+C:()=>`<h1>${t.decks}</h1><div class="pad" style="padding-block:12px">${btn('main','new',t.newDeck)}</div>`}
+// --- Deck screen: where exporting goes. An empty Deck has nothing to export. ---
+const backEnd={A:()=>'',B:()=>'',C:d=>d.main.length?iconBtn('sheet:export','exp',t.exp):''}
+const deckMenu={A:d=>d.main.length?[['copy',t.copy],['open',t.open]]:[],B:()=>[],C:()=>[]}
+const buildButtons={A:()=>'',B:d=>d.main.length?btn('out','copy',t.copy)+btn('out','open',t.open):'',C:()=>''}
+// --- Buy list: where Cardmarket goes ---
+const buyTop={
+A:()=>`<div class="flow">${btn('out','cm',t.cm)}${btn('out','share',t.share)}</div>`,
+B:()=>`<div style="padding:12px 0 4px">${btn('main','cm',t.cm)}</div>${btn('out','share',t.share)}`,
+C:()=>btn('out','sheet:buy',t.use)}
+
+function list(){return `<div class="scroll">${listTop[s.v]()}${decks.map(d=>`<button class="deck" data-act="deck:${d.id}">${art(d)}<b>${esc(d.name)}</b>${summary(d)}</button>`).join('')}</div>`}
+function cardRow(n,below,end){return `<div class="row"><div class="pic">${img(n)}</div><div class="t"><b>${names[n]}</b><div class="mute">${n}</div>${below}</div>${end}</div>`}
+function build(d){return `<div class="search">${t.search}</div><div class="pad flow">${btn('out','grid',t.grid)}${buildButtons[s.v](d)}</div>`+
+(d.main.length||d.leader?(d.leader?`<h2>Leader</h2>${cardRow(d.leader,`<span class="mute">${t.have(1)}</span>`,'<span class="num">1</span>')}`:'')+`<h2>Main</h2>`+d.main.map(([n,q])=>cardRow(n,`<span class="mute">${t.have(q)}</span>`,`<span class="num">−&nbsp; ${q} &nbsp;+</span>`)).join(''):`<div class="para">${t.empty}</div>`)}
+function get(d){if(!d.missing)return `<div class="para">${t.none}</div>`
+return `<h2 style="color:var(--friend)">Marta</h2><div class="pad"><div class="mute">${t.updated}</div>${btn('out','share',t.share)}</div>${cardRow('OP01-017',`<div class="flow">${btn('out','x',t.got)}${btn('out','x',t.instead)}</div>`,'<span class="num">2</span>')}
+<h2 style="color:var(--buy)">${t.buy}</h2><div class="pad"><div style="font-weight:500">${t.total}</div><div class="mute">${t.prices}</div>${buyTop[s.v]()}</div>${toBuy.map(([n,q,p])=>cardRow(n,`<div class="mute">${t.from(p)}</div><div class="flow">${btn('out','x',t.got)}</div>`,`<span class="num">${q}</span>`)).join('')}`}
+function deck(d){return `<div class="back">${iconBtn('back','back','Back')}<i></i>${backEnd[s.v](d)}${iconBtn('menu:deck','more','More')}</div><div class="scroll">${art(d)}<h1>${esc(d.name)}</h1><div class="pad">${summary(d)}</div>
+<div class="tabs"><button class="${s.get?'':'on'}" data-act="tab:build">${t.build}</button><button class="${s.get?'on':''}" data-act="tab:get">${t.get}</button></div>${s.get?get(d):build(d)}</div>`}
+
+function read(text){ // Enough of a parser for the samples. A link that is not damaged stands for the full Deck.
+const link=text.match(/oplaytcg\.com\/deck-builder\?d=([\w-]+)/)
+if(link)return link[1].length<10?{error:'bad'}:{leader:'OP01-001',main:zoro,unknown:[],extra:[]}
+const r={leader:null,main:[],unknown:[],extra:[]};let any=false
+for(const l of text.split('\n')){const m=l.match(/^\s*(\d+)\s*x?\s*([A-Z]+\d*-\d+)/i);if(!m)continue;any=true;const n=m[2].toUpperCase(),q=+m[1]
+if(!names[n])r.unknown.push(`${q}x ${n}`);else if(leaders.includes(n)){r.leader?r.extra.push(`${names[n]} (${n})`):r.leader=n}else r.main.push([n,q])}
+return any?r:{error:'noDeck'}}
+function importing(){const r=read(clips[s.clip]);if(!r.error)s.name=r.leader?names[r.leader]:t.newDeck;s.over={kind:'import',r}}
+const dialog=(title,body,answers)=>`<div class="scrim"><div class="dialog" role="dialog" aria-label="${title}"><h3>${title}</h3>${body}<div class="answers">${answers}</div></div></div>`
+const field=()=>`<label class="field">${t.name}<input id="name" value="${esc(s.name)}" maxlength="100"></label>`
+const notice=x=>`<div class="left">${icon('info')}<span>${x}</span></div>`
+function over(){const o=s.over;if(!o)return ''
+if(o.kind==='new')return dialog(t.newDeck,field(),`<button data-act="create" ${s.name.trim()?'':'disabled'}>${t.create}</button>${s.v==='C'?btn('','paste',t.paste):''}${btn('','close',t.cancel)}`)
+if(o.kind==='import'){const r=o.r;if(r.error)return dialog(t[r.error],t[r.error+'Why'],btn('','close',t.close))
+return dialog(t.imported,`${field()}<div style="display:flex;gap:12px;align-items:center">${r.leader?`<div class="pic">${img(r.leader)}</div>`:''}<div><b style="font-weight:500">${r.leader?names[r.leader]:t.noLeader}</b><div class="mute">${count(r)}/50 ${t.cards}</div></div></div>${r.unknown.length?notice(t.unknown(r.unknown.join(', '))):''}${r.extra.length?notice(t.leaders(r.extra.join(', '))):''}`,`<button data-act="createImport" ${s.name.trim()?'':'disabled'}>${t.create}</button>${btn('','close',t.cancel)}`)}
+if(o.kind==='cm')return dialog(t.cm,`<ol>${t.steps(toBuy.length,toBuy.reduce((a,b)=>a+b[1],0)).map(x=>`<li>${x}</li>`).join('')}</ol>`,btn('','goCm',t.go)+btn('','close',t.close))
+if(o.kind==='export')return `<div class="scrim" data-act="close"><div class="sheet"><h2 style="font-size:22px">${t.exp}</h2>${choice('copy','copy',t.copy,t.copyWhy)}${choice('open','web',t.open,t.openWhy)}</div></div>`
+if(o.kind==='buy')return `<div class="scrim" data-act="close"><div class="sheet"><h2 style="font-size:22px">${t.use}</h2>${choice('cm','buy',t.cm,t.cmWhy)}${choice('share','exp',t.share,t.shareWhy)}</div></div>`}
+function menu(d){if(!s.menu)return '';const items=s.menu==='list'?[['paste',t.paste]]:[...deckMenu[s.v](d),['x',t.format],['x',t.rename],['x',t.del]]
+return `<div style="position:absolute;inset:0;z-index:3" data-act="closeMenu"></div><div class="menu" style="top:${s.menu==='list'?90:64}px">${items.map(([a,n])=>btn('',a,n)).join('')}</div>`}
+let lastView=''
+function render(){t=s.lang==='es'?es:en;const d=decks.find(x=>x.id===s.deck),view=`${s.deck}`,phone=document.getElementById('phone'),top=view===lastView?phone.querySelector('.scroll')?.scrollTop||0:0;lastView=view
+phone.innerHTML=(d?deck(d):list())+`<div class="bar">${['Collection','Decks','+','Friends','Profile'].map(k=>k==='+'?`<span class="plus">${icon('plus')}</span>`:k==='Decks'?`<button class="on" data-act="back">${icon(k)}${t.tabs[1]}</button>`:`<span>${icon(k)}${t.tabs[['Collection','Decks','Friends','Profile'].indexOf(k)]}</span>`).join('')}</div>`+(s.toast?`<div class="toast" role="status">${s.toast}</div>`:'')+menu(d)+over()
+phone.querySelector('.scroll').scrollTop=top
+document.getElementById('panel').innerHTML=`<b>PROTOTYPE</b> · sample data, nothing is saved<h4>${s.v}: ${variants[s.v]}</h4><ul style="margin:0;padding-left:18px">${about[s.v].map(x=>`<li>${x}</li>`).join('')}</ul>
+<h4>What the player copied in another app</h4><select id="clip" aria-label="Clipboard">${Object.keys(clips).map(k=>`<option ${k===s.clip?'selected':''}>${k}</option>`).join('')}</select>
+<button class="act" data-act="sharedIn">Share it to Mazzo from the other app</button><pre>${esc(clips[s.clip])}</pre>
+<h4>What left Mazzo last</h4><pre>${esc(s.log)}</pre><h4>Language of the app</h4><button class="act" data-act="lang">${s.lang==='en'?'English → Español':'Español → English'}</button>`
+document.getElementById('label').textContent=`${s.v} (${variants[s.v]})`
+history.replaceState(null,'',`?variant=${s.v}&lang=${s.lang}`)}
+function toast(x){s.toast=x;clearTimeout(timer);timer=setTimeout(()=>{s.toast='';render()},6000)}
+function add(d){d.id=Date.now();decks=[d,...decks];s.deck=d.id;s.get=false;s.over=null}
+const acts={
+new(){s.name='';s.over={kind:'new'}},paste:importing,sharedIn:importing,close(){s.over=null},closeMenu(){},x(){},grid(){},
+create(){add({name:s.name,leader:null,main:[],missing:0})},createImport(){const r=s.over.r;add({name:s.name,leader:r.leader,main:r.main,missing:0})},
+deck(id){s.deck=+id;s.get=false},back(){s.deck=null},tab(x){s.get=x==='get'},menu(x){s.menu=x},sheet(x){s.over={kind:x}},
+copy(){const d=decks.find(x=>x.id===s.deck);s.over=null;s.log='Clipboard:\n'+lines(d.leader,d.main);toast(t.copied)},
+open(){s.over=null;s.log='Browser opens oplaytcg.com with the Deck loaded'},
+share(){s.over=null;s.log='Android share menu:\n'+toBuy.map(([n,q])=>`${q}x ${names[n]} (${n})`).join('\n')},
+cm(){s.over={kind:'cm'}},goCm(){s.log=`Browser opens cardmarket.com/${s.lang}/OnePiece/Wants\nClipboard:\n`+toBuy.map(([n,q])=>`${q}x ${names[n]} ${n}`).join('\n')},
+lang(){s.lang=s.lang==='en'?'es':'en'}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||(b.matches('.scrim')&&e.target!==b))return
+const [a,x]=b.dataset.act.split(':');s.menu=null;acts[a](x);render()})
+document.addEventListener('input',e=>{if(e.target.id==='name'){s.name=e.target.value;document.querySelector('[data-act^=create]').disabled=!s.name.trim()}})
+document.addEventListener('change',e=>{if(e.target.id==='clip'){s.clip=e.target.value;render()}})
+const cycle=n=>{const k=Object.keys(variants);s.v=k[(k.indexOf(s.v)+n+3)%3];s.menu=null;if(['export','buy'].includes(s.over?.kind))s.over=null;render()}
+prev.onclick=()=>cycle(-1);next.onclick=()=>cycle(1)
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowLeft')cycle(-1);if(e.key==='ArrowRight')cycle(1)})
+render()
+</script></body></html>
