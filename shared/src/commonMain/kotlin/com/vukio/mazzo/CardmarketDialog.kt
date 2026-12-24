@@ -8,9 +8,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.buy_on_cardmarket
@@ -24,10 +22,9 @@ import com.vukio.mazzo.resources.language
 import org.jetbrains.compose.resources.stringResource
 
 /** How to take what [deck] still needs to Cardmarket. It stays open behind the browser, to come back to the steps. */
-@Suppress("DEPRECATION") // The new clipboard has no common way to write a text.
 @Composable
 fun CardmarketDialog(deck: Deck, onClose: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberCopy()
     val browser = LocalUriHandler.current
     val page = "https://www.cardmarket.com/${stringResource(Res.string.language)}/OnePiece/Wants"
     AlertDialog(
@@ -46,7 +43,7 @@ fun CardmarketDialog(deck: Deck, onClose: () -> Unit) {
         },
         confirmButton = {
             DialogButton(stringResource(Res.string.copy_and_open_cardmarket)) {
-                clipboard.setText(AnnotatedString(deck.cardmarketText))
+                copy(deck.cardmarketText)
                 browser.openUri(page)
             }
         },
