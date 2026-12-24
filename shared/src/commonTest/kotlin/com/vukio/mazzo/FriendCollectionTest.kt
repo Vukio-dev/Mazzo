@@ -84,6 +84,7 @@ class FriendCollectionTest {
 
         ana.browseFriend(Browsing(playset = PlaysetFilter.Incomplete))
         assertEquals(listOf("OP01-016 4/4, you 3", "OP02-024 5/4, you 0"), rows(ana))
+        assertEquals(listOf(2), ana.neededFromFriends.first().values.toList())
 
         ana.browseFriend(Browsing(playset = PlaysetFilter.Incomplete, text = "nami"))
         assertEquals(listOf("OP01-016 4/4, you 3"), rows(ana))

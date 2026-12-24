@@ -29,6 +29,7 @@ import com.vukio.mazzo.resources.add_friend_explained
 import com.vukio.mazzo.resources.ask_explained
 import com.vukio.mazzo.resources.ask_title
 import com.vukio.mazzo.resources.cancel_request
+import com.vukio.mazzo.resources.cards_you_still_need
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.find_player
 import com.vukio.mazzo.resources.friend_code
@@ -52,6 +53,7 @@ import com.vukio.mazzo.resources.your_code
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The player's Friends and requests, how to add more, and the Trades with them. Without an account, it explains what they are for. */
@@ -61,6 +63,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val syncState by mazzo.syncState.collectAsState()
     val friends by mazzo.friends.collectAsState()
     val friendList by mazzo.friendList.collectAsState()
+    val needed by mazzo.neededFromFriends.collectAsState(emptyMap())
     val actions = rememberFriendActions(mazzo)
     var accepting by rememberSaveable { mutableStateOf<String?>(null) }
     val trades by mazzo.trades.collectAsState()
@@ -137,7 +140,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
             items(friendList, key = { "friend ${it.player}" }) { friend ->
                 CardRow(
                     friend.name,
-                    details = null,
+                    details = needed[friend.player]?.let { pluralStringResource(Res.plurals.cards_you_still_need, it, it) },
                     onClickLabel = stringResource(Res.string.see_collection),
                     onClick = { mazzo.openFriend(friend) },
                 ) {}

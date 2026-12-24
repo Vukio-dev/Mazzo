@@ -181,6 +181,11 @@
     <string name="end_friendship_title">¿Terminar tu amistad con %1$s?</string>
     <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Para volver a ser Amigos hará falta otra solicitud.</string>
     <string name="you_still_need">Aún necesitas</string>
+    <!-- What a Friend has. -->
+    <plurals name="cards_you_still_need">
+        <item quantity="one">%1$d carta que aún necesitas</item>
+        <item quantity="other">%1$d cartas que aún necesitas</item>
+    </plurals>
     <string name="updated_on">Actualizada: %1$s</string>
     <string name="trades">Intercambios</string>
     <string name="record_trade">Registrar Intercambio</string>

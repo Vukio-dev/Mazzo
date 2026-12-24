@@ -181,6 +181,11 @@
     <string name="end_friendship_title">End your friendship with %1$s?</string>
     <string name="end_friendship_explained">You will stop seeing each other's Collection. Becoming Friends again takes a new request.</string>
     <string name="you_still_need">You still need</string>
+    <!-- What a Friend has. -->
+    <plurals name="cards_you_still_need">
+        <item quantity="one">%1$d card you still need</item>
+        <item quantity="other">%1$d cards you still need</item>
+    </plurals>
     <string name="updated_on">Updated: %1$s</string>
     <string name="trades">Trades</string>
     <string name="record_trade">Record Trade</string>

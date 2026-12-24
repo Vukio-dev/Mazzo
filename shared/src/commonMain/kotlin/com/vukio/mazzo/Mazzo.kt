@@ -187,6 +187,15 @@ class Mazzo(
         catalogue, database.friends().ownedBy(player), database.copies().owned(), _friendBrowsing, Catalogue::browseFriend,
     ).flowOn(Dispatchers.Default)
 
+    /** How many Cards each Friend has that the player still needs, by [Friend.player]: as many as that filter shows. */
+    val neededFromFriends: Flow<Map<String, Int>> =
+        combine(catalogue, database.friends().friendsWithCopies(), database.copies().owned()) { catalogue, friends, owned ->
+            friends.associate { (friend, copies) ->
+                val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }
+                friend.player to catalogue.browseFriend(ofFriend, owned, Browsing(playset = PlaysetFilter.Incomplete)).size
+            }
+        }.flowOn(Dispatchers.Default)
+
     /** Every Set in the Collection of the Friend with that [player]. */
     fun friendSets(player: String): Flow<List<String>> = sets(database.friends().ownedBy(player))
 
