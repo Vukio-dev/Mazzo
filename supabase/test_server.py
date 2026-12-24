@@ -64,8 +64,8 @@ def trade(friend, gives=None, gets=None, id=None, recorded=None):
     return {"id": id or str(uuid.uuid4()), "friend": friend.id, "date": int(recorded.timestamp() * 1000), "copies": copies}
 
 
-def undo(sent):
-    """The changes that undo a Trade made by the function above. The server decides how many Copies move."""
+def old_undo(sent):
+    """The changes that undid a Trade made by the function above, in a version from before the acceptance."""
     return [{**change(row["printing"], 0), "trade": sent["id"], "isUndo": True} for row in sent["copies"]]
 
 
@@ -122,6 +122,21 @@ class Player:
 
     def cancel(self, sent):
         return self.remove(sent, False)
+
+    def undo(self, function, sent, **parameters):
+        """Whether the undo is as this call wants it."""
+        status, body = self.call(function, trade=sent["id"], **parameters)
+        assert status == 200, body
+        return body
+
+    def ask_undo(self, sent):
+        return self.undo("request_undo", sent)
+
+    def withdraw_undo(self, sent):
+        return self.undo("withdraw_undo", sent)
+
+    def answer_undo(self, sent, accepting):
+        return self.undo("answer_undo", sent, accepting=accepting)
 
     def trades(self):
         return self.sync()["trades"]
@@ -923,140 +938,226 @@ class TradesTest(TradesCase):
 
 
 class UndoTest(TradesCase):
-    def assert_undone(self, ana, luis):
-        """Whether each of them sees the only Trade as undone by themselves, or None if it is not undone."""
-        self.assertEqual(([ana], [luis]), tuple([row["isUndoneByMe"] for row in who.trades()] for who in (self.ana, self.luis)))
+    def setUp(self):
+        super().setUp()
+        self.sent = trade(self.luis, gives={"OP01-016": 2}, gets={"OP01-025": 1})
+        self.apply(self.sent)
 
-    def test_either_friend_undoes_the_whole_trade(self):
-        for who in (self.ana, self.luis):
-            with self.subTest(recorder=who is self.ana):
-                sent = trade(self.luis, gives={"OP01-016": 2}, gets={"OP01-025": 1})
-                self.apply(sent)
-                # One row is enough for all of it.
-                answer = who.sync(undo(sent)[0])
+    def assert_undo(self, ana, luis):
+        """How each of them sees the undo of the only Trade, which is accepted anyway."""
+        self.assert_states(["Accepted"], ["Accepted"])
+        self.assertEqual(([ana], [luis]), tuple([row["undo"] for row in who.trades()] for who in (self.ana, self.luis)))
 
-                self.assertEqual([], answer["rejected"])
-                self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
-                undone = {row["id"]: row["isUndoneByMe"] for row in self.ana.trades()}
-                self.assertEqual(who is self.ana, undone[sent["id"]])
+    def assert_applied(self):
+        self.assert_collections({"OP01-016": 1, "OP01-025": 1}, {"OP01-016": 2, "OP01-025": 1})
 
-    def test_a_trade_is_not_undone_until_someone_does(self):
-        self.apply(trade(self.luis, gives={"OP01-016": 1}))
-
-        self.assert_undone(None, None)
-
-    def test_only_an_accepted_trade_can_be_undone(self):
-        waiting, declined = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
-        self.record(waiting, declined)
-        self.luis.decline(declined)
-
-        for sent in (waiting, declined):
-            for who in (self.ana, self.luis):
-                self.assertEqual([sent["id"]], who.sync(*undo(sent))["rejected"])
-
+    def assert_reversed(self):
         self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
-        self.assertEqual({None}, {row["isUndoneByMe"] for who in (self.ana, self.luis) for row in who.trades()})
 
-    def test_the_undo_and_what_it_changed_are_downloaded(self):
-        sent = trade(self.luis, gives={"OP01-016": 1})
-        self.apply(sent)
+    def test_a_requested_undo_waits_and_changes_neither_collection(self):
+        self.assert_undo(None, None)
         ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
 
-        for answer in (self.ana.sync(*undo(sent), since=ana), self.luis.sync(since=luis)):
-            self.assertEqual([sent["id"]], [row["id"] for row in answer["trades"]])
-            self.assertEqual(["OP01-016"], [row["printing"] for row in answer["owned"]])
+        self.assertTrue(self.ana.ask_undo(self.sent))
 
-    def test_only_the_first_undo_counts(self):
-        sent = trade(self.luis, gives={"OP01-016": 2})
-        self.apply(sent)
+        self.assert_undo("AskedByPlayer", "AskedByFriend")
+        self.assert_applied()
+        for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
+            self.assertEqual(([self.sent["id"]], []), ([row["id"] for row in answer["trades"]], answer["owned"]))
 
-        self.luis.sync(*undo(sent))
-        self.assertEqual([], self.ana.sync(*undo(sent))["rejected"])
-        self.luis.sync(*undo(sent))
+    def test_accepting_undoes_it_for_both_whoever_asked(self):
+        for is_ana in (True, False):
+            with self.subTest(recorder=is_ana):
+                self.setUp()
+                asking, answering = (self.ana, self.luis) if is_ana else (self.luis, self.ana)
+                asking.ask_undo(self.sent)
+                versions = asking.sync()["version"], answering.sync()["version"]
 
-        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
-        self.assert_undone(False, True)
+                self.assertTrue(answering.answer_undo(self.sent, True))
 
-    def test_undos_at_the_same_time_count_once(self):
-        sent = trade(self.luis, gives={"OP01-016": 1}, gets={"OP01-025": 1})
-        self.apply(sent)
+                for who, since, undo in zip((asking, answering), versions, ("ByPlayer", "ByFriend")):
+                    answer = who.sync(since=since)
+                    self.assertEqual([(self.sent["id"], undo)], [(row["id"], row["undo"]) for row in answer["trades"]])
+                    self.assertEqual({"OP01-016", "OP01-025"}, {row["printing"] for row in answer["owned"]})
+                self.assert_reversed()
 
-        with ThreadPoolExecutor(8) as pool:
-            list(pool.map(lambda who: who.sync(*undo(sent)), [self.ana, self.luis] * 4))
+    def test_a_declined_undo_changes_nothing_and_either_can_ask_again(self):
+        for again in (self.ana, self.luis):
+            self.assertTrue(self.ana.ask_undo(self.sent))
+            ana = self.ana.sync()["version"]
+            self.assertTrue(self.luis.answer_undo(self.sent, False))
 
-        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+            self.assertEqual(["Declined"], [row["undo"] for row in self.ana.sync(since=ana)["trades"]])
+            self.assert_undo("Declined", None)
+            self.assert_applied()
+
+            self.assertTrue(again.ask_undo(self.sent))
+            if again is self.ana:
+                self.assert_undo("AskedByPlayer", "AskedByFriend")
+            else:
+                self.assert_undo("AskedByFriend", "AskedByPlayer")
+            again.withdraw_undo(self.sent)
+
+    def test_a_withdrawn_undo_changes_nothing_and_can_be_asked_for_again(self):
+        self.ana.ask_undo(self.sent)
+        luis = self.luis.sync()["version"]
+
+        self.assertTrue(self.ana.withdraw_undo(self.sent))
+
+        self.assertEqual([None], [row["undo"] for row in self.luis.sync(since=luis)["trades"]])
+        self.assert_undo(None, None)
+        self.assert_applied()
+        for accepting in (True, False):
+            self.assertFalse(self.luis.answer_undo(self.sent, accepting))
+        self.assertTrue(self.ana.ask_undo(self.sent))
+        self.assert_undo("AskedByPlayer", "AskedByFriend")
+
+    def test_it_is_undone_if_both_ask(self):
+        self.luis.ask_undo(self.sent)
+        self.assertTrue(self.ana.ask_undo(self.sent))
+
+        self.assert_undo("ByFriend", "ByPlayer")
+        self.assert_reversed()
+
+    def test_the_first_answer_wins_and_repeating_any_call_is_not_an_error(self):
+        for accepting in (True, False):
+            with self.subTest(accepting=accepting):
+                self.setUp()
+                for _ in range(2):
+                    self.assertTrue(self.ana.ask_undo(self.sent))
+                for _ in range(2):
+                    self.assertTrue(self.luis.answer_undo(self.sent, accepting))
+                self.assertFalse(self.luis.answer_undo(self.sent, not accepting))
+                self.assertFalse(self.ana.withdraw_undo(self.sent))
+                if accepting:
+                    # Its confirmation may arrive after the answer.
+                    self.assertTrue(self.ana.ask_undo(self.sent))
+                    self.assert_undo("ByPlayer", "ByFriend")
+                    self.assert_reversed()
+                else:
+                    self.assert_undo("Declined", None)
+                    self.assert_applied()
+                    self.ana.ask_undo(self.sent)
+                    for _ in range(2):
+                        self.assertTrue(self.ana.withdraw_undo(self.sent))
+                    self.assert_undo(None, None)
+
+    def test_requests_at_the_same_time_undo_it_once(self):
+        for _ in range(5):
+            self.setUp()
+            with ThreadPoolExecutor(8) as pool:
+                answers = list(pool.map(lambda who: who.ask_undo(self.sent), [self.ana, self.luis] * 4))
+
+            self.assertEqual([True] * 8, answers)
+            self.assert_reversed()
+
+    def test_an_answer_and_a_withdrawal_at_the_same_time_leave_only_one(self):
+        for accepting in (True, False) * 5:
+            self.setUp()
+            self.ana.ask_undo(self.sent)
+            with ThreadPoolExecutor(2) as pool:
+                withdrawn = pool.submit(self.ana.withdraw_undo, self.sent)
+                answered = pool.submit(self.luis.answer_undo, self.sent, accepting)
+
+            self.assertNotEqual(withdrawn.result(), answered.result())
+            if answered.result() and accepting:
+                self.assert_undo("ByPlayer", "ByFriend")
+                self.assert_reversed()
+            else:
+                self.assert_undo("Declined" if answered.result() else None, None)
+                self.assert_applied()
+
+    def test_only_an_accepted_trade_can_be_undone(self):
+        waiting, declined, cancelled = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(3))
+        self.record(waiting, declined, cancelled)
+        self.luis.decline(declined)
+        self.ana.cancel(cancelled)
+
+        for sent in (waiting, declined, cancelled, {"id": str(uuid.uuid4())}):
+            for who in (self.ana, self.luis):
+                self.assertFalse(who.ask_undo(sent))
+
+        self.assert_applied()
+        self.assertEqual({None}, {row["undo"] for who in (self.ana, self.luis) for row in who.trades()})
+
+    def test_nobody_else_can_ask_or_answer_not_even_who_asked(self):
+        eve = named_player("Eve")
+        make_friends(eve, self.ana)
+        make_friends(eve, self.luis)
+        self.assertFalse(eve.ask_undo(self.sent))
+        self.ana.ask_undo(self.sent)
+
+        for who in (self.ana, eve):
+            for accepting in (True, False):
+                self.assertFalse(who.answer_undo(self.sent, accepting))
+        self.assertFalse(eve.ask_undo(self.sent))
+        self.assertFalse(eve.withdraw_undo(self.sent))
+        # It is not his to withdraw.
+        self.luis.withdraw_undo(self.sent)
+
+        self.assertEqual(({}, []), (eve.collection(), eve.trades()))
+        self.assert_undo("AskedByPlayer", "AskedByFriend")
+        self.assert_applied()
+
+    def undo(self, sent):
+        self.ana.ask_undo(sent)
+        self.assertTrue(self.luis.answer_undo(sent, True))
 
     def test_it_gives_back_only_what_was_removed(self):
         sent = trade(self.luis, gives={"OP01-016": 5}, gets={"OP01-025": 4})
         self.apply(sent)
-        self.luis.sync(*undo(sent))
+        self.undo(sent)
 
-        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+        self.assert_applied()
 
     def test_the_giver_gets_it_back_even_if_the_receiver_passed_it_on(self):
-        sent = trade(self.luis, gives={"OP01-016": 2})
-        self.apply(sent)
         self.luis.sync(change("OP01-016", -1))
-        self.ana.sync(*undo(sent))
+        self.undo(self.sent)
 
-        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+        self.assert_reversed()
 
     def test_the_same_printing_in_both_directions(self):
+        self.undo(self.sent)
         sent = trade(self.luis, gives={"OP01-016": 2}, gets={"OP01-016": 1})
         self.apply(sent)
         self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
-        self.ana.sync(*undo(sent))
+        self.undo(sent)
 
-        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+        self.assert_reversed()
 
-    def test_it_applies_in_its_place_among_the_other_changes(self):
-        sent = trade(self.luis, gets={"OP01-025": 2})
-        self.apply(sent)
-        self.ana.sync(change("OP01-025", -2))
+    def test_ending_the_friendship_removes_the_request_and_the_trade_stays(self):
+        for asking in (self.ana, self.luis):
+            asking.ask_undo(self.sent)
+            ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
+            self.ana.call("end_friendship", friend=self.luis.id)
 
-        self.ana.sync(*undo(sent), change("OP01-025", 1))
+            for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
+                self.assertEqual(([None], []), ([row["undo"] for row in answer["trades"]], answer["removed"]))
+            self.assert_undo(None, None)
+            for who in (self.ana, self.luis):
+                self.assertFalse(who.ask_undo(self.sent))
+                self.assertFalse(who.answer_undo(self.sent, True))
+            self.assert_applied()
+            # They have to ask again, once they are Friends again.
+            make_friends(self.ana, self.luis)
+            self.assert_undo(None, None)
 
-        self.assert_collections({"OP01-016": 3, "OP01-025": 1}, {"OP01-025": 2})
-
-    def test_after_the_friendship_it_is_rejected_until_they_are_friends_again(self):
-        sent = trade(self.luis, gives={"OP01-016": 1}, gets={"OP01-025": 1})
-        self.apply(sent)
+        self.undo(self.sent)
         self.ana.call("end_friendship", friend=self.luis.id)
+        self.assertTrue(self.ana.ask_undo(self.sent))
+        self.assertTrue(self.luis.answer_undo(self.sent, True))
+        self.assert_undo("ByPlayer", "ByFriend")
+        self.assert_reversed()
 
-        for who in (self.ana, self.luis):
-            answer = who.sync(*undo(sent), change("OP01-040", 1))
-            self.assertEqual([sent["id"]], answer["rejected"])
-        self.assert_collections(
-            {"OP01-016": 2, "OP01-025": 1, "OP01-040": 1}, {"OP01-016": 1, "OP01-025": 1, "OP01-040": 1},
-        )
-        self.assert_undone(None, None)
+    def test_no_request_is_left_when_the_friendship_ends_at_the_same_time(self):
+        for _ in range(5):
+            self.setUp()
+            with ThreadPoolExecutor(2) as pool:
+                ended = pool.submit(self.luis.call, "end_friendship", friend=self.ana.id)
+                pool.submit(self.ana.ask_undo, self.sent).result()
 
-        make_friends(self.ana, self.luis)
-        self.assertEqual([], self.ana.sync(*undo(sent))["rejected"])
-        self.assert_undone(True, False)
-
-    def test_a_retry_after_the_friendship_is_not_rejected(self):
-        sent = trade(self.luis, gives={"OP01-016": 1})
-        self.apply(sent)
-        again = undo(sent)
-        self.ana.sync(*again)
-        self.ana.call("end_friendship", friend=self.luis.id)
-
-        self.assertEqual([], self.ana.sync(*again)["rejected"])
-        self.assert_undone(True, False)
-
-    def test_nobody_else_can_undo_it(self):
-        sent = trade(self.luis, gives={"OP01-016": 1})
-        self.apply(sent)
-        other = named_player("Eve")
-        make_friends(other, self.ana)
-        make_friends(other, self.luis)
-
-        self.assertEqual([sent["id"]], other.sync(*undo(sent))["rejected"])
-
-        self.assertEqual(({}, []), (other.collection(), other.trades()))
-        self.assert_undone(None, None)
-        self.assert_collections({"OP01-016": 2}, {"OP01-016": 1, "OP01-025": 2})
+            self.assertEqual(200, ended.result()[0])
+            self.assert_undo(None, None)
 
 
 class OlderVersionTest(TradesCase):
@@ -1098,30 +1199,41 @@ class OlderVersionTest(TradesCase):
         self.apply(sent)
 
         for who in (self.ana, self.luis):
-            self.assertEqual([sent["id"]], who.old_sync(*undo(sent), change("OP01-040", 1))["rejected"])
+            self.assertEqual([sent["id"]], who.old_sync(*old_undo(sent), change("OP01-040", 1))["rejected"])
         self.assert_collections({"OP01-016": 2, "OP01-040": 1}, {"OP01-016": 1, "OP01-025": 2, "OP01-040": 1})
 
-        self.ana.sync(*undo(sent))
-        answer = self.ana.old_sync(*undo(sent))
+        self.ana.ask_undo(sent)
+        self.assertEqual([sent["id"]], self.ana.old_sync(*old_undo(sent))["rejected"])
+        self.luis.answer_undo(sent, True)
+        answer = self.ana.old_sync(*old_undo(sent))
         self.assertEqual(([], [True]), (answer["rejected"], [row["isUndoneByMe"] for row in answer["trades"]]))
-        self.assertEqual([sent["id"]], named_player("Eve").old_sync(*undo(sent))["rejected"])
+        self.assertEqual([sent["id"]], named_player("Eve").old_sync(*old_undo(sent))["rejected"])
 
     def test_it_sees_only_accepted_and_undone_trades(self):
-        waiting, declined, accepted, undone = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(4))
-        self.record(waiting, declined, accepted, undone)
+        waiting, declined, accepted, undone, asked = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(5))
+        self.record(waiting, declined, accepted, undone, asked)
         before = self.ana.old_sync()["version"]
         self.luis.decline(declined)
         self.luis.accept(accepted)
         self.luis.accept(undone)
-        self.luis.sync(*undo(undone))
+        self.luis.ask_undo(undone)
+        self.ana.answer_undo(undone, True)
+        self.luis.accept(asked)
+        self.luis.ask_undo(asked)
 
         for who in (self.ana, self.luis):
-            self.assertEqual({accepted["id"], undone["id"]}, {row["id"] for row in who.old_sync()["trades"]})
+            trades = who.old_sync()["trades"]
+            self.assertEqual(
+                {accepted["id"]: None, undone["id"]: who is self.luis, asked["id"]: None},
+                {row["id"]: row["isUndoneByMe"] for row in trades},
+            )
+            # It cannot read anything else.
+            self.assertEqual({"id", "friend", "friendName", "isMine", "isUndoneByMe", "date", "copies"}, set(trades[0]))
         # And it gets one once it is accepted, with the Copies that it moved.
         self.luis.accept(waiting)
         answer = self.ana.old_sync(since=before)
         self.assertIn(waiting["id"], {row["id"] for row in answer["trades"]})
-        self.assertEqual([{"language": "en", "printing": "OP01-016", "quantity": 1}], answer["owned"])
+        self.assertEqual([{"language": "en", "printing": "OP01-016", "quantity": 0}], answer["owned"])
 
 
 class PricesTest(unittest.TestCase):
@@ -1212,6 +1324,9 @@ class AccessTest(unittest.TestCase):
             "sync_account": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
             "answer_trade": {"trade": str(uuid.uuid4()), "accepting": True},
             "remove_trade": {"trade": str(uuid.uuid4()), "declined": False},
+            "request_undo": {"trade": str(uuid.uuid4())},
+            "withdraw_undo": {"trade": str(uuid.uuid4())},
+            "answer_undo": {"trade": str(uuid.uuid4()), "accepting": True},
             "change_name": {"new_name": "Eve"},
             "get_friends": {},
             "get_friend_collections": {"versions": {}},
@@ -1233,8 +1348,12 @@ class AccessTest(unittest.TestCase):
 
     def test_nobody_can_change_the_state_of_a_trade_directly(self):
         for player in self.others.values():
-            status, _ = player.call("set_trade_state", trade=str(uuid.uuid4()), new_state="Accepted")
-            self.assertIn(status, (401, 403))
+            for function, parameters in {
+                "set_trade_state": {"new_state": "Accepted"}, "set_undo_request": {"asker": self.ana.id, "declined": False},
+                "undo_trade": {}, "lock_accepted_trade": {},
+            }.items():
+                status, _ = player.call(function, trade=str(uuid.uuid4()), **parameters)
+                self.assertIn(status, (401, 403))
 
     def test_nobody_can_change_a_collection_directly(self):
         for player in self.others.values():
