@@ -951,7 +951,6 @@ class TradesTest {
         return mazzo.trades.value!!.map {
             val undo = when (it.undo) {
                 null -> ""
-                Undo.NotSent -> error("Only in older versions")
                 Undo.AskedByPlayer -> ", undo asked by me"
                 Undo.AskedByFriend -> ", undo asked by them"
                 Undo.Declined -> ", undo declined"

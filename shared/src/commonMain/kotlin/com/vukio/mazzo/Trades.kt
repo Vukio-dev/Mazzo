@@ -77,9 +77,9 @@ enum class AnswerResult { Done, Changed, Failed }
 
 /**
  * How the undo of an accepted Trade is, which keeps counting until it is [ByPlayer] or [ByFriend], whoever of them asked for
- * it. With [Declined] the Friend declined what the player asked. [NotSent] is only from a version where undoing worked offline.
+ * it. With [Declined] the Friend declined what the player asked.
  */
-enum class Undo { NotSent, AskedByPlayer, AskedByFriend, Declined, ByPlayer, ByFriend }
+enum class Undo { AskedByPlayer, AskedByFriend, Declined, ByPlayer, ByFriend }
 
 /** What the player has put in a Trade so far: how many Copies of each Printing, by whether they give it. */
 internal data class TradeEntries(val friend: String, val quantities: Map<Pair<Boolean, PrintingId>, Int> = emptyMap()) {

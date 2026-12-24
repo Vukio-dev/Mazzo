@@ -235,7 +235,7 @@ fun LazyListScope.tradeHistory(
                         }
                     }
                     Undo.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.undo_declined_by, trade.friendName))
-                    Undo.ByPlayer, Undo.NotSent -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
+                    Undo.ByPlayer -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
                     Undo.ByFriend -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by, trade.friendName))
                 }
                 if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
