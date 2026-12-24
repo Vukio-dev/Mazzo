@@ -319,11 +319,26 @@ private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo, o
 }
 
 /** Empty while the Catalogue does not know the Printing. */
-val Printing.details get() = if (rarity.isEmpty()) product else "${rarity.replace(wordStart, " ")} · $product"
+val Printing.details get() = if (rarity.isEmpty()) productName else "${rarity.replace(wordStart, " ")} · $productName"
 val Printing.idAndDetails get() = if (details.isEmpty()) id else "$id · $details"
 
 /** The source writes `SuperRare`. */
 private val wordStart = Regex("(?<=[a-z])(?=[A-Z])")
+
+/** `Romance Dawn [OP-01]` where the source writes `BOOSTER PACK -ROMANCE DAWN- [OP-01]`. Any other text stays as it is. */
+val Printing.productName: String
+    get() {
+        val (name, code) = namedProduct.matchEntire(product)?.destructured ?: return product
+        val calm = name.replace(capitals) {
+            val word = it.value.lowercase()
+            if (word in smallWords && it.range.first > 0) word else word.replaceFirstChar(Char::uppercase)
+        }
+        return "$calm $code"
+    }
+
+private val namedProduct = Regex(".+? -(.+)- (\\[.+])")
+private val capitals = Regex("[A-Z][A-Z’']+")
+private val smallWords = setOf("and", "in", "of", "on", "the")
 
 /** A row of the tray, to check and correct before adding it. */
 @Composable
