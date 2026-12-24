@@ -69,6 +69,10 @@
         <item quantity="one">%1$d carta añadida a la Colección</item>
         <item quantity="other">%1$d cartas añadidas a la Colección</item>
     </plurals>
+    <plurals name="discarded">
+        <item quantity="one">%1$d carta descartada</item>
+        <item quantity="other">%1$d cartas descartadas</item>
+    </plurals>
     <plurals name="versions">
         <item quantity="one">%1$d versión</item>
         <item quantity="other">%1$d versiones</item>

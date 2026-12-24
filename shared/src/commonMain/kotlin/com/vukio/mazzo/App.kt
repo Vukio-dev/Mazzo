@@ -84,6 +84,7 @@ import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.back
+import com.vukio.mazzo.resources.discarded
 import com.vukio.mazzo.resources.more_actions
 import com.vukio.mazzo.resources.see_large
 import com.vukio.mazzo.resources.undo
@@ -113,7 +114,7 @@ fun App(mazzo: Mazzo) {
     MazzoTheme {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { AddedMessage(mazzo) },
+            snackbarHost = { TrayMessage(mazzo) },
             bottomBar = {
                 if (navigation.isAdding) TrayActions(mazzo)
                 // It leaves at once, so that the screen that covers it has all its height from the start. While the player
@@ -208,18 +209,20 @@ private fun Modifier.ignoreTouches(isIgnoring: Boolean) = pointerInput(isIgnorin
     }
 }
 
-/** Confirms that the tray was added and, for a while, offers to undo it. */
+/** Confirms that the tray was added or discarded and, for a while, offers to undo it. */
 @Composable
-private fun AddedMessage(mazzo: Mazzo) {
-    val batch by mazzo.justAdded.collectAsState()
+private fun TrayMessage(mazzo: Mazzo) {
+    val batch by mazzo.justEmptied.collectAsState()
     val host = remember { SnackbarHostState() }
-    val message = pluralStringResource(Res.plurals.added, batch?.copies ?: 0, batch?.copies ?: 0)
+    val message = pluralStringResource(
+        if (batch?.isDiscarded == true) Res.plurals.discarded else Res.plurals.added, batch?.copies ?: 0, batch?.copies ?: 0,
+    )
     val undo = stringResource(Res.string.undo)
     LaunchedEffect(batch) {
         if (batch == null) return@LaunchedEffect
         when (host.showSnackbar(message, undo, duration = SnackbarDuration.Long)) {
-            SnackbarResult.ActionPerformed -> mazzo.undoAdding()
-            SnackbarResult.Dismissed -> mazzo.forgetJustAdded()
+            SnackbarResult.ActionPerformed -> mazzo.undoEmptying()
+            SnackbarResult.Dismissed -> mazzo.forgetJustEmptied()
         }
     }
     SnackbarHost(host)

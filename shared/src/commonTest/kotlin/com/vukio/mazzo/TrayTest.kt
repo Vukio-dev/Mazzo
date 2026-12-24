@@ -159,13 +159,13 @@ class TrayTest {
         // The second tap finds an empty tray and must not lose what Undo would bring back.
         repeat(2) { mazzo.addTray() }
         assertEquals(listOf("OP01-025 3/4", "P-001 1/4"), collection(mazzo))
-        assertEquals(3, mazzo.justAdded.value?.copies)
+        assertEquals(3, mazzo.justEmptied.value?.copies)
 
-        repeat(2) { mazzo.undoAdding() }
+        repeat(2) { mazzo.undoEmptying() }
 
         assertEquals(listOf("OP01-025 1/4"), collection(mazzo))
         assertEquals(listOf("P-001 x1, 1/4", "OP01-025 x2, 3/4"), tray(mazzo))
-        assertNull(mazzo.justAdded.value)
+        assertNull(mazzo.justEmptied.value)
     }
 
     @Test
@@ -176,9 +176,25 @@ class TrayTest {
         runCurrent()
         mazzo.putCardInTray("OP01-025")
 
-        mazzo.undoAdding()
+        mazzo.undoEmptying()
 
         assertEquals(listOf("OP01-025 x2, 2/4"), tray(mazzo))
+    }
+
+    @Test
+    fun undoBringsBackADiscardedTrayWithoutTouchingTheCollection() = mazzoTest { mazzo ->
+        own(mazzo, "OP01-025" to 1)
+        repeat(2) { mazzo.putCardInTray("OP01-025") }
+        mazzo.putCardInTray("OP01-016")
+        runCurrent()
+
+        // The second tap finds an empty tray and must not lose what Undo would bring back.
+        repeat(2) { mazzo.discardTray() }
+        assertEquals(emptyList(), tray(mazzo))
+        repeat(2) { mazzo.undoEmptying() }
+
+        assertEquals(listOf("OP01-016 ? x1, 1/4", "OP01-025 x2, 3/4"), tray(mazzo))
+        assertEquals(listOf("OP01-025 1/4"), collection(mazzo))
     }
 
     /** As scanning does, which tells the Card but not the Printing. */

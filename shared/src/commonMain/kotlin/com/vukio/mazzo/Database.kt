@@ -310,6 +310,14 @@ interface CopiesDao {
         }
     }
 
+    /** Empties the tray and returns what it had. */
+    @Transaction
+    suspend fun discardTray(): List<WaitingCopies> = readTray().also { clearTray() }
+
+    @Transaction
+    suspend fun putBackInTray(discarded: List<WaitingCopies>) =
+        discarded.forEach { addToTray(it.card, it.language, it.printing, it.quantity) }
+
     @Query("DELETE FROM tray")
     suspend fun clearTray()
 

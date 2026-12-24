@@ -125,7 +125,7 @@ class SyncTest {
         runCurrent()
         repeat(2) { first.mazzo.undoRemoving(copies(first, "OP01-016")) }
         own(first.mazzo, "OP01-025" to 3)
-        first.mazzo.undoAdding()
+        first.mazzo.undoEmptying()
         first.mazzo.sync()
         second.mazzo.sync()
 
@@ -261,7 +261,7 @@ class SyncTest {
         assertEquals(listOf("OP01-016 x2"), collection(second))
         assertNull(second.mazzo.joinChoice.value)
         // What was added before is gone, so undoing it would take Copies from the account.
-        second.mazzo.undoAdding()
+        second.mazzo.undoEmptying()
         second.mazzo.sync()
 
         assertEquals(listOf("OP01-016 x2"), collection(second))
@@ -339,7 +339,7 @@ class SyncTest {
 
         phone.mazzo.signOut()
         // What was added before signing out is gone too.
-        phone.mazzo.undoAdding()
+        phone.mazzo.undoEmptying()
         runCurrent()
 
         for (mazzo in listOf(phone.mazzo, mazzo(database, server = device))) {

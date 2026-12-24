@@ -153,7 +153,7 @@ class Mazzo(
 
     /** For when what undoing would change is no longer on the phone. */
     private fun leaveNothingToUndo() {
-        forgetJustAdded()
+        forgetJustEmptied()
         corrected.value = emptyMap()
     }
 
@@ -497,10 +497,10 @@ class Mazzo(
             printing?.let { catalogue.large(it, owned) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    private val _justAdded = MutableStateFlow<AddedBatch?>(null)
+    private val _justEmptied = MutableStateFlow<EmptiedTray?>(null)
 
-    /** The last tray added, while it can still be undone. */
-    val justAdded: StateFlow<AddedBatch?> = _justAdded.asStateFlow()
+    /** The last tray added or discarded, while it can still be undone. */
+    val justEmptied: StateFlow<EmptiedTray?> = _justEmptied.asStateFlow()
 
     private val _navigation = MutableStateFlow(Navigation())
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
@@ -677,7 +677,11 @@ class Mazzo(
     fun chooseOriginal(row: TrayRow, copies: Int) = row.printings.firstOrNull()?.let { choose(row, it, copies) }
 
     fun discardTray() {
-        scope.launch { database.copies().clearTray() }
+        scope.launch {
+            val discarded = database.copies().discardTray()
+            // Empty on a second tap, which must not replace what Undo brings back.
+            if (discarded.isNotEmpty()) _justEmptied.value = EmptiedTray(discarded, isDiscarded = true)
+        }
     }
 
     /** Moves the whole tray to the Collection and closes the add screen, if every row has its Printing. */
@@ -686,25 +690,27 @@ class Mazzo(
             val added = database.copies().addTrayToOwned()
             // Empty on a second tap, which must not replace what Undo brings back.
             if (added.isEmpty()) return@launch
-            _justAdded.value = AddedBatch(added)
+            _justEmptied.value = EmptiedTray(added, isDiscarded = false)
             _navigation.update { it.copy(isAdding = false) }
         }
     }
 
-    /** Takes the last tray added out of the Collection and puts it back in the tray. */
-    fun undoAdding() {
-        val batch = _justAdded.getAndUpdate { null } ?: return
-        scope.launch { database.copies().returnToTray(batch.rows) }
+    /** Puts the last tray added or discarded back, and takes it out of the Collection if it was added. */
+    fun undoEmptying() {
+        val batch = _justEmptied.getAndUpdate { null } ?: return
+        scope.launch {
+            if (batch.isDiscarded) database.copies().putBackInTray(batch.rows) else database.copies().returnToTray(batch.rows)
+        }
     }
 
     /** The time to undo is over. */
-    fun forgetJustAdded() = _justAdded.update { null }
+    fun forgetJustEmptied() = _justEmptied.update { null }
 }
 
 private data class Reading(val text: String, val time: Long)
 
-/** A tray that was added. Not a data class: two equal ones in a row are still two. */
-class AddedBatch(internal val rows: List<WaitingCopies>) {
+/** A tray that was added or discarded. Not a data class: two equal ones in a row are still two. */
+class EmptiedTray(internal val rows: List<WaitingCopies>, val isDiscarded: Boolean) {
     val copies = rows.sumOf { it.quantity }
 }
 

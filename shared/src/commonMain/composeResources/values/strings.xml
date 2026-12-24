@@ -69,6 +69,10 @@
         <item quantity="one">%1$d card added to Collection</item>
         <item quantity="other">%1$d cards added to Collection</item>
     </plurals>
+    <plurals name="discarded">
+        <item quantity="one">%1$d card discarded</item>
+        <item quantity="other">%1$d cards discarded</item>
+    </plurals>
     <plurals name="versions">
         <item quantity="one">%1$d version</item>
         <item quantity="other">%1$d versions</item>
