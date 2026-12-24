@@ -159,6 +159,18 @@
     <string name="get">Get</string>
     <string name="buy">Buy</string>
     <string name="share_list">Share list</string>
+    <string name="buy_on_cardmarket">Buy on Cardmarket</string>
+    <string name="copy_and_open_cardmarket">Copy list and open Cardmarket</string>
+    <!-- The steps quote the labels of Cardmarket in English. -->
+    <string name="cardmarket_step_create">Create a list and open it.</string>
+    <string name="cardmarket_step_deck_list">Tap the small arrow beside “Add a wanted card”, then “Add deck list”.</string>
+    <string name="cardmarket_step_paste">Paste and confirm.</string>
+    <string name="cardmarket_step_compare">Your list should show %1$d Wants - %2$d Cards. If it shows fewer, compare it with Mazzo's and add what is missing by hand.</string>
+    <string name="cardmarket_step_language">Optional: Mazzo's prices are for English cards. To see only those, tick the box above the list, tap the pencil and choose the language.</string>
+    <string name="export">Export</string>
+    <string name="copy_list">Copy list</string>
+    <string name="copy_list_explained">For OPTCGSim or anywhere else</string>
+    <string name="list_copied">List copied. If cards are missing in OPTCGSim, it may not have one of them yet</string>
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
@@ -243,6 +255,6 @@
     <string name="new_requests">New requests</string>
     <string name="accepted_requests">Requests accepted</string>
     <string name="new_trades">Trade updates from Friends</string>
-    <!-- The language of this file, for the dates. -->
+    <!-- The language of this file, for the dates and Cardmarket. -->
     <string name="language">en</string>
 </resources>

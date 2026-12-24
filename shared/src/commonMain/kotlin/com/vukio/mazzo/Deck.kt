@@ -47,6 +47,9 @@ data class AskedCard(val row: DeckCard, val copies: AskedCopies) {
 /** Such as `2x Nico Robin (OP01-017)`. */
 private fun shoppingLine(copies: Int, card: Card) = "${copies}x ${card.name} (${card.number})"
 
+/** With the spaces around them, so that replacing them leaves no double ones. */
+private val brackets = Regex("[()\\s]+")
+
 data class Deck(
     val id: String,
     val name: String,
@@ -88,6 +91,16 @@ data class Deck(
 
     /** [toBuy] to send in any chat. */
     val shoppingText get() = toBuy.joinToString("\n") { shoppingLine(it.toBuy, it.card) }
+
+    /** [toBuy] as Cardmarket reads it, which loses the rest of a line after a bracket. */
+    val cardmarketText get() = toBuy.joinToString("\n") {
+        "${it.toBuy}x ${it.card.name.replace(brackets, " ").trim()} ${it.card.number}"
+    }
+
+    val copiesToBuy get() = toBuy.sumOf { it.toBuy }
+
+    /** Every Card, the Leader first, as simulators read them: `4xOP01-016`. */
+    val list get() = (leaderRows + main).filter { it.quantity > 0 }.joinToString("\n") { "${it.quantity}x${it.card.number}" }
 
     /** How far Main is from finished, such as `32/50`. */
     val counter = "${main.sumOf { it.quantity }}/${Section.Main.size}"
