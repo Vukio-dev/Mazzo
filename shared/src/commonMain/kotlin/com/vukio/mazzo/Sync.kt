@@ -249,8 +249,11 @@ internal class Sync(
         // Asking to undo may accept too.
         if (action == TradeAction.Accept || action == TradeAction.AcceptUndo || action == TradeAction.AskUndo) {
             // Otherwise a Copy added just before would arrive after the giver had stopped at 0, and count twice.
-            exchange()
-            if (state.value != SyncState.Synced) return AnswerResult.Failed
+            do {
+                exchange()
+                if (state.value != SyncState.Synced) return AnswerResult.Failed
+                // The player may have changed something while the rest was on its way.
+            } while (pending.first() != null)
         }
         try {
             val isDone = when (action) {

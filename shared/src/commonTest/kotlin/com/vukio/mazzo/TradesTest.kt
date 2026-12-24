@@ -133,6 +133,34 @@ class TradesTest {
     }
 
     @Test
+    fun aCopyAddedWhileThePendingIsOnItsWayIsSentBeforeAcceptingToo() = tradeTest { ana, luis ->
+        ana.startTrade(ana.friendList.value.single())
+        receive(ana, "OP01-025", 4)
+        ana.recordTrade()
+        syncAll(ana, luis)
+        val trade = luis.trades.value!!.single()
+
+        // Without sending it too, nothing is accepted.
+        server.whileAnswering = {
+            server.whileAnswering = { error("The connection was lost") }
+            own(luis, "OP01-025" to 1)
+        }
+        assertEquals(AnswerResult.Failed, luis.acceptTrade(trade))
+        server.whileAnswering = {}
+        syncAll(ana)
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+
+        server.whileAnswering = {
+            server.whileAnswering = {}
+            own(luis, "OP01-025" to 1)
+        }
+        assertEquals(AnswerResult.Done, luis.acceptTrade(trade))
+        syncAll(luis)
+        assertEquals(emptyList(), collection(luis))
+        assertEquals(emptyList(), server.collection("luis"))
+    }
+
+    @Test
     fun theFirstOfTwoAnswersWins() = tradeTest { ana, luis ->
         val database = testDatabase()
         val other = signedIn(database, "Luis", server.device(), clock)
