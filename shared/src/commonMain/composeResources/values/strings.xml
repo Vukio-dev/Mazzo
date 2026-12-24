@@ -119,6 +119,8 @@
     <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
     <string name="no_deck_here">There is no Deck here</string>
     <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links from oplaytcg.com.</string>
+    <string name="unreadable_link">Mazzo cannot read this link</string>
+    <string name="unreadable_link_explained">Try copying it again.</string>
     <string name="unknown_cards">Mazzo does not know %1$s</string>
     <string name="one_leader">A Deck has one Leader. Left out: %1$s</string>
     <string name="rename">Rename</string>
@@ -171,6 +173,8 @@
     <string name="copy_list">Copy list</string>
     <string name="copy_list_explained">For OPTCGSim or anywhere else</string>
     <string name="list_copied">List copied. If cards are missing in OPTCGSim, it may not have one of them yet</string>
+    <string name="open_in_oplaytcg">Open in oplaytcg.com</string>
+    <string name="open_in_oplaytcg_explained">Opens the browser with the Deck loaded</string>
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>

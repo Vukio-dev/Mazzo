@@ -102,6 +102,15 @@ data class Deck(
     /** Every Card, the Leader first, as simulators read them: `4xOP01-016`. */
     val list get() = (leaderRows + main).filter { it.quantity > 0 }.joinToString("\n") { "${it.quantity}x${it.card.number}" }
 
+    /** Opens the Deck in oplaytcg.com, or null if its code cannot hold it. */
+    val link: String? get() {
+        // Two phones without a connection can leave a Deck with two Leaders.
+        val leaders = leaderRows.filter { it.quantity > 0 }.map { it.card.number }
+        if (leaders.size > 1) return null
+        val quantities = main.filter { it.quantity > 0 }.associate { it.card.number to it.quantity }
+        return writeDeckCode(leaders.firstOrNull(), quantities)?.let(::deckLink)
+    }
+
     /** How far Main is from finished, such as `32/50`. */
     val counter = "${main.sumOf { it.quantity }}/${Section.Main.size}"
 }

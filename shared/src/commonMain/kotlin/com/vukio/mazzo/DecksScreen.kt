@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +93,8 @@ import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_in_standard
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.only_not_legal
+import com.vukio.mazzo.resources.open_in_oplaytcg
+import com.vukio.mazzo.resources.open_in_oplaytcg_explained
 import com.vukio.mazzo.resources.over_copy_limit
 import com.vukio.mazzo.resources.own_deck_rule
 import com.vukio.mazzo.resources.paste_deck
@@ -500,6 +503,7 @@ private fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "$
 @Composable
 private fun ExportSheet(deck: Deck, onMessage: (String) -> Unit, onClose: () -> Unit) {
     val copy = rememberCopy()
+    val browser = LocalUriHandler.current
     val copied = stringResource(Res.string.list_copied)
     ChoiceSheet(onClose) { choose ->
         PageTitle(stringResource(Res.string.export))
@@ -514,6 +518,14 @@ private fun ExportSheet(deck: Deck, onMessage: (String) -> Unit, onClose: () -> 
                 }
             },
         ) {}
+        deck.link?.let { link ->
+            CardRow(
+                name = stringResource(Res.string.open_in_oplaytcg),
+                details = stringResource(Res.string.open_in_oplaytcg_explained),
+                avatar = { Icon(MazzoIcons.Browser.outline, contentDescription = null) },
+                onClick = { choose { browser.openUri(link) } },
+            ) {}
+        }
     }
 }
 

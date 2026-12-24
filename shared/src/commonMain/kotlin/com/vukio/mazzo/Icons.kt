@@ -44,6 +44,7 @@ object MazzoIcons {
     val Next = MazzoIcon("M9 5l7 7-7 7")
     val More = MazzoIcon("M4.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0zM11.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0zM18.5 12a.5.5 0 1 0 1 0 .5.5 0 1 0-1 0z")
     val Export = MazzoIcon("M12 15V4M8 8l4-4 4 4M5 12v8h14v-8")
+    val Browser = MazzoIcon("M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")
     val Copy = MazzoIcon("M8 8h12v12H8zM4 16V4h12")
     val Close = MazzoIcon("M6 6l12 12M18 6L6 18")
 }

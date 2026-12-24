@@ -8,6 +8,9 @@ sealed interface DeckImport {
     /** The text has none. */
     data object NoDeck : DeckImport
 
+    /** The text has a link to a Deck, which is damaged or of a version that Mazzo does not know. */
+    data object UnreadableLink : DeckImport
+
     /** What the Deck will have, once the player says so, and what is left out. */
     data class Ready(
         val leader: Card?,
@@ -31,10 +34,19 @@ private const val LONGEST_TEXT = 16_384
 /** Such as `4xOP01-016`, `4x OP01-016` or `4 OP01-016_p1 Nami`. What follows the number does not matter. */
 private val listLine = Regex("""\s*([1-9][0-9]{0,2})(?:\s*x)?\s*([a-z]+[0-9]*-[0-9]{3})(?![a-z0-9-])""", RegexOption.IGNORE_CASE)
 
+/**
+ * The quantities, by number and in order, of the Cards in the link that [text] has or, without one, in its lines.
+ * Null if the link cannot be read.
+ */
+internal fun readDeck(text: String): Map<String, Int>? {
+    if (text.length > LONGEST_TEXT) return emptyMap()
+    val codes = deckCodesIn(text)
+    return if (codes.isEmpty()) readDeckList(text) else codes.singleOrNull()?.let(::readDeckCode)
+}
+
 /** The quantities, by number and in order, of the Cards in the lines of [text] that have one. */
-internal fun readDeckList(text: String): Map<String, Int> {
+private fun readDeckList(text: String): Map<String, Int> {
     val quantities = mutableMapOf<String, Int>()
-    if (text.length > LONGEST_TEXT) return quantities
     for (line in text.lineSequence()) {
         val (quantity, number) = listLine.matchAt(line, 0)?.destructured ?: continue
         quantities[number.uppercase()] = (quantities[number.uppercase()] ?: 0) + quantity.toInt()
