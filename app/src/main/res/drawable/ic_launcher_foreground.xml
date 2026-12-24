@@ -1,30 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The symbol of brand/logo/dist/symbol/mazzo-symbol-app-icon.svg, whose tile is the 72 dp in the middle. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="85.84757"
-                android:endY="92.4963"
-                android:startX="42.9492"
-                android:startY="49.59793"
-                android:type="linear">
-                <item
-                    android:color="#44000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="nonZero"
-        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
-        android:strokeWidth="1"
-        android:strokeColor="#00000000" />
+    <group
+        android:scaleX="0.19294"
+        android:scaleY="0.19294"
+        android:translateX="29.303"
+        android:translateY="29.703">
+        <path
+            android:fillColor="#33111C"
+            android:pathData="M22.12 187.95A15 15 0 0 1 13.15 168.72L54.88 54.08A15 15 0 0 1 74.10 45.11L103.34 55.75A5 5 0 0 1 104.90 64.24A25 25 0 0 0 97.76 91.70L100.46 99.13A4 4 0 0 1 96.70 104.50L85.00 104.50A4 4 0 0 0 81.00 108.50L81.00 125.50A4 4 0 0 0 85.00 129.50L128.98 129.50A4 4 0 0 1 131.64 136.49L82.34 180.31A4 4 0 0 0 81.00 183.30L81.00 203.66A4 4 0 0 1 75.63 207.42ZM115.86 104.50A4 4 0 0 1 112.10 101.87L107.15 88.28A15 15 0 0 1 116.12 69.05L181.90 45.11A15 15 0 0 1 201.12 54.08L242.85 168.72A15 15 0 0 1 233.88 187.95L180.37 207.42A4 4 0 0 1 175.00 203.66L175.00 185.50A4 4 0 0 0 171.00 181.50L127.02 181.50A4 4 0 0 1 124.36 174.51L173.66 130.69A4 4 0 0 0 175.00 127.70L175.00 108.50A4 4 0 0 0 171.00 104.50Z" />
+    </group>
 </vector>
