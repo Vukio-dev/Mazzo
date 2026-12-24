@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- Without a camera, cards are typed. -->
@@ -56,6 +57,19 @@
 
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- With the id of the installation, which takes the place of the older tokens. -->
+        <meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />
+        <!-- Firebase registers nothing with Google until Mazzo asks. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
     </application>
 
 </manifest>

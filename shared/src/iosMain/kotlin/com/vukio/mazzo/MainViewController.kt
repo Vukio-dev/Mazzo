@@ -25,6 +25,7 @@ private val mazzo = openMazzo(
     "${NSHomeDirectory()}/Library/Caches/full-pictures".toPath(),
     ::freeSpace,
     ::compress,
+    notifications = null,
 )
 
 fun MainViewController(): UIViewController = ComposeUIViewController { App(mazzo) }

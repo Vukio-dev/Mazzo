@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
         val opening = when (intent.action) {
             "com.vukio.mazzo.ADD_CARDS" -> Opening.AddCards
             "com.vukio.mazzo.NEW_DECK" -> Opening.NewDeck
+            OPEN_FRIENDS -> Opening.Friends
             Intent.ACTION_VIEW -> Opening.FriendLink(intent.dataString ?: return)
             // Never the image or file that may come with the text.
             Intent.ACTION_SEND -> Opening.SharedDeck(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())

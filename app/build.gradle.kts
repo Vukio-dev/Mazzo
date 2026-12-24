@@ -3,6 +3,20 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+/** A public value for Firebase, from the environment or else from `.env`, or null if neither has it. */
+fun firebaseValue(name: String) = providers.environmentVariable(name).orElse(
+    providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.map { env ->
+        env.lines().find { it.startsWith("$name=") }.orEmpty().substringAfter("=").trim('"', '\'')
+    }
+).orNull?.ifBlank { null }
+
+/** What Firebase reads when the app starts, by the names it expects, which its Gradle plugin would write otherwise. */
+val firebaseValues = mapOf(
+    "google_app_id" to firebaseValue("FIREBASE_APP_ID"),
+    "project_id" to firebaseValue("FIREBASE_PROJECT_ID"),
+    "google_api_key" to firebaseValue("FIREBASE_API_KEY"),
+)
+
 android {
     namespace = "com.vukio.mazzo"
     compileSdk {
@@ -18,6 +32,12 @@ android {
         // Android only installs an update with a higher one. The release workflow sets it.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
         versionName = "1.0.$versionCode"
+        // Without all of them Firebase does not start, and the app has no notifications.
+        if (null !in firebaseValues.values) firebaseValues.forEach { (name, value) -> resValue("string", name, value!!) }
+    }
+
+    buildFeatures {
+        resValues = true
     }
 
     // The libraries bring many more, and Android would believe that Mazzo speaks them.
@@ -41,4 +61,5 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.firebase.messaging)
 }

@@ -2,4 +2,9 @@
     <string name="app_name" translatable="false">Mazzo</string>
     <string name="add_cards">Add cards</string>
     <string name="new_deck">New Deck</string>
+    <string name="friends">Friends</string>
+    <string name="request_received">%s wants to be your Friend</string>
+    <string name="request_received_text">Accept or decline the request</string>
+    <string name="request_accepted">%s accepted your request</string>
+    <string name="request_accepted_text">You can now see each other\'s Collection</string>
 </resources>

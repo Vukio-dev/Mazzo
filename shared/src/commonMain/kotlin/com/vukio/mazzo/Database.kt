@@ -58,6 +58,8 @@ data class Account(
     val version: Long = -1,
     val stage: Stage = Stage.Apart,
     @PrimaryKey val row: Int = 0,
+    /** Every push brings it back, so that the phone discards those for an account that left it. */
+    @ColumnInfo(defaultValue = "") val signIn: String = Uuid.random().toString(),
 )
 
 /** Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. */
@@ -866,13 +868,14 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class,
     ],
-    version = 14,
+    version = 15,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
         AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13, spec = AcceptTrades::class), AutoMigration(from = 13, to = 14, spec = ForgetTradeChanges::class),
+        AutoMigration(from = 14, to = 15, spec = AddSignIn::class),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -955,6 +958,13 @@ internal class AcceptTrades : AutoMigrationSpec {
 @DeleteColumn(tableName = "pending", columnName = "trade")
 @DeleteColumn(tableName = "pending", columnName = "isUndo")
 internal class ForgetTradeChanges : AutoMigrationSpec
+
+/** The account that a phone already had gets its own value too. */
+internal class AddSignIn : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE account SET signIn = lower(hex(randomblob(16)))")
+    }
+}
 
 @Suppress("KotlinNoActualForExpect") // Room generates them.
 expect object MazzoDatabaseConstructor : RoomDatabaseConstructor<MazzoDatabase> {

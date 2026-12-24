@@ -14,6 +14,9 @@ env:
   SUPABASE_URL: ${{ vars.SUPABASE_URL }}
   SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
   GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+  FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+  FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+  FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
   # The pictures are more than 1 GB to download, and nothing here needs them.
   ORG_GRADLE_PROJECT_pictures: "false"
 

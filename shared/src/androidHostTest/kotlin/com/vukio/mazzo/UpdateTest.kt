@@ -253,6 +253,18 @@ class UpdateTest {
     }
 
     @Test
+    fun anAccountFromBeforeTheNotificationsGetsItsOwnValueForThem() = updateTest { server, _ ->
+        val values = mutableSetOf<String>()
+        repeat(2) {
+            opened(releasedPhone(account(version = 1)), server) { ana ->
+                ana.registerPhone("phone")
+                values += server.phones.getValue("phone").second
+            }
+        }
+        assertEquals(2, (values - "").size)
+    }
+
+    @Test
     fun anUpdateThatStopsHalfwayStartsAgain() = updateTest { server, _ ->
         val file = releasedPhone(*severalOfOnePrinting)
         var stops = 0

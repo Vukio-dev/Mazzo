@@ -1,0 +1,158 @@
+package com.vukio.mazzo
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+/** What a push shows and when a phone registers to get them, at the app seam, with a simulated Firebase. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class NotificationsTest {
+    private val server = SimulatedServer()
+
+    @Test
+    fun aRequestAndItsAnswerAreShown() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        push("ana", "RequestReceived", "Luis", ana)
+        push("ana", "RequestAccepted", "Eva", ana)
+
+        assertEquals(listOf(PushKind.RequestReceived to "Luis", PushKind.RequestAccepted to "Eva"), ana.shown)
+    }
+
+    @Test
+    fun onlyAPhoneWithAnAccountAndPermissionRegisters() = notificationsTest { ana ->
+        ana.open()
+        assertEquals(0, ana.asked)
+
+        ana.areAllowed = false
+        signIn(ana.mazzo, "Ana")
+        ana.open()
+        assertEquals(0, ana.asked)
+        assertEquals(emptyMap(), server.phones)
+
+        // The player answers Android's dialog.
+        ana.areAllowed = true
+        ana.mazzo.askForPhone()
+        runCurrent()
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+    }
+
+    @Test
+    fun aPhoneRegistersAgainEveryTimeThatMazzoOpens() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        // As when Firebase said that it no longer existed.
+        server.phones.clear()
+
+        server.isReachable = false
+        ana.open()
+        assertEquals(emptyMap(), registered())
+
+        server.isReachable = true
+        ana.open()
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+    }
+
+    @Test
+    fun aPhoneRegistersWhenThePlayerSignsInAgainAfterTheSessionExpired() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        server.phones.clear()
+        ana.device.expire()
+        ana.open()
+        assertEquals(emptyMap(), registered())
+
+        signIn(ana.mazzo, "Ana")
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+    }
+
+    @Test
+    fun aPushForAnAccountThatLeftThePhoneIsDiscarded() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val (_, old) = server.phones.getValue("ana's phone")
+
+        ana.mazzo.signOut()
+        ana.mazzo.receive(mapOf("kind" to "RequestReceived", "name" to "Luis", "signIn" to old))
+        assertEquals(emptyList(), ana.shown)
+
+        // Even with the same player again, or another one.
+        for (name in listOf("Ana", "Eva")) {
+            signIn(ana.mazzo, name)
+            assertNotEquals(old, server.phones.getValue("ana's phone").second)
+            ana.mazzo.receive(mapOf("kind" to "RequestReceived", "name" to "Luis", "signIn" to old))
+            assertEquals(emptyList(), ana.shown)
+            ana.mazzo.signOut()
+        }
+    }
+
+    @Test
+    fun aKindFromANewerServerIsDiscarded() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        push("ana", "SomethingNew", "Luis", ana)
+
+        assertEquals(emptyList(), ana.shown)
+    }
+
+    @Test
+    fun aTapOpensFriendsAndKeepsATradeBehind() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val trade = OpenTrade("luis")
+        ana.mazzo.selectTab(Tab.Friends)
+        ana.mazzo.showTrades(true)
+        ana.mazzo.open(trade)
+        ana.mazzo.startAdding()
+
+        ana.mazzo.handle(Opening.Friends)
+
+        with(ana.mazzo.navigation.value) { assertEquals(listOf<Any>(Tab.Friends, false, false), listOf(screen, isShowingTrades, isAdding)) }
+        ana.mazzo.goBack()
+        assertEquals(trade, ana.mazzo.navigation.value.screen)
+    }
+
+    /** A phone whose Firebase answers at once. */
+    private inner class Phone(private val id: String, private val test: TestScope, open: (Phone) -> Mazzo) : Notifications {
+        override var areAllowed = true
+        val shown = mutableListOf<Pair<PushKind, String>>()
+        val device = server.device()
+
+        /** How many times Mazzo asked Firebase for the id. */
+        var asked = 0
+            private set
+        val mazzo = open(this)
+
+        override fun register() {
+            asked++
+            test.backgroundScope.launch { mazzo.registerPhone(id) }
+        }
+
+        override fun show(kind: PushKind, name: String) {
+            shown += kind to name
+        }
+
+        /** The player opens Mazzo and leaves it. */
+        fun open() {
+            mazzo.opened()
+            test.runCurrent()
+            mazzo.closed()
+        }
+    }
+
+    private fun registered() = server.phones.mapValues { (_, registration) -> registration.first }
+
+    /** What the server sends when another player with that [name] does something. */
+    private suspend fun push(player: String, kind: String, name: String, vararg phones: Phone) {
+        val signIns = server.phones.values.filter { it.first == player }.map { it.second }
+        assertEquals(phones.size, signIns.size)
+        phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(mapOf("kind" to kind, "name" to name, "signIn" to signIn)) }
+    }
+
+    private fun notificationsTest(test: suspend TestScope.(ana: Phone) -> Unit) = runTest {
+        val database = testDatabase()
+        test(Phone("ana's phone", this) { mazzo(database, server = it.device, notifications = it) })
+        database.close()
+    }
+}

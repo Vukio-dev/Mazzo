@@ -35,8 +35,9 @@ fun TestScope.mazzo(
     server: Server = SimulatedServer().device(),
     connection: Flow<Connection> = emptyFlow(),
     pictures: KeptPictures = noPictures,
+    notifications: Notifications? = null,
     download: suspend () -> String = { error("No connection") },
-) = Mazzo(database, backgroundScope, download, server, connection, pictures, clock) { shipped }
+) = Mazzo(database, backgroundScope, download, server, connection, pictures, notifications, clock) { shipped }
 
 /** The app of a player with a [name], who can already add Friends. */
 @OptIn(ExperimentalCoroutinesApi::class)

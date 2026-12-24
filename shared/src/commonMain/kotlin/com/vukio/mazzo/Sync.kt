@@ -28,6 +28,12 @@ import kotlinx.serialization.Serializable
 interface Server {
     suspend fun signIn(token: GoogleToken): SignedIn
 
+    /**
+     * Sends pushes for [player] to the [phone] from now on, and no longer to who had it before. Each one brings [signIn]
+     * back. Fails as [sync] does.
+     */
+    suspend fun registerPhone(player: String, phone: String, signIn: String)
+
     /** Forgets the session on this phone. */
     suspend fun signOut()
 
@@ -300,6 +306,20 @@ internal class Sync(
         if (!dao.join(isAdding)) return@withLock
         state.value = null
         exchange()
+    }
+
+    /** Never during a sign-in or a sign-out, so that the phone is never left to the account before. */
+    suspend fun registerPhone(phone: String) = syncing.withLock {
+        val account = dao.readAccount() ?: return@withLock
+        try {
+            server.registerPhone(account.player, phone, account.signIn)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SessionExpired) {
+            expire(account.player)
+        } catch (_: Exception) {
+            // It tries again when the app opens.
+        }
     }
 
     /** Another call found that the session of [player] expired. */

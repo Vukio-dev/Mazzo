@@ -33,14 +33,14 @@ data class Navigation(
     internal fun openFriends(isShowingTrades: Boolean) =
         copy(tab = Tab.Friends, isShowingTrades = isShowingTrades, opened = opened - Tab.Friends)
 
-    /** Goes to the first screen of Friends, where the player can sign in. A Trade being filled in there stays behind it. */
-    internal fun openSignIn(): Navigation {
+    /** Goes to one part of the first screen of Friends. Unlike [openFriends], a Trade being filled in there stays behind it. */
+    internal fun openFriendsOverTrade(isShowingTrades: Boolean): Navigation {
         val behind = opened[Tab.Friends].orEmpty().dropLastWhile { it !is OpenTrade }
         return copy(
             tab = Tab.Friends,
             isAdding = false,
             isNamingDeck = false,
-            isShowingTrades = false,
+            isShowingTrades = isShowingTrades,
             opened = opened + (Tab.Friends to if (behind.isEmpty()) behind else behind + Tab.Friends),
         )
     }
@@ -56,7 +56,7 @@ data class Navigation(
     internal fun open(screen: Screen) =
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
 
-    /** Opens [trade] and closes any other in every tab, with the first screen of Friends that [openSignIn] put over it. */
+    /** Opens [trade] and closes any other in every tab, with the first screen of Friends that [openFriendsOverTrade] put over it. */
     internal fun startTrade(trade: OpenTrade) =
         copy(opened = opened.mapValues { (_, screens) -> screens.filter { it !is OpenTrade && it !is Tab } }).open(trade)
 

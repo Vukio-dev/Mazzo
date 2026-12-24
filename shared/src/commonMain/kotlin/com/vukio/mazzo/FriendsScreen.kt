@@ -98,6 +98,9 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
     val news by mazzo.friendNews.collectAsState()
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
+    if (hasName && mazzo.hasNotifications && syncState != SyncState.Expired && syncState != SyncState.Refused) {
+        AskForNotifications(onAllowed = mazzo::askForPhone)
+    }
 
     // Again if something arrives while the player is looking.
     LaunchedEffect(hasName, isShowingTrades, news, friends) {

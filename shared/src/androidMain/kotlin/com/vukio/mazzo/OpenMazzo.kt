@@ -7,7 +7,7 @@ import androidx.room3.Room
 import java.io.ByteArrayOutputStream
 import okio.Path.Companion.toOkioPath
 
-fun openMazzo(context: Context): Mazzo {
+fun openMazzo(context: Context, notifications: Notifications?): Mazzo {
     // Outside the backup, which has a limit of 25 MB.
     val files = context.noBackupFilesDir
     return openMazzo(
@@ -16,6 +16,7 @@ fun openMazzo(context: Context): Mazzo {
         files.toOkioPath() / "pictures",
         freeSpace = files::getUsableSpace,
         compress = ::compress,
+        notifications,
     )
 }
 

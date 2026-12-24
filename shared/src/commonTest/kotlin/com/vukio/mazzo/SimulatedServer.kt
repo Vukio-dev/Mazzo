@@ -79,6 +79,9 @@ class SimulatedServer {
     /** The Cards in each request for prices. */
     val pricesAsked = mutableListOf<Set<String>>()
 
+    /** The player that each phone gets pushes for, and the value that they bring back, by the id of the phone. */
+    val phones = mutableMapOf<String, Pair<String, String>>()
+
     fun name(player: String) = players[player]?.name
 
     /** The Copies in the account of [player], as `OP01-016 x2`. */
@@ -103,6 +106,11 @@ class SimulatedServer {
             whileSigningIn()
             answer { session = token.idToken }
             return SignedIn(token.idToken, "Google ${token.idToken}")
+        }
+
+        override suspend fun registerPhone(player: String, phone: String, signIn: String) = answer {
+            player(player)
+            phones[phone] = player to signIn
         }
 
         override suspend fun signOut() = expire()

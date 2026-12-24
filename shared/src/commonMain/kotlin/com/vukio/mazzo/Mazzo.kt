@@ -56,6 +56,8 @@ class Mazzo(
     /** Starting with how it is now. */
     connection: Flow<Connection>,
     private val pictures: KeptPictures,
+    /** Null on a phone or in a build without them. */
+    private val notifications: Notifications?,
     private val clock: Clock = Clock.System,
     loadShippedCatalogue: suspend () -> Catalogue,
 ) {
@@ -81,6 +83,7 @@ class Mazzo(
         activitiesInFront++
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
+        askForPhone()
     }
 
     /** The app is no longer in front. */
@@ -127,7 +130,30 @@ class Mazzo(
             return SignInResult.Failed
         }
         // Outside the caller's scope, so that rotating the phone does not leave it half done.
-        return scope.async { sync.signIn(token) }.await()
+        return scope.async { sync.signIn(token).also { if (it == SignInResult.Done) askForPhone() } }.await()
+    }
+
+    /** Whether there is any reason to ask the player to allow notifications. */
+    val hasNotifications = notifications != null
+
+    /**
+     * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in and allows notifications. Every
+     * time that the app opens, because the id can change and the server forgets those that fail.
+     */
+    fun askForPhone() {
+        if (notifications?.areAllowed != true) return
+        scope.launch { if (database.sync().readAccount() != null) notifications.register() }
+    }
+
+    /** Lets the server send pushes to this phone, by its [id]. Returns when it is over, as Android may close the app then. */
+    suspend fun registerPhone(id: String) = sync.registerPhone(id)
+
+    /** Shows what a push says, unless it is for an account that left this phone or it comes from a newer server. */
+    suspend fun receive(push: Map<String, String>) {
+        val account = database.sync().readAccount() ?: return
+        if (push["signIn"] != account.signIn) return
+        val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
+        notifications?.show(kind, push["name"].orEmpty())
     }
 
     /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
@@ -593,7 +619,7 @@ class Mazzo(
                 if (link?.isWaiting != true) return@collect
                 closeLarge()
                 closeImport()
-                navigate { it.openSignIn() }
+                navigate { it.openFriendsOverTrade(isShowingTrades = false) }
             }
         }
         closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
@@ -621,6 +647,7 @@ class Mazzo(
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
+            Opening.Friends -> navigate { it.openFriendsOverTrade(isShowingTrades = false) }
             is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
             is Opening.SharedDeck -> {
                 stopNamingDeck()
@@ -894,6 +921,7 @@ internal fun openMazzo(
     freeSpace: () -> Long,
     /** Makes a picture take about 100 KB, or fails if it is not one. */
     compress: (ByteArray) -> ByteArray,
+    notifications: Notifications?,
 ): Mazzo {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val internet = HttpClient { expectSuccess = true }
@@ -903,6 +931,7 @@ internal fun openMazzo(
         server = SupabaseServer(scope),
         connection = connection,
         pictures = KeptPictures(pictures, FileSystem.SYSTEM, freeSpace) { compress(internet.get(it).bodyAsBytes()) },
+        notifications = notifications,
         downloadCatalogue = {
             val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
             internet.get(url).bodyAsText()

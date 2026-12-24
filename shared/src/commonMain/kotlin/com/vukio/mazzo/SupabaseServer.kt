@@ -67,6 +67,10 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         return SignedIn(user.id, user.userMetadata?.get("full_name")?.jsonPrimitive?.contentOrNull)
     }
 
+    override suspend fun registerPhone(player: String, phone: String, signIn: String) {
+        call(player, "register_phone", "fid" to phone, "sign_in" to signIn)
+    }
+
     override suspend fun signOut() = connecting.await().auth.clearSession()
 
     override suspend fun changeName(player: String, name: String) {

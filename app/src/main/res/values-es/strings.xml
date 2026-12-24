@@ -1,4 +1,9 @@
 <resources>
     <string name="add_cards">Añadir cartas</string>
     <string name="new_deck">Nuevo Mazo</string>
+    <string name="friends">Amigos</string>
+    <string name="request_received">%s quiere ser tu Amigo</string>
+    <string name="request_received_text">Acepta o rechaza la solicitud</string>
+    <string name="request_accepted">%s ha aceptado tu solicitud</string>
+    <string name="request_accepted_text">Ya podéis ver la Colección del otro</string>
 </resources>
