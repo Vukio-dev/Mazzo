@@ -258,7 +258,9 @@ class FriendsInDeckTest {
     private fun friend(eva: Mazzo, name: String) = eva.friendList.value.single { it.name == name }
 
     /** Taps [to] on the first row of the Friend [from]. */
-    private fun TestScope.switch(eva: Mazzo, from: String, to: String) {
+    private suspend fun TestScope.switch(eva: Mazzo, from: String, to: String) {
+        // The one that the app does by itself may not have happened yet.
+        eva.sync()
         val deck = decks(eva).single()
         eva.switchFriend(deck.id, deck.toAsk.single { it.friend.name == from }.cards.first(), friend(eva, to))
         runCurrent()
