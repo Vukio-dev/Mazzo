@@ -61,7 +61,7 @@ import com.vukio.mazzo.resources.requests_sent
 import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.share_code
-import com.vukio.mazzo.resources.share_code_text
+import com.vukio.mazzo.resources.share_link_text
 import com.vukio.mazzo.resources.trades
 import com.vukio.mazzo.resources.trades_need_friends
 import com.vukio.mazzo.resources.try_again
@@ -284,7 +284,7 @@ fun FriendsProblem(actions: FriendActions, state: SyncState?) {
 @Composable
 fun PersonalCode(code: String) {
     val share = rememberShare()
-    val text = stringResource(Res.string.share_code_text, code)
+    val text = stringResource(Res.string.share_link_text, FRIEND_LINK_START + code)
     CardRow(code, details = stringResource(Res.string.your_code)) {
         RowButton(stringResource(Res.string.share_code)) { share(text) }
     }
