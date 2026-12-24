@@ -44,6 +44,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.about_prices
 import com.vukio.mazzo.resources.also_in
 import com.vukio.mazzo.resources.ask_friend
 import com.vukio.mazzo.resources.banned
@@ -93,7 +94,6 @@ import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.see_problems
 import com.vukio.mazzo.resources.share_list
-import com.vukio.mazzo.resources.shipping_not_included
 import com.vukio.mazzo.resources.show_not_legal
 import com.vukio.mazzo.resources.too_many_cards
 import com.vukio.mazzo.resources.updated_on
@@ -414,7 +414,7 @@ private fun TotalText(total: BuyTotal) {
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = FontWeight.Medium,
     )
-    SmallText(stringResource(Res.string.shipping_not_included))
+    SmallText(stringResource(Res.string.about_prices))
 }
 
 @Composable
