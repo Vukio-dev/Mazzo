@@ -55,6 +55,7 @@ import com.vukio.mazzo.resources.link_needs_sign_in
 import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
 import com.vukio.mazzo.resources.own_code
+import com.vukio.mazzo.resources.own_link
 import com.vukio.mazzo.resources.request_sent
 import com.vukio.mazzo.resources.requests_received
 import com.vukio.mazzo.resources.requests_sent
@@ -227,7 +228,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
         }
     }
     // Outside the list, where the rows that a request adds could take it off the screen and close it.
-    finding?.let { looked -> CodeDialog(mazzo, looked, onClose = { finding = null }, onSent = { code = "" }) }
+    finding?.let { looked -> CodeDialog(mazzo, looked, isLink = false, onClose = { finding = null }, onSent = { code = "" }) }
 }
 
 /** Runs what needs a connection and remembers whether the last one failed. */
@@ -310,15 +311,15 @@ private fun AddFriend(ownCode: String, code: String, onCode: (String) -> Unit, i
 fun FriendLinkDialog(mazzo: Mazzo) {
     val link = mazzo.friendLink.collectAsState().value ?: return
     // With key, so that an answer to one link never closes the next one.
-    if (!link.isWaiting) key(link) { CodeDialog(mazzo, link.code, onClose = mazzo::closeFriendLink) }
+    if (!link.isWaiting) key(link) { CodeDialog(mazzo, link.code, isLink = true, onClose = mazzo::closeFriendLink) }
 }
 
 /**
  * Looks up whose [code] it is and, once it knows, says it or asks what to do. It fits over any screen, and nothing is sent
- * without an answer from the player.
+ * without an answer from the player. With [isLink] it comes from a Friend link that they opened, and not from the field.
  */
 @Composable
-fun CodeDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent: () -> Unit = {}) {
+fun CodeDialog(mazzo: Mazzo, code: String, isLink: Boolean, onClose: () -> Unit, onSent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val syncState by mazzo.syncState.collectAsState()
     val friendList by mazzo.friendList.collectAsState()
@@ -346,7 +347,7 @@ fun CodeDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent: () -> Un
         is CodeOwner.HasAsked -> stringResource(Res.string.accept_explained, owner.player.name)
         is CodeOwner.AlreadyFriend -> stringResource(Res.string.already_friends, owner.player.name)
         is CodeOwner.Asked -> stringResource(if (isSent) Res.string.request_sent else Res.string.already_asked, owner.player.name)
-        CodeOwner.Self -> stringResource(Res.string.own_code)
+        CodeOwner.Self -> stringResource(if (isLink) Res.string.own_link else Res.string.own_code)
         FoundPlayer.Nobody -> stringResource(Res.string.nobody_with_code)
         FoundPlayer.Unreachable ->
             stringResource(if (syncState == SyncState.Expired) Res.string.account_expired_here else Res.string.friends_failed)
