@@ -114,6 +114,13 @@
     <string name="no_decks">You have no Decks yet</string>
     <string name="deck_name">Deck name</string>
     <string name="create">Create</string>
+    <string name="paste_deck">Paste Deck</string>
+    <string name="import_deck">Import Deck</string>
+    <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
+    <string name="no_deck_here">There is no Deck here</string>
+    <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links from oplaytcg.com.</string>
+    <string name="unknown_cards">Mazzo does not know %1$s</string>
+    <string name="one_leader">A Deck has one Leader. Left out: %1$s</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="delete_deck_title">Delete %1$s?</string>
