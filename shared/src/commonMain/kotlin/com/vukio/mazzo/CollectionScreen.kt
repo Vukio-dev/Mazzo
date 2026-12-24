@@ -151,83 +151,87 @@ private fun Cards(
         gridState.requestScrollToItem(0)
     }
 
-    Refreshable(isEnabled = account != null, mazzo::sync, Modifier.padding(top = padding.calculateTopPadding())) {
-        LazyVerticalGrid(
-            GridCells.Adaptive(minSize = 104.dp),
-            Modifier.fillMaxSize(),
-            gridState,
-            contentPadding = padding.forGrid(),
-        ) {
-            fullWidth {
-                if (friend != null) {
-                    BackRow(mazzo::goBack, listOf(stringResource(Res.string.end_friendship) to { isEnding = true }))
-                } else {
-                    NewsStrip(mazzo)
+    val updated = friend?.let { stringResource(Res.string.updated_on, dateText(it.updated, stringResource(Res.string.language))) }
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        if (friend != null && updated != null) {
+            BackRow(
+                mazzo::goBack,
+                listOf(stringResource(Res.string.end_friendship) to { isEnding = true }),
+                friend.name,
+                updated,
+                gridState.isTitleGone(),
+            )
+        }
+        Refreshable(isEnabled = account != null, mazzo::sync, Modifier) {
+            LazyVerticalGrid(
+                GridCells.Adaptive(minSize = 104.dp),
+                Modifier.fillMaxSize(),
+                gridState,
+                contentPadding = padding.forGrid(),
+            ) {
+                fullWidth {
+                    if (friend == null) NewsStrip(mazzo)
+                    PageTitle(friend?.name ?: stringResource(Res.string.collection))
+                    if (updated != null) SecondaryText(updated)
                 }
-                PageTitle(friend?.name ?: stringResource(Res.string.collection))
-            }
-            if (friend != null) {
                 // Stays at the top, over the rows.
                 stickyHeader {
                     Surface(Modifier.overGridMargin(), color = MaterialTheme.colorScheme.background) {
+                        SearchField(text, onQuery = {
+                            text = it
+                            browse(browsing.copy(text = it))
+                        })
+                    }
+                }
+                fullWidth {
+                    FlowRow(
+                        Modifier.padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RowButton(
+                            if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
+                            else stringResource(Res.string.filters_on, browsing.filters),
+                        ) { isFiltering = true }
+                        RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
+                            isGrid = !isGrid
+                        }
+                    }
+                    FriendsProblem(friendActions, syncState)
+                    SyncNotice(syncState)
+                    collection?.let { cards ->
                         SecondaryText(
-                            stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))),
+                            if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
+                            else stringResource(Res.string.copies, cards.sumOf { it.copies })
                         )
                     }
                 }
-            }
-            fullWidth {
-                SearchField(text, onQuery = {
-                    text = it
-                    browse(browsing.copy(text = it))
-                })
-                FlowRow(
-                    Modifier.padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    RowButton(
-                        if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
-                        else stringResource(Res.string.filters_on, browsing.filters),
-                    ) { isFiltering = true }
-                    RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
-                        isGrid = !isGrid
+                if (isGrid) {
+                    val pictures = collection.orEmpty().flatMap { row -> row.copiesByPrinting.map { row.card to it } }
+                    items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
+                        GridPrinting(
+                            CardPrinting(card, copies.printing),
+                            copies.quantity,
+                            mazzo::enlarge,
+                            onOpen = { inSheet = card.number },
+                        )
                     }
-                }
-                FriendsProblem(friendActions, syncState)
-                SyncNotice(syncState)
-                collection?.let { cards ->
-                    SecondaryText(
-                        if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
-                        else stringResource(Res.string.copies, cards.sumOf { it.copies })
-                    )
-                }
-            }
-            if (isGrid) {
-                val pictures = collection.orEmpty().flatMap { row -> row.copiesByPrinting.map { row.card to it } }
-                items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
-                    GridPrinting(
-                        CardPrinting(card, copies.printing),
-                        copies.quantity,
-                        mazzo::enlarge,
-                        onOpen = { inSheet = card.number },
-                    )
-                }
-            } else {
-                fullWidthItems(collection.orEmpty(), key = { it.card.number }) { row ->
-                    val number = row.card.number
-                    val isOpen = number in opened
-                    OwnedCardRow(
-                        row,
-                        mazzo::enlarge,
-                        onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
-                        onClick = { opened = if (isOpen) opened - number else opened + number },
-                    )
-                    AnimatedVisibility(
-                        isOpen,
-                        enter = expandVertically(tween(200, easing = StrongEaseOut), expandFrom = Alignment.Top) + fadeIn(tween(150)),
-                        exit = shrinkVertically(tween(150, easing = StrongEaseOut), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
-                    ) {
-                        OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
+                } else {
+                    fullWidthItems(collection.orEmpty(), key = { it.card.number }) { row ->
+                        val number = row.card.number
+                        val isOpen = number in opened
+                        OwnedCardRow(
+                            row,
+                            mazzo::enlarge,
+                            onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
+                            onClick = { opened = if (isOpen) opened - number else opened + number },
+                        )
+                        AnimatedVisibility(
+                            isOpen,
+                            enter = expandVertically(tween(200, easing = StrongEaseOut), expandFrom = Alignment.Top) + fadeIn(tween(150)),
+                            exit = shrinkVertically(tween(150, easing = StrongEaseOut), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
+                        ) {
+                            OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
+                        }
                     }
                 }
             }

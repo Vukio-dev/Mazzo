@@ -23,19 +23,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -74,6 +78,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -332,11 +337,40 @@ fun CardRow(
     HorizontalDivider()
 }
 
-/** The way back and, at the other end, a menu with the [actions] that are seldom needed, if any. */
+/**
+ * The way back and, at the other end, a menu with the [actions] that are seldom needed, if any. It goes above the list,
+ * so that it is always at hand. Between them, the [title] and its [details] once the large ones have scrolled away.
+ */
 @Composable
-fun BackRow(onBack: () -> Unit, actions: List<Pair<String, () -> Unit>>) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
+fun BackRow(onBack: () -> Unit, actions: List<Pair<String, () -> Unit>>, title: String, details: String, isScrolled: Boolean) {
+    Row(
+        Modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         IconButton(onBack) { Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back)) }
+        Column(Modifier.weight(1f)) {
+            AnimatedVisibility(isScrolled, enter = fadeIn(tween(150)), exit = fadeOut(tween(100))) {
+                Column(Modifier.padding(horizontal = 4.dp).semantics(mergeDescendants = true) { heading() }) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        details,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
         if (actions.isNotEmpty()) MoreMenu(actions)
     }
 }
@@ -371,6 +405,10 @@ fun CloseRow(title: String, onClose: () -> Unit) {
         Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
     }
 }
+
+/** Whether the first item, which has the large title, is out of sight. */
+@Composable
+fun LazyGridState.isTitleGone() = remember(this) { derivedStateOf { firstVisibleItemIndex > 0 } }.value
 
 /** How far the pictures of a grid are from the edges, counting the 4 dp around each one, is the same 20 dp as everything else. */
 private val gridMargin = 16.dp

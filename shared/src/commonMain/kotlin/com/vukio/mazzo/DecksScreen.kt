@@ -195,78 +195,85 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         onBackCompleted = { query = "" },
     )
 
-    LazyVerticalGrid(
-        GridCells.Adaptive(minSize = 104.dp),
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
-        gridState,
-        contentPadding = padding.forGrid(),
-    ) {
-        fullWidth {
-            Column {
-                val formats = Format.entries.filter { it != deck.format }.map { other ->
-                    stringResource(Res.string.play_in, other.name) to { mazzo.changeFormat(id, other) }
-                }
-                BackRow(
-                    mazzo::goBack,
-                    formats +
-                        (stringResource(Res.string.rename) to { isRenaming = true }) +
-                        (stringResource(Res.string.delete) to { isDeleting = true }),
-                )
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        val formats = Format.entries.filter { it != deck.format }.map { other ->
+            stringResource(Res.string.play_in, other.name) to { mazzo.changeFormat(id, other) }
+        }
+        BackRow(
+            mazzo::goBack,
+            formats +
+                (stringResource(Res.string.rename) to { isRenaming = true }) +
+                (stringResource(Res.string.delete) to { isDeleting = true }),
+            deck.name,
+            "${deck.format} · ${deck.counter}",
+            gridState.isTitleGone(),
+        )
+        LazyVerticalGrid(
+            GridCells.Adaptive(minSize = 104.dp),
+            Modifier.fillMaxSize(),
+            gridState,
+            contentPadding = padding.forGrid(),
+        ) {
+            fullWidth {
                 // Out of the way of the results.
                 if (!isSearching) LeaderArt(deck.leader?.picture)
                 PageTitle(deck.name)
-                Column(Modifier.padding(horizontal = 20.dp)) {
-                    DeckSummary(deck)
-                    if (deck.problems.isNotEmpty() || deck.notices.isNotEmpty()) {
-                        RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true }
-                    }
-                }
-                deck.leaderRule?.takeIf { !isSearching }?.let { rule ->
-                    Column(Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp)) {
-                        StateText(MazzoIcons.Info, stringResource(Res.string.own_deck_rule))
-                    }
-                    SecondaryText(rule)
-                }
-                if (!isSearching) TwoTabs(stringResource(Res.string.build), stringResource(Res.string.get), isGetting, onTab = { isGetting = it })
-                if (isGetting) return@Column
-                SearchField(
-                    query,
-                    onQuery = {
-                        query = it
-                        gridState.requestScrollToItem(0)
-                    },
-                    label = stringResource(Res.string.search_to_add),
-                )
-                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isSearching) {
-                        RowButton(stringResource(Res.string.done)) {
-                            focus.clearFocus()
-                            query = ""
+            }
+            fullWidth {
+                Column {
+                    Column(Modifier.padding(horizontal = 20.dp)) {
+                        DeckSummary(deck)
+                        if (deck.problems.isNotEmpty() || deck.notices.isNotEmpty()) {
+                            RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true }
                         }
-                        if (deck.leader != null) {
-                            RowButton(stringResource(if (withIllegal) Res.string.hide_not_legal else Res.string.show_not_legal)) {
-                                withIllegal = !withIllegal
+                    }
+                    deck.leaderRule?.takeIf { !isSearching }?.let { rule ->
+                        Column(Modifier.padding(start = 20.dp, top = 8.dp, end = 20.dp)) {
+                            StateText(MazzoIcons.Info, stringResource(Res.string.own_deck_rule))
+                        }
+                        SecondaryText(rule)
+                    }
+                    if (!isSearching) TwoTabs(stringResource(Res.string.build), stringResource(Res.string.get), isGetting, onTab = { isGetting = it })
+                    if (isGetting) return@Column
+                    SearchField(
+                        query,
+                        onQuery = {
+                            query = it
+                            gridState.requestScrollToItem(0)
+                        },
+                        label = stringResource(Res.string.search_to_add),
+                    )
+                    FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isSearching) {
+                            RowButton(stringResource(Res.string.done)) {
+                                focus.clearFocus()
+                                query = ""
+                            }
+                            if (deck.leader != null) {
+                                RowButton(stringResource(if (withIllegal) Res.string.hide_not_legal else Res.string.show_not_legal)) {
+                                    withIllegal = !withIllegal
+                                }
+                            }
+                        } else {
+                            RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
+                                isGrid = !isGrid
                             }
                         }
-                    } else {
-                        RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
-                            isGrid = !isGrid
-                        }
                     }
                 }
             }
-        }
-        if (isGetting) {
-            missingCards(deck, prices, mazzo, onGotIt = { choosing = it.number })
-        } else if (isSearching) {
-            if (results?.isEmpty() == true) {
-                fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
+            if (isGetting) {
+                missingCards(deck, prices, mazzo, onGotIt = { choosing = it.number })
+            } else if (isSearching) {
+                if (results?.isEmpty() == true) {
+                    fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
+                }
+                rows(results.orEmpty(), id, mazzo)
+            } else {
+                if (deck.leaderRows.isEmpty() && deck.main.isEmpty()) fullWidth { SecondaryText(stringResource(Res.string.deck_is_empty)) }
+                section(Section.Leader, deck.leaderRows, isGrid, id, mazzo)
+                section(Section.Main, deck.main, isGrid, id, mazzo)
             }
-            rows(results.orEmpty(), id, mazzo)
-        } else {
-            if (deck.leaderRows.isEmpty() && deck.main.isEmpty()) fullWidth { SecondaryText(stringResource(Res.string.deck_is_empty)) }
-            section(Section.Leader, deck.leaderRows, isGrid, id, mazzo)
-            section(Section.Main, deck.main, isGrid, id, mazzo)
         }
     }
     val chosenRow = deck.toBuy.find { it.card.number == choosing }
