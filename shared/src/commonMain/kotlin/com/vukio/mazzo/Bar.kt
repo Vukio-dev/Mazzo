@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -148,14 +149,17 @@ private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: 
         BadgedBox(badge = { NewsBadge(news) }) {
             Icon(if (isSelected) icon.filled else icon.outline, contentDescription = null, tint = color)
         }
+        // Up to 13 dp every word fits, so a large system font leaves them all the same size.
+        val size = with(LocalDensity.current) { minOf(11.sp.toDp(), 13.dp).toSp() }
+        val smallest = with(LocalDensity.current) { 6.dp.toSp() }
         Text(
             label,
             color = color,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
-            // Shrinks only when a large system font would cut the word.
-            autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 11.sp),
+            // Shrinks only where the screen is too narrow for the word.
+            autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = size),
         )
     }
 }
