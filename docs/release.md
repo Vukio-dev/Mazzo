@@ -6,7 +6,7 @@
 gh workflow run release.yml
 ```
 
-- **If the Catalogue or the picture of any Printing is missing**, the workflow fails and publishes nothing. If the download failed, run it again.
+- **If the Catalogue or the picture of any Printing is missing**, the workflow fails and publishes nothing. If the download failed, run it again. If the source removed a picture for good, no release with pictures can be published until `catalogue/check_apk.py` allows that one to be missing.
 - **The version** is `1.0.` and the number of the run, so it always goes up and a phone accepts each release over the previous one.
 - **The signing key must never change**, or friends cannot update without uninstalling first. See `secrets.md`.
 

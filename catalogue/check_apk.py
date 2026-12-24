@@ -12,7 +12,7 @@ import zipfile
 FILES = "assets/composeResources/com.vukio.mazzo.resources/files"
 
 if __name__ == "__main__":
-    path, setting = sys.argv[1:]
+    path, ships_pictures = sys.argv[1:]
     with zipfile.ZipFile(path) as apk:
         catalogue = json.loads(apk.read(f"{FILES}/catalogue.json"))
         server = json.loads(apk.read(f"{FILES}/server.json"))
@@ -22,7 +22,7 @@ if __name__ == "__main__":
     if empty := [name for name in ("url", "publishableKey", "googleClientId") if not server[name]]:
         sys.exit(f"The app cannot reach the server without {', '.join(empty)}")
     pictures = {name for name in shipped if name.startswith(f"{FILES}/pictures/")}
-    if setting == "false":
+    if ships_pictures == "false":
         if pictures:
             sys.exit(f"It has {len(pictures)} pictures, and they are off")
     else:

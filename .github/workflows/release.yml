@@ -16,10 +16,13 @@ concurrency: release
 jobs:
   publish:
     name: Build, sign and publish the APK
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       # Goes up with every run. If this file is ever renamed it starts again from 1, and phones reject lower ones.
       VERSION_CODE: ${{ github.run_number }}
+      # The same as versionName in app/build.gradle.kts.
+      VERSION: 1.0.${{ github.run_number }}
       PICTURES: ${{ inputs.pictures }}
     steps:
       - uses: actions/checkout@v7
@@ -56,5 +59,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "v1.0.$VERSION_CODE" mazzo.apk
-          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mazzo 1.0.$VERSION_CODE" --generate-notes
+          gh release create "v$VERSION" mazzo.apk
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Mazzo $VERSION" --generate-notes
