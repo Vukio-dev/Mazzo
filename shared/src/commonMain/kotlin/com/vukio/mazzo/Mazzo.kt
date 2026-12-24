@@ -591,6 +591,10 @@ class Mazzo(
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
+            is Opening.SharedDeck -> {
+                stopNamingDeck()
+                importDeck(opening.text)
+            }
         }
     }
 
