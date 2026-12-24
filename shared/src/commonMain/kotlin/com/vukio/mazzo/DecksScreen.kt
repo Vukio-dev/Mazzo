@@ -2,12 +2,16 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -90,6 +94,7 @@ import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.only_not_legal
 import com.vukio.mazzo.resources.over_copy_limit
 import com.vukio.mazzo.resources.own_deck_rule
+import com.vukio.mazzo.resources.paste_deck
 import com.vukio.mazzo.resources.play_in
 import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.problems
@@ -121,8 +126,18 @@ private const val LONGEST_DECK_NAME = 100
 @Composable
 fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
     val decks by mazzo.decks.collectAsState()
+    val paste = rememberPaste()
     Page(stringResource(Res.string.decks), padding) {
-        item { MainButton(stringResource(Res.string.new_deck), mainButtonPlace, isEnabled = true, onClick = mazzo::nameNewDeck) }
+        item {
+            // As tall as the taller one, if the text of the other needs fewer lines.
+            Row(mainButtonPlace.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                val half = Modifier.weight(1f).fillMaxHeight()
+                MainButton(stringResource(Res.string.new_deck), half, isEnabled = true, onClick = mazzo::nameNewDeck)
+                Box(half, propagateMinConstraints = true) {
+                    RowButton(stringResource(Res.string.paste_deck)) { mazzo.importDeck(paste().orEmpty()) }
+                }
+            }
+        }
         if (decks?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_decks)) }
         items(decks.orEmpty(), key = { it.id }) { deck ->
             Column(
@@ -598,6 +613,10 @@ private fun CardStates(row: DeckCard) {
 @Composable
 private fun States(states: @Composable () -> Unit) = FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { states() }
 
+@Composable
+fun DeckNameField(name: String, onName: (String) -> Unit) =
+    MazzoTextField(name, onText = { onName(it.take(LONGEST_DECK_NAME)) }, label = stringResource(Res.string.deck_name))
+
 /** Asks for the name of a Deck, which cannot be blank. */
 @Composable
 private fun NameDialog(title: StringResource, action: StringResource, name: String, onName: (String) -> Unit, onClose: () -> Unit) {
@@ -605,7 +624,7 @@ private fun NameDialog(title: StringResource, action: StringResource, name: Stri
     Question(
         title = stringResource(title),
         onCancel = onClose,
-        content = { MazzoTextField(text, onText = { text = it.take(LONGEST_DECK_NAME) }, label = stringResource(Res.string.deck_name)) },
+        content = { DeckNameField(text, onName = { text = it }) },
     ) {
         DialogButton(stringResource(action), isEnabled = text.isNotBlank()) {
             onName(text)

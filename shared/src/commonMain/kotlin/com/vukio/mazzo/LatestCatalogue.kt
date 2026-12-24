@@ -50,6 +50,9 @@ internal class LatestCatalogue(
         .stateIn(scope, SharingStarted.Eagerly, null)
         .filterNotNull()
 
+    /** Without anything that stands in for what it does not know. */
+    suspend fun newest(): Catalogue = latest.filterNotNull().first()
+
     private val checking = Mutex()
 
     // shortcut: forgotten when the app closes, so one that stays unknown is looked for each time it starts. Store it if that happens.
@@ -67,13 +70,16 @@ internal class LatestCatalogue(
         }
     }
 
-    /** Downloads the published Catalogue if today's check is due or a Printing is unknown, and keeps it if it is newer. */
-    suspend fun check(isOpening: Boolean) = checking.withLock {
-        val current = latest.filterNotNull().first()
+    /**
+     * Downloads the published Catalogue if today's check is due or if a Printing or any of [cards], by number, is unknown,
+     * and keeps it if it is newer.
+     */
+    suspend fun check(isOpening: Boolean, cards: Set<String> = emptySet()) = checking.withLock {
+        val current = newest()
         val unknown = unknown.first()
         val today = clock.now().epochSeconds / (24 * 60 * 60)
         val isDue = isOpening && dao.checkedOn() != today
-        if (!isDue && lookedFor.containsAll(unknown)) return@withLock
+        if (!isDue && lookedFor.containsAll(unknown) && current.hasCards(cards)) return@withLock
         try {
             val file = download()
             val published = parseOrNull(file)

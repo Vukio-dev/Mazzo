@@ -180,6 +180,7 @@ fun App(mazzo: Mazzo) {
         JoinDialog(mazzo)
         RejectionDialog(mazzo)
         DuplicateQuestion(mazzo)
+        ImportDialog(mazzo)
         LifecycleStartEffect(mazzo) {
             mazzo.opened()
             onStopOrDispose { mazzo.closed() }

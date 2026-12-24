@@ -12,10 +12,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -409,6 +411,51 @@ class Mazzo(
         scope.launch { database.decks().create(deck) }
     }
 
+    private val _importing = MutableStateFlow<DeckImport?>(null)
+
+    /** The Deck that the player is about to create from a text, or null. */
+    val importing: StateFlow<DeckImport?> = _importing.asStateFlow()
+
+    private var reading: Job? = null
+
+    /** Looks for a Deck in a [text] from another app, which takes the place of the one before in [importing]. */
+    fun importDeck(text: String) {
+        closeImport()
+        reading = scope.launch {
+            val quantities = readDeckList(text)
+            if (quantities.isEmpty()) {
+                _importing.value = DeckImport.NoDeck
+                return@launch
+            }
+            if (!latestCatalogue.newest().hasCards(quantities.keys)) {
+                _importing.value = DeckImport.LookingForCards
+                latestCatalogue.check(isOpening = false, cards = quantities.keys)
+            }
+            val read = latestCatalogue.newest().import(quantities)
+            // The player may have closed it meanwhile.
+            ensureActive()
+            _importing.value = read
+        }
+    }
+
+    fun closeImport() {
+        reading?.cancel()
+        _importing.value = null
+    }
+
+    /** Creates the Deck in [importing] and opens it over whatever is open, unless [name] is blank. */
+    fun createImported(name: String) {
+        if (name.isBlank()) return
+        // Null on a second tap.
+        val read = _importing.getAndUpdate { null } as? DeckImport.Ready ?: return
+        val deck = SavedDeck(Uuid.random().toString(), name.trim())
+        val leader = listOfNotNull(read.leader).map { SavedDeckCard(deck.id, Section.Leader, it.number, 1) }
+        val main = read.main.map { (number, quantity) -> SavedDeckCard(deck.id, Section.Main, number, quantity) }
+        closeLarge()
+        navigate { it.copy(tab = Tab.Decks, isAdding = false).open(OpenDeck(deck.id)) }
+        scope.launch { database.decks().create(deck, leader + main) }
+    }
+
     /** Does nothing if [name] is blank. */
     fun renameDeck(deck: String, name: String) {
         if (name.isBlank()) return
@@ -535,8 +582,9 @@ class Mazzo(
 
     /** Does what [opening] asks for, whether Mazzo was closed or open. Call it once for each time that something opens Mazzo. */
     fun handle(opening: Opening) {
-        // It would cover what opens now.
+        // They would cover what opens now.
         closeLarge()
+        closeImport()
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()

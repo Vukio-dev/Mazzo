@@ -114,6 +114,13 @@
     <string name="no_decks">Aún no tienes ningún Mazo</string>
     <string name="deck_name">Nombre del Mazo</string>
     <string name="create">Crear</string>
+    <string name="paste_deck">Pegar Mazo</string>
+    <string name="import_deck">Importar Mazo</string>
+    <string name="looking_for_cards">Buscando cartas que Mazzo aún no conoce…</string>
+    <string name="no_deck_here">Aquí no hay ningún Mazo</string>
+    <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces de oplaytcg.com.</string>
+    <string name="unknown_cards">Mazzo no conoce %1$s</string>
+    <string name="one_leader">Un Mazo tiene un solo Leader. Se queda fuera: %1$s</string>
     <string name="rename">Cambiar nombre</string>
     <string name="delete">Borrar</string>
     <string name="delete_deck_title">¿Borrar %1$s?</string>

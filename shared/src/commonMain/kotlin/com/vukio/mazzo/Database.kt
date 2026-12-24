@@ -394,8 +394,9 @@ interface DecksDao {
     fun decks(): Flow<List<SavedDeckWithCards>>
 
     @Transaction
-    suspend fun create(deck: SavedDeck) {
+    suspend fun create(deck: SavedDeck, cards: List<SavedDeckCard> = emptyList()) {
         saveDeck(deck)
+        saveCards(cards)
         markChanged(deck.id)
     }
 

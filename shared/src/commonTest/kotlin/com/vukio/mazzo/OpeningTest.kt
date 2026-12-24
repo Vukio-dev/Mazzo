@@ -77,13 +77,15 @@ class OpeningTest {
     }
 
     @Test
-    fun aShortcutClosesTheLargeCard() = mazzoTest { mazzo ->
+    fun aShortcutClosesWhatWouldCoverIt() = mazzoTest { mazzo ->
         for (opening in listOf(Opening.AddCards, Opening.NewDeck)) {
             mazzo.enlarge(mazzo.search("OP01-016").first().printing)
+            mazzo.importDeck("4xOP01-016")
             runCurrent()
             mazzo.handle(opening)
             runCurrent()
             assertNull(mazzo.large.value)
+            assertNull(mazzo.importing.value)
         }
     }
 
