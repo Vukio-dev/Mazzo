@@ -103,6 +103,8 @@ import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.problems_title
 import com.vukio.mazzo.resources.rename
+import com.vukio.mazzo.resources.request_trade
+import com.vukio.mazzo.resources.request_trade_with_all
 import com.vukio.mazzo.resources.restricted
 import com.vukio.mazzo.resources.rule_changes
 import com.vukio.mazzo.resources.rule_changes_soon
@@ -406,14 +408,20 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
             SectionTitle(friend.name, MaterialTheme.colorScheme.secondary) { Avatar(friend.player) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
-                RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // With a single Card, its own button does the same.
+                    if (toAsk.cards.size > 1) {
+                        RowButton(stringResource(Res.string.request_trade_with_all)) { mazzo.startTrade(toAsk.copies) }
+                    }
+                    RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }
+                }
             }
         }
     }
     fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
         val card = asked.row.card
         MissingCard(asked.row, asked.copies.quantity, mazzo) {
-            RowButton(stringResource(Res.string.got_it)) { mazzo.startTrade(asked.copies) }
+            RowButton(stringResource(Res.string.request_trade)) { mazzo.startTrade(asked.copies) }
             RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
             asked.others.forEach { other ->
                 RowButton(stringResource(Res.string.ask_friend, other.name)) { mazzo.switchFriend(deck, asked, other) }

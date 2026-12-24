@@ -370,8 +370,8 @@ class Mazzo(
     }
 
     /**
-     * What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. It takes the
-     * place of the one being filled in, if any.
+     * What "Request Trade" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. It
+     * takes the place of the one being filled in, if any.
      */
     fun startTrade(asked: AskedCopies) {
         val player = asked.friend.player

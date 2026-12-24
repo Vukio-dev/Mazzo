@@ -180,6 +180,8 @@
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>
+    <string name="request_trade">Pedir Intercambio</string>
+    <string name="request_trade_with_all">Pedir Intercambio con todas</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
     <string name="price_from">desde %1$s</string>

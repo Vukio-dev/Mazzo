@@ -217,6 +217,20 @@ class FriendsInDeckTest {
     }
 
     @Test
+    fun aSingleTradeCanHaveEverythingThatAFriendIsAskedFor() = deckTest("Ana") { eva, (ana) ->
+        give(ana, "OP01-016" to 1, "OP01-016_p1" to 3, "OP01-025" to 2)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 3, "OP01-025" to 1)
+        eva.sync()
+
+        eva.startTrade(decks(eva).single().toAsk.single().copies)
+        runCurrent()
+
+        val received = eva.tradeDraft.value!!.received.map { "${it.printing.id} x${it.quantity}" }
+        assertEquals(listOf("OP01-016 x1", "OP01-016_p1 x2", "OP01-025 x1"), received)
+    }
+
+    @Test
     fun aTradeTakesThePlaceOfTheOneHalfFilledInInAnotherTab() = deckTest("Ana", "Luis") { eva, (ana) ->
         give(ana, "OP01-016" to 1)
         val deck = create(eva, "Zoro")

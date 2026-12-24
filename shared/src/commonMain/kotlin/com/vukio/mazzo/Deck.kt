@@ -34,6 +34,9 @@ data class DeckCard(
 
 /** What a Deck asks a [friend] for. */
 data class FriendToAsk(val friend: Friend, val cards: List<AskedCard>) {
+    /** Those of every Card together, for a single Trade. */
+    val copies get() = AskedCopies(friend, cards.flatMap { it.copies.copies })
+
     /** To send in any chat. */
     val text get() = cards.joinToString("\n") { shoppingLine(it.copies.quantity, it.row.card) }
 }
