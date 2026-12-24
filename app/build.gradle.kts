@@ -20,6 +20,11 @@ android {
         versionName = "1.0.$versionCode"
     }
 
+    // The libraries bring many more, and Android would believe that Mazzo speaks them.
+    androidResources {
+        localeFilters += listOf("en", "es")
+    }
+
     buildTypes {
         release {
             optimization {
