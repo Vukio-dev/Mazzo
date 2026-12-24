@@ -46,12 +46,12 @@ h2{font-size:16px;margin:0;padding:24px 20px 8px}.title{display:flex;align-items
 <div class="switch"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button></div>
 <script>
 const params=new URLSearchParams(location.search)
-const variants={A:'In the menus',B:'Buttons in sight',C:'One button, one sheet',D:'Chosen mix of B and C'}
+const variants={A:'In the menus',B:'Buttons in sight',C:'One button, one sheet',D:'Chosen mix'}
 const about={
 A:['Paste Deck: ⋯ beside the title of Decks','Copy list and Open in oplaytcg.com: in the Deck’s ⋯ menu','Buy on Cardmarket: one more small button, beside Share list'],
 B:['Paste Deck: a button beside New Deck','Copy list and Open in oplaytcg.com: beside See as grid, in Build','Buy on Cardmarket: the big button of the Buy list, in Get'],
 C:['Paste Deck: inside the New Deck dialog','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet','Buy on Cardmarket: a single “Use this list” opens a sheet with it and Share list'],
-D:['Paste Deck: a button beside New Deck (B)','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet (C)','Buy on Cardmarket: the big button of the Buy list, in Get (B)']}
+D:['Paste Deck: a button beside New Deck (B)','Copy list and Open in oplaytcg.com: an export icon beside ⋯ opens a sheet (C)','Buy on Cardmarket: one more small button, beside Share list (A)']}
 const en={decks:'Decks',newDeck:'New Deck',paste:'Paste Deck',name:'Deck name',create:'Create',cancel:'Cancel',close:'Close',build:'Build',get:'Get',buy:'Buy',share:'Share list',copy:'Copy list',open:'Open in oplaytcg.com',cm:'Buy on Cardmarket',use:'Use this list',exp:'Export',
 copyWhy:'For OPTCGSim or anywhere else',openWhy:'Opens the browser with the Deck loaded',cmWhy:'Copies it and explains how to paste it',shareWhy:'To send it to someone',
 format:'Change to Extra',rename:'Rename',del:'Delete',search:'Add by name or number',grid:'See as grid',have:n=>`You have ${n}`,buyN:n=>`Buy ${n}`,missing:n=>`Missing: ${n}`,none:'Nothing missing so far',got:'Got it',instead:'Buy instead',ask:'Ask Marta',updated:'Updated: 22 Dec',total:'About €25.70',prices:'Cardmarket trend, shipping not included',from:p=>`from €${p}`,empty:'This Deck is empty. Search for cards to add them, starting with its Leader.',noLeader:'No Leader',
@@ -105,7 +105,7 @@ A:()=>`<div class="flow">${btn('out','cm',t.cm)}${btn('out','share',t.share)}</d
 B:()=>`<div style="padding:12px 0 4px">${btn('main','cm',t.cm)}</div>${btn('out','share',t.share)}`,
 C:()=>btn('out','sheet:buy',t.use)}
 
-listTop.D=listTop.B;backEnd.D=backEnd.C;deckMenu.D=deckMenu.C;buildButtons.D=buildButtons.C;buyTop.D=buyTop.B
+listTop.D=listTop.B;backEnd.D=backEnd.C;deckMenu.D=deckMenu.C;buildButtons.D=buildButtons.C;buyTop.D=buyTop.A
 
 function list(){return `<div class="scroll">${listTop[s.v]()}${decks.map(d=>`<button class="deck" data-act="deck:${d.id}">${art(d)}<b>${esc(d.name)}</b>${summary(d)}</button>`).join('')}</div>`}
 function cardRow(n,below,end){return `<div class="row"><div class="pic">${img(n)}</div><div class="t"><b>${names[n]}</b><div class="mute">${n}</div>${below}</div>${end}</div>`}
