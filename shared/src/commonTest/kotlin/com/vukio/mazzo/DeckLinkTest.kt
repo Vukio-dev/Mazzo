@@ -160,7 +160,9 @@ class DeckLinkTest {
         database.close()
     }
 
-    private fun content(list: String) = list.trim().lines().sorted()
+    /** The quantities by number, which a list may split in several lines. */
+    private fun content(list: String) = list.trim().lines()
+        .groupBy({ it.substringAfter("x") }, { it.substringBefore("x").toInt() }).mapValues { it.value.sum() }
 
     private fun TestScope.ready(mazzo: Mazzo, text: String): DeckImport.Ready {
         mazzo.importDeck(text)
