@@ -114,6 +114,13 @@
     <string name="no_decks">Aún no tienes ningún Mazo</string>
     <string name="deck_name">Nombre del Mazo</string>
     <string name="create">Crear</string>
+    <string name="paste_deck">Pegar Mazo</string>
+    <string name="import_deck">Importar Mazo</string>
+    <string name="looking_for_cards">Buscando cartas que Mazzo aún no conoce…</string>
+    <string name="no_deck_here">Aquí no hay ningún Mazo</string>
+    <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces de oplaytcg.com.</string>
+    <string name="unknown_cards">Mazzo no conoce %1$s</string>
+    <string name="one_leader">Un Mazo tiene un solo Leader. Se queda fuera: %1$s</string>
     <string name="rename">Cambiar nombre</string>
     <string name="delete">Borrar</string>
     <string name="delete_deck_title">¿Borrar %1$s?</string>
@@ -152,6 +159,19 @@
     <string name="get">Conseguir</string>
     <string name="buy">Comprar</string>
     <string name="share_list">Compartir lista</string>
+    <string name="buy_on_cardmarket">Comprar en Cardmarket</string>
+    <string name="copy_and_open_cardmarket">Copiar lista y abrir Cardmarket</string>
+    <!-- Por comprobar en la web en español: “Añadir una carta querida” sale en su ayuda, pero “Añadir lista de mazo”
+         y “Wants - Cartas” son suposiciones. -->
+    <string name="cardmarket_step_create">Crea una lista y ábrela.</string>
+    <string name="cardmarket_step_deck_list">Toca la flechita junto a “Añadir una carta querida” y luego “Añadir lista de mazo”.</string>
+    <string name="cardmarket_step_paste">Pega y confirma.</string>
+    <string name="cardmarket_step_compare">Tu lista debería mostrar %1$d Wants - %2$d Cartas. Si muestra menos, compárala con la de Mazzo y añade a mano lo que falte.</string>
+    <string name="cardmarket_step_language">Opcional: los precios de Mazzo son de cartas en inglés. Para ver solo esas, marca la casilla de encima de la lista, toca el lápiz y elige el idioma.</string>
+    <string name="export">Exportar</string>
+    <string name="copy_list">Copiar lista</string>
+    <string name="copy_list_explained">Para OPTCGSim o cualquier otro sitio</string>
+    <string name="list_copied">Lista copiada. Si faltan cartas en OPTCGSim, puede que aún no tenga alguna</string>
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>
@@ -167,8 +187,8 @@
     <string name="about_prices">Tendencia de Cardmarket, sin contar el envío</string>
     <string name="your_code">Tu código</string>
     <string name="share_code">Compartir</string>
-    <!-- El código va al final, porque el servidor lee el final de lo que se pega. -->
-    <string name="share_code_text">Añádeme como Amigo en Mazzo. Mi código: %1$s</string>
+    <!-- El enlace va al final, porque en versiones anteriores de Mazzo el servidor lee el final de lo que se pega. -->
+    <string name="share_link_text">Añádeme como Amigo en Mazzo: %1$s</string>
     <string name="new_code">Obtener otro código</string>
     <string name="new_code_title">¿Obtener otro código?</string>
     <string name="new_code_explained">El anterior deja de funcionar. Tus Amigos y solicitudes se mantienen.</string>
@@ -177,9 +197,16 @@
     <string name="friend_code">Código de otro jugador</string>
     <string name="find_player">Buscar jugador</string>
     <string name="nobody_with_code">Ningún otro jugador tiene este código. Puede que lo haya cambiado.</string>
+    <string name="link_needs_sign_in">Una solicitud espera a que inicies sesión.</string>
+    <string name="link_needs_name">Una solicitud espera a que elijas un nombre.</string>
+    <string name="own_code">Este es tu propio código. Envíaselo a otro jugador.</string>
+    <string name="own_link">Este es tu propio enlace. Envíaselo a otro jugador.</string>
+    <string name="already_friends">%1$s ya es tu Amigo</string>
+    <string name="already_asked">Ya enviaste una solicitud a %1$s. Tiene que aceptarla.</string>
     <string name="ask_title">¿Enviar una solicitud a %1$s?</string>
     <string name="ask_explained">Como Amigos, cada uno verá la Colección completa del otro. Los dos podréis registrar Intercambios, que solo cambian ambas cuando el otro los acepta.</string>
     <string name="send_request">Enviar solicitud</string>
+    <string name="request_sent">Solicitud enviada. %1$s tiene que aceptarla.</string>
     <string name="requests_received">Solicitudes</string>
     <string name="requests_sent">Solicitudes enviadas</string>
     <string name="wants_to_be_friend">Quiere ser tu Amigo</string>

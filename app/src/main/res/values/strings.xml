@@ -1,3 +1,5 @@
 <resources>
-    <string name="app_name">Mazzo</string>
+    <string name="app_name" translatable="false">Mazzo</string>
+    <string name="add_cards">Add cards</string>
+    <string name="new_deck">New Deck</string>
 </resources>

@@ -12,10 +12,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,19 +69,24 @@ class Mazzo(
     // The answers to requests arrive with a sync, so that the player notices them from any screen.
     private val sync = Sync(database, scope, server, connection, clock, onSynced = { scope.launch { refreshFriends() } })
 
+    /** Two for a moment when a shortcut starts the activity again, because Android stops the old one after starting the new one. */
+    private var activitiesInFront = 0
+
     /**
      * The app came to the front. Applies the Deck rules of the day, syncs, downloads missing pictures on Wi-Fi, and looks
      * for a newer Catalogue at most once a day.
      */
     fun opened() {
         now.value = clock.now()
+        activitiesInFront++
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
     }
 
     /** The app is no longer in front. */
     fun closed() {
-        sync.isInFront.value = false
+        activitiesInFront--
+        sync.isInFront.value = activitiesInFront > 0
     }
 
     init {
@@ -172,10 +179,13 @@ class Mazzo(
     /** What the player looks for in the Friend's Collection that is open. */
     val friendBrowsing: StateFlow<Browsing> = _friendBrowsing.asStateFlow()
 
-    /** Opens the Collection of [friend], with nothing filtered. */
+    /** Opens the Collection of [friend], with nothing filtered, over whatever is open. */
     fun openFriend(friend: Friend) {
         _friendBrowsing.value = Browsing()
-        open(OpenFriend(friend.player))
+        closeLarge()
+        closeImport()
+        val screen = OpenFriend(friend.player)
+        navigate { now -> now.copy(isAdding = false, isNamingDeck = false).let { if (it.screen == screen) it else it.open(screen) } }
     }
 
     fun browseFriend(browsing: Browsing) {
@@ -230,11 +240,31 @@ class Mazzo(
     suspend fun refreshFriends(): Boolean = updateFriends { friends(it) }
 
     /** Whose [code] it is, which the player may have written loosely. */
-    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(code)
+    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(codeIn(code)).also { found ->
+        // They accepted since the last time that the phone asked, so their Collection is not on it yet.
+        if (found is CodeOwner.AlreadyFriend && friendList.value.none { it.player == found.player.player }) scope.launch { refreshFriends() }
+    }
+
+    // Forgotten when the app closes.
+    private val openedLink = MutableStateFlow<Opening.FriendLink?>(null)
+
+    /** The Friend link that the player opened, until [closeFriendLink], or null. */
+    val friendLink: StateFlow<FriendLink?> =
+        combine(openedLink, database.sync().account(), sync.account, sync.state) { link, saved, account, state ->
+            // While the app opens, the account may not have been read yet.
+            if (link?.code == null || saved?.player != account?.player) return@combine null
+            // Refused is a sign-in that is not over.
+            FriendLink(link.code, isWaiting = account?.name == null || state == SyncState.Expired || state == SyncState.Refused, link)
+        }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The player has answered what the link asks, or does not want to. */
+    fun closeFriendLink() {
+        openedLink.value = null
+    }
 
     /** Asks the player with that [code]. They become Friends at once if the other one had asked too. */
     suspend fun requestFriend(code: String): RequestResult =
-        scope.async { friendships.request { requestFriend(it, code) } }.await()
+        scope.async { friendships.request { requestFriend(it, codeIn(code)) } }.await()
 
     suspend fun acceptRequest(from: OtherPlayer): Boolean = updateFriends { acceptRequest(it, from.player) }
 
@@ -293,13 +323,16 @@ class Mazzo(
         startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })))
     }
 
-    /** What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. */
+    /**
+     * What "Got it" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. It takes the
+     * place of the one being filled in, if any.
+     */
     fun startTrade(asked: AskedCopies) {
         val player = asked.friend.player
         entries.value = asked.copies.fold(TradeEntries(player)) { all, (printing, quantity) ->
             all.change(isGiven = false, printing, quantity)
         }
-        open(OpenTrade(player))
+        navigate { it.startTrade(OpenTrade(player)) }
     }
 
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
@@ -386,12 +419,63 @@ class Mazzo(
             catalogue.searchForDeck(query, withIllegal, deck, decks, holdings, now)
         }.flowOn(Dispatchers.Default)
 
+    /** Goes to Decks and asks for the name of a new one, which [createDeck] creates. */
+    fun nameNewDeck() = navigate { it.nameDeck() }
+
+    /** The player has given the name of the new Deck, or does not want it. */
+    fun stopNamingDeck() = navigate { it.copy(isNamingDeck = false) }
+
     /** Creates an empty Deck and opens it, unless [name] is blank. */
     fun createDeck(name: String) {
         if (name.isBlank()) return
         val deck = SavedDeck(Uuid.random().toString(), name.trim())
         open(OpenDeck(deck.id))
         scope.launch { database.decks().create(deck) }
+    }
+
+    private val _importing = MutableStateFlow<DeckImport?>(null)
+
+    /** The Deck that the player is about to create from a text, or null. */
+    val importing: StateFlow<DeckImport?> = _importing.asStateFlow()
+
+    private var reading: Job? = null
+
+    /** Looks for a Deck in a [text] from another app, which takes the place of the one before in [importing]. */
+    fun importDeck(text: String) {
+        closeImport()
+        reading = scope.launch {
+            val quantities = readDeckList(text)
+            if (quantities.isEmpty()) {
+                _importing.value = DeckImport.NoDeck
+                return@launch
+            }
+            if (!latestCatalogue.newest().hasCards(quantities.keys)) {
+                _importing.value = DeckImport.LookingForCards
+                latestCatalogue.check(isOpening = false, cards = quantities.keys)
+            }
+            val read = latestCatalogue.newest().import(quantities)
+            // The player may have closed it meanwhile.
+            ensureActive()
+            _importing.value = read
+        }
+    }
+
+    fun closeImport() {
+        reading?.cancel()
+        _importing.value = null
+    }
+
+    /** Creates the Deck in [importing] and opens it over whatever is open, unless [name] is blank. */
+    fun createImported(name: String) {
+        if (name.isBlank()) return
+        // Null on a second tap.
+        val read = _importing.getAndUpdate { null } as? DeckImport.Ready ?: return
+        val deck = SavedDeck(Uuid.random().toString(), name.trim())
+        val leader = listOfNotNull(read.leader).map { SavedDeckCard(deck.id, Section.Leader, it.number, 1) }
+        val main = read.main.map { (number, quantity) -> SavedDeckCard(deck.id, Section.Main, number, quantity) }
+        closeLarge()
+        navigate { it.copy(tab = Tab.Decks, isAdding = false).open(OpenDeck(deck.id)) }
+        scope.launch { database.decks().create(deck, leader + main) }
     }
 
     /** Does nothing if [name] is blank. */
@@ -504,6 +588,14 @@ class Mazzo(
     init {
         // A sync or a sign-out can take away a Deck or a Friend that is open.
         closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
+        scope.launch {
+            friendLink.collect { link ->
+                if (link?.isWaiting != true) return@collect
+                closeLarge()
+                closeImport()
+                navigate { it.openSignIn() }
+            }
+        }
         closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
     }
 
@@ -514,6 +606,25 @@ class Mazzo(
                 val now = all.toSet()
                 (before - now).forEach { gone -> _navigation.update { it.close(gone) } }
                 before = now
+            }
+        }
+    }
+
+    /** Does what [opening] asks for, whether Mazzo was closed or open. Call it once for each time that something opens Mazzo. */
+    fun handle(opening: Opening) {
+        // They would cover what opens now, but the question of a link goes over them.
+        if (opening !is Opening.FriendLink) {
+            closeLarge()
+            closeImport()
+            if (friendLink.value?.isWaiting == false) closeFriendLink()
+        }
+        when (opening) {
+            Opening.AddCards -> startAdding()
+            Opening.NewDeck -> nameNewDeck()
+            is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
+            is Opening.SharedDeck -> {
+                stopNamingDeck()
+                importDeck(opening.text)
             }
         }
     }

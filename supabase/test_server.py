@@ -378,9 +378,11 @@ class FriendsTest(unittest.TestCase):
         plain = code.replace("-", "")
         misread = "MZ" + plain[2:].replace("0", "o").replace("1", "l")
 
-        for typed in (code, f" {code.lower()} ", plain, plain[2:], misread, f"My code: {code}"):
+        for typed in (code, f" {code.lower()} ", plain, plain[2:], misread, f"My code: {code}", f"Add me: https://mazzo.vukio.dev/add/{code}"):
             with self.subTest(typed=typed):
                 self.assertEqual((200, "Ana"), self.luis.call("find_player", typed_code=typed))
+                self.assertEqual((200, {"type": "none", "name": "Ana"}), self.luis.call("find_code_owner", typed_code=typed))
+                self.assertEqual((200, {"type": "self"}), self.ana.call("find_code_owner", typed_code=typed))
         # Looking is not asking.
         self.assert_seen(seen(), seen())
 
@@ -390,6 +392,28 @@ class FriendsTest(unittest.TestCase):
             for function in ("find_player", "request_friend"):
                 with self.subTest(typed=typed, function=function):
                     self.assertEqual((200, None), self.luis.call(function, typed_code=typed))
+            if typed != self.luis.code():
+                with self.subTest(typed=typed, function="find_code_owner"):
+                    self.assertEqual((200, None), self.luis.call("find_code_owner", typed_code=typed))
+
+    def test_a_code_says_how_its_owner_is_related_and_gives_the_id_only_with_a_request(self):
+        eva = named_player("Eva")
+
+        def assert_owners(of_luis, of_ana):
+            """What Ana gets with the code of Luis, and Luis with hers."""
+            for caller, owner, name, type in ((self.ana, self.luis, "Luis", of_luis), (self.luis, self.ana, "Ana", of_ana)):
+                rest = {"name": name} if type == "none" else {"player": {"player": owner.id, "name": name}}
+                self.assertEqual((200, {"type": type, **rest}), caller.call("find_code_owner", typed_code=owner.code()))
+                # Whatever there is between them, nobody else learns it.
+                self.assertEqual((200, {"type": "none", "name": name}), eva.call("find_code_owner", typed_code=owner.code()))
+
+        assert_owners("none", "none")
+        self.request(self.ana, self.luis)
+        assert_owners("sent", "received")
+        self.luis.call("accept_request", sender=self.ana.id)
+        assert_owners("friend", "friend")
+        self.luis.call("end_friendship", friend=self.ana.id)
+        assert_owners("none", "none")
 
     def test_an_accepted_request_makes_them_friends(self):
         self.request(self.ana, self.luis)
@@ -458,6 +482,7 @@ class FriendsTest(unittest.TestCase):
         self.assertEqual((200, self.ana.code()), (status, answer["code"]))
         self.assertNotEqual(old, answer["code"])
         self.assertEqual((200, None), eva.call("find_player", typed_code=old))
+        self.assertEqual((200, None), eva.call("find_code_owner", typed_code=old))
         self.assertEqual((200, None), eva.call("request_friend", typed_code=old))
         self.assertEqual((200, "Ana"), eva.call("find_player", typed_code=answer["code"]))
         self.assert_seen(seen(friends=["Luis"], received=["Eva"]), seen(friends=["Ana"]))
@@ -1348,6 +1373,7 @@ class AccessTest(unittest.TestCase):
             "get_friends": {},
             "get_friend_collections": {"versions": {}},
             "find_player": {"typed_code": self.ana.code()},
+            "find_code_owner": {"typed_code": self.ana.code()},
             "request_friend": {"typed_code": self.ana.code()},
             "accept_request": {"sender": self.ana.id},
             "decline_request": {"sender": self.ana.id},

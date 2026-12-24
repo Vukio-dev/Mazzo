@@ -158,6 +158,23 @@ class Catalogue(
 
     private val cardsByNumber by lazy { cards.associateBy { it.number } }
 
+    /** Whether every one of these [numbers] is here. */
+    fun hasCards(numbers: Set<String>) = cardsByNumber.keys.containsAll(numbers)
+
+    /** What a new Deck gets from a list with these [quantities], by number. */
+    internal fun import(quantities: Map<String, Int>): DeckImport.Ready {
+        val (known, unknown) = quantities.entries.partition { it.key in cardsByNumber }
+        val (leaders, main) = known.partition { cardsByNumber.getValue(it.key).section == Section.Leader }
+        val leader = leaders.firstOrNull()?.let { cardsByNumber.getValue(it.key) }
+        return DeckImport.Ready(
+            leader,
+            leader?.let(::picture),
+            main.associate { it.key to it.value },
+            unknown.associate { it.key to it.value },
+            leaders.drop(1).map { cardsByNumber.getValue(it.key) },
+        )
+    }
+
     private val cardPrintings by lazy {
         printings.map { CardPrinting(cardsByNumber.getValue(it.cardNumber), it) }
     }

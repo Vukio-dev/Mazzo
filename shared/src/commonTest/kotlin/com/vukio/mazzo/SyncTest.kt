@@ -165,6 +165,23 @@ class SyncTest {
     }
 
     @Test
+    fun itStillSyncsWhenAShortcutOpensTheAppAgainBeforeItCloses() = syncTest {
+        val connection = MutableStateFlow(Connection.WiFi)
+        val phone = phone(connection)
+        signIn(phone)
+        phone.mazzo.opened()
+        phone.mazzo.opened()
+        phone.mazzo.closed()
+        connection.value = Connection.None
+        runCurrent()
+
+        val before = server.syncs
+        connection.value = Connection.WiFi
+        runCurrent()
+        assertEquals(1, server.syncs - before)
+    }
+
+    @Test
     fun aPhoneOpenedWithoutAConnectionSyncsWhenItReturns() = syncTest {
         val connection = MutableStateFlow(Connection.None)
         val phone = phone(connection)

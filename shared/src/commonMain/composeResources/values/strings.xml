@@ -114,6 +114,13 @@
     <string name="no_decks">You have no Decks yet</string>
     <string name="deck_name">Deck name</string>
     <string name="create">Create</string>
+    <string name="paste_deck">Paste Deck</string>
+    <string name="import_deck">Import Deck</string>
+    <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
+    <string name="no_deck_here">There is no Deck here</string>
+    <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links from oplaytcg.com.</string>
+    <string name="unknown_cards">Mazzo does not know %1$s</string>
+    <string name="one_leader">A Deck has one Leader. Left out: %1$s</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="delete_deck_title">Delete %1$s?</string>
@@ -152,6 +159,18 @@
     <string name="get">Get</string>
     <string name="buy">Buy</string>
     <string name="share_list">Share list</string>
+    <string name="buy_on_cardmarket">Buy on Cardmarket</string>
+    <string name="copy_and_open_cardmarket">Copy list and open Cardmarket</string>
+    <!-- The steps quote the labels of Cardmarket in English. -->
+    <string name="cardmarket_step_create">Create a list and open it.</string>
+    <string name="cardmarket_step_deck_list">Tap the small arrow beside “Add a wanted card”, then “Add deck list”.</string>
+    <string name="cardmarket_step_paste">Paste and confirm.</string>
+    <string name="cardmarket_step_compare">Your list should show %1$d Wants - %2$d Cards. If it shows fewer, compare it with Mazzo's and add what is missing by hand.</string>
+    <string name="cardmarket_step_language">Optional: Mazzo's prices are for English cards. To see only those, tick the box above the list, tap the pencil and choose the language.</string>
+    <string name="export">Export</string>
+    <string name="copy_list">Copy list</string>
+    <string name="copy_list_explained">For OPTCGSim or anywhere else</string>
+    <string name="list_copied">List copied. If cards are missing in OPTCGSim, it may not have one of them yet</string>
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
@@ -167,8 +186,8 @@
     <string name="about_prices">Cardmarket trend, shipping not included</string>
     <string name="your_code">Your code</string>
     <string name="share_code">Share</string>
-    <!-- The code goes last, because the server reads the end of what is pasted. -->
-    <string name="share_code_text">Add me as a Friend in Mazzo. My code: %1$s</string>
+    <!-- The link goes last, because older versions of Mazzo let the server read the end of what is pasted. -->
+    <string name="share_link_text">Add me as a Friend in Mazzo: %1$s</string>
     <string name="new_code">Get a new code</string>
     <string name="new_code_title">Get a new code?</string>
     <string name="new_code_explained">The old one stops working. Your Friends and requests stay.</string>
@@ -177,9 +196,16 @@
     <string name="friend_code">Another player's code</string>
     <string name="find_player">Find player</string>
     <string name="nobody_with_code">No other player has this code. They may have changed it.</string>
+    <string name="link_needs_sign_in">A request waits for you to sign in.</string>
+    <string name="link_needs_name">A request waits for you to choose a name.</string>
+    <string name="own_code">This is your own code. Send it to another player.</string>
+    <string name="own_link">This is your own link. Send it to another player.</string>
+    <string name="already_friends">%1$s is already your Friend</string>
+    <string name="already_asked">You already sent %1$s a request. They have to accept it.</string>
     <string name="ask_title">Send a request to %1$s?</string>
     <string name="ask_explained">As Friends, you will see each other's whole Collection. Each of you can record Trades, which change both only once the other one accepts them.</string>
     <string name="send_request">Send request</string>
+    <string name="request_sent">Request sent. %1$s has to accept it.</string>
     <string name="requests_received">Requests</string>
     <string name="requests_sent">Requests sent</string>
     <string name="wants_to_be_friend">Wants to be your Friend</string>
@@ -260,6 +286,6 @@
     <string name="new_requests">New requests</string>
     <string name="accepted_requests">Requests accepted</string>
     <string name="new_trades">Trade updates from Friends</string>
-    <!-- The language of this file, for the dates. -->
+    <!-- The language of this file, for the dates and Cardmarket. -->
     <string name="language">en</string>
 </resources>

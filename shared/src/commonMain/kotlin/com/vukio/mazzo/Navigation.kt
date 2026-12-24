@@ -11,6 +11,8 @@ data class Navigation(
     val tab: Tab = Tab.Collection,
     /** The add screen covers everything, bar included. */
     val isAdding: Boolean = false,
+    /** Whether the name of a new Deck is being asked, over the screen. The add screen hides it. */
+    val isNamingDeck: Boolean = false,
     /** Which of its two parts Friends shows. */
     val isShowingTrades: Boolean = false,
     private val opened: Map<Tab, List<Screen>> = emptyMap(),
@@ -19,23 +21,47 @@ data class Navigation(
 
     /** While adding cards or recording a Trade there is only the way back. */
     val hasBar: Boolean get() = !isAdding && screen !is OpenTrade
-    val canGoBack: Boolean get() = isAdding || screen != tab
+    val canGoBack: Boolean get() = isAdding || opened[tab].orEmpty().isNotEmpty()
 
     /** Whether [screen] is showing or is behind another one, in any tab. */
     fun isOpen(screen: Screen) = opened.values.any { screen in it }
 
     internal fun select(tapped: Tab) =
-        if (tapped == tab) copy(opened = opened - tab) else copy(tab = tapped)
+        if (tapped == tab) copy(opened = opened + (tab to opened[tab].orEmpty().dropLastWhile { it != tab })) else copy(tab = tapped)
 
     /** Unlike [select], it never goes to another screen that was open there. */
     internal fun openFriends(isShowingTrades: Boolean) =
         copy(tab = Tab.Friends, isShowingTrades = isShowingTrades, opened = opened - Tab.Friends)
 
+    /** Goes to the first screen of Friends, where the player can sign in. A Trade being filled in there stays behind it. */
+    internal fun openSignIn(): Navigation {
+        val behind = opened[Tab.Friends].orEmpty().dropLastWhile { it !is OpenTrade }
+        return copy(
+            tab = Tab.Friends,
+            isAdding = false,
+            isNamingDeck = false,
+            isShowingTrades = false,
+            opened = opened + (Tab.Friends to if (behind.isEmpty()) behind else behind + Tab.Friends),
+        )
+    }
+
+    /** Goes to the list of Decks, unless a Trade is being filled in there, and asks for the name of a new one. */
+    internal fun nameDeck() = copy(
+        tab = Tab.Decks,
+        isAdding = false,
+        isNamingDeck = true,
+        opened = if (opened[Tab.Decks].orEmpty().any { it is OpenTrade }) opened else opened - Tab.Decks,
+    )
+
     internal fun open(screen: Screen) =
         copy(opened = opened + (tab to opened[tab].orEmpty() + screen))
 
+    /** Opens [trade] and closes any other in every tab, with the first screen of Friends that [openSignIn] put over it. */
+    internal fun startTrade(trade: OpenTrade) =
+        copy(opened = opened.mapValues { (_, screens) -> screens.filter { it !is OpenTrade && it !is Tab } }).open(trade)
+
     /** Takes [screen] away from every tab. */
-    internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens - screen })
+    internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens.filter { it != screen } })
 
     internal fun back() =
         if (isAdding) copy(isAdding = false)

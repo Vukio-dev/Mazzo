@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** What the server says: the personal [code] of the player, their [friends], and the requests [received] and [sent] that have no answer yet. */
@@ -22,14 +23,46 @@ data class OtherPlayer(val player: String, val name: String)
 /** The Collection of the Friend with that [player]. */
 data class OpenFriend(val player: String) : Screen
 
+/**
+ * The [code] of a Friend link, which [isWaiting] until the player has signed in and has a name. The [opening] is only there
+ * so that the same link opened twice is two, and the second one asks again.
+ */
+data class FriendLink(val code: String, val isWaiting: Boolean, private val opening: Opening.FriendLink)
+
 /** Whose a code is. */
 sealed interface FoundPlayer {
-    data class Named(val name: String) : FoundPlayer
-
-    /** No other player has it. */
+    /** No player has it. */
     data object Nobody : FoundPlayer
 
     data object Unreachable : FoundPlayer
+}
+
+/** Who has a code and how they are related to the player, as the server says it. */
+@Serializable
+sealed interface CodeOwner : FoundPlayer {
+    /** It is the player's own code. */
+    @Serializable
+    @SerialName("self")
+    data object Self : CodeOwner
+
+    @Serializable
+    @SerialName("friend")
+    data class AlreadyFriend(val player: OtherPlayer) : CodeOwner
+
+    /** The player already sent them a request. */
+    @Serializable
+    @SerialName("sent")
+    data class Asked(val player: OtherPlayer) : CodeOwner
+
+    /** They already sent the player a request. */
+    @Serializable
+    @SerialName("received")
+    data class HasAsked(val player: OtherPlayer) : CodeOwner
+
+    /** There is nothing between them yet. */
+    @Serializable
+    @SerialName("none")
+    data class Stranger(val name: String) : CodeOwner
 }
 
 enum class RequestResult { Done, Nobody, Failed }
@@ -89,7 +122,7 @@ internal class Friendships(
     }
 
     suspend fun find(code: String): FoundPlayer = ask(ifFailed = FoundPlayer.Unreachable) { player ->
-        findPlayer(player, code)?.let { FoundPlayer.Named(it) } ?: FoundPlayer.Nobody
+        findPlayer(player, code) ?: FoundPlayer.Nobody
     }
 
     private suspend fun <T> ask(ifFailed: T, action: suspend Server.(player: String) -> T): T {

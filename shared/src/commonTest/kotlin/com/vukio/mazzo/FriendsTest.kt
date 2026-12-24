@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 
 /** Codes and requests between the phones of several players, at the app seam, with a simulated server. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -19,7 +20,7 @@ class FriendsTest {
     @Test
     fun aCodeShowsTheNameBeforeAskingAndAcceptingMakesThemFriends() = friendsTest { ana, luis ->
         val code = luis.friends.value!!.code
-        assertEquals(FoundPlayer.Named("Luis"), ana.findPlayer(code))
+        assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(code))
         assertEquals("", seen(luis))
 
         assertEquals(RequestResult.Done, ana.requestFriend(code))
@@ -29,6 +30,62 @@ class FriendsTest {
         assertTrue(luis.acceptRequest(luis.friends.value!!.received.single()))
         assertEquals("friend Ana", seen(luis))
         assertEquals("friend Luis", seen(ana))
+    }
+
+    @Test
+    fun aCodeSaysHowItsOwnerIsRelated() = friendsTest { ana, luis ->
+        val (codeOfAna, codeOfLuis) = listOf(ana, luis).map { it.friends.value!!.code }
+        assertEquals(CodeOwner.Self, ana.findPlayer(codeOfAna))
+        assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(codeOfLuis))
+
+        ana.requestFriend(codeOfLuis)
+        assertEquals(CodeOwner.Asked(OtherPlayer("luis", "Luis")), ana.findPlayer(codeOfLuis))
+        val asked = luis.findPlayer(codeOfAna)
+        assertEquals(CodeOwner.HasAsked(OtherPlayer("ana", "Ana")), asked)
+
+        // The answer is enough to accept.
+        assertTrue(luis.acceptRequest((asked as CodeOwner.HasAsked).player))
+        assertEquals(CodeOwner.AlreadyFriend(OtherPlayer("ana", "Ana")), luis.findPlayer(codeOfAna))
+    }
+
+    @Test
+    fun pastingTheLinkOrTheWholeMessageIsLikeTypingTheCode() = friendsTest { ana, luis ->
+        val link = "https://mazzo.vukio.dev/add/${luis.friends.value!!.code}"
+        for (pasted in listOf(
+            link, "Add me as a Friend in Mazzo: $link", "Añádeme como Amigo en Mazzo: $link\n",
+            "$link?fbclid=IwAR0x", "$link#top", "Add me as a Friend in Mazzo: $link?fbclid=IwAR0x See you on Friday!", "($link), please",
+        )) {
+            assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(pasted), pasted)
+        }
+        assertEquals(RequestResult.Done, ana.requestFriend("$link?fbclid=IwAR0x"))
+        assertEquals("sent Luis", seen(ana))
+    }
+
+    @Test
+    fun theCodeOfSomeoneWhoJustAcceptedBringsTheirCollection() = friendsTest { ana, luis ->
+        val code = luis.friends.value!!.code
+        ana.requestFriend(code)
+        luis.requestFriend(ana.friends.value!!.code)
+        runCurrent()
+        assertEquals(emptyList(), ana.friendList.value)
+
+        assertEquals(CodeOwner.AlreadyFriend(OtherPlayer("luis", "Luis")), ana.findPlayer(code))
+
+        runCurrent()
+        assertEquals(listOf("Luis"), ana.friendList.value.map { it.name })
+    }
+
+    @Test
+    fun theServerSaysWhoHasACodeInTheseForms() {
+        val player = """"player":{"player":"id","name":"Luis"}"""
+        val luis = OtherPlayer("id", "Luis")
+        for ((answer, owner) in mapOf(
+            """{"type":"self"}""" to CodeOwner.Self,
+            """{"type":"friend",$player}""" to CodeOwner.AlreadyFriend(luis),
+            """{"type":"sent",$player}""" to CodeOwner.Asked(luis),
+            """{"type":"received",$player}""" to CodeOwner.HasAsked(luis),
+            """{"type":"none","name":"Luis"}""" to CodeOwner.Stranger("Luis"),
+        )) assertEquals(owner, Json.decodeFromString<CodeOwner>(answer))
     }
 
     @Test

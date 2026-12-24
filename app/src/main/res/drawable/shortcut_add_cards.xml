@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon Plus of MazzoIcons on the colour of the launcher icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground>
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group
+                android:scaleX="1.75"
+                android:scaleY="1.75"
+                android:translateX="33"
+                android:translateY="33">
+                <path
+                    android:pathData="M12 5v14M5 12h14"
+                    android:strokeWidth="1.8"
+                    android:strokeColor="#33111C"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round" />
+            </group>
+        </vector>
+    </foreground>
+</adaptive-icon>
