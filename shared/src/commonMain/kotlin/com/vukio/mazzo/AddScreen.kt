@@ -5,11 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -145,62 +147,73 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
         onBackCompleted = ::stopTyping,
     )
 
-    Column(Modifier.fillMaxSize().padding(padding)) {
-        CloseRow(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card), mazzo::goBack)
-        if (wrong != null) SecondaryText(stringResource(Res.string.instead_of, wrong.card.name, wrong.card.number))
+    val camera = @Composable { modifier: Modifier ->
         if (scanner != null && !isTyping) {
             // Behind a version picker or a large card nothing counts.
             val onText = { text: String, time: Long ->
                 if (choosing == null && mazzo.large.value == null) mazzo.read(text, time)
             }
-            ScannerView(scanner, mazzo, onText, Modifier.weight(1f))
+            ScannerView(scanner, mazzo, onText, modifier)
         }
-        SearchField(
-            query,
-            onQuery = { query = it },
-            Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
-        )
-        if (canStopTyping) {
-            TextButton(
-                ::stopTyping,
-                Modifier.padding(horizontal = 8.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Text(stringResource(if (scanner == null) Res.string.cancel else Res.string.back_to_camera))
-            }
-        }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), listState) {
-            if (query.isNotBlank()) {
-                if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
-                items(results.orEmpty(), key = { it.printing.key }) { printing ->
-                    PrintingRow(
-                        printing,
-                        inTray = tray.find { it.printing == printing.printing }?.quantity ?: 0,
-                        mazzo,
-                        onClickLabel = stringResource(if (wrong == null) Res.string.put_in_tray else Res.string.use_this_card),
-                        onClick = {
-                            if (wrong == null) {
-                                mazzo.putInTray(printing)
-                            } else {
-                                mazzo.replace(wrong, printing)
-                                stopTyping()
-                            }
-                        },
-                    )
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+        // Beside the rest, because above it there would be no height left for either.
+        val isWide = maxWidth > maxHeight
+        Row {
+            if (isWide) camera(Modifier.weight(1f).fillMaxHeight())
+            // Always here, so that the search keeps the keyboard when the camera goes.
+            Column(Modifier.weight(1f)) {
+                CloseRow(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card), mazzo::goBack)
+                if (wrong != null) SecondaryText(stringResource(Res.string.instead_of, wrong.card.name, wrong.card.number))
+                if (!isWide) camera(Modifier.weight(1f))
+                SearchField(
+                    query,
+                    onQuery = { query = it },
+                    Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
+                )
+                if (canStopTyping) {
+                    TextButton(
+                        ::stopTyping,
+                        Modifier.padding(horizontal = 8.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                    ) {
+                        Text(stringResource(if (scanner == null) Res.string.cancel else Res.string.back_to_camera))
+                    }
                 }
-            } else if (tray.isNotEmpty() && wrong == null) {
-                item { SectionTitle(stringResource(Res.string.tray)) }
-                items(tray, key = { it.key.toString() }) { row ->
-                    MovingRow {
-                        WaitingRow(
-                            row,
-                            mazzo,
-                            onChoose = { choosing = row.key },
-                            onWrong = {
-                                replacing = row.key
-                                searchFocus.requestFocus()
-                            },
-                        )
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), listState) {
+                    if (query.isNotBlank()) {
+                        if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
+                        items(results.orEmpty(), key = { it.printing.key }) { printing ->
+                            PrintingRow(
+                                printing,
+                                inTray = tray.find { it.printing == printing.printing }?.quantity ?: 0,
+                                mazzo,
+                                onClickLabel = stringResource(if (wrong == null) Res.string.put_in_tray else Res.string.use_this_card),
+                                onClick = {
+                                    if (wrong == null) {
+                                        mazzo.putInTray(printing)
+                                    } else {
+                                        mazzo.replace(wrong, printing)
+                                        stopTyping()
+                                    }
+                                },
+                            )
+                        }
+                    } else if (tray.isNotEmpty() && wrong == null) {
+                        item { SectionTitle(stringResource(Res.string.tray)) }
+                        items(tray, key = { it.key.toString() }) { row ->
+                            MovingRow {
+                                WaitingRow(
+                                    row,
+                                    mazzo,
+                                    onChoose = { choosing = row.key },
+                                    onWrong = {
+                                        replacing = row.key
+                                        searchFocus.requestFocus()
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
