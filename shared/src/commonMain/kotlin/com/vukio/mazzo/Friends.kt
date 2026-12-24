@@ -23,7 +23,10 @@ data class OtherPlayer(val player: String, val name: String)
 /** The Collection of the Friend with that [player]. */
 data class OpenFriend(val player: String) : Screen
 
-/** The [code] of the Friend link in [opening], which [isWaiting] until the player has signed in and has a name. */
+/**
+ * The [code] of a Friend link, which [isWaiting] until the player has signed in and has a name. The [opening] is only there
+ * so that the same link opened twice is two, and the second one asks again.
+ */
 data class FriendLink(val code: String, val isWaiting: Boolean, private val opening: Opening.FriendLink)
 
 /** Whose a code is. */
