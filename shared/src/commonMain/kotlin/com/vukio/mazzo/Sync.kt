@@ -151,6 +151,9 @@ enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
 /** How the last sync went. [Refused] is when both this phone and the account had data, so the player has to choose. */
 enum class SyncState { Synced, Unreachable, Expired, Refused }
 
+/** Whether nothing syncs until the player signs in again, or chooses what to keep to finish signing in. */
+internal val SyncState?.needsPlayer get() = this == SyncState.Expired || this == SyncState.Refused
+
 /** What there is in each place when the player has to choose what to keep. */
 data class JoinChoice(val phone: Amounts, val account: Amounts)
 

@@ -62,7 +62,7 @@ class NotificationsTest {
 
         // The player answers Android's dialog.
         ana.areAllowed = true
-        ana.mazzo.askForPhone()
+        ana.mazzo.registerOrRemovePhone()
         runCurrent()
         assertEquals(mapOf("ana's phone" to "ana"), registered())
     }

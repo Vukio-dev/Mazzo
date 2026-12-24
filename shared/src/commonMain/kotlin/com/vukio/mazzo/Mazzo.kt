@@ -83,7 +83,7 @@ class Mazzo(
         activitiesInFront++
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
-        askForPhone()
+        registerOrRemovePhone()
     }
 
     /** The app is no longer in front. */
@@ -130,7 +130,7 @@ class Mazzo(
             return SignInResult.Failed
         }
         // Outside the caller's scope, so that rotating the phone does not leave it half done.
-        return scope.async { sync.signIn(token).also { if (it == SignInResult.Done) askForPhone() } }.await()
+        return scope.async { sync.signIn(token).also { if (it == SignInResult.Done) registerOrRemovePhone() } }.await()
     }
 
     /** Whether there is any reason to ask the player to allow notifications. */
@@ -141,7 +141,7 @@ class Mazzo(
      * do not, the server stops sending. Every time that the app opens, because the id can change, the server forgets those
      * that fail, and the player can turn them off outside the app.
      */
-    fun askForPhone() {
+    fun registerOrRemovePhone() {
         if (notifications == null) return
         scope.launch {
             if (!notifications.areAllowed) {
@@ -269,14 +269,18 @@ class Mazzo(
 
     /** The player is looking at their Friends and requests. */
     fun seeRequests() {
-        notifications?.clear(PushKind.entries.filterNot { it.isAboutTrades }.toSet())
+        clearNotifications(areAboutTrades = false)
         scope.launch { database.sync().seeRequests() }
     }
 
     /** The player is looking at the history of Trades. */
     fun seeTrades() {
-        notifications?.clear(PushKind.entries.filter { it.isAboutTrades }.toSet())
+        clearNotifications(areAboutTrades = true)
         scope.launch { database.trades().seeTrades() }
+    }
+
+    private fun clearNotifications(areAboutTrades: Boolean) {
+        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades }.toSet())
     }
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
@@ -296,8 +300,7 @@ class Mazzo(
         combine(openedLink, database.sync().account(), sync.account, sync.state) { link, saved, account, state ->
             // While the app opens, the account may not have been read yet.
             if (link?.code == null || saved?.player != account?.player) return@combine null
-            // Refused is a sign-in that is not over.
-            FriendLink(link.code, isWaiting = account?.name == null || state == SyncState.Expired || state == SyncState.Refused, link)
+            FriendLink(link.code, isWaiting = account?.name == null || state.needsPlayer, link)
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The player has answered what the link asks, or does not want to. */
