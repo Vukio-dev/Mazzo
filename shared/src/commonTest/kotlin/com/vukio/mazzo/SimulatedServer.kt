@@ -1,8 +1,5 @@
 package com.vukio.mazzo
 
-import kotlin.math.abs
-import kotlin.time.Duration.Companion.days
-
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases. */
 class SimulatedServer {
     private class Player(var code: String) {
@@ -26,15 +23,20 @@ class SimulatedServer {
     /** Who asked whom. Two players who asked each other are Friends. */
     private val requests = mutableSetOf<Pair<String, String>>()
 
-    private class AppliedTrade(
-        val recorder: String, val friend: String, val names: Map<String, String>, val date: Long, var versions: Map<String, Long>,
-    ) {
+    private class RecordedTrade(
+        val recorder: String,
+        val friend: String,
+        val names: Map<String, String>,
+        val date: Long,
+        var versions: Map<String, Long>,
         /** As the recorder sees them. */
-        val copies = mutableListOf<DownloadedTradeCopies>()
+        var copies: List<DownloadedTradeCopies>,
+    ) {
+        var state = TradeState.Pending
         var undoneBy: String? = null
     }
 
-    private val trades = mutableMapOf<String, AppliedTrade>()
+    private val trades = mutableMapOf<String, RecordedTrade>()
 
     private var codes = 0
 
@@ -47,6 +49,9 @@ class SimulatedServer {
 
     /** What happens between counting the changes and the answer arriving. */
     var whileAnswering: suspend () -> Unit = {}
+
+    /** What happens between answering a Trade and the player knowing it. */
+    var whileAnsweringTrade: suspend () -> Unit = {}
 
     /** What happens before a sign-in is answered. */
     var whileSigningIn: suspend () -> Unit = {}
@@ -104,6 +109,9 @@ class SimulatedServer {
             check(!losesAnswers) { "The connection was lost" }
             return download
         }
+
+        override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean) =
+            answer { respond(player, trade, isAccepting) }.also { whileAnsweringTrade() }
 
         override suspend fun prices(cards: Set<String>) = answer {
             pricesAsked += cards
@@ -186,32 +194,25 @@ class SimulatedServer {
                 if (isJoining && phoneHasData && accountHasData && !isRetry) {
                     return Download(refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
                 }
-                if (changes.isNotEmpty() || newDecks.isNotEmpty()) version++
-                val new = newTrades.filter { it.id !in trades }
-                val (allowed, rejected) = new.partition { trade ->
-                    friendsOf(player).friends.any { it.player == trade.friend } && changes.any { it.trade == trade.id }
+                if (changes.isNotEmpty() || newDecks.isNotEmpty() || newTrades.isNotEmpty()) version++
+                val (allowed, rejected) = newTrades.filter { it.id !in trades }.partition { trade ->
+                    isFriend(player, trade.friend) && trade.copies.isNotEmpty()
                 }
-                val held = allowed.mapNotNull { trade -> sameAs(player, trade, changes)?.let { HeldTrade(trade.id, it) } }
-                val accepted = allowed.filter { trade -> held.none { it.trade == trade.id } }
-                for ((id, friend, date) in accepted) {
+                for ((id, friend, date, copies) in allowed) {
                     val names = listOf(player, friend).associateWith { players.getValue(it).name.orEmpty() }
-                    trades[id] = AppliedTrade(player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version))
+                    trades[id] = RecordedTrade(
+                        player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version),
+                        copies.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) },
+                    )
                 }
                 val rejectedUndos = mutableSetOf<String>()
-                val waiting = mutableSetOf<PrintingId>()
                 for (change in changes) {
                     if (change.isUndo) {
-                        if (!undo(player, change.trade!!)) rejectedUndos += change.trade!!
-                        continue
+                        val trade = change.trade!!
+                        if (!undo(player, trade)) rejectedUndos += trade
+                    } else if (counted.add(change.id)) {
+                        move(change.identity, change.change)
                     }
-                    if (held.any { it.trade == change.trade }) waiting += change.identity
-                    if (change.trade == null && change.identity in waiting) continue
-                    if (change.trade != null && accepted.none { it.id == change.trade }) continue
-                    if (!counted.add(change.id)) continue
-                    val lost = move(change.identity, change.change)
-                    val trade = trades[change.trade] ?: continue
-                    val removed = lost + players.getValue(trade.friend).move(change.identity, -change.change)
-                    trade.copies += DownloadedTradeCopies(change.change < 0, change.language, change.printing, abs(change.change), removed)
                 }
                 for (new in newDecks) {
                     if (!counted.add(new.id)) continue
@@ -219,45 +220,60 @@ class SimulatedServer {
                     if (before == null || before.first != null) decks[new.deck] = new.content to version
                 }
                 val changed = owned.filterValues { it.second > since }
+                val (removed, seen) = trades.filterValues { (it.versions[player] ?: 0) > since }.entries
+                    .partition { (_, trade) -> trade.friend == player && trade.state == TradeState.Declined }
                 return Download(
                     refused = false, name, version,
                     changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
                     decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
-                    trades.filterValues { (it.versions[player] ?: 0) > since }.map { (id, trade) ->
+                    seen.map { (id, trade) ->
                         val isMine = trade.recorder == player
                         val other = if (isMine) trade.friend else trade.recorder
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
-                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.undoneBy?.let { it == player }, trade.date, copies)
+                        val isUndoneByMe = trade.undoneBy?.let { it == player }
+                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.state, isUndoneByMe, trade.date, copies)
                     },
+                    removed.map { it.key },
                     rejected.map { it.id } + rejectedUndos,
-                    held,
                 )
             }
         }
 
-        /** The id of the Trade of the Friend that a new one may be the same as. */
-        private fun sameAs(player: String, new: NewTrade, changes: List<PendingChange>): String? {
-            val moved = changes.filter { it.trade == new.id }.map { it.identity to (it.change > 0) }
-            return trades.filter { (id, trade) ->
-                trade.recorder == new.friend && trade.friend == player && trade.undoneBy == null && id !in new.toldApart &&
-                    abs(trade.date - new.date) <= 3.days.inWholeMilliseconds &&
-                    trade.copies.any { PrintingId(it.language, it.printing) to it.isGiven in moved } &&
-                    changes.none { it.isUndo && it.trade == id }
-            }.minByOrNull { (_, trade) -> abs(trade.date - new.date) }?.key
+        private fun isFriend(player: String, other: String) = requests.containsAll(setOf(player to other, other to player))
+
+        /** False if it did not wait for this player any more, unless it had this answer. */
+        private fun respond(player: String, id: String, isAccepting: Boolean): Boolean {
+            player(player)
+            val trade = trades[id]?.takeIf { it.friend == player } ?: return false
+            val state = if (isAccepting) TradeState.Accepted else TradeState.Declined
+            if (trade.state != TradeState.Pending) return trade.state == state
+            if (isAccepting && !isFriend(player, trade.recorder)) return false
+            trade.state = state
+            trade.versions = trade.versions.mapValues { (who) -> ++players.getValue(who).version }
+            if (!isAccepting) return true
+            // What the recorder gives goes first, as in the real one.
+            trade.copies = trade.copies.sortedByDescending { it.isGiven }.map { copies ->
+                val printing = PrintingId(copies.language, copies.printing)
+                val (giver, receiver) = if (copies.isGiven) trade.recorder to trade.friend else trade.friend to trade.recorder
+                val removed = players.getValue(giver).move(printing, -copies.quantity)
+                players.getValue(receiver).move(printing, copies.quantity)
+                copies.copy(removed = removed)
+            }
+            return true
         }
 
         /** False if it is rejected. */
         private fun undo(player: String, id: String): Boolean {
-            val trade = trades[id]?.takeIf { player in it.versions } ?: return false
+            val trade = trades[id]?.takeIf { player in it.versions && it.state == TradeState.Accepted } ?: return false
             if (trade.undoneBy != null) return true
             val other = trade.versions.keys.single { it != player }
-            if (friendsOf(player).friends.none { it.player == other }) return false
+            if (!isFriend(player, other)) return false
             players.getValue(other).version++
             trade.undoneBy = player
             trade.versions = trade.versions.mapValues { (who) -> players.getValue(who).version }
             for (who in trade.versions.keys) {
                 trade.copies.groupBy { PrintingId(it.language, it.printing) }.forEach { (printing, copies) ->
-                    val change = copies.sumOf { if (it.isGiven == (who == trade.recorder)) it.removed else -it.quantity }
+                    val change = copies.sumOf { if (it.isGiven == (who == trade.recorder)) it.removed!! else -it.quantity }
                     players.getValue(who).move(printing, change)
                 }
             }

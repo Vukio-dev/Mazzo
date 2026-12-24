@@ -47,6 +47,35 @@ class UpdateTest {
         file.delete()
     }
 
+    @Test
+    fun theTradesFromBeforeTheyHadToBeAcceptedStayAcceptedOrUndone() = runTest {
+        val file = File.createTempFile("mazzo", ".db")
+        createDatabase(file, version = 12)
+        val connection = BundledSQLiteDriver().open(file.path)
+        connection.execSQL("INSERT INTO account (player, version, stage, `row`) VALUES ('ana', 7, 'Joined', 0)")
+        connection.execSQL("INSERT INTO owned (language, printing, quantity) VALUES ('en', 'OP01-016', 2)")
+        for ((id, isSent, undone) in listOf(Triple(3, 1, "NULL"), Triple(2, 1, "'ByFriend'"), Triple(1, 0, "NULL"))) {
+            connection.execSQL(
+                "INSERT INTO trades (id, friend, friendName, isMine, date, isSent, undone, heldBy) VALUES ('$id', 'luis', 'Luis', 1, $id, $isSent, $undone, NULL)"
+            )
+            connection.execSQL("INSERT INTO trade_copies (trade, isGiven, language, printing, quantity, removed) VALUES ('$id', 1, 'en', 'OP01-016', 2, 1)")
+        }
+        connection.close()
+
+        val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
+        val updated = mazzo(database)
+        runCurrent()
+
+        val trades = updated.trades.value!!
+        assertEquals(listOf(TradeState.Accepted, TradeState.Accepted, TradeState.Pending), trades.map { it.state })
+        assertEquals(listOf(null, Undone.ByFriend, null), trades.map { it.undone })
+        assertEquals(listOf(1, 1, 1), trades.map { it.given.single().inCollection })
+        assertEquals(FriendNews(), updated.friendNews.value)
+        assertEquals(2, updated.collection.value!!.single().copiesByPrinting.single().quantity)
+        database.close()
+        file.delete()
+    }
+
     private suspend fun createDatabase(file: File, version: Int) {
         val schema = Json.parseToJsonElement(File("schemas/com.vukio.mazzo.MazzoDatabase/$version.json").readText())
             .jsonObject.getValue("database").jsonObject

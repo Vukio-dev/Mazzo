@@ -212,31 +212,24 @@ class FriendsInDeckTest {
         assertEquals(emptyList(), draft.given)
 
         eva.recordTrade()
-        assertEquals(listOf("OP01-016: 3 · Buy 0"), sources(eva))
         assertEquals(OpenDeck(deck), eva.navigation.value.screen)
     }
 
     @Test
-    fun whatAFriendGaveInATradeThatWasNotSentIsNotAskedForAgain() = deckTest("Ana") { eva, (ana) ->
+    fun aFriendIsAskedUntilTheyAcceptTheTrade() = deckTest("Ana") { eva, (ana) ->
         give(ana, "OP01-016" to 1)
         val deck = create(eva, "Zoro")
         put(eva, deck, "OP01-016" to 2)
         eva.sync()
-        server.isReachable = false
 
         eva.startTrade(decks(eva).single().toAsk.single().cards.single().copies)
         runCurrent()
         eva.recordTrade()
-        assertEquals(listOf("OP01-016: 1 · Buy 1"), sources(eva))
-
-        // Neither once it is sent, nor lost if it is deleted instead.
-        eva.deleteTrade(eva.trades.value!!.single())
+        runCurrent()
         assertEquals(listOf("OP01-016: 0 · Ana 1 · Buy 1"), sources(eva))
-        eva.startTrade(decks(eva).single().toAsk.single().cards.single().copies)
-        runCurrent()
-        eva.recordTrade()
-        runCurrent()
-        server.isReachable = true
+
+        ana.sync()
+        ana.acceptTrade(ana.trades.value!!.single())
         assertEquals(listOf("OP01-016: 1 · Buy 1"), sources(eva))
     }
 

@@ -261,13 +261,12 @@ class Catalogue(
         val names = friends.associate { it.player to it.name }
         return saved.map { (trade, copies) ->
             fun side(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.let { side ->
-                traded(side.associate { it.identity to it.quantity }, side.map { OwnedPrinting(it.language, it.printing, it.removed) })
+                traded(side.associate { it.identity to it.quantity }, side.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) })
             }
             Trade(
                 trade.id, trade.friend, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
-                side(isGiven = true), side(isGiven = false), trade.undone,
-                canBeUndone = trade.isSent && trade.undone == null && trade.friend in names,
-                trade.heldBy,
+                trade.state, side(isGiven = true), side(isGiven = false), trade.undone,
+                canBeUndone = trade.state == TradeState.Accepted && trade.undone == null && trade.friend in names,
             )
         }
     }
@@ -342,22 +341,12 @@ class Catalogue(
         return sources(missing, holdings.friends, deck.choices)
     }
 
-    /**
-     * What the player has [owned] and what their [friends] have, to build Decks. What a Friend gave in one of the [trades]
-     * that was not sent yet is only the player's, although it is still in the Collection last downloaded.
-     */
-    internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>, trades: List<SavedTradeWithCopies>): Holdings {
-        val given = trades.filter { !it.trade.isSent && !it.trade.isRejected }
-            .flatMap { (trade, copies) -> copies.filter { !it.isGiven }.map { (trade.friend to it.identity) to it.quantity } }
-            .groupBy({ it.first }, { it.second })
-        return Holdings(ownedCopies(owned), friends.map { (friend, copies) ->
-            val left = copies.map {
-                val gone = given[friend.player to PrintingId(it.language, it.printing)].orEmpty().sum()
-                OwnedPrinting(it.language, it.printing, maxOf(0, it.quantity - gone))
-            }
-            FriendCards(friend, ownedCards(left).associate { it.card.number to it.copiesByPrinting })
+    /** What the player has [owned] and what their [friends] have, to build Decks. */
+    internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>) =
+        Holdings(ownedCopies(owned), friends.map { (friend, copies) ->
+            val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }
+            FriendCards(friend, ownedCards(ofFriend).associate { it.card.number to it.copiesByPrinting })
         })
-    }
 
     /** By number. Without the Cards that this Catalogue does not know. */
     private fun quantities(deckCards: List<SavedDeckCard>) =

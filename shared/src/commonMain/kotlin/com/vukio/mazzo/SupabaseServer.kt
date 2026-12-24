@@ -88,7 +88,15 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
             put("since", since)
             put("joining", isJoining)
         }
-        return clientOf(player).postgrest.rpc("sync_collection", parameters).decodeAs()
+        return clientOf(player).postgrest.rpc("sync_account", parameters).decodeAs()
+    }
+
+    override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean {
+        val parameters = buildJsonObject {
+            put("trade", trade)
+            put("accepting", isAccepting)
+        }
+        return clientOf(player).postgrest.rpc("answer_trade", parameters).decodeAs()
     }
 
     override suspend fun prices(cards: Set<String>): Map<String, Int> {

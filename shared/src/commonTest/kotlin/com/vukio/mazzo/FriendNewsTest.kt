@@ -63,23 +63,49 @@ class FriendNewsTest {
     }
 
     @Test
-    fun aTradeOfAFriendCountsUntilTheListIsOpened() = newsTest { ana, luis ->
+    fun aTradeOfAFriendCountsUntilItIsAnsweredAndIsNewUntilItIsSeen() = newsTest { ana, luis ->
         becomeFriends(ana, luis)
         ana.seeRequests()
         giveOne(ana)
         open(ana)
         open(luis)
-        assertEquals(FriendNews(trades = 1), news(luis))
+        assertEquals(FriendNews(trades = 1, newTrades = 1), news(luis))
         assertEquals(1, news(luis).badge)
         assertEquals(FriendNews(), news(ana))
 
         // Requests are in the other part.
         luis.seeRequests()
-        assertEquals(FriendNews(trades = 1), news(luis))
+        assertEquals(FriendNews(trades = 1, newTrades = 1), news(luis))
 
         luis.seeTrades()
         open(luis)
+        assertEquals(FriendNews(trades = 1), news(luis))
+        assertFalse(news(luis).hasUnseen)
+
+        luis.acceptTrade(luis.trades.value!!.single())
+        open(luis)
         assertEquals(FriendNews(), news(luis))
+    }
+
+    @Test
+    fun anAnswerIsNewToTheRecorderUntilItIsSeen() = newsTest { ana, luis ->
+        becomeFriends(ana, luis)
+        ana.seeRequests()
+        for (isAccepting in listOf(true, false)) {
+            giveOne(ana)
+            open(luis)
+            // Without having opened the list.
+            val trade = luis.trades.value!!.single { it.waitsForPlayer }
+            if (isAccepting) luis.acceptTrade(trade) else luis.declineTrade(trade)
+            open(luis)
+            open(ana)
+            assertEquals(FriendNews(), news(luis))
+            assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
+
+            ana.seeTrades()
+            open(ana)
+            assertEquals(FriendNews(), news(ana))
+        }
     }
 
     @Test
@@ -87,17 +113,17 @@ class FriendNewsTest {
         becomeFriends(ana, luis)
         ana.seeRequests()
         giveOne(ana)
-        open(ana)
         open(luis)
-        luis.seeTrades()
-        runCurrent()
+        luis.acceptTrade(luis.trades.value!!.single())
+        open(ana)
+        ana.seeTrades()
 
         luis.undoTrade(luis.trades.value!!.single())
         runCurrent()
         open(luis)
         open(ana)
         assertEquals(FriendNews(), news(luis))
-        assertEquals(FriendNews(trades = 1), news(ana))
+        assertEquals(FriendNews(trades = 1, newTrades = 1), news(ana))
 
         ana.seeTrades()
         open(ana)
@@ -121,7 +147,7 @@ class FriendNewsTest {
         val again = mazzo(databases[1], server = phone)
         open(again)
 
-        assertEquals(FriendNews(requests = 1, newRequests = 1, trades = 1), news(again))
+        assertEquals(FriendNews(requests = 1, newRequests = 1, trades = 1, newTrades = 1), news(again))
         assertEquals(2, news(again).badge)
         (databases + eva).forEach { it.close() }
     }
@@ -130,7 +156,9 @@ class FriendNewsTest {
     fun theHistoryIsNotNewOnAnotherPhoneButWhatComesLaterIs() = newsTest { ana, luis ->
         becomeFriends(ana, luis)
         giveOne(ana)
-        open(ana)
+        open(luis)
+        luis.acceptTrade(luis.trades.value!!.single())
+        var waiting = 0
 
         for (hasCopies in listOf(false, true)) {
             val database = testDatabase()
@@ -142,26 +170,16 @@ class FriendNewsTest {
             if (hasCopies) other.addToAccount()
             open(other)
             assertTrue(other.trades.value!!.isNotEmpty())
-            assertEquals(FriendNews(), news(other))
+            // What waits for an answer counts anyway.
+            assertEquals(FriendNews(trades = waiting), news(other))
 
             giveOne(ana)
             open(ana)
             open(other)
-            assertEquals(FriendNews(trades = 1), news(other))
+            waiting++
+            assertEquals(FriendNews(trades = waiting, newTrades = 1), news(other))
             database.close()
         }
-    }
-
-    @Test
-    fun theFirstTradeIsNewToAPlayerWhoHadNothing() = newsTest { ana, luis ->
-        becomeFriends(ana, luis)
-        // Which downloads everything again.
-        giveOne(luis, isSent = false)
-        luis.deleteTrade(luis.trades.value!!.single())
-        giveOne(ana)
-        open(ana)
-        open(luis)
-        assertEquals(FriendNews(trades = 1), news(luis))
     }
 
     @Test

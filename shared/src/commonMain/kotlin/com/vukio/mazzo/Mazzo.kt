@@ -203,13 +203,16 @@ class Mazzo(
     val friends: StateFlow<Friends?> = friendships.friends
 
     /** What to tell the player about their Friends, also without a connection. */
-    val friendNews: StateFlow<FriendNews> = combine(database.sync().requests(), database.trades().unseenTrades()) { requests, trades ->
+    val friendNews: StateFlow<FriendNews> = combine(
+        database.sync().requests(), database.trades().tradesToCount(), database.trades().unseenTrades(),
+    ) { requests, trades, newTrades ->
         val unseen = requests.filter { it.isUnseen }
         FriendNews(
             requests = requests.count { it.state == RequestState.Received },
             newRequests = unseen.count { it.state == RequestState.Received },
             accepted = unseen.count { it.state == RequestState.Accepted },
             trades = trades,
+            newTrades = newTrades,
         )
     }.stateIn(scope, SharingStarted.Eagerly, FriendNews())
 
@@ -260,22 +263,6 @@ class Mazzo(
     val rejection: StateFlow<Trade?> =
         savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** What to ask, or null when there is nothing to. The next one comes after [discardDuplicate] or [keepBoth]. */
-    val possibleDuplicate: StateFlow<PossibleDuplicate?> = trades.map { all ->
-        all?.firstNotNullOfOrNull { mine -> all.find { it.id == mine.heldBy }?.let { PossibleDuplicate(mine, it) } }
-    }.stateIn(scope, SharingStarted.Eagerly, null)
-
-    /** They are the same Trade, so only the one of the Friend counts. */
-    fun discardDuplicate(duplicate: PossibleDuplicate) = deleteTrade(duplicate.mine)
-
-    /** They are two Trades, so both count. */
-    fun keepBoth(duplicate: PossibleDuplicate) {
-        scope.launch {
-            database.trades().tellApart(duplicate.mine.id, duplicate.other.id)
-            sync.sync()
-        }
-    }
-
     private fun savedTrades(which: (SavedTrade) -> Boolean) =
         combine(catalogue, database.trades().trades(), database.friends().friends()) { catalogue, trades, friends ->
             catalogue.trades(trades.filter { which(it.trade) }, friends)
@@ -322,7 +309,10 @@ class Mazzo(
     fun changeTrade(isGiven: Boolean, printing: Printing, change: Int) =
         entries.update { it?.change(isGiven, printing, change) }
 
-    /** Records the Trade being filled in and closes it. Without a Copy it does nothing. */
+    /**
+     * Records the Trade being filled in and closes it. It changes no Collection until the Friend accepts it. Without a Copy
+     * it does nothing.
+     */
     fun recordTrade() {
         // It may lag behind the last tap, even with another Friend.
         val friend = tradeDraft.value?.friend ?: return
@@ -335,7 +325,17 @@ class Mazzo(
         }
     }
 
-    /** Deletes a Trade that was not sent yet and reverses what it changed. If it did reach the server, a sync brings it back. */
+    /** Accepts the whole [trade] that a Friend recorded, which changes both Collections. */
+    suspend fun acceptTrade(trade: Trade): AnswerResult = answerTrade(trade, isAccepting = true)
+
+    /** Nothing changes, and only the Friend still sees the [trade]. */
+    suspend fun declineTrade(trade: Trade): AnswerResult = answerTrade(trade, isAccepting = false)
+
+    /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
+    private suspend fun answerTrade(trade: Trade, isAccepting: Boolean) =
+        scope.async { sync.answerTrade(trade.id, isAccepting) }.await()
+
+    /** Deletes a Trade that was not sent yet. If it did reach the server, a sync brings it back. */
     fun deleteTrade(trade: Trade) {
         scope.launch { database.trades().deleteUnsent(trade.id) }
     }
@@ -372,9 +372,8 @@ class Mazzo(
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, String>>())
 
-    private val holdings = combine(
-        catalogue, database.copies().owned(), database.friends().friendsWithCopies(), database.trades().trades(), Catalogue::holdings,
-    )
+    private val holdings =
+        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =

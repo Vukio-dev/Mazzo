@@ -292,7 +292,7 @@ private fun NewsStrip(mazzo: Mazzo) {
             Column(Modifier.weight(1f)) {
                 NewsLine(stringResource(Res.string.new_requests), news.newRequests)
                 NewsLine(stringResource(Res.string.accepted_requests), news.accepted)
-                NewsLine(stringResource(Res.string.new_trades), news.trades)
+                NewsLine(stringResource(Res.string.new_trades), news.newTrades)
             }
             Icon(MazzoIcons.Next.outline, contentDescription = null)
         }

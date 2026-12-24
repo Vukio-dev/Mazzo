@@ -35,10 +35,9 @@ interface Server {
 
     /**
      * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. Each of the
-     * [trades] applies to both Collections with the changes that name it, is rejected if they are not Friends, or is held
-     * if the Friend recorded one that may be the same. An undo, which is only among the changes, can be rejected too. If
-     * [isJoining], these are all the Copies and Decks on a phone that is not part of the account yet, and an account with
-     * any of either refuses them.
+     * [trades] waits for the Friend to accept it, or is rejected if they are not Friends. An undo, which is among the
+     * changes, can be rejected too. If [isJoining], these are all the Copies and Decks on a phone that is not part of the
+     * account yet, and an account with any of either refuses them.
      *
      * Fails with [SessionExpired] if [player] is not the one signed in.
      */
@@ -50,6 +49,12 @@ interface Server {
         since: Long,
         isJoining: Boolean,
     ): Download
+
+    /**
+     * Accepts a [trade] that waits for the player, which changes both Collections, or declines it. False if it did not wait
+     * any more, unless it already had this answer. Fails as [sync] does.
+     */
+    suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean
 
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
@@ -96,10 +101,10 @@ data class Download(
     val owned: List<OwnedPrinting>,
     val decks: List<DownloadedDeck>,
     val trades: List<DownloadedTrade>,
-    /** The ids of the Trades sent that changed nothing, and of those whose undo did not. */
+    /** The ids of the Trades that the player does not see any more. */
+    val removed: List<String>,
+    /** The ids of the Trades sent that were not recorded, and of those whose undo changed nothing. */
     val rejected: List<String>,
-    /** They changed nothing either, but they are sent again until they apply or the player discards them. */
-    val held: List<HeldTrade>,
 )
 
 /** The last version of a [deck], or null if it was deleted. */
@@ -149,8 +154,8 @@ internal class Sync(
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Another value after each change by the player. Null when none is pending. */
-    private val pending = combine(dao.lastPending(), dao.pendingDecks()) { last, decks ->
-        if (last == null && decks.isEmpty()) null else last to decks
+    private val pending = combine(dao.lastPending(), dao.pendingDecks(), dao.unsentTrades()) { last, decks, trades ->
+        if (last == null && decks.isEmpty() && trades.isEmpty()) null else Triple(last, decks, trades)
     }
 
     /** Whether the account may lack a change made on this phone. */
@@ -215,6 +220,28 @@ internal class Sync(
         } catch (_: Exception) {
             // A paused or broken server too. The changes wait for the next sync.
             SyncState.Unreachable
+        }
+    }
+
+    /** Accepts or declines a Trade that waits for the player, and downloads what that changed. It needs a connection. */
+    suspend fun answerTrade(trade: String, isAccepting: Boolean): AnswerResult = syncing.withLock {
+        val player = account.value?.player ?: return AnswerResult.Failed
+        if (isAccepting) {
+            // Otherwise a Copy added just before would arrive after the giver had stopped at 0, and count twice.
+            exchange()
+            if (state.value != SyncState.Synced) return AnswerResult.Failed
+        }
+        try {
+            val isDone = server.answerTrade(player, trade, isAccepting)
+            exchange()
+            if (isDone) AnswerResult.Done else AnswerResult.Changed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SessionExpired) {
+            expire(player)
+            AnswerResult.Failed
+        } catch (_: Exception) {
+            AnswerResult.Failed
         }
     }
 

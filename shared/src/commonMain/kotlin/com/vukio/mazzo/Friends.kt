@@ -41,14 +41,16 @@ data class FriendNews(
     val newRequests: Int = 0,
     /** Requests of the player that became friendships. */
     val accepted: Int = 0,
-    /** Those that a Friend recorded or undid. */
+    /** Those that wait for the player's answer, seen or not, and the others with something new. */
     val trades: Int = 0,
+    /** Those where a Friend did something that the player has not seen. */
+    val newTrades: Int = 0,
 ) {
     /** What the badge of the tab says. */
     val badge = requests + trades
 
     /** Whether there is anything that the player has not seen. */
-    val hasUnseen = newRequests + accepted + trades > 0
+    val hasUnseen = newRequests + accepted + newTrades > 0
 }
 
 /** The code of the player, and how they become Friends with others. Everything needs a connection. */
