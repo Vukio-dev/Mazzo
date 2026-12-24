@@ -361,7 +361,7 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     fullWidth(movingKey = "ask ${friend.player}") {
         val share = rememberShare()
         Column {
-            SectionTitle(friend.name, MaterialTheme.colorScheme.secondary)
+            SectionTitle(friend.name, MaterialTheme.colorScheme.secondary) { Avatar(friend.player) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
                 RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }

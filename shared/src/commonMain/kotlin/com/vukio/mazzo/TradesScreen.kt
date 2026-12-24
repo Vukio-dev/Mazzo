@@ -88,7 +88,7 @@ fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
             MainButton(stringResource(Res.string.done), mainButtonPlace, isEnabled = true) { isAddingToGiven = null }
             return@Column
         }
-        CloseRow(stringResource(Res.string.trade_with, draft.friend.name), mazzo::goBack)
+        CloseRow(stringResource(Res.string.trade_with, draft.friend.name), mazzo::goBack) { Avatar(draft.friend.player) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             for (isGiven in listOf(true, false)) {
                 item {
@@ -165,7 +165,7 @@ fun LazyListScope.tradeHistory(trades: List<Trade>?, mazzo: Mazzo, canRecord: Bo
     }
     items(trades.orEmpty(), key = { "trade ${it.id}" }) { trade ->
         MovingRow {
-            SectionTitle(stringResource(Res.string.trade_with, trade.friendName))
+            SectionTitle(stringResource(Res.string.trade_with, trade.friendName)) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 val by = if (trade.isMine) stringResource(Res.string.recorded_by_you) else stringResource(Res.string.recorded_by, trade.friendName)
                 SmallText("${dateText(trade.date, stringResource(Res.string.language))} · $by")
@@ -206,7 +206,7 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_friend)) }
             items(friends, key = { it.player }) { friend ->
-                CardRow(friend.name, details = null, onClick = { choose { onChoose(friend) } }) {}
+                CardRow(friend.name, details = null, avatar = { Avatar(friend.player) }, onClick = { choose { onChoose(friend) } }) {}
             }
         }
     }

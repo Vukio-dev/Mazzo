@@ -25,6 +25,8 @@ data class TradeDraft(val friend: Friend, val given: List<TradedCopies>, val rec
 /** A Trade in the history, as the player sees it. */
 data class Trade(
     val id: String,
+    /** The id of the Friend, who may not be one any more. */
+    val friend: String,
     val friendName: String,
     /** When it was recorded, in milliseconds since 1970. */
     val date: Long,

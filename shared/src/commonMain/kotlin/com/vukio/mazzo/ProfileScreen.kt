@@ -126,7 +126,7 @@ fun DisplayName(account: Account, mazzo: Mazzo) {
     val name = account.name
     SecondaryText(stringResource(if (name == null) Res.string.choose_display_name else Res.string.display_name_use))
     if (name != null && !isChanging) {
-        CardRow(name, details = stringResource(Res.string.display_name)) {
+        CardRow(name, details = stringResource(Res.string.display_name), avatar = { Avatar(account.player, 64.dp, isMoving = true) }) {
             RowButton(stringResource(Res.string.change)) { isChanging = true }
         }
     } else {

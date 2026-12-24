@@ -173,7 +173,9 @@ private fun Cards(
             ) {
                 fullWidth {
                     if (friend == null) NewsStrip(mazzo)
-                    PageTitle(friend?.name ?: stringResource(Res.string.collection))
+                    PageTitle(friend?.name ?: stringResource(Res.string.collection)) {
+                        if (friend != null) Avatar(friend.player, 64.dp, isMoving = true)
+                    }
                     if (updated != null) SecondaryText(updated)
                 }
                 // There is nothing to search yet.

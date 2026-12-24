@@ -126,7 +126,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 item(key = "received") { MovingRow { SectionTitle(stringResource(Res.string.requests_received)) } }
                 items(all.received, key = { "received ${it.player}" }) { from ->
                     MovingRow {
-                        CardRow(from.name, stringResource(Res.string.wants_to_be_friend), below = {
+                        CardRow(from.name, stringResource(Res.string.wants_to_be_friend), avatar = { Avatar(from.player) }, below = {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
@@ -144,19 +144,20 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                     CardRow(
                         friend.name,
                         details = needed[friend.player]?.let { pluralStringResource(Res.plurals.cards_you_still_need, it, it) },
+                        avatar = { Avatar(friend.player) },
                         onClickLabel = stringResource(Res.string.see_collection),
                         onClick = { mazzo.openFriend(friend) },
                     ) {}
                 }
             }
-            items(new, key = { "new ${it.player}" }) { MovingRow { CardRow(it.name, details = null) {} } }
+            items(new, key = { "new ${it.player}" }) { MovingRow { CardRow(it.name, details = null, avatar = { Avatar(it.player) }) {} } }
             // The rest needs a connection.
             if (all == null) return@Page
             if (all.sent.isNotEmpty()) {
                 item(key = "sent") { MovingRow { SectionTitle(stringResource(Res.string.requests_sent)) } }
                 items(all.sent, key = { "sent ${it.player}" }) { to ->
                     MovingRow {
-                        CardRow(to.name, stringResource(Res.string.waiting_for_answer)) {
+                        CardRow(to.name, stringResource(Res.string.waiting_for_answer), avatar = { Avatar(to.player) }) {
                             RowButton(stringResource(Res.string.cancel_request)) { actions.run { mazzo.cancelRequest(to) } }
                         }
                     }

@@ -261,7 +261,7 @@ class Catalogue(
                 traded(side.associate { it.identity to it.quantity }, side.map { OwnedPrinting(it.language, it.printing, it.removed) })
             }
             Trade(
-                trade.id, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
+                trade.id, trade.friend, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
                 side(isGiven = true), side(isGiven = false), trade.undone,
                 canBeUndone = trade.isSent && trade.undone == null && trade.friend in names,
                 trade.heldBy,

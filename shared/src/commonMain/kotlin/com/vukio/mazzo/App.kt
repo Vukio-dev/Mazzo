@@ -255,23 +255,30 @@ fun PaddingValues.withoutTop(): PaddingValues {
 }
 
 @Composable
-fun PageTitle(title: String) {
-    Text(
-        title,
-        Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.headlineLarge,
-    )
-}
+fun PageTitle(title: String, avatar: @Composable () -> Unit = {}) =
+    TitleRow(avatar) { Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
 
 @Composable
-fun SectionTitle(title: String, color: Color = Color.Unspecified) {
+fun SectionTitle(title: String, color: Color = Color.Unspecified, avatar: @Composable () -> Unit = {}) = TitleRow(avatar) {
     Text(
         title,
-        Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 8.dp).semantics { heading() },
+        Modifier.semantics { heading() },
         color = color,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
     )
+}
+
+@Composable
+private fun TitleRow(avatar: @Composable () -> Unit, title: @Composable () -> Unit) {
+    Row(
+        Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        avatar()
+        title()
+    }
 }
 
 @Composable
@@ -291,6 +298,7 @@ fun CardRow(
     details: String?,
     modifier: Modifier = Modifier,
     picture: CardPrinting? = null,
+    avatar: @Composable () -> Unit = {},
     onEnlarge: (Printing) -> Unit = {},
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
@@ -321,6 +329,7 @@ fun CardRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (picture != null) CardPicture(picture, Modifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
+        avatar()
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (details != null) {
@@ -399,9 +408,10 @@ fun MoreMenu(actions: List<Pair<String, () -> Unit>>) {
 
 /** The way out and the title of what covers the whole screen. */
 @Composable
-fun CloseRow(title: String, onClose: () -> Unit) {
+fun CloseRow(title: String, onClose: () -> Unit, avatar: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClose) { Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close)) }
+        avatar()
         Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
     }
 }
