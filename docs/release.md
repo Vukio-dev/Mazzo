@@ -28,7 +28,7 @@ Each run also keeps the same version as an app bundle, signed with the release k
 gh run download <run> -n mazzo-play
 ```
 
-Upload `mazzo.aab` by hand in [Play Console](https://play.google.com/console).
+Upload `mazzo.aab` by hand in [Play Console](https://play.google.com/console). The texts of the listing and the answers to its forms are in `play-store.md`.
 
 - **Before the first rollout**, give Play App Signing a copy of the release key instead of letting Google generate one. Otherwise the app from Play cannot update the one from GitHub, or the other way around, and Google sign-in and the Friend links would not know its signature. The choice cannot be changed after rolling out to open testing or production.
 - **Never upload a version older than the last one there**: Play rejects it.
