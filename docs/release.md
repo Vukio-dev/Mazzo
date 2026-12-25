@@ -19,3 +19,17 @@ gh workflow run release.yml -f pictures=false
 ```
 
 After a takedown request, also delete the older releases, because their APKs still have the pictures: `gh release delete <tag> --cleanup-tag`.
+
+## Google Play
+
+Each run also keeps the same version as an app bundle, signed with the release key, for 90 days. To download it:
+
+```sh
+gh run download <run> -n mazzo-play
+```
+
+Upload `mazzo.aab` by hand in [Play Console](https://play.google.com/console).
+
+- **Before the first rollout**, give Play App Signing a copy of the release key instead of letting Google generate one. Otherwise the app from Play cannot update the one from GitHub, or the other way around, and Google sign-in and the Friend links would not know its signature. The choice cannot be changed after rolling out to open testing or production.
+- **Never upload a version older than the last one there**: Play rejects it.
+- **To delete an account**, players use Profile in the app. Play also asks for a web page that explains it, for those without the app.

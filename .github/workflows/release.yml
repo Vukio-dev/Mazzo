@@ -42,7 +42,7 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
         run: >
-          ./gradlew :app:assembleRelease -Ppictures="$PICTURES" -PversionCode="$VERSION_CODE"
+          ./gradlew :app:assembleRelease :app:bundleRelease -Ppictures="$PICTURES" -PversionCode="$VERSION_CODE"
       - name: Make sure that nothing is missing
         run: python3 catalogue/check_apk.py app/build/outputs/apk/release/app-release-unsigned.apk "$PICTURES"
       - name: Sign it
@@ -58,6 +58,14 @@ jobs:
           "$apksigner" sign --ks "$keystore" --ks-key-alias mazzo --ks-pass env:RELEASE_KEYSTORE_PASSWORD \
             --out mazzo.apk app/build/outputs/apk/release/app-release-unsigned.apk
           "$apksigner" verify --print-certs mazzo.apk
+          jarsigner -keystore "$keystore" -storepass:env RELEASE_KEYSTORE_PASSWORD \
+            -signedjar mazzo.aab app/build/outputs/bundle/release/app-release.aab mazzo > /dev/null
+      - name: Keep the bundle for Google Play
+        uses: actions/upload-artifact@v7
+        with:
+          name: mazzo-play
+          path: mazzo.aab
+          if-no-files-found: error
       - name: Publish it
         env:
           GH_TOKEN: ${{ github.token }}
