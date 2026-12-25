@@ -378,6 +378,44 @@ class SyncTest {
     }
 
     @Test
+    fun deletingTheAccountLeavesNothingAnywhere() = syncTest {
+        val (first, second) = twoPhonesWith("OP01-016" to 2)
+        create(first.mazzo, "Zoro")
+        first.mazzo.putInTray(first.mazzo.search("OP01-025").first())
+        runCurrent()
+
+        assertTrue(first.mazzo.deleteAccount())
+        first.mazzo.undoEmptying()
+        runCurrent()
+
+        assertNull(first.mazzo.account.value)
+        assertEquals(emptyList(), collection(first))
+        assertEquals(emptyList(), deckNames(first))
+        assertEquals(emptyList(), first.mazzo.tray.value)
+        // The other phone cannot bring it back.
+        second.mazzo.sync()
+        assertEquals(SyncState.Expired, second.mazzo.syncState.value)
+        assertEquals(emptyList(), server.collection("ana"))
+    }
+
+    @Test
+    fun anAccountThatCouldNotBeDeletedStaysOnThePhone() = syncTest {
+        val (phone) = twoPhonesWith("OP01-016" to 2)
+
+        server.isReachable = false
+        assertFalse(phone.mazzo.deleteAccount())
+        server.isReachable = true
+        phone.server.expire()
+        assertFalse(phone.mazzo.deleteAccount())
+        runCurrent()
+
+        assertEquals(SyncState.Expired, phone.mazzo.syncState.value)
+        assertEquals("ana", phone.mazzo.account.value?.player)
+        assertEquals(listOf("OP01-016 x2"), collection(phone))
+        assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
+    }
+
+    @Test
     fun signingOutWaitsForASyncWhoseAnswerWouldBringTheCollectionBack() = syncTest {
         val (phone) = twoPhonesWith("OP01-016" to 1)
         server.whileAnswering = { delay(3.seconds) }

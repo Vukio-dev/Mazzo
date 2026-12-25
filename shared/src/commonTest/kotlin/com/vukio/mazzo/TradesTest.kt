@@ -94,6 +94,22 @@ class TradesTest {
     }
 
     @Test
+    fun aFriendWhoDeletesTheirAccountTakesTheTradesAway() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        giveOne(ana)
+        syncAll(ana, luis)
+        assertEquals(2, history(luis).size)
+
+        assertTrue(ana.deleteAccount())
+        syncAll(luis)
+
+        assertEquals(emptyList(), history(luis))
+        assertEquals(emptyList(), luis.friendList.value)
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), collection(luis))
+    }
+
+    @Test
     fun answeringNeedsAConnection() = tradeTest { ana, luis ->
         giveOne(ana)
         syncAll(ana, luis)

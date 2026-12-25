@@ -42,6 +42,9 @@ interface Server {
 
     suspend fun changeName(player: String, name: String)
 
+    /** Deletes the account of [player] with everything in it, for good. Fails as [sync] does. */
+    suspend fun deleteAccount(player: String)
+
     /**
      * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. Each of the
      * [trades] waits for the Friend to accept it, or is rejected if they are not Friends. If [isJoining], these are all the
@@ -375,6 +378,24 @@ internal class Sync(
             dao.signOut()
             leave(account)
         }
+    }
+
+    /** Deletes the account, and then the player's data from the phone. False if it failed, because it needs a connection. */
+    suspend fun deleteAccount(): Boolean = syncing.withLock {
+        val account = dao.readAccount() ?: return false
+        try {
+            server.deleteAccount(account.player)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SessionExpired) {
+            expire(account.player)
+            return false
+        } catch (_: Exception) {
+            return false
+        }
+        dao.signOut()
+        leave(account)
+        true
     }
 
     /** Says whether it worked, because it needs a connection. */

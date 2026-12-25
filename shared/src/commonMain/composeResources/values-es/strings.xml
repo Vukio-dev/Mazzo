@@ -111,6 +111,10 @@
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
     <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>
+    <string name="delete_account">Eliminar cuenta</string>
+    <string name="delete_account_title">¿Eliminar tu cuenta?</string>
+    <string name="delete_account_explained">Tu cuenta y todo lo que hay en ella se borran para siempre, también de este teléfono: cartas, Mazos, Amigos e Intercambios. Tus Amigos conservan sus cartas, pero dejan de verte a ti y vuestros Intercambios. No se puede deshacer.</string>
+    <string name="delete_account_failed">No se pudo eliminar la cuenta. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="unsynced_will_be_lost">Este teléfono tiene cartas, Mazos o cambios que no han llegado a tu cuenta. Se perderán.</string>
     <string name="tray_will_be_lost">Cartas que esperan en la bandeja y se perderán: %1$d</string>
     <string name="new_deck">Nuevo Mazo</string>

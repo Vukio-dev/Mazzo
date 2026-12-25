@@ -1225,6 +1225,82 @@ class UndoTest(TradesCase):
             self.assert_undo(None, None)
 
 
+class DeleteAccountTest(TradesCase):
+    def delete(self, player):
+        status, body = player.call("delete_account")
+        self.assertEqual(204, status, body)
+
+    def test_nothing_of_the_player_is_left(self):
+        self.ana.sync(change("OP01-016", 2), decks=[deck("Zoro", str(uuid.uuid4()))])
+        self.ana.register("ana's phone")
+        accepted, pending = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
+        self.ana.sync(trades=[accepted, pending])
+        self.luis.accept(accepted)
+
+        self.delete(self.ana)
+
+        self.assertEqual("0", sql(f"select count(*) from auth.users where id = '{self.ana.id}'"))
+        for table, column in {
+            "players": "id", "owned": "player", "collection_changes": "player", "decks": "player", "phones": "player",
+            "friend_requests": "sender", "trades": "recorder",
+        }.items():
+            with self.subTest(table=table):
+                self.assertEqual("0", sql(f"select count(*) from public.{table} where {column} = '{self.ana.id}'"))
+        # What is left of her Trades says neither who she was nor what they had.
+        left = f"id in ('{accepted['id']}', '{pending['id']}')"
+        self.assertEqual("2", sql(f"select count(*) from public.trades where {left} and recorder_name = '' and recorder is null"))
+        self.assertEqual("0", sql(f"select count(*) from public.trade_copies where trade in ('{accepted['id']}', '{pending['id']}')"))
+
+    def test_every_phone_of_a_friend_learns_that_the_trades_are_gone(self):
+        mine, theirs, undone = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(3))
+        theirs["friend"] = self.ana.id
+        self.ana.sync(trades=[mine, undone])
+        self.luis.sync(trades=[theirs])
+        self.luis.accept(undone)
+        self.ana.ask_undo(undone)
+        self.luis.answer_undo(undone, True)
+        self.luis.accept(mine)
+        before = self.luis.sync()
+
+        self.delete(self.ana)
+
+        after = self.luis.sync(since=before["version"])
+        self.assertEqual({mine["id"], theirs["id"], undone["id"]}, set(after["removed"]))
+        self.assertEqual([], after["trades"])
+        # Luis keeps the Copy that he got.
+        self.assertEqual({"OP01-016": 1, "OP01-025": 2}, self.luis.collection())
+        self.assertEqual([], self.luis.friends()["friends"])
+        self.assertTrue(self.luis.cancel(theirs))
+
+    def test_both_friends_can_delete_their_accounts(self):
+        sent = trade(self.luis, gives={"OP01-016": 1})
+        self.ana.sync(trades=[sent])
+
+        self.delete(self.ana)
+        self.delete(self.luis)
+
+        self.assertEqual("0", sql(f"select count(*) from public.trades where id = '{sent['id']}'"))
+
+    def test_friends_can_delete_their_accounts_at_the_same_time(self):
+        self.ana.sync(trades=[trade(self.luis, gives={"OP01-016": 1})])
+
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(self.delete, (self.ana, self.luis)))
+
+        self.assertEqual("0", sql(f"select count(*) from public.players where id in ('{self.ana.id}', '{self.luis.id}')"))
+
+    def test_deleting_again_is_not_an_error_and_brings_nothing_back(self):
+        self.delete(self.ana)
+
+        # The first answer got lost.
+        self.delete(self.ana)
+        self.assertNotEqual(200, self.ana.call(
+            "sync_account", new_changes=[change("OP01-016", 1)], new_decks=[], new_trades=[], since=0, joining=False,
+        )[0])
+
+        self.assertEqual("0", sql(f"select count(*) from public.players where id = '{self.ana.id}'"))
+
+
 class OlderVersionTest(TradesCase):
     """What a version from before a Trade had to be accepted can still do."""
 
@@ -1693,6 +1769,7 @@ class AccessTest(unittest.TestCase):
             "replace_code": {},
             "register_phone": {"fid": "phone", "sign_in": "now"},
             "remove_phone": {"sign_in": "now"},
+            "delete_account": {},
         }.items():
             with self.subTest(function=function):
                 status, answer = nobody.call(function, **parameters)

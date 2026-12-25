@@ -39,6 +39,8 @@ Try it on the local Supabase first. It needs Docker. Work outside the repo, exce
    The first line deletes every account, and with them all their data, because the export cannot be added to accounts that already exist. Keep the `&&`: without them, a damaged export would delete everything and restore nothing. Delete the export and `restore.sql` from your computer when you no longer need them.
 5. Compare the number of players, Copies and Trades with what you expect, and open the app as one of them.
 
+An account deleted after the export comes back with it: ask whoever deleted theirs before restoring, and delete it again.
+
 What a player added after the export stays on their phone, but the server no longer has it.
 
 Tried on 2026-12-24 with the data of the server tests (3,732 players): every table came back the same, and a player could sign in and download their Collection and Decks.

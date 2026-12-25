@@ -199,6 +199,14 @@ class Mazzo(
         sync.signOut()
     }
 
+    /**
+     * Deletes the account for good, and removes the player's data from this phone, tray included. False if it failed, because
+     * it needs a connection. Leaving the screen does not stop it.
+     */
+    suspend fun deleteAccount(): Boolean = scope.async {
+        sync.deleteAccount().also { if (it) leaveNothingToUndo() }
+    }.await()
+
     /** For when what undoing would change is no longer on the phone. */
     private fun leaveNothingToUndo() {
         forgetJustEmptied()

@@ -35,6 +35,10 @@ import com.vukio.mazzo.resources.add_to_account
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
+import com.vukio.mazzo.resources.delete_account
+import com.vukio.mazzo.resources.delete_account_explained
+import com.vukio.mazzo.resources.delete_account_failed
+import com.vukio.mazzo.resources.delete_account_title
 import com.vukio.mazzo.resources.display_name
 import com.vukio.mazzo.resources.display_name_use
 import com.vukio.mazzo.resources.join_explained
@@ -100,6 +104,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                         ) {}
                     }
                     SignOut(mazzo)
+                    DeleteAccount(mazzo)
                 }
             }
         }
@@ -238,6 +243,34 @@ private fun SignOut(mazzo: Mazzo) {
         // It may have to wait for a sync to end.
         DialogButton(stringResource(Res.string.sign_out), isEnabled = signingOut == null, isDestructive = true) {
             signingOut = scope.launch { mazzo.signOut() }
+        }
+    }
+}
+
+@Composable
+private fun DeleteAccount(mazzo: Mazzo) {
+    val scope = rememberCoroutineScope()
+    var isAsking by rememberSaveable { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
+    var hasFailed by remember { mutableStateOf(false) }
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        RowButton(stringResource(Res.string.delete_account)) { isAsking = true }
+    }
+    if (hasFailed) Problem(stringResource(Res.string.delete_account_failed))
+    if (!isAsking) return
+    Question(
+        title = stringResource(Res.string.delete_account_title),
+        text = stringResource(Res.string.delete_account_explained),
+        // Once it starts, there is no way back.
+        onCancel = { if (!isDeleting) isAsking = false },
+    ) {
+        DialogButton(stringResource(Res.string.delete_account), isEnabled = !isDeleting, isDestructive = true) {
+            isDeleting = true
+            scope.launch {
+                hasFailed = !mazzo.deleteAccount()
+                isDeleting = false
+                isAsking = false
+            }
         }
     }
 }

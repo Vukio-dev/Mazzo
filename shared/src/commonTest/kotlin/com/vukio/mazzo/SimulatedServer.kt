@@ -93,7 +93,9 @@ class SimulatedServer {
         .map { deck -> "${deck.name}: " + deck.cards.joinToString { "${it.card} x${it.quantity}" } }.sorted()
 
     /** The server as one phone sees it. The Google token stands for the player's id. */
-    fun device() = Device()
+    fun device() = Device().also { devices += it }
+
+    private val devices = mutableListOf<Device>()
 
     inner class Device : Server {
         private var session: String? = null
@@ -122,6 +124,18 @@ class SimulatedServer {
         override suspend fun signOut() = expire()
 
         override suspend fun changeName(player: String, name: String) = answer { player(player).name = name.trim() }
+
+        override suspend fun deleteAccount(player: String) = answer {
+            player(player)
+            for (trade in trades.values.filter { player in it.versions }) {
+                trade.versions -= player
+                remove(trade)
+            }
+            players -= player
+            requests.removeAll { player == it.first || player == it.second }
+            phones.values.removeAll { it.first == player }
+            devices.filter { it.session == player }.forEach { it.expire() }
+        }
 
         override suspend fun sync(
             player: String,

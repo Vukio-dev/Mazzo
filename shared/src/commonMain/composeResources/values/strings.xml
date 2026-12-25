@@ -111,6 +111,10 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
     <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_explained">Your account and everything in it are deleted for good, also from this phone: cards, Decks, Friends and Trades. Your Friends keep their cards, but no longer see you or your Trades. This cannot be undone.</string>
+    <string name="delete_account_failed">Could not delete the account. Check your connection and try again.</string>
     <string name="unsynced_will_be_lost">This phone has cards, Decks or changes that have not reached your account. They will be lost.</string>
     <string name="tray_will_be_lost">Cards waiting in the tray, which will be lost: %1$d</string>
     <string name="new_deck">New Deck</string>
