@@ -107,6 +107,7 @@
     <string name="keep_only_account">Keep only what is in my account</string>
     <string name="notifications">Notifications</string>
     <string name="notifications_explained">Turn them on or off in your phone's settings</string>
+    <string name="unofficial">Mazzo is an unofficial fan-made project, not affiliated with or endorsed by Bandai. "One Piece Card Game" © Bandai Co., Ltd. "One Piece" © Eiichiro Oda / Shueisha, Toei Animation. Card pictures, texts and trademarks belong to their respective owners.</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
     <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>

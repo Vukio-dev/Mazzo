@@ -53,6 +53,8 @@ Without `-Ppictures=false`, the build also downloads more than 1 GB of card pict
 
 ## License
 
-Created under the MIT License. See [LICENSE](LICENSE) for more information.
+Created under the MIT License. See [LICENSE](LICENSE) for more information. It covers the code, not the card pictures, texts or trademarks.
+
+Mazzo is an unofficial fan-made project, not affiliated with or endorsed by Bandai. "One Piece Card Game" © Bandai Co., Ltd. "One Piece" © Eiichiro Oda / Shueisha, Toei Animation. Card pictures, texts and trademarks belong to their respective owners.
 
 Created by [Darío Martínez Kostyuk](https://linktree.volkhost.es/) - 2026

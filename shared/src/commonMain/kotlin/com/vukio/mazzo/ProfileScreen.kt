@@ -54,6 +54,7 @@ import com.vukio.mazzo.resources.sign_out
 import com.vukio.mazzo.resources.sign_out_explained
 import com.vukio.mazzo.resources.sign_out_title
 import com.vukio.mazzo.resources.tray_will_be_lost
+import com.vukio.mazzo.resources.unofficial
 import com.vukio.mazzo.resources.unsynced_will_be_lost
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -92,6 +93,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
             }
         }
+        item { SecondaryText(stringResource(Res.string.unofficial)) }
     }
 }
 
