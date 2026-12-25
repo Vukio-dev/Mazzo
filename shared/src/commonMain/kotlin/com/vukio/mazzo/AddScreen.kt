@@ -209,7 +209,8 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                         items(results.orEmpty(), key = { it.printing.key }) { printing ->
                             PrintingRow(
                                 printing,
-                                inTray = tray.find { it.printing == printing.printing }?.quantity ?: 0,
+                                inTray = tray.find { it.printing == printing.printing },
+                                isReplacing = wrong != null,
                                 mazzo,
                                 onClickLabel = stringResource(if (wrong == null) Res.string.put_in_tray else Res.string.use_this_card),
                                 onClick = {
@@ -401,9 +402,17 @@ fun MazzoTextField(
 }
 
 @Composable
-private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo, onClickLabel: String, onClick: () -> Unit) {
+private fun PrintingRow(
+    cardPrinting: CardPrinting,
+    inTray: TrayRow?,
+    isReplacing: Boolean,
+    mazzo: Mazzo,
+    onClickLabel: String,
+    onClick: () -> Unit,
+) {
     val (card, printing) = cardPrinting
-    val inTrayLabel = stringResource(Res.string.in_tray, inTray)
+    val quantity = inTray?.quantity ?: 0
+    val inTrayLabel = stringResource(Res.string.in_tray, quantity)
     CardRow(
         name = card.name,
         details = printing.idAndDetails,
@@ -412,7 +421,17 @@ private fun PrintingRow(cardPrinting: CardPrinting, inTray: Int, mazzo: Mazzo, o
         onClickLabel = onClickLabel,
         onClick = onClick,
     ) {
-        if (inTray > 0) RowNumber("$inTray", Modifier.semantics { contentDescription = inTrayLabel })
+        if (!isReplacing) {
+            Stepper(
+                "${card.name}, ${printing.id}",
+                quantity,
+                // Never off: a tap on it would reach the row, which adds a Copy.
+                onLess = { inTray?.let(mazzo::removeOne) },
+                onMore = onClick,
+            )
+        } else if (quantity > 0) {
+            RowNumber("$quantity", Modifier.semantics { contentDescription = inTrayLabel })
+        }
     }
 }
 
