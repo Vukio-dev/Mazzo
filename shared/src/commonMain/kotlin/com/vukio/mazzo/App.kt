@@ -245,9 +245,18 @@ private fun TrayMessage(mazzo: Mazzo, host: SnackbarHostState) {
 
 /** A large title and its rows. [padding] is what the bar and the system cover, so the last row can scroll clear of them. */
 @Composable
-fun Page(title: String, padding: PaddingValues, rows: LazyListScope.() -> Unit = {}) {
+fun Page(
+    title: String,
+    padding: PaddingValues,
+    arrangement: Arrangement.Vertical = Arrangement.Top,
+    rows: LazyListScope.() -> Unit = {},
+) {
     // The top is outside the list, so that rows never run under the clock.
-    LazyColumn(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), contentPadding = padding.withoutTop()) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+        contentPadding = padding.withoutTop(),
+        verticalArrangement = arrangement,
+    ) {
         item { PageTitle(title) }
         rows()
     }

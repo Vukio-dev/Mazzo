@@ -1,5 +1,6 @@
 package com.vukio.mazzo
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.account_expired
@@ -65,11 +67,19 @@ private const val LONGEST_NAME = 40
 
 val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
 
+/** Leaves the last row at the bottom of the screen, or after the others if they do not fit. */
+private object LastAtBottom : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        with(Arrangement.Top) { arrange(totalSize, sizes, outPositions) }
+        if (sizes.isNotEmpty()) outPositions[sizes.lastIndex] = totalSize - sizes.last()
+    }
+}
+
 @Composable
 fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
-    Page(stringResource(Res.string.profile), padding) {
+    Page(stringResource(Res.string.profile), padding, LastAtBottom) {
         item {
             when (val account = account) {
                 null -> {
@@ -93,7 +103,14 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
             }
         }
-        item { SecondaryText(stringResource(Res.string.unofficial)) }
+        item {
+            Text(
+                stringResource(Res.string.unofficial),
+                Modifier.padding(start = 20.dp, top = 32.dp, end = 20.dp, bottom = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
