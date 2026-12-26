@@ -139,5 +139,5 @@ Said of a finished Deck that follows every rule of its Format. A Deck that still
 _Avoid_: Valid, allowed
 
 **Missing card**:
-A Card for which the player owns fewer Copies than a Deck needs. A Friend may own it; otherwise it has to be bought.
+A Card for which the player owns fewer Copies than a Deck needs. A Friend may own it, or a member of a Community may offer it as a Spare; otherwise it has to be bought.
 _Avoid_: Needed card, wishlist item
