@@ -94,7 +94,10 @@ fun List<Trade>.pending(): List<Trade> = filter { it.isPending }.sortedByDescend
 /** What the player can do with a Trade that both have, which needs a connection. */
 enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo }
 
-/** Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only of who did not decline it. */
+/**
+ * Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only of who did not
+ * decline it.
+ */
 enum class TradeState { Pending, Accepted, Declined }
 
 /** How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. */

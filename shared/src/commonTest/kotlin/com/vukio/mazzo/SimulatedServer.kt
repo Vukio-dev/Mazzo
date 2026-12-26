@@ -289,7 +289,8 @@ class SimulatedServer {
                 val since = versions[id] ?: 0
                 val changed = friend.owned.filterValues { it.second > since }.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) }
                 val marks = if (isOld) emptyList() else friend.keptSince(since)
-                DownloadedFriend(id, name, friend.version, changed, marks, hasAcceptedTerms = isOld || (acceptedTerms[id] ?: 0) >= requiredTerms)
+                val hasAccepted = isOld || (acceptedTerms[id] ?: 0) >= requiredTerms
+                DownloadedFriend(id, name, friend.version, changed, marks, hasAccepted)
             }
         }
 

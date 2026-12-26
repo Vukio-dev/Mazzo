@@ -470,7 +470,9 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                         if (copies.isKept) SmallText(stringResource(Res.string.kept))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!copies.isKept) {
-                                RowButton(stringResource(Res.string.propose_trade)) { mazzo.startTrade(friend, copies.printing, isProposed = true) }
+                                RowButton(stringResource(Res.string.propose_trade)) {
+                                    mazzo.startTrade(friend, copies.printing, isProposed = true)
+                                }
                             }
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }

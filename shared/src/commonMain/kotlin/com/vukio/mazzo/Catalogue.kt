@@ -319,7 +319,8 @@ class Catalogue(
             }
             Trade(
                 trade.id, trade.friend, friend?.name ?: trade.friendName, trade.date, trade.isMine, trade.isProposed, trade.version,
-                trade.isTurn, friendHasToUpdate = friend?.hasAcceptedTerms == false, trade.isSent, trade.state, side(isGiven = true), side(isGiven = false), trade.undo,
+                trade.isTurn, friendHasToUpdate = friend?.hasAcceptedTerms == false, trade.isSent,
+                trade.state, side(isGiven = true), side(isGiven = false), trade.undo,
                 canBeUndone = trade.state == TradeState.Accepted && (trade.undo == null || trade.undo == Undo.Declined) && friend != null,
             )
         }

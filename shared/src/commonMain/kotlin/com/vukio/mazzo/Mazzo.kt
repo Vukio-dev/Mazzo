@@ -487,7 +487,10 @@ class Mazzo(
             catalogue, database.friends().friends(), ofGiver(entries, isGiven = true), ofGiver(entries, isGiven = false),
         ) { catalogue, friends, owned, ofFriend ->
             friends.find { it.player == entries.friend }?.let {
-                TradeDraft(it, entries.isProposed, catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend))
+                TradeDraft(
+                    it, entries.isProposed,
+                    catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend),
+                )
             }
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)

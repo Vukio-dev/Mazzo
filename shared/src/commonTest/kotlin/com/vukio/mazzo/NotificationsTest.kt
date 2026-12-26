@@ -421,7 +421,8 @@ class NotificationsTest {
     private suspend fun push(player: String, kind: String, name: String, vararg phones: Phone, id: String? = null) {
         val signIns = server.phones.values.filter { it.first == player }.map { it.second }
         assertEquals(phones.size, signIns.size)
-        phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(mapOf("kind" to kind, "name" to name, "signIn" to signIn) + listOfNotNull(id?.let { "id" to it })) }
+        val about = mapOf("kind" to kind, "name" to name) + listOfNotNull(id?.let { "id" to it })
+        phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(about + ("signIn" to signIn)) }
     }
 
     private fun notificationsTest(test: suspend TestScope.(ana: Phone) -> Unit) = runTest {
