@@ -41,3 +41,16 @@ jobs:
         run: >
           curl -sS --fail-with-body --retry 3 -X DELETE -H "apikey: $SUPABASE_SECRET_KEY"
           "$SERVER/rest/v1/prices?day=lt.$(date -u -d '30 days ago' +%F)"
+      # Last, so that nothing here can stop the prices. The last file stays if something fails.
+      - name: Download the published Catalogue
+        run: >
+          curl -sS --fail-with-body --retry 3 -o catalogue.json
+          "$SERVER/storage/v1/object/public/catalogue/catalogue.json"
+      - name: Work out what each Printing sells for
+        run: >
+          python3 catalogue/values.py price_guide.json products.json catalogue/english-expansions.json catalogue.json
+          catalogue/checked-printings.json values.json
+      - name: Publish it
+        run: >
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY"
+          -H "x-upsert: true" --json @values.json "$SERVER/storage/v1/object/catalogue/values.json"
