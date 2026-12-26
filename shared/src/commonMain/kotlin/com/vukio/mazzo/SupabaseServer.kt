@@ -177,8 +177,13 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     private suspend fun rpc(player: String, function: String, parameters: JsonObject): PostgrestResult = try {
         clientOf(player).postgrest.rpc(function, parameters)
     } catch (e: RestException) {
-        // What `require_terms` answers.
-        throw if (e.statusCode == 428) TermsNotAccepted() else e
+        throw when (e.statusCode) {
+            // What `require_terms` answers.
+            428 -> TermsNotAccepted()
+            // What `limit_tries` answers.
+            429 -> TooManyTries()
+            else -> e
+        }
     }
 
     private fun PostgrestResult.orNull() = takeIf { it.data != "null" }

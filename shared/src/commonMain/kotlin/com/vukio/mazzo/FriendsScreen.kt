@@ -65,6 +65,7 @@ import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.share_code
 import com.vukio.mazzo.resources.share_link_text
+import com.vukio.mazzo.resources.too_many_codes
 import com.vukio.mazzo.resources.trades
 import com.vukio.mazzo.resources.trades_need_friends
 import com.vukio.mazzo.resources.try_again
@@ -373,6 +374,7 @@ fun CodeDialog(mazzo: Mazzo, code: String, isLink: Boolean, onClose: () -> Unit,
         is CodeOwner.Asked -> stringResource(if (isSent) Res.string.request_sent else Res.string.already_asked, owner.player.name)
         CodeOwner.Self -> stringResource(if (isLink) Res.string.own_link else Res.string.own_code)
         FoundPlayer.Nobody -> stringResource(Res.string.nobody_with_code)
+        FoundPlayer.TooManyTries -> stringResource(Res.string.too_many_codes)
         FoundPlayer.Unreachable ->
             stringResource(if (syncState == SyncState.Expired) Res.string.account_expired_here else Res.string.friends_failed)
     }
@@ -408,7 +410,7 @@ fun CodeDialog(mazzo: Mazzo, code: String, isLink: Boolean, onClose: () -> Unit,
                     FoundPlayer.Unreachable -> if (syncState != SyncState.Expired) {
                         DialogButton(stringResource(Res.string.try_again), isEnabled = !isBusy) { ask { found = mazzo.findPlayer(code) } }
                     }
-                    is CodeOwner.Asked, CodeOwner.Self, FoundPlayer.Nobody -> {}
+                    is CodeOwner.Asked, CodeOwner.Self, FoundPlayer.Nobody, FoundPlayer.TooManyTries -> {}
                 }
                 DialogButton(stringResource(if (question == null) Res.string.close else Res.string.cancel), onClick = onClose)
             }

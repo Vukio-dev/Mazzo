@@ -35,6 +35,9 @@ sealed interface FoundPlayer {
     data object Nobody : FoundPlayer
 
     data object Unreachable : FoundPlayer
+
+    /** The player tried too many codes that nobody has, and the server answers none for a while. */
+    data object TooManyTries : FoundPlayer
 }
 
 /** Who has a code and how they are related to the player, as the server says it. */
@@ -65,7 +68,7 @@ sealed interface CodeOwner : FoundPlayer {
     data class Stranger(val name: String) : CodeOwner
 }
 
-enum class RequestResult { Done, Nobody, Failed }
+enum class RequestResult { Done, Nobody, TooManyTries, Failed }
 
 /** What the player has not answered or seen. */
 data class FriendNews(
@@ -112,7 +115,7 @@ internal class Friendships(
 
     /** Like [update], for when there may be nobody with the code. */
     suspend fun request(action: suspend Server.(player: String) -> Friends?): RequestResult = asking.withLock {
-        ask(ifFailed = RequestResult.Failed) { player ->
+        ask(ifFailed = RequestResult.Failed, ifTooMany = RequestResult.TooManyTries) { player ->
             val answer = action(player) ?: return@ask RequestResult.Nobody
             latest.value = player to answer
             dao.saveRequests(player, answer)
@@ -121,11 +124,11 @@ internal class Friendships(
         }
     }
 
-    suspend fun find(code: String): FoundPlayer = ask(ifFailed = FoundPlayer.Unreachable) { player ->
+    suspend fun find(code: String): FoundPlayer = ask(ifFailed = FoundPlayer.Unreachable, ifTooMany = FoundPlayer.TooManyTries) { player ->
         findPlayer(player, code) ?: FoundPlayer.Nobody
     }
 
-    private suspend fun <T> ask(ifFailed: T, action: suspend Server.(player: String) -> T): T {
+    private suspend fun <T> ask(ifFailed: T, ifTooMany: T, action: suspend Server.(player: String) -> T): T {
         val player = account.value?.player ?: return ifFailed
         return try {
             server.action(player)
@@ -134,6 +137,8 @@ internal class Friendships(
         } catch (e: PlayerNeeded) {
             onPlayerNeeded(player, e)
             ifFailed
+        } catch (_: TooManyTries) {
+            ifTooMany
         } catch (_: Exception) {
             ifFailed
         }
