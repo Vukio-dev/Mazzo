@@ -77,7 +77,23 @@ class NotificationsTest {
 
         ana.mazzo.seeTrades()
 
-        assertEquals(listOf(PushKind.RequestReceived, PushKind.RequestAccepted).map { it to "Luis" }, ana.shown)
+        assertEquals(listOf(PushKind.RequestReceived, PushKind.RequestAccepted, PushKind.Report).map { it to "Luis" }, ana.shown)
+    }
+
+    /** Nothing else on the phone says that it arrived, so it shows with Mazzo on the screen too, and no tab clears it. */
+    @Test
+    fun theMaintainerHasOneNotificationHoweverManyReportsCome() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val report = mapOf("kind" to "Report", "signIn" to server.phones.getValue("ana's phone").second)
+
+        ana.mazzo.receive(report)
+        ana.mazzo.opened()
+        ana.mazzo.receive(report)
+        ana.mazzo.seeRequests()
+        ana.mazzo.seeTrades()
+
+        assertEquals(listOf(PushKind.Report to ""), ana.shown)
+        assertEquals(listOf(true, false), ana.sounds)
     }
 
     @Test
@@ -229,7 +245,7 @@ class NotificationsTest {
         runCurrent()
         assertEquals(0, ana.mazzo.friendNews.value.requests)
 
-        for (kind in PushKind.entries) push("ana", kind.name, "Luis", ana)
+        for (kind in PushKind.entries - PushKind.Report) push("ana", kind.name, "Luis", ana)
         runCurrent()
 
         assertEquals(emptyList(), ana.shown)
@@ -249,7 +265,7 @@ class NotificationsTest {
 
         one.mazzo.seeRequests()
 
-        assertEquals(tradeKinds.map { it to "Luis" }, one.shown)
+        assertEquals((tradeKinds + PushKind.Report).map { it to "Luis" }, one.shown)
         assertEquals(PushKind.entries.map { it to "Luis" }, other.shown)
         databases.forEach { it.close() }
     }

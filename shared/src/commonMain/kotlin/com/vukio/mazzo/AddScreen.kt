@@ -378,6 +378,7 @@ fun MazzoTextField(
     label: String,
     modifier: Modifier = Modifier,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    isSingleLine: Boolean = true,
     end: (@Composable () -> Unit)? = null,
 ) {
     val background = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
@@ -387,7 +388,7 @@ fun MazzoTextField(
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         label = { Text(label) },
         trailingIcon = end,
-        singleLine = true,
+        singleLine = isSingleLine,
         keyboardOptions = keyboardOptions,
         shape = RoundedCornerShape(12.dp),
         colors = TextFieldDefaults.colors(

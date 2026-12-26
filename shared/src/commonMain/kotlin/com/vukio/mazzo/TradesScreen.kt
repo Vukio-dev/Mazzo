@@ -82,6 +82,7 @@ import com.vukio.mazzo.resources.proposed_by_you
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
+import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.trade_changed_explained
 import com.vukio.mazzo.resources.trade_changed_title
 import com.vukio.mazzo.resources.trade_history
@@ -242,19 +243,21 @@ fun LazyListScope.tradeHistory(
     onAct: (Trade, TradeAction) -> Unit,
     onDelete: (Trade) -> Unit,
     onBlock: (OtherPlayer) -> Unit,
+    onReport: (OtherPlayer) -> Unit,
 ) {
     item {
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
     val history = trades.orEmpty().filter { !it.isPending }
-    tradeGroup(Res.string.pending_trades, trades.orEmpty().pending(), mazzo, onAct, onDelete, onBlock)
-    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete, onBlock)
+    tradeGroup(Res.string.pending_trades, trades.orEmpty().pending(), mazzo, onAct, onDelete, onBlock, onReport)
+    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete, onBlock, onReport)
 }
 
 private fun LazyListScope.tradeGroup(
     title: StringResource, trades: List<Trade>, mazzo: Mazzo, onAct: (Trade, TradeAction) -> Unit, onDelete: (Trade) -> Unit,
     onBlock: (OtherPlayer) -> Unit,
+    onReport: (OtherPlayer) -> Unit,
 ) {
     if (trades.isEmpty()) return
     item(key = title.key) { MovingRow { GroupTitle(stringResource(title)) } }
@@ -264,9 +267,14 @@ private fun LazyListScope.tradeGroup(
                 stringResource(Res.string.trade_with, trade.friendName),
                 end = {
                     val friends by mazzo.friends.collectAsState()
-                    if (friends?.blocked.orEmpty().none { it.player == trade.friend }) {
-                        MoreMenu(listOf(stringResource(Res.string.block) to { onBlock(OtherPlayer(trade.friend, trade.friendName)) }))
-                    }
+                    val other = OtherPlayer(trade.friend, trade.friendName)
+                    val isBlocked = friends?.blocked.orEmpty().any { it.player == other.player }
+                    MoreMenu(
+                        listOfNotNull(
+                            stringResource(Res.string.report) to { onReport(other) },
+                            if (isBlocked) null else stringResource(Res.string.block) to { onBlock(other) },
+                        ),
+                    )
                 },
             ) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
