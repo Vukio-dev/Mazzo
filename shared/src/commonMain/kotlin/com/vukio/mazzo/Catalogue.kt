@@ -74,8 +74,8 @@ data class Printing(
 /** A Printing together with its Card. */
 data class CardPrinting(val card: Card, val printing: Printing)
 
-/** How many Copies of [printing] the player owns. 0 for one just removed, which can still be undone. */
-data class PrintingCopies(val printing: Printing, val quantity: Int)
+/** How many Copies of [printing] its player owns, and whether they keep it. 0 for one just removed, which can still be undone. */
+data class PrintingCopies(val printing: Printing, val quantity: Int, val isKept: Boolean = false)
 
 /** A Card of a Collection, with the Copies that its player owns of each Printing. */
 data class OwnedCard(
@@ -85,10 +85,12 @@ data class OwnedCard(
     val otherPrintings: List<Printing>,
     /** In a Friend's Collection, how many Copies the player has. Null in their own. */
     val playerCopies: Int? = null,
+    /** Of any Printing, also when only the Kept ones show. */
+    private val allCopies: Int = copiesByPrinting.sumOf { it.quantity },
 ) {
     val printings = copiesByPrinting.count { it.quantity > 0 }
     val copies = copiesByPrinting.sumOf { it.quantity }
-    val total = card.total(copies)
+    val total = card.total(allCopies)
 }
 
 /** A Printing open at full width. */
@@ -224,11 +226,11 @@ class Catalogue(
 
     /**
      * The rows of the Collection that [browsing] asks for. The Printings in [corrected] count there with the quantity
-     * they had, so that no row moves or goes while the player corrects it.
+     * they had, so that no row moves or goes while the player corrects it. Those in [kept] are Kept.
      */
-    fun browse(owned: List<OwnedPrinting>, corrected: Map<PrintingId, Int>, browsing: Browsing): List<OwnedCard> {
+    fun browse(owned: List<OwnedPrinting>, kept: List<PrintingId>, corrected: Map<PrintingId, Int>, browsing: Browsing): List<OwnedCard> {
         val words = words(browsing.text)
-        val cards = ownedCards(owned, corrected.keys)
+        val cards = ownedCards(owned, corrected.keys, kept.toSet())
         val copies = cards.associate { row ->
             row.card.number to row.copiesByPrinting.sumOf { corrected[it.printing.identity] ?: it.quantity }
         }
@@ -244,6 +246,11 @@ class Catalogue(
                     PlaysetFilter.Incomplete -> card.playset != null && cardCopies < card.playset
                     PlaysetFilter.Exceeded -> card.playset != null && cardCopies > card.playset
                 }
+        }.mapNotNull { row ->
+            if (!browsing.isKept) return@mapNotNull row
+            // The one that the player just stopped keeping is still there, to correct a mistake.
+            row.copiesByPrinting.filter { it.isKept || it.printing.identity in corrected }
+                .takeIf { it.isNotEmpty() }?.let { row.copy(copiesByPrinting = it) }
         }
         // Those that tie stay by number.
         return when (browsing.order) {
@@ -256,11 +263,13 @@ class Catalogue(
 
     /**
      * The rows of a Friend's Collection that [browsing] asks for, where an incomplete Playset is that of the player, who
-     * has [owned].
+     * has [owned]. The Friend keeps those in [kept].
      */
-    fun browseFriend(ofFriend: List<OwnedPrinting>, owned: List<OwnedPrinting>, browsing: Browsing): List<OwnedCard> {
+    fun browseFriend(
+        ofFriend: List<OwnedPrinting>, kept: List<PrintingId>, owned: List<OwnedPrinting>, browsing: Browsing,
+    ): List<OwnedCard> {
         val copies = ownedCopies(owned)
-        return browse(ofFriend, emptyMap(), browsing.copy(playset = null))
+        return browse(ofFriend, kept, emptyMap(), browsing.copy(playset = null))
             .map { it to (copies[it.card.number] ?: 0) }
             .filter { (row, playerCopies) -> browsing.playset == null || playerCopies < (row.card.playset ?: 0) }
             .map { (row, playerCopies) -> row.copy(playerCopies = playerCopies) }
@@ -408,10 +417,11 @@ class Catalogue(
         return sources(missing, holdings.friends, deck.choices)
     }
 
-    /** What the player has [owned] and what their [friends] have, to build Decks. */
+    /** What the player has [owned] and what their [friends] have and do not keep, to build Decks. */
     internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>) =
-        Holdings(ownedCopies(owned), friends.map { (friend, copies) ->
-            val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }
+        Holdings(ownedCopies(owned), friends.map { (friend, copies, marks) ->
+            val kept = marks.map { it.identity }.toSet()
+            val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }.filter { it.identity !in kept }
             FriendCards(friend, ownedCards(ofFriend).associate { it.card.number to it.copiesByPrinting })
         })
 
@@ -467,13 +477,15 @@ class Catalogue(
     /** How many Copies of each Card, by its number, whatever their Printing. */
     private fun ownedCopies(owned: List<OwnedPrinting>) = ownedCards(owned).associate { it.card.number to it.copies }
 
-    /** One row per Card, by Set and number. The Printings in [kept] are there even without Copies. */
-    fun ownedCards(owned: List<OwnedPrinting>, kept: Set<PrintingId> = emptySet()): List<OwnedCard> {
+    /** One row per Card, by Set and number. The Printings in [corrected] are there even without Copies, and those in [kept] are Kept. */
+    fun ownedCards(
+        owned: List<OwnedPrinting>, corrected: Set<PrintingId> = emptySet(), kept: Set<PrintingId> = emptySet(),
+    ): List<OwnedCard> {
         val quantities = owned.associate { it.identity to it.quantity }
         return cardPrintings
-            .filter { (_, printing) -> printing.identity in quantities || printing.identity in kept }
+            .filter { (_, printing) -> printing.identity in quantities || printing.identity in corrected }
             .groupBy({ it.card }, { (_, printing) ->
-                PrintingCopies(printing, quantities[printing.identity] ?: 0)
+                PrintingCopies(printing, quantities[printing.identity] ?: 0, printing.identity in kept)
             })
             .map { (card, copies) -> OwnedCard(card, copies, offered(card) - copies.map { it.printing }.toSet()) }
             .sortedWith(compareBy(opFirst) { it.card.number })

@@ -7,7 +7,10 @@ class SimulatedServer {
         var version = 0L
         val counted = mutableSetOf<String>()
         val owned = mutableMapOf<PrintingId, Pair<Int, Long>>()
+        val kept = mutableMapOf<PrintingId, Pair<Boolean, Long>>()
         val decks = mutableMapOf<String, Pair<DeckContent?, Long>>()
+
+        fun keptSince(version: Long) = kept.filterValues { it.second > version }.map { (id, row) -> DownloadedMark(id.language, id.id, row.first) }
 
         /** Returns how many Copies it took away. */
         fun move(printing: PrintingId, change: Int): Int {
@@ -143,13 +146,15 @@ class SimulatedServer {
         override suspend fun sync(
             player: String,
             changes: List<PendingChange>,
+            marks: List<PendingMark>,
             decks: List<DeckVersion>,
             trades: List<NewTrade>,
             since: Long,
             isJoining: Boolean,
         ): Download {
             val download = answer {
-                count(player, changes, decks, trades, since, isJoining).let { if (isOld) it.forOldVersions() else it }
+                count(player, changes, if (isOld) emptyList() else marks, decks, trades, since, isJoining)
+                    .let { if (isOld) it.forOldVersions() else it }
             }
             whileAnswering()
             check(!losesAnswers) { "The connection was lost" }
@@ -233,8 +238,9 @@ class SimulatedServer {
         override suspend fun friendCollections(player: String, versions: Map<String, Long>) = answer {
             friendsOf(player).friends.map { (id, name) ->
                 val friend = players.getValue(id)
-                val changed = friend.owned.filterValues { it.second > (versions[id] ?: 0) }
-                DownloadedFriend(id, name, friend.version, changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) })
+                val since = versions[id] ?: 0
+                val changed = friend.owned.filterValues { it.second > since }.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) }
+                DownloadedFriend(id, name, friend.version, changed, if (isOld) emptyList() else friend.keptSince(since))
             }
         }
 
@@ -259,6 +265,7 @@ class SimulatedServer {
         private fun count(
             player: String,
             changes: List<PendingChange>,
+            marks: List<PendingMark>,
             newDecks: List<DeckVersion>,
             newTrades: List<NewTrade>,
             since: Long,
@@ -270,9 +277,11 @@ class SimulatedServer {
                 val phoneHasData = changes.isNotEmpty() || newDecks.any { it.content != null }
                 val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null }
                 if (isJoining && phoneHasData && accountHasData && !isRetry) {
-                    return Download(refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+                    return Download(
+                        refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                    )
                 }
-                if (changes.isNotEmpty() || newDecks.isNotEmpty() || newTrades.isNotEmpty()) version++
+                if (listOf(changes, marks, newDecks, newTrades).any { it.isNotEmpty() }) version++
                 val (allowed, rejected) = newTrades.filter { it.id !in trades }.partition { trade ->
                     isFriend(player, trade.friend) && trade.copies.isNotEmpty()
                 }
@@ -284,6 +293,7 @@ class SimulatedServer {
                     )
                 }
                 for (change in changes) if (counted.add(change.id)) move(change.identity, change.change)
+                for (mark in marks) if (counted.add(mark.id)) kept[mark.identity] = mark.isKept to version
                 for (new in newDecks) {
                     if (!counted.add(new.id)) continue
                     val before = decks[new.deck]
@@ -295,6 +305,7 @@ class SimulatedServer {
                 return Download(
                     refused = false, name, version,
                     changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
+                    keptSince(since),
                     decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
                     seen.map { (id, trade) ->
                         val isMine = trade.recorder == player
@@ -415,7 +426,7 @@ class SimulatedServer {
         private fun Download.forOldVersions(): Download {
             val (accepted, waiting) = trades.partition { it.state == TradeState.Accepted }
             val shown = accepted.map { trade -> trade.copy(undo = trade.undo.takeIf { it == Undo.ByPlayer || it == Undo.ByFriend }) }
-            return copy(trades = shown, removed = removed + waiting.map { it.id })
+            return copy(kept = emptyList(), trades = shown, removed = removed + waiting.map { it.id })
         }
 
         private fun <T> answer(action: () -> T): T {

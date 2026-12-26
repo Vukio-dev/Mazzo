@@ -49,6 +49,12 @@
     <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
     <string name="add_version">Añadir otra versión</string>
+    <string name="keep">Guardar</string>
+    <string name="kept">Guardada</string>
+    <string name="stop_keeping">Dejar de guardar</string>
+    <string name="choose_several">Elegir varias</string>
+    <string name="chosen">Elegidas: %1$d</string>
+    <string name="version">Versión</string>
     <string name="show_versions">Mostrar versiones</string>
     <string name="hide_versions">Ocultar versiones</string>
     <string name="see_large">Ver en grande</string>

@@ -49,6 +49,12 @@
     <string name="card_not_recognised">This card is not recognised. Tilt it, or type it below.</string>
     <string name="undo">Undo</string>
     <string name="add_version">Add another version</string>
+    <string name="keep">Keep</string>
+    <string name="kept">Kept</string>
+    <string name="stop_keeping">Stop keeping</string>
+    <string name="choose_several">Choose several</string>
+    <string name="chosen">Chosen: %1$d</string>
+    <string name="version">Version</string>
     <string name="show_versions">Show versions</string>
     <string name="hide_versions">Hide versions</string>
     <string name="see_large">See large</string>

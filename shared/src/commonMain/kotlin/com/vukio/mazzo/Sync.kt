@@ -46,15 +46,16 @@ interface Server {
     suspend fun deleteAccount(player: String)
 
     /**
-     * Counts the [changes] and [decks] not counted before and returns what changed after the version [since]. Each of the
+     * Counts the [changes], [marks] and [decks] not counted before and returns what changed after the version [since]. Each of the
      * [trades] waits for the Friend to accept it, or is rejected if they are not Friends. If [isJoining], these are all the
-     * Copies and Decks on a phone that is not part of the account yet, and an account with any of either refuses them.
+     * Copies and Decks on a phone that is not part of the account yet, and an account with any of either refuses them. The [marks] never count for that.
      *
      * Fails with [SessionExpired] if [player] is not the one signed in.
      */
     suspend fun sync(
         player: String,
         changes: List<PendingChange>,
+        marks: List<PendingMark>,
         decks: List<DeckVersion>,
         trades: List<NewTrade>,
         since: Long,
@@ -131,6 +132,7 @@ data class Download(
     val name: String?,
     val version: Long,
     val owned: List<OwnedPrinting>,
+    val kept: List<DownloadedMark>,
     val decks: List<DownloadedDeck>,
     val trades: List<DownloadedTrade>,
     /** The ids of the Trades that the player does not see any more. */
@@ -139,13 +141,21 @@ data class Download(
     val rejected: List<String>,
 )
 
+/** Whether a Printing is Kept, after a change. */
+@Serializable
+data class DownloadedMark(val language: String, val printing: String, val isKept: Boolean) {
+    val identity get() = PrintingId(language, printing)
+}
+
 /** The last version of a [deck], or null if it was deleted. */
 @Serializable
 data class DownloadedDeck(val deck: String, val content: DeckContent?)
 
 /** A Friend and what changed in their Collection up to [version]. */
 @Serializable
-data class DownloadedFriend(val player: String, val name: String, val version: Long, val owned: List<OwnedPrinting>)
+data class DownloadedFriend(
+    val player: String, val name: String, val version: Long, val owned: List<OwnedPrinting>, val kept: List<DownloadedMark>,
+)
 
 class SessionExpired : Exception("The session expired")
 
@@ -190,8 +200,8 @@ internal class Sync(
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Another value after each change by the player. Null when none is pending. */
-    private val pending = combine(dao.lastPending(), dao.pendingDecks(), dao.unsentTrades()) { last, decks, trades ->
-        if (last == null && decks.isEmpty() && trades.isEmpty()) null else Triple(last, decks, trades)
+    private val pending = combine(dao.lastPending(), dao.pendingMarks(), dao.pendingDecks(), dao.unsentTrades()) { last, marks, decks, trades ->
+        if (last == null && marks.isEmpty() && decks.isEmpty() && trades.isEmpty()) null else listOf(last, marks, decks, trades)
     }
 
     /** Whether the account may lack a change made on this phone. */
@@ -234,11 +244,12 @@ internal class Sync(
         val account = sent.account
         state.value = try {
             val download = server.sync(
-                account.player, sent.changes, sent.decks, sent.trades, account.version, isJoining = account.stage == Stage.Joining,
+                account.player, sent.changes, sent.marks, sent.decks, sent.trades, account.version,
+                isJoining = account.stage == Stage.Joining,
             )
             if (download.refused) {
                 // Without changes it only reads. Before finishing, so that if it fails the changes still count as not sent.
-                val all = server.sync(account.player, emptyList(), emptyList(), emptyList(), since = 0, isJoining = false)
+                val all = server.sync(account.player, emptyList(), emptyList(), emptyList(), emptyList(), since = 0, isJoining = false)
                 inAccount.value = Amounts(all.owned.sumOf { it.quantity }, all.decks.count { it.content != null })
             }
             dao.finishSync(sent, download)

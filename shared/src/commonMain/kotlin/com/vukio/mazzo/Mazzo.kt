@@ -287,7 +287,7 @@ class Mazzo(
 
     /** The Cards of the Friend with that [player] that match [friendBrowsing]. */
     fun friendCollection(player: String): Flow<List<OwnedCard>> = combine(
-        catalogue, database.friends().ownedBy(player), database.copies().owned(), _friendBrowsing, Catalogue::browseFriend,
+        catalogue, database.friends().ownedBy(player), database.friends().keptBy(player), database.copies().owned(), _friendBrowsing, Catalogue::browseFriend,
     ).flowOn(Dispatchers.Default)
 
     /** How many Cards each Friend has that the player still needs, by [Friend.player]: as many as that filter shows. */
@@ -295,7 +295,7 @@ class Mazzo(
         combine(catalogue, database.friends().friendsWithCopies(), database.copies().owned()) { catalogue, friends, owned ->
             friends.associate { (friend, copies) ->
                 val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }
-                friend.player to catalogue.browseFriend(ofFriend, owned, Browsing(playset = PlaysetFilter.Incomplete)).size
+                friend.player to catalogue.browseFriend(ofFriend, emptyList(), owned, Browsing(playset = PlaysetFilter.Incomplete)).size
             }
         }.flowOn(Dispatchers.Default)
 
@@ -488,7 +488,8 @@ class Mazzo(
 
     /** The player's Cards that match [browsing], or null until they are read from the phone. */
     val collection: StateFlow<List<OwnedCard>?> =
-        combine(catalogue, database.copies().owned(), corrected, _browsing, Catalogue::browse).stateIn(scope, SharingStarted.Eagerly, null)
+        combine(catalogue, database.copies().owned(), database.copies().kept(), corrected, _browsing, Catalogue::browse)
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Every Set in the Collection, whatever [browsing] says. */
     val ownedSets: Flow<List<String>> = sets(database.copies().owned())
@@ -803,12 +804,15 @@ class Mazzo(
 
     private fun navigate(move: (Navigation) -> Navigation) {
         val now = _navigation.updateAndGet(move)
-        if (now.isAdding || now.screen != Tab.Collection) corrected.value = emptyMap()
+        if (now.isAdding || now.screen != Tab.Collection) {
+            corrected.value = emptyMap()
+            stopChoosingToKeep()
+        }
         takenFromDecks.value = emptySet()
     }
 
-    /** Closes the add screen, or else the last screen opened in the current tab. */
-    fun goBack() = navigate { it.back() }
+    /** Closes the add screen, or else the last screen opened in the current tab. While choosing what to keep, it only stops that. */
+    fun goBack() = if (chosenToKeep.value != null) stopChoosingToKeep() else navigate { it.back() }
 
     /** Opens [printing] at full width, or moves to it from another one. */
     fun enlarge(printing: Printing) {
@@ -847,6 +851,37 @@ class Mazzo(
     /** Brings back the last Copy taken from a row at 0. */
     fun undoRemoving(copies: PrintingCopies) {
         scope.launch { database.copies().returnLastCopy(copies.printing.language, copies.printing.id) }
+    }
+
+    /** Marks the [printings] as Kept, or no longer. Those that show stay there as in [removeOne], also with only the Kept ones. */
+    fun keep(printings: Set<PrintingId>, isKept: Boolean) {
+        val shown = collection.value.orEmpty().flatMap { it.copiesByPrinting }.filter { it.printing.identity in printings }
+        corrected.update { all -> shown.associate { it.printing.identity to it.quantity } + all }
+        scope.launch { database.copies().keep(printings, isKept) }
+    }
+
+    private val _chosenToKeep = MutableStateFlow<Set<PrintingId>?>(null)
+
+    /**
+     * The Printings chosen so far to [keepChosen], or null while the player is not choosing. They stay chosen when the search
+     * or the filters hide them, until the player leaves the screen.
+     */
+    val chosenToKeep: StateFlow<Set<PrintingId>?> = _chosenToKeep.asStateFlow()
+
+    fun startChoosingToKeep() {
+        _chosenToKeep.value = emptySet()
+    }
+
+    /** Chooses [printing], or no longer. */
+    fun chooseToKeep(printing: PrintingId) = _chosenToKeep.update { it?.let { all -> if (printing in all) all - printing else all + printing } }
+
+    /** Does [keep] with every Printing chosen, and ends. */
+    fun keepChosen(isKept: Boolean) {
+        keep(_chosenToKeep.getAndUpdate { null } ?: return, isKept)
+    }
+
+    fun stopChoosingToKeep() {
+        _chosenToKeep.value = null
     }
 
     /** The Printings that match a name, a number or both, loosely written. */
