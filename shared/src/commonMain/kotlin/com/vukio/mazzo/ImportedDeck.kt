@@ -35,13 +35,14 @@ private const val LONGEST_TEXT = 16_384
 private val listLine = Regex("""\s*([1-9][0-9]{0,2})(?:\s*x)?\s*([a-z]+[0-9]*-[0-9]{3})(?![a-z0-9-])""", RegexOption.IGNORE_CASE)
 
 /**
- * The quantities, by number and in order, of the Cards in the link that [text] has or, without one, in its lines.
- * Null if the link cannot be read.
+ * The quantities, by number and in order, of the Cards in the link that [text] has or, without one, in its lines or in the
+ * code that it is. Null if the link cannot be read.
  */
 internal fun readDeck(text: String): Map<String, Int>? {
     if (text.length > LONGEST_TEXT) return emptyMap()
     val codes = deckCodesIn(text)
-    return if (codes.isEmpty()) readDeckList(text) else codes.singleOrNull()?.let(::readDeckCode)
+    if (codes.isNotEmpty()) return codes.singleOrNull()?.let(::readDeckCode)
+    return readDeckList(text).ifEmpty { readDeckCode(text.trim()).orEmpty() }
 }
 
 /** The quantities, by number and in order, of the Cards in the lines of [text] that have one. */
