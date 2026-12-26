@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #118): how does the Collection look when it adds Friends' Copies to the player's own?
+     Three variants of the Collection screen, switchable via ?variant=A|B|C, each as list and grid at once, sharing the same state.
+     Real cards, invented quantities and Friends, in memory only. Run: python3 serve.py -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: Friends' cards in the Collection</title>
+<style>
+@font-face{font-family:Gabarito;src:url(/gabarito.ttf);font-weight:400 900}
+*{box-sizing:border-box}body{margin:0;background:#cfc8c2;color:#222;font:400 16px/1.3 Gabarito,system-ui,sans-serif;padding:14px 14px 90px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}button:focus-visible,input:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+h1,h2,p{margin:0}
+#ctl{max-width:900px;margin:0 auto 14px;font-size:15px}#ctl b{font-size:18px}
+#board{display:flex;flex-wrap:wrap;gap:22px;justify-content:center}figure{margin:0}figcaption{font-size:13px;margin:0 0 5px 14px}
+.phone{--bg:#FFF7EA;--fg:#33111C;--mute:#7a5a60;--line:#33111c22;--soft:#33111c0f;--friend:#0f5f73;width:392px;height:800px;border:8px solid #120609;border-radius:38px;overflow:hidden;position:relative;background:var(--bg);color:var(--fg)}
+.dark .phone{--bg:#1f0a11;--fg:#FFF7EA;--mute:#c5a9a5;--line:#fff7ea26;--soft:#fff7ea14;--friend:#7fd0e3}
+.scroll{height:100%;overflow:auto;scrollbar-width:none;padding-bottom:30px}
+h1{font-size:32px;font-weight:800;letter-spacing:-.02em;padding:24px 20px 6px}h2{font-size:20px;font-weight:700;padding:26px 20px 2px}
+.find{position:sticky;top:0;background:var(--bg);padding:6px 20px;z-index:3}.find input{width:100%;height:48px;font:inherit;color:inherit;border:0;border-radius:12px;background:linear-gradient(var(--soft),var(--soft)) var(--bg);padding:0 14px}input::placeholder{color:var(--mute);opacity:1}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:6px 20px}.btn{border:1px solid var(--mute);border-radius:12px;min-height:40px;padding:0 12px;font-weight:500}
+.btn.on{background:var(--friend);border-color:var(--friend);color:var(--bg)}
+.btn.chip{background:var(--soft);border-color:transparent}
+.sub{color:var(--mute);font-size:14px}.pad{padding:4px 20px}.fr{color:var(--friend)}
+.row{display:flex;gap:12px;align-items:center;padding:12px 20px;width:100%}.row .pic{width:56px}.g{flex:1;min-width:0}.nm{font-weight:500}
+.pic{aspect-ratio:63/88;width:100%;object-fit:cover;border-radius:4px;background:#a33;display:block;flex-shrink:0}.none .pic{opacity:.45}
+.num{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}.zero{color:var(--mute)}
+.inner{padding-left:20px}.inner .own{display:flex;gap:14px;align-items:center}.inner .own b{font-size:22px;min-width:16px;text-align:center}
+.who{display:flex;gap:10px;align-items:center;padding:4px 20px 4px 88px;min-height:48px}.who .g{min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.av{width:30px;height:30px;border-radius:50%;flex-shrink:0;display:block}
+.stack{display:flex;flex-wrap:wrap;gap:3px 9px;margin-top:4px}.stack span{display:flex;align-items:center;gap:3px;font-weight:700;font-size:14px}.stack .av{width:20px;height:20px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 16px}.cell{position:relative}.cell .open{width:100%;min-height:48px;display:flex;gap:7px;align-items:center;justify-content:center}
+.over{position:absolute;right:3px;top:3px;display:flex}.over .av{width:26px;height:26px;border:2px solid var(--bg);margin-left:-9px}
+.people{display:flex;gap:4px;overflow:auto;scrollbar-width:none;padding:8px 14px}.people button{text-align:center;min-width:62px;font-size:14px;color:var(--mute);padding:4px 0}.people .av{width:46px;height:46px;margin:0 auto 4px;opacity:.4;filter:grayscale(1)}.people .on{color:var(--fg);font-weight:700}.people .on .av{opacity:1;filter:none;outline:3px solid #FFAE1F;outline-offset:2px}
+.sheet{position:absolute;inset:0;background:#0007;z-index:5;display:flex;align-items:flex-end}.sheet>div{background:var(--bg);border-radius:24px 24px 0 0;width:100%;max-height:88%;overflow:auto;padding:10px 0 24px}
+.toast{position:absolute;bottom:18px;left:16px;right:16px;background:#33111C;color:#FFF7EA;border-radius:12px;padding:14px;z-index:6}
+#sw{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;padding:5px;box-shadow:0 4px 18px #0007;z-index:9;white-space:nowrap}#sw button{width:42px;height:42px;text-align:center}#sw span{min-width:250px;text-align:center}
+</style></head><body>
+<div id="ctl"></div><div id="board"></div><div id="sw"></div>
+<script>
+const FRIENDS=['Dani','Leo','Marta','Iker','Noa'], HUE={me:'#E0592A',Dani:'#2E8FA8',Leo:'#7A4FC0',Marta:'#C23B72',Iker:'#3C8F4E',Noa:'#B07A12'}
+// Each Printing: who has how many. A number ending in k is Kept.
+const CARDS=[
+ ['OP01-001','Roronoa Zoro',1,{'OP01-001':{me:1}}],
+ ['OP01-006','Otama',4,{'OP01-006':{me:8,Leo:2}}],
+ ['OP01-016','Nami',4,{'OP01-016':{me:2,Dani:2,Leo:4,Marta:1,Iker:3,Noa:2},'OP01-016_p1':{me:1,Dani:'1k'}}],
+ ['OP01-025','Roronoa Zoro',4,{'OP01-025':{me:2,Dani:5},'OP01-025_p1':{Marta:1}}],
+ ['OP01-120','Shanks',4,{'OP01-120':{Leo:1},'OP01-120_p1':{Marta:'1k'}}],
+ ['OP02-013','Portgas.D.Ace',4,{'OP02-013':{me:1,Dani:2,Iker:4}}],
+ ['OP02-120','Uta',4,{'OP02-120':{Iker:2}}],
+ ['OP03-099','Charlotte Katakuri',1,{'OP03-099':{Leo:1}}],
+ ['OP03-112','Charlotte Pudding',4,{'OP03-112':{me:4}}],
+ ['OP04-083','Sabo',4,{'OP04-083':{me:6,Leo:1}}],
+ ['OP05-119','Monkey.D.Luffy',4,{'OP05-119':{Marta:2}}],
+ ['OP06-118','Roronoa Zoro',4,{'OP06-118':{Dani:1,Noa:1}}],
+ ['OP07-051','Boa Hancock',4,{'OP07-051':{Noa:6,Dani:1}}],
+ ['ST01-012','Monkey.D.Luffy',4,{'ST01-012':{me:3,Leo:8,Noa:4}}],
+].map(([id,name,playset,prints])=>({id,name,playset,prints:Object.entries(prints).map(([id,who])=>({id,who}))}))
+const NAMES={A:'Con Amigos, en los filtros',B:'Elegir de quién',C:'Aparte, al buscar'}
+const ABOUT={
+ A:'CHOSEN. Friends are added from "Filtrar y ordenar". The number stays yours; theirs is in blue. Cards you have none of show 0. Filters look at your Copies.',
+ B:'You choose whose cards to see, one or several people. The number is the sum of them all. "Más de un Playset" is true if any chosen person has more than one.',
+ C:'Your Collection never changes. As soon as you search or filter, a second part below says what your Friends have of the same. No mode to turn on.'}
+const S={v:new URLSearchParams(location.search).get('variant')||'A',on:true,who:['me',...FRIENDS],text:'',playset:null,order:'number',open:['OP01-016'],sheet:null,toast:null,dark:false}
+if(!NAMES[S.v])S.v='A'
+const n=q=>parseInt(q||0), kept=q=>String(q).endsWith('k'), name=p=>p=='me'?'Tú':p
+const av=p=>`<svg class="av" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="${HUE[p]}"/><circle cx="11" cy="14" r="2.2" fill="#fff"/><circle cx="19" cy="14" r="2.2" fill="#fff"/><path d="M10 20q5 4 10 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`
+const img=id=>`<img class="pic" src="/img/${id}.png" alt="">`
+const has=(c,p)=>c.prints.reduce((s,x)=>s+n(x.who[p]),0), sum=(c,ps)=>ps.reduce((s,p)=>s+has(c,p),0)
+const people=()=>S.v=='A'?(S.on?['me',...FRIENDS]:['me']):S.v=='B'?S.who:['me']
+const friendsOf=()=>people().filter(p=>p!='me')
+const matches=c=>(c.name+' '+c.id).toLowerCase().includes(S.text.toLowerCase())
+function passes(c,ps){
+ if(!S.playset)return true
+ if(S.playset=='less')return has(c,'me')<c.playset
+ return S.v=='B'?ps.some(p=>has(c,p)>c.playset):has(c,'me')>c.playset}
+function sorted(cs,ps){const by={number:(a,b)=>a.id<b.id?-1:1,name:(a,b)=>a.name.localeCompare(b.name),copies:(a,b)=>S.v=='B'?sum(b,ps)-sum(a,ps):has(b,'me')-has(a,'me')||sum(b,ps)-sum(a,ps)}[S.order];return [...cs].sort((a,b)=>a.id<b.id?-1:1).sort(by)}
+const shown=ps=>sorted(CARDS.filter(c=>sum(c,ps)&&matches(c)&&passes(c,ps)),ps)
+const badge=(c,ps)=>`<div class="stack">${ps.filter(p=>has(c,p)).map(p=>`<span>${av(p)}${has(c,p)}</span>`).join('')}</div>`
+const words=(c,ps)=>ps.filter(p=>has(c,p)).map(p=>`${p} ${has(c,p)}`).join(' · ')
+
+function details(c,ps){return `<div class="inner">${c.prints.filter(x=>ps.some(p=>x.who[p])).map(x=>`<div class="row">${img(x.id)}<div class="g"><div class="nm">${x.id}</div><div class="sub">Inglés</div></div>${
+ ps.includes('me')?`<div class="own"><button data-t="Quitar una">−</button><b>${n(x.who.me)}</b><button data-t="Añadir una">+</button></div>`:''}</div>${
+ ps.filter(p=>p!='me'&&x.who[p]).map(p=>`<div class="who">${av(p)}<button class="g" data-t="Abre la Colección de ${p} en ${c.name}">${p}</button><b class="fr">${n(x.who[p])}</b>${kept(x.who[p])?'<span class="sub">Guardada</span>':`<button class="btn" data-t="Proponer intercambio a ${p}: ${x.id}">Proponer</button>`}</div>`).join('')}`).join('')}</div>`}
+function row(c,ps){
+ const mine=has(c,'me'),fs=ps.filter(p=>p!='me'),only=!ps.includes('me')
+ const under=S.v=='B'?(ps.length>1?badge(c,ps):''):only?`<div class="fr sub">${words(c,fs)}</div>`:fs.length&&sum(c,fs)?`<div class="fr" style="font-size:14px;font-weight:500">${words(c,fs)}</div>`:''
+ const num=S.v=='B'?sum(c,ps):only?'':mine
+ return `<div class="${S.v=='A'&&!mine?'none':''}"><button class="row" data-open="${c.id}">${img(c.prints.find(x=>ps.some(p=>x.who[p])).id)}<div class="g"><div class="nm">${c.name}</div><div class="sub">${c.id}</div>${under}</div><span class="num ${num===0?'zero':''}">${num}</span></button>${S.open.includes(c.id)?details(c,ps):''}</div>`}
+function cell(c,x,ps){
+ const mine=n(x.who.me),fs=ps.filter(p=>p!='me'&&x.who[p]),theirs=fs.reduce((s,p)=>s+n(x.who[p]),0)
+ const faces=S.v!='A'&&!(ps.length==1)?`<div class="over">${ps.filter(p=>x.who[p]).slice(0,3).map(av).join('')}</div>`:''
+ const num=S.v=='A'?`<span class="num ${mine?'':'zero'}">${mine}</span>${theirs?`<b class="fr">+${theirs}</b>`:''}`:`<span class="num">${mine*ps.includes('me')+theirs}</span>`
+ return `<div class="cell ${S.v=='A'&&!mine?'none':''}">${img(x.id)}${faces}<button class="open" data-sheet="${c.id}">${num}</button></div>`}
+const cards=(cs,ps,grid)=>grid?`<div class="grid">${cs.flatMap(c=>c.prints.filter(x=>ps.some(p=>x.who[p])).map(x=>cell(c,x,ps))).join('')}</div>`:cs.map(c=>row(c,ps)).join('')
+
+function screen(grid){
+ const ps=people(),cs=shown(ps),mine=cs.reduce((s,c)=>s+has(c,'me'),0),theirs=cs.reduce((s,c)=>s+sum(c,friendsOf()),0)
+ const filter=`<button class="btn" data-f="playset">${{null:'Playset: todos',less:'Playset incompleto',more:'Más de un Playset'}[S.playset]}</button><button class="btn" data-f="order">${{number:'Por número',name:'Por nombre',copies:'Por copias'}[S.order]}</button>`
+ const isA=S.v=='A',on=(S.playset?1:0)+(S.on?1:0)
+ const chip=(f,v,t)=>`<button class="btn ${S[f]===v?'chip':''}" data-set="${f}" data-val="${v}" aria-pressed="${S[f]===v}">${S[f]===v?'✓ ':''}${t}</button>`
+ const filters=isA&&S.filtering===grid?`<div class="sheet"><div><h2>Ordenar por</h2><div class="bar">${chip('order','number','Número')}${chip('order','name','Nombre')}${chip('order','copies','Copias')}</div><h2>Amigos</h2><div class="bar">${chip('on',true,'Con las cartas de mis Amigos')}</div><h2>Playset</h2><div class="bar">${chip('playset','less','Playset incompleto')}${chip('playset','more','Más de un Playset')}</div>${on?'<div class="bar"><button class="btn" data-f="clear">Quitar filtros</button></div>':''}</div></div>`:''
+ let top='',count=`Copias: ${mine} · Unos ${mine*3} €`,after=''
+ if(S.v=='A'){if(S.on)count+=`<br><span class="fr">De tus Amigos: ${theirs}</span>`}
+ if(S.v=='B'&&(ps.length>1||ps[0]!='me'))count=`Copias: ${mine*ps.includes('me')+theirs}${ps.length>1?` entre ${ps.length} personas`:` de ${ps[0]}`}`
+ if(S.v=='C'&&(S.text||S.playset)){
+  const fc=sorted(CARDS.filter(c=>sum(c,FRIENDS)&&matches(c)&&(!S.playset||(S.playset=='less'?has(c,'me')<c.playset:FRIENDS.some(p=>has(c,p)>c.playset)))),FRIENDS)
+  after=`<h2>Tus Amigos tienen</h2>${fc.length?'':'<p class="sub pad">Nada de esto.</p>'}${cards(fc,FRIENDS,grid)}`}
+ const people_=S.v=='B'?`<div class="people">${['me',...FRIENDS].map(p=>`<button data-who="${p}" class="${S.who.includes(p)?'on':''}" aria-pressed="${S.who.includes(p)}">${av(p)}${name(p)}</button>`).join('')}</div>`:''
+ const sc=CARDS.find(c=>c.id==S.sheet)
+ return `<div class="scroll"><h1>Colección</h1>${people_}<div class="find"><input placeholder="Busca por nombre, Set o número" value="${S.text.replace(/"/g,'&quot;')}"></div><div class="bar">${isA?`<button class="btn" data-filter="${grid}">Filtrar y ordenar${on?` (${on})`:''}</button>`:top+filter}</div><p class="sub pad">${count}</p>${cards(cs,ps,grid)}${cs.length?'':'<p class="sub pad">No hay cartas así.</p>'}${after}</div>${
+ sc&&grid?`<div class="sheet"><div><h2>${sc.name}</h2>${details(sc,S.v=='C'?['me',...FRIENDS]:ps)}</div></div>`:''}${filters}${S.toast?`<div class="toast">${S.toast}</div>`:''}`}
+function render(){
+ const tops=[...document.querySelectorAll('.scroll')].map(e=>e.scrollTop),i=[...document.querySelectorAll('.find input')].indexOf(document.activeElement),at=document.activeElement?.selectionStart
+ document.body.className=S.dark?'dark':''
+ ctl.innerHTML=`<b>${S.v}. ${NAMES[S.v]}</b> · <button data-f="dark"><u>${S.dark?'light':'dark'}</u></button><p>${ABOUT[S.v]}</p>`
+ board.innerHTML=[0,1].map(g=>`<figure><figcaption>${g?'Grid':'List'}</figcaption><div class="phone">${screen(g)}</div></figure>`).join('')
+ sw.innerHTML=`<button data-v="-1" aria-label="Previous">←</button><span>${S.v} (${NAMES[S.v]})</span><button data-v="1" aria-label="Next">→</button>`
+ document.querySelectorAll('.scroll').forEach((e,k)=>e.scrollTop=tops[k]||0)
+ if(i>=0){const f=document.querySelectorAll('.find input')[i];f.focus();f.setSelectionRange(at,at)}}
+function go(d){const k=Object.keys(NAMES);S.v=k[(k.indexOf(S.v)+d+3)%3];S.sheet=S.filtering=null;history.replaceState(0,'','?variant='+S.v);render()}
+const next=(o,v)=>o[(o.indexOf(v)+1)%o.length]
+document.onclick=e=>{const b=e.target.closest('button');S.toast=null
+ if(!b){if(e.target.classList.contains('sheet'))S.sheet=S.filtering=null;if(e.target.tagName!='INPUT')render();return}
+ const d=b.dataset
+ if(d.v)return go(+d.v)
+ if(d.open)S.open=S.open.includes(d.open)?S.open.filter(x=>x!=d.open):[...S.open,d.open]
+ if(d.sheet)S.sheet=d.sheet
+ if(d.t)S.toast=d.t
+ if(d.who){const w=S.who.includes(d.who)?S.who.filter(x=>x!=d.who):['me',...FRIENDS].filter(x=>x==d.who||S.who.includes(x));if(w.length)S.who=w}
+ if(d.filter)S.filtering=+d.filter
+ if(d.set=='on')S.on=!S.on
+ if(d.set=='order')S.order=d.val
+ if(d.set=='playset')S.playset=S.playset==d.val?null:d.val
+ if(d.f=='clear'){S.on=false;S.playset=null}
+ if(d.f=='dark')S.dark=!S.dark
+ if(d.f=='playset')S.playset=next([null,'less','more'],S.playset)
+ if(d.f=='order')S.order=next(['number','name','copies'],S.order)
+ render()}
+document.oninput=e=>{S.text=e.target.value;render()}
+document.onkeydown=e=>{if(e.target.tagName=='INPUT')return;if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1)}
+const q=new URLSearchParams(location.search);if(q.get('text'))S.text=q.get('text');if(q.get('sheet'))S.sheet=q.get('sheet');if(q.get('filter'))S.filtering=+q.get('filter')
+render()
+</script></body></html>
