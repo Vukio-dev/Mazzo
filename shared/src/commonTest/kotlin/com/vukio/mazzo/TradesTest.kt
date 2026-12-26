@@ -596,6 +596,27 @@ class TradesTest {
     }
 
     @Test
+    fun aTradeIsPendingOnlyWhileItOrItsUndoWaitsForAnAnswer() = tradeTest { ana, luis ->
+        fun arePending() = listOf(ana, luis).map { it.trades.value!!.single().isPending }
+        giveOne(ana)
+        // Not sent yet.
+        assertTrue(ana.trades.value!!.single().isPending)
+        syncAll(ana, luis)
+        assertEquals(listOf(true, true), arePending())
+        accept(ana, luis)
+        assertEquals(listOf(false, false), arePending())
+
+        for (answer in listOf(TradeAction.DeclineUndo, TradeAction.AcceptUndo)) {
+            ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+            syncAll(luis)
+            assertEquals(listOf(true, true), arePending())
+            luis.act(luis.trades.value!!.single(), answer)
+            syncAll(ana)
+            assertEquals(listOf(false, false), arePending())
+        }
+    }
+
+    @Test
     fun acceptingAnUndoReversesItInBothCollections() = tradeTest { ana, luis ->
         for ((asking, answering) in listOf(ana to luis, luis to ana)) {
             ana.startTrade(ana.friendList.value.single())

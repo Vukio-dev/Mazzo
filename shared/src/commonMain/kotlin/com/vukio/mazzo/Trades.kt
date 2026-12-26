@@ -47,6 +47,9 @@ data class Trade(
     /** Whether it is the player who has to accept or decline it. */
     val waitsForPlayer = state == TradeState.Pending && !isMine
 
+    /** Whether it waits for an answer of either of the two, also to undo it. */
+    val isPending = state == TradeState.Pending || undo == Undo.AskedByPlayer || undo == Undo.AskedByFriend
+
     fun allows(action: TradeAction) = isSent && when (action) {
         TradeAction.Accept, TradeAction.Decline -> waitsForPlayer
         TradeAction.Cancel -> state == TradeState.Pending && isMine

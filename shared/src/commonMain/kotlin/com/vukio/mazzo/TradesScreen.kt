@@ -67,11 +67,13 @@ import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_trades
 import com.vukio.mazzo.resources.not_sent
+import com.vukio.mazzo.resources.pending_trades
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
 import com.vukio.mazzo.resources.trade_changed_explained
 import com.vukio.mazzo.resources.trade_changed_title
+import com.vukio.mazzo.resources.trade_history
 import com.vukio.mazzo.resources.trade_may_be_duplicate
 import com.vukio.mazzo.resources.trade_needs_connection
 import com.vukio.mazzo.resources.trade_rejected_explained
@@ -97,6 +99,7 @@ import com.vukio.mazzo.resources.you_give
 import com.vukio.mazzo.resources.you_got
 import com.vukio.mazzo.resources.you_receive
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Fills in a Trade: what each one gives, and a search to put more in either side. */
@@ -187,7 +190,7 @@ private fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () 
     )
 }
 
-/** Every Trade, the last one first, and the button to record another. */
+/** The button to record a Trade, those that wait for an answer and then the rest, with the last one first in each part. */
 fun LazyListScope.tradeHistory(
     trades: List<Trade>?,
     mazzo: Mazzo,
@@ -200,7 +203,17 @@ fun LazyListScope.tradeHistory(
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
-    items(trades.orEmpty(), key = { "trade ${it.id}" }) { trade ->
+    val (pending, history) = trades.orEmpty().partition { it.isPending }
+    tradeGroup(Res.string.pending_trades, pending, mazzo, onAct, onDelete)
+    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete)
+}
+
+private fun LazyListScope.tradeGroup(
+    title: StringResource, trades: List<Trade>, mazzo: Mazzo, onAct: (Trade, TradeAction) -> Unit, onDelete: (Trade) -> Unit,
+) {
+    if (trades.isEmpty()) return
+    item(key = title.key) { MovingRow { GroupTitle(stringResource(title)) } }
+    items(trades, key = { "trade ${it.id}" }) { trade ->
         MovingRow {
             SectionTitle(stringResource(Res.string.trade_with, trade.friendName)) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {

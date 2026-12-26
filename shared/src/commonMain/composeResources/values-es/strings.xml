@@ -245,6 +245,8 @@
     <string name="trades">Intercambios</string>
     <string name="record_trade">Registrar Intercambio</string>
     <string name="no_trades">Aún no tienes ningún Intercambio</string>
+    <string name="pending_trades">Intercambios pendientes</string>
+    <string name="trade_history">Historial</string>
     <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo</string>
     <string name="which_friend">¿Con qué Amigo?</string>
     <string name="trade_with">Intercambio con %1$s</string>

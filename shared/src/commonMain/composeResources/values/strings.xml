@@ -245,6 +245,8 @@
     <string name="trades">Trades</string>
     <string name="record_trade">Record Trade</string>
     <string name="no_trades">You have no Trades yet</string>
+    <string name="pending_trades">Pending Trades</string>
+    <string name="trade_history">History</string>
     <string name="trades_need_friends">To record a Trade you need a Friend first</string>
     <string name="which_friend">With which Friend?</string>
     <string name="trade_with">Trade with %1$s</string>

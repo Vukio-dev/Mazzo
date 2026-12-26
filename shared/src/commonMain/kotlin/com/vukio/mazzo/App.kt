@@ -276,6 +276,11 @@ fun PaddingValues.withoutTop(): PaddingValues {
 fun PageTitle(title: String, avatar: @Composable () -> Unit = {}) =
     TitleRow(avatar) { Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
 
+/** Over several sections. */
+@Composable
+fun GroupTitle(title: String) =
+    TitleRow({}) { Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall) }
+
 @Composable
 fun SectionTitle(title: String, color: Color = Color.Unspecified, avatar: @Composable () -> Unit = {}) = TitleRow(avatar) {
     Text(
