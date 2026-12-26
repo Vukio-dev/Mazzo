@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -170,6 +171,7 @@ fun App(mazzo: Mazzo) {
                                 is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
                                 is OpenTrade -> TradeScreen(mazzo, padding)
                                 Tab.Profile -> ProfileScreen(mazzo, padding, showMessage)
+                                OpenBlocked -> BlockedScreen(mazzo, padding)
                                 else -> error("Nothing shows $screen")
                             }
                         }
@@ -291,10 +293,12 @@ fun GroupTitle(title: String) =
     TitleRow({}) { Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall) }
 
 @Composable
-fun SectionTitle(title: String, color: Color = Color.Unspecified, avatar: @Composable () -> Unit = {}) = TitleRow(avatar) {
+fun SectionTitle(
+    title: String, color: Color = Color.Unspecified, end: @Composable () -> Unit = {}, avatar: @Composable () -> Unit = {},
+) = TitleRow(avatar, end) {
     Text(
         title,
-        Modifier.semantics { heading() },
+        Modifier.weight(1f).semantics { heading() },
         color = color,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
@@ -302,7 +306,7 @@ fun SectionTitle(title: String, color: Color = Color.Unspecified, avatar: @Compo
 }
 
 @Composable
-private fun TitleRow(avatar: @Composable () -> Unit, title: @Composable () -> Unit) {
+private fun TitleRow(avatar: @Composable () -> Unit, end: @Composable () -> Unit = {}, title: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.padding(start = 20.dp, top = 24.dp, end = 20.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -310,6 +314,7 @@ private fun TitleRow(avatar: @Composable () -> Unit, title: @Composable () -> Un
     ) {
         avatar()
         title()
+        end()
     }
 }
 

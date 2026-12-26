@@ -449,6 +449,18 @@ class Mazzo(
      */
     suspend fun endFriendship(friend: Friend): Boolean = updateFriends { endFriendship(it, friend.player) }
 
+    /**
+     * From now on neither of the two sees, finds or sends anything to the other, who is not told. It also does what
+     * [endFriendship] does, and removes the requests between them.
+     */
+    suspend fun block(other: OtherPlayer): Boolean = updateFriends { blockPlayer(it, other.player) }
+
+    /** What blocking removed does not come back. */
+    suspend fun unblock(other: OtherPlayer): Boolean = updateFriends { unblockPlayer(it, other.player) }
+
+    /** Shows those that the player blocked. */
+    fun openBlocked() = open(OpenBlocked)
+
     /** Gives the player another code. The old one stops working, and nothing else changes. */
     suspend fun replaceCode(): Boolean = updateFriends { replaceCode(it) }
 

@@ -43,6 +43,7 @@ import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.ask_undo
 import com.vukio.mazzo.resources.ask_undo_changed
 import com.vukio.mazzo.resources.ask_undo_explained
+import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_trade
 import com.vukio.mazzo.resources.cancel_trade_changed
@@ -198,24 +199,34 @@ fun LazyListScope.tradeHistory(
     onRecord: () -> Unit,
     onAct: (Trade, TradeAction) -> Unit,
     onDelete: (Trade) -> Unit,
+    onBlock: (OtherPlayer) -> Unit,
 ) {
     item {
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
     val (pending, history) = trades.orEmpty().partition { it.isPending }
-    tradeGroup(Res.string.pending_trades, pending, mazzo, onAct, onDelete)
-    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete)
+    tradeGroup(Res.string.pending_trades, pending, mazzo, onAct, onDelete, onBlock)
+    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete, onBlock)
 }
 
 private fun LazyListScope.tradeGroup(
     title: StringResource, trades: List<Trade>, mazzo: Mazzo, onAct: (Trade, TradeAction) -> Unit, onDelete: (Trade) -> Unit,
+    onBlock: (OtherPlayer) -> Unit,
 ) {
     if (trades.isEmpty()) return
     item(key = title.key) { MovingRow { GroupTitle(stringResource(title)) } }
     items(trades, key = { "trade ${it.id}" }) { trade ->
         MovingRow {
-            SectionTitle(stringResource(Res.string.trade_with, trade.friendName)) { Avatar(trade.friend) }
+            SectionTitle(
+                stringResource(Res.string.trade_with, trade.friendName),
+                end = {
+                    val friends by mazzo.friends.collectAsState()
+                    if (friends?.blocked.orEmpty().none { it.player == trade.friend }) {
+                        MoreMenu(listOf(stringResource(Res.string.block) to { onBlock(OtherPlayer(trade.friend, trade.friendName)) }))
+                    }
+                },
+            ) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(dateAndRecorder(trade))
                 if (!trade.isSent) {
