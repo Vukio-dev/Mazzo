@@ -15,7 +15,7 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 ## Terms of use
 
-Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
+Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms, to forget a phone and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
 
 `players.terms_version` and `players.terms_accepted` keep which version each player accepted last, and when.
 

@@ -36,9 +36,10 @@ begin
 end
 $$;
 
--- Every function of 1.1.0 for a player starts with this, except the two above and the one that deletes the account. It fails
--- with status 428 if the caller has terms to accept. The versions before 1.1.0 cannot show them, so the functions that they
--- call are let through by name, although they use those of 1.1.0.
+-- Every function of 1.1.0 for a player starts with this, except the two above, the one that deletes the account, and the one
+-- that forgets a phone, which a player who signs out without accepting needs too. It fails with status 428 if the caller has
+-- terms to accept. The versions before 1.1.0 cannot show them, so the functions that they call are let through by name,
+-- although they use those of 1.1.0.
 create function public.require_terms() returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -581,7 +582,6 @@ $$;
 -- backup has that of another one, but no session to call this with until it signs in and gets its own.
 create function public.remove_phone_v2(sign_in text) returns void
 language sql security definer set search_path = '' as $$
-    select public.require_terms();
     delete from public.phones where player = auth.uid() and phones.sign_in = remove_phone_v2.sign_in;
 $$;
 

@@ -138,7 +138,7 @@ class SimulatedServer {
         }
 
         override suspend fun removePhone(player: String, signIn: String) = answer {
-            player(player)
+            if (session != player) throw SessionExpired()
             phones.values.removeAll { it == player to signIn }
             Unit
         }
