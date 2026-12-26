@@ -13,6 +13,8 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 `can_see(other)` says whether the caller and another player may see each other, which a block by either of them prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do.
 
+In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says who that is. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)` and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
+
 ## Terms of use
 
 Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms, to forget a phone and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
