@@ -1,0 +1,40 @@
+name: Tournament Decks
+
+on:
+  # Off until tournaments.json names the pages and one run by hand has worked: see docs/tournaments.md.
+  # schedule:
+  #   - cron: "37 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: tournaments
+
+# Apart from the Catalogue, so that neither stops the other. If anything fails, the last file published stays.
+jobs:
+  publish:
+    name: Publish the Tournament Decks
+    runs-on: ubuntu-latest
+    env:
+      STORAGE: ${{ vars.SUPABASE_URL }}/storage/v1
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the pages of the source
+        # One at a time and without retries: the source was told that it is read at most once a day.
+        run: |
+          mkdir pages
+          jq -r '.pages[]' catalogue/tournaments.json > addresses.txt
+          index=0
+          while read -r address; do
+            curl -sSL --fail --max-time 60 -o "pages/$index.html" "$address"
+            index=$((index + 1))
+            sleep 5
+          done < addresses.txt
+      - name: Read the lists
+        run: python3 catalogue/tournaments.py catalogue/tournaments.json pages decks.json
+      - name: Publish them
+        run: |
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
+            -H "x-upsert: true" --json @decks.json "$STORAGE/object/catalogue/tournaments.json"

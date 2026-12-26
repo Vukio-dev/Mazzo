@@ -30,6 +30,7 @@ jobs:
       - run: python3 catalogue/test_watch.py
       - run: python3 catalogue/test_prices.py
       - run: python3 catalogue/test_check_apk.py
+      - run: python3 catalogue/test_tournaments.py
 
   server:
     name: Server tests
