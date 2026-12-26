@@ -28,7 +28,11 @@ _Avoid_: Database, card list, Collection
 
 **Price**:
 What one Copy of a Card roughly costs to buy, going by its cheapest English Printing. It belongs to the Card, never to a Printing.
-_Avoid_: Value, cost (a One Piece Card's cost is what a player pays to play it)
+_Avoid_: Value (what a Copy sells for), cost (a One Piece Card's cost is what a player pays to play it)
+
+**Value**:
+What one Copy of a Printing roughly sells for, going by its recent sales. A Collection is worth the Value of all its Copies.
+_Avoid_: Price (what buying a Card costs)
 
 **Copy**:
 One physical card that a player owns, always of a specific Printing. Copies of the same Printing are interchangeable.
