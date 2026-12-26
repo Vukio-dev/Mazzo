@@ -288,6 +288,7 @@
     </plurals>
     <string name="updated_on">Actualizada: %1$s</string>
     <string name="trades">Intercambios</string>
+    <string name="propose_trade">Proponer Intercambio</string>
     <string name="record_trade">Registrar Intercambio</string>
     <string name="no_trades">Aún no tienes ningún Intercambio</string>
     <string name="pending_trades">Intercambios pendientes</string>
@@ -300,19 +301,28 @@
     <string name="you_gave">Diste</string>
     <string name="you_got">Recibiste</string>
     <string name="giver_has_fewer">Más que en la Colección de quien la da: %1$d. Puedes registrarlo igualmente.</string>
+    <string name="only_can_be_given">Solo se pueden dar %1$d. Quita las demás.</string>
     <string name="collection_had">En la Colección de quien la dio solo había %1$d</string>
     <string name="recorded_by_you">Registrado por ti</string>
     <string name="recorded_by">Registrado por %1$s</string>
+    <string name="proposed_by_you">Propuesto por ti</string>
+    <string name="proposed_by">Propuesto por %1$s</string>
     <string name="not_sent">Aún sin enviar</string>
     <string name="trade_waits_for">Esperando a que %1$s lo acepte</string>
+    <string name="friend_has_to_update">%1$s tiene que actualizar Mazzo para responder</string>
     <string name="trade_waits_for_you">Esperando a que lo aceptes o lo rechaces</string>
     <string name="declined_by">Rechazado por %1$s</string>
     <string name="accept_trade_title">¿Aceptar este Intercambio?</string>
     <string name="accept_trade_explained">Cambia a la vez tu Colección y la de %1$s.</string>
+    <string name="accept_proposed_explained">Acepta solo cuando os hayáis dado las cartas. Cambia las dos Colecciones.</string>
     <string name="trade_may_be_duplicate">Puede ser un Intercambio que ya tienes, el que aparece bajo la línea. Si lo es, sus cartas contarían dos veces. Puedes aceptarlo igualmente.</string>
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
     <string name="trade_needs_connection">Para esto hace falta conexión. Comprueba la tuya e inténtalo de nuevo.</string>
+    <string name="propose_not_friends">Tú y %1$s ya no sois Amigos.</string>
+    <string name="propose_too_many">Ya tienes 5 Intercambios propuestos pendientes con %1$s. Cancela uno o espera a que responda.</string>
+    <string name="propose_already_asked">Otro Intercambio propuesto y pendiente con %1$s ya pide una de estas cartas.</string>
+    <string name="propose_unavailable">%1$s ya no puede dar algunas de estas cartas. Revisa lo que pides.</string>
     <string name="trade_changed_title">El Intercambio ha cambiado</string>
     <string name="trade_changed_explained">Ya no esperaba tu respuesta, así que esta no ha cambiado nada.</string>
     <string name="cancel_trade">Cancelar Intercambio</string>

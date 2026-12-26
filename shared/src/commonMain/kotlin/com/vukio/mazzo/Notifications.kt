@@ -10,8 +10,14 @@ interface Notifications {
     /** Asks for the id that pushes to this phone need, which [Mazzo.registerPhone] gets later, if there is a connection. */
     fun register()
 
-    /** Tells the player what the one with that [name] did. */
-    fun show(kind: PushKind, name: String)
+    /** The kind of what the notification with that [tag] says, or null if it is not showing. */
+    fun shown(tag: String): PushKind?
+
+    /**
+     * Tells the player what the one with that [name] did, in the place of the notification with the same [tag] if there is one.
+     * It makes a sound unless it [isRepeated].
+     */
+    fun show(tag: String, kind: PushKind, name: String, isRepeated: Boolean)
 
     /** Takes away those of these [kinds] that are still showing. */
     fun clear(kinds: Set<PushKind>)
@@ -24,8 +30,10 @@ interface Notifications {
 enum class PushKind(val isAboutTrades: Boolean = false) {
     RequestReceived,
     RequestAccepted,
+    TradeProposed(isAboutTrades = true),
     TradeRecorded(isAboutTrades = true),
     TradeAccepted(isAboutTrades = true),
+    TradeDeclined(isAboutTrades = true),
     UndoRequested(isAboutTrades = true),
     UndoAccepted(isAboutTrades = true),
 }

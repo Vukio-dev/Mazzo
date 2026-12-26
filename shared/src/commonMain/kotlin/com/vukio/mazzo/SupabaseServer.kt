@@ -113,11 +113,14 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         return rpc(player, "sync_account_v2", parameters).decodeAs()
     }
 
-    override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean =
-        act(player, "answer_trade_v2", trade, "accepting" to isAccepting)
+    override suspend fun proposeTrade(player: String, trade: NewTrade): ProposeResult =
+        rpc(player, "propose_trade_v2", buildJsonObject { put("new_trade", Json.encodeToJsonElement(trade)) }).decodeAs()
 
-    override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean =
-        act(player, "remove_trade_v2", trade, "declined" to isDeclined)
+    override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean): Boolean =
+        act(player, "answer_trade_v2", trade, "accepting" to isAccepting, version)
+
+    override suspend fun removeTrade(player: String, trade: String, version: Int, isDeclined: Boolean): Boolean =
+        act(player, "remove_trade_v2", trade, "declined" to isDeclined, version)
 
     override suspend fun requestUndo(player: String, trade: String): Boolean = call(player, "request_undo_v2", "trade" to trade).decodeAs()
 
@@ -163,10 +166,11 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
         rpc(player, function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
 
-    private suspend fun act(player: String, function: String, trade: String, choice: Pair<String, Boolean>): Boolean {
+    private suspend fun act(player: String, function: String, trade: String, choice: Pair<String, Boolean>, seen: Int? = null): Boolean {
         val parameters = buildJsonObject {
             put("trade", trade)
             put(choice.first, choice.second)
+            if (seen != null) put("seen", seen)
         }
         return rpc(player, function, parameters).decodeAs()
     }

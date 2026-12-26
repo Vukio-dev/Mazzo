@@ -162,6 +162,8 @@ data class Friend(
     val version: Long,
     /** When it was downloaded, in milliseconds since 1970. */
     val updated: Long,
+    /** Whether they accepted the terms of use, without which they can answer no Trade. */
+    @ColumnInfo(defaultValue = "1") val hasAcceptedTerms: Boolean = true,
 )
 
 /** How many Copies of a Printing a [friend] owns. */
@@ -211,6 +213,13 @@ data class SavedTrade(
     @ColumnInfo(defaultValue = "0") val isUnseen: Boolean = false,
     /** Whether it was unseen already when the Friend asked to undo it, and so stays unseen if that request goes away. */
     @ColumnInfo(defaultValue = "0") val wasUnseen: Boolean = false,
+    /** Whether it was proposed before it happened, and not recorded afterwards. */
+    @ColumnInfo(defaultValue = "0") val isProposed: Boolean = false,
+    /** Whether it is the player's turn while it is pending. Afterwards, whether they accepted or declined it. */
+    @ColumnInfo(defaultValue = "0") val isTurn: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isAgreed: Boolean = false,
+    /** Which version of its Copies it has. */
+    @ColumnInfo(defaultValue = "1") val version: Int = 1,
 )
 
 /** Copies that move in a [trade], of which the giver only had as many as [removed]. That is null until it is accepted. */
@@ -221,9 +230,14 @@ data class SavedTradeCopies(
     val identity get() = PrintingId(language, printing)
 }
 
+/** Copies that a [trade] moved in the version before, to mark what is different. */
+@Entity(tableName = "previous_trade_copies", primaryKeys = ["trade", "isGiven", "language", "printing"])
+data class PreviousTradeCopies(val trade: String, val isGiven: Boolean, val language: String, val printing: String, val quantity: Int)
+
 data class SavedTradeWithCopies(
     @Embedded val trade: SavedTrade,
     @Relation(parentColumns = ["id"], entityColumns = ["trade"]) val copies: List<SavedTradeCopies>,
+    @Relation(parentColumns = ["id"], entityColumns = ["trade"]) val previous: List<PreviousTradeCopies>,
 )
 
 /** What a sync sends. */
@@ -678,8 +692,8 @@ interface FriendsDao {
             deleteOwnedBy(it)
             deleteKeptBy(it)
         }
-        download.forEach { (player, name, version, owned, marks) ->
-            saveFriend(Friend(player, name, version, now))
+        download.forEach { (player, name, version, owned, marks, hasAcceptedTerms) ->
+            saveFriend(Friend(player, name, version, now, hasAcceptedTerms))
             val (some, none) = owned.map { FriendCopies(player, it.language, it.printing, it.quantity) }.partition { it.quantity > 0 }
             saveFriendCopies(some)
             deleteFriendCopies(none)
@@ -725,7 +739,7 @@ interface TradesDao : CopiesDao, FriendsDao {
     fun unseenTrades(): Flow<Int>
 
     /** How many wait for the player's answer or have something new. */
-    @Query("SELECT COUNT(*) FROM trades WHERE isUnseen OR (state = 'Pending' AND NOT isMine) OR undone = 'AskedByFriend'")
+    @Query("SELECT COUNT(*) FROM trades WHERE isUnseen OR (state = 'Pending' AND isTurn) OR undone = 'AskedByFriend'")
     fun tradesToCount(): Flow<Int>
 
     /** The ids of those that a sync has to send. */
@@ -735,8 +749,8 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Query("UPDATE trades SET isUnseen = 0, wasUnseen = 0 WHERE isUnseen")
     suspend fun seeTrades()
 
-    /** Every Printing in some Trade. */
-    @Query("SELECT DISTINCT language, printing AS id FROM trade_copies")
+    /** Every Printing in some Trade, or in its version before. */
+    @Query("SELECT language, printing AS id FROM trade_copies UNION SELECT language, printing FROM previous_trade_copies")
     fun tradedPrintings(): Flow<List<PrintingId>>
 
     /**
@@ -773,6 +787,7 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Transaction
     suspend fun removeTrade(trade: String) {
         deleteCopiesOf(trade)
+        deletePreviousCopiesOf(trade)
         deleteTrade(trade)
     }
 
@@ -787,7 +802,7 @@ interface TradesDao : CopiesDao, FriendsDao {
         val isSame = before?.state == trade.state && before.undo == trade.undo
         // An answer to the player, or what they had not seen before a request to undo it, which may have been withdrawn.
         val hasOlderNews = when {
-            before?.state != trade.state -> trade.isMine
+            before?.state != trade.state -> !trade.isTurn
             before.undo == Undo.AskedByFriend -> before.wasUnseen
             else -> before.isUnseen
         }
@@ -795,7 +810,7 @@ interface TradesDao : CopiesDao, FriendsDao {
         val isNews = when (trade.undo) {
             Undo.AskedByFriend, Undo.Declined, Undo.ByPlayer -> true
             Undo.AskedByPlayer, Undo.ByFriend -> false
-            null -> if (trade.state == TradeState.Pending) !trade.isMine else hasOlderNews
+            null -> if (trade.state == TradeState.Pending) trade.isTurn else hasOlderNews
         }
         saveTrade(
             SavedTrade(
@@ -803,8 +818,13 @@ interface TradesDao : CopiesDao, FriendsDao {
                 isRejected = before?.isRejected == true,
                 isUnseen = if (isSame) before.isUnseen else isNews && !isFirst,
                 wasUnseen = if (isSame) before.wasUnseen else trade.undo == Undo.AskedByFriend && hasOlderNews && !isFirst,
+                isProposed = trade.isProposed, isTurn = trade.isTurn, isAgreed = trade.isAgreed, version = trade.version,
             )
         )
+        // Another version may lack some of those of before.
+        deleteCopiesOf(trade.id)
+        deletePreviousCopiesOf(trade.id)
+        savePreviousCopies(trade.previous.map { PreviousTradeCopies(trade.id, it.isGiven, it.language, it.printing, it.quantity) })
         saveTradeCopies(trade.copies.map { SavedTradeCopies(trade.id, it.isGiven, it.language, it.printing, it.quantity, it.removed) })
     }
 
@@ -814,12 +834,18 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveTradeCopies(copies: List<SavedTradeCopies>)
 
+    @Insert
+    suspend fun savePreviousCopies(copies: List<PreviousTradeCopies>)
+
     /** The server rejected these [trades]. They stay for the player to see. */
     @Query("UPDATE trades SET isRejected = 1 WHERE id IN (:trades)")
     suspend fun markRejected(trades: List<String>)
 
     @Query("DELETE FROM trade_copies WHERE trade = :trade")
     suspend fun deleteCopiesOf(trade: String)
+
+    @Query("DELETE FROM previous_trade_copies WHERE trade = :trade")
+    suspend fun deletePreviousCopiesOf(trade: String)
 
     @Query("DELETE FROM trades WHERE id = :trade")
     suspend fun deleteTrade(trade: String)
@@ -829,6 +855,9 @@ interface TradesDao : CopiesDao, FriendsDao {
 
     @Query("DELETE FROM trade_copies")
     suspend fun clearTradeCopies()
+
+    @Query("DELETE FROM previous_trade_copies")
+    suspend fun clearPreviousTradeCopies()
 }
 
 /** What concerns the Copies, the Decks, the Friends and the Trades at once, because they sync and leave together. */
@@ -969,6 +998,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         saveFriends(emptyList(), now = 0)
         clearTrades()
         clearTradeCopies()
+        clearPreviousTradeCopies()
         clearRequests()
         deleteAccount()
     }
@@ -1007,8 +1037,9 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
+        PreviousTradeCopies::class,
     ],
-    version = 19,
+    version = 20,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1018,6 +1049,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = NoteOldVersion::class),
         AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
         AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19),
+        AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -1124,6 +1156,13 @@ internal class DownloadAgain : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) {
         connection.execSQL("UPDATE account SET version = -1")
         connection.execSQL("UPDATE friends SET version = 0")
+    }
+}
+
+/** Until now every Trade waited for who did not record it. */
+internal class TakeTurns : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE trades SET isTurn = NOT isMine")
     }
 }
 
