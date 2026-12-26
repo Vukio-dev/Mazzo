@@ -128,6 +128,11 @@
     <string name="tournament_decks_unreachable">Los Mazos de torneo necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
     <string name="no_tournament_decks">Ahora mismo no hay Mazos de torneo</string>
     <string name="nothing_is_close">Aún no tienes ninguno cerca. Estos son los más cercanos</string>
+    <string name="add_cards_to_be_close">Añade tus cartas para ver de qué Mazos estás cerca</string>
+    <string name="no_tournament_decks_of_colour">No hay Mazos de torneo de ese color</string>
+    <string name="fewest_lacking">Menos Copias por conseguir</string>
+    <string name="cheapest_to_finish">Más barato de completar</string>
+    <string name="about_cost">unos %1$s</string>
     <string name="more_with_this_leader">%1$d más con este Leader</string>
     <string name="tournament_credit">Mazos de torneo de %1$s</string>
     <string name="save_deck">Guardar Mazo</string>
