@@ -63,7 +63,7 @@ data class Deck(
     /** What stops it from being Legal, except for what it still lacks. A banned pair counts once. */
     val problems: List<DeckProblem>,
     /** What rules about to start will add to [problems]. */
-    val notices: List<Notice>,
+    val notices: List<ComingProblem>,
     /** The text of a Leader with its own deck rule, which Mazzo does not check. */
     val leaderRule: String?,
 ) {
@@ -88,10 +88,7 @@ data class Deck(
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
 
     /** What buying the Copies in [toBuy] costs with these [prices], by number, or null if none of its Cards has one. */
-    fun buyTotal(prices: Map<String, Int?>): BuyTotal? {
-        val costs = toBuy.mapNotNull { row -> prices[row.card.number]?.let { it * row.toBuy } }
-        return if (costs.isEmpty()) null else BuyTotal(costs.sum(), toBuy.size - costs.size)
-    }
+    fun buyTotal(prices: Map<String, Int?>) = buyTotal(toBuy.associate { it.card.number to it.toBuy }, prices)
 
     /** [toBuy] to send in any chat. */
     val shoppingText get() = toBuy.joinToString("\n") { shoppingLine(it.toBuy, it.card) }
@@ -125,6 +122,12 @@ data class Deck(
 
 /** The [cents] of euro that a shopping list costs, without its Cards that have no price. */
 data class BuyTotal(val cents: Int, val cardsWithoutPrice: Int)
+
+/** What the Copies in [toBuy] cost with these [prices], both by number, or null if none of its Cards has one. */
+internal fun buyTotal(toBuy: Map<String, Int>, prices: Map<String, Int?>): BuyTotal? {
+    val costs = toBuy.mapNotNull { (number, copies) -> prices[number]?.let { it * copies } }
+    return if (costs.isEmpty()) null else BuyTotal(costs.sum(), toBuy.size - costs.size)
+}
 
 /** The screen of a Deck. */
 data class OpenDeck(val id: String) : Screen
