@@ -49,6 +49,14 @@ data class DownloadedCatalogue(@PrimaryKey val id: Int, val checkedOn: Long, val
 @Entity(tableName = "seen_version")
 data class SeenVersion(val version: String, @PrimaryKey val row: Int = 0)
 
+/** A Notice that the player closed on this phone, for good. */
+@Entity(tableName = "closed_notices")
+data class ClosedNotice(@PrimaryKey val id: Long)
+
+/** The last version whose line the player closed on this phone. A single row. */
+@Entity(tableName = "closed_version")
+data class ClosedVersion(val version: String, @PrimaryKey val row: Int = 0)
+
 /** The account that this phone signed in to, which stays when the session expires. A single row. */
 @Entity(tableName = "account")
 data class Account(
@@ -232,6 +240,19 @@ interface VersionsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun see(version: SeenVersion)
+
+    @Query("SELECT id FROM closed_notices")
+    fun closedNotices(): Flow<List<Long>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun close(notice: ClosedNotice)
+
+    /** Null until the player closes one. */
+    @Query("SELECT version FROM closed_version")
+    fun closedVersion(): Flow<String?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun close(version: ClosedVersion)
 }
 
 /** The Copies the player owns and the ones waiting in the tray. */
@@ -890,8 +911,9 @@ private fun pending(language: String, printing: String, change: Int) =
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
+        ClosedNotice::class, ClosedVersion::class,
     ],
-    version = 17,
+    version = 18,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -900,6 +922,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 12, to = 13, spec = AcceptTrades::class), AutoMigration(from = 13, to = 14, spec = ForgetTradeChanges::class),
         AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = NoteOldVersion::class),
         AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
+        AutoMigration(from = 17, to = 18),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

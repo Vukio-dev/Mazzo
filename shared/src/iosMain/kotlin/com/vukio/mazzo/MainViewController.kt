@@ -26,6 +26,8 @@ private val mazzo = openMazzo(
     ::freeSpace,
     ::compress,
     notifications = null,
+    // shortcut: an iPhone would hear of the APK on GitHub. Say where it gets Mazzo from when there is a release for it.
+    isFromGooglePlay = false,
 )
 
 fun MainViewController(): UIViewController = ComposeUIViewController { App(mazzo) }

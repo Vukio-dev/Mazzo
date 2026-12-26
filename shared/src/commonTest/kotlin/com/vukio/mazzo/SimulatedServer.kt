@@ -79,6 +79,9 @@ class SimulatedServer {
     /** The Cards in each request for prices. */
     val pricesAsked = mutableListOf<Set<String>>()
 
+    /** The live ones, from the newest, and the latest version published. */
+    var notices = Notices()
+
     /** The player that each phone gets pushes for, and the value that they bring back, by the id of the phone. */
     val phones = mutableMapOf<String, Pair<String, String>>()
 
@@ -193,6 +196,8 @@ class SimulatedServer {
             pricesAsked += cards
             prices.filterKeys { it in cards }
         }
+
+        override suspend fun notices() = answer { notices }
 
         override suspend fun friends(player: String) = answer { friendsOf(player) }
 
