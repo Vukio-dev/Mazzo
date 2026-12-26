@@ -335,15 +335,18 @@ class UpdateTest {
             owned("OP01-016", 3), "INSERT INTO pending (id, language, printing, change) VALUES ('added', 'en', 'OP01-016', 1)",
             "INSERT INTO trades (id, friend, friendName, isMine, date, isSent, state, undone) " +
                 "VALUES ('undone', 'luis', 'Luis', 1, 0, 1, 'Accepted', 'ByFriend'), ('asked', 'luis', 'Luis', 1, 0, 1, 'Accepted', NULL), " +
-                "('unsent', 'luis', 'Luis', 1, 0, 0, 'Pending', NULL)",
+                "('unsent', 'luis', 'Luis', 1, 0, 0, 'Pending', NULL), ('theirs', 'luis', 'Luis', 0, 0, 1, 'Pending', NULL)",
             "INSERT INTO trade_copies VALUES ('undone', 1, 'en', 'OP01-016', 1, 1), ('asked', 1, 'en', 'OP01-016', 1, 1), " +
-                "('unsent', 1, 'en', 'OP01-016', 1, NULL)",
+                "('unsent', 1, 'en', 'OP01-016', 1, NULL), ('theirs', 0, 'en', 'OP01-025', 1, NULL)",
         )
 
         // The first answer gets lost, and the app closes.
         server.losesAnswers = true
         opened(file, server) { ana ->
             assertEquals(listOf("OP01-016 x3"), collection(ana))
+            // Those that waited go on waiting for who had to answer, as recorded.
+            assertEquals(listOf("theirs"), ana.trades.value!!.filter { it.waitsForPlayer }.map { it.id })
+            assertTrue(ana.trades.value!!.none { it.isProposed })
             ana.sync()
             assertEquals(SyncState.Unreachable, ana.syncState.value)
             assertTrue("unsent by me, not sent: gave OP01-016 x1, got " in history(ana))
@@ -495,7 +498,7 @@ class UpdateTest {
     }
 
     private suspend fun SimulatedServer.accept(id: String, by: String) =
-        assertTrue(device().also { it.resume(by) }.answerTrade(by, id, isAccepting = true))
+        assertTrue(device().also { it.resume(by) }.answerTrade(by, id, version = 1, isAccepting = true))
 
     private suspend fun SimulatedServer.undo(id: String, asking: String, answering: String) {
         assertTrue(device().also { it.resume(asking) }.requestUndo(asking, id))

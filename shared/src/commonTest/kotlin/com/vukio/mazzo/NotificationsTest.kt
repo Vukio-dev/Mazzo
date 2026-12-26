@@ -34,9 +34,40 @@ class NotificationsTest {
     fun whatAFriendDoesWithATradeIsShown() = notificationsTest { ana ->
         signIn(ana.mazzo, "Ana")
 
-        for (kind in listOf("TradeRecorded", "TradeAccepted", "UndoRequested", "UndoAccepted")) push("ana", kind, "Luis", ana)
+        for (kind in tradeKinds.map { it.name }) push("ana", kind, "Luis", ana)
 
-        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested, PushKind.UndoAccepted).map { it to "Luis" }, ana.shown)
+        assertEquals(tradeKinds.map { it to "Luis" }, ana.shown)
+    }
+
+    @Test
+    fun aTradeKeepsOneNotificationWithItsLatestNews() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        push("ana", "TradeProposed", "Luis", ana, id = "one")
+        push("ana", "TradeProposed", "Luis", ana, id = "other")
+        push("ana", "TradeProposed", "Luis", ana, id = "one")
+        push("ana", "TradeDeclined", "Luis", ana, id = "one")
+
+        assertEquals(listOf(PushKind.TradeDeclined to "Luis", PushKind.TradeProposed to "Luis"), ana.shown)
+        // It is silent only when it repeats the one that is showing.
+        assertEquals(listOf(true, true, false, true), ana.sounds)
+
+        ana.mazzo.seeTrades()
+        assertEquals(emptyList(), ana.shown)
+        push("ana", "TradeDeclined", "Luis", ana, id = "one")
+        assertEquals(true, ana.sounds.last())
+    }
+
+    /** From a server that is not updated yet, and those about Friends. */
+    @Test
+    fun withoutAnIdThereIsOneForEachKindAndPlayer() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        for (kind in listOf("TradeRecorded", "TradeRecorded", "TradeAccepted", "RequestReceived")) push("ana", kind, "Luis", ana)
+        push("ana", "RequestReceived", "Eva", ana)
+
+        assertEquals(4, ana.shown.size)
+        assertEquals(listOf(true, false, true, true, true), ana.sounds)
     }
 
     @Test
@@ -218,7 +249,7 @@ class NotificationsTest {
 
         one.mazzo.seeRequests()
 
-        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested, PushKind.UndoAccepted).map { it to "Luis" }, one.shown)
+        assertEquals(tradeKinds.map { it to "Luis" }, one.shown)
         assertEquals(PushKind.entries.map { it to "Luis" }, other.shown)
         databases.forEach { it.close() }
     }
@@ -333,7 +364,11 @@ class NotificationsTest {
     private inner class Phone(private val id: String, private val test: TestScope, open: (Phone) -> Mazzo) : Notifications {
         override var areAllowed = true
         /** Those on the screen of the phone. */
-        val shown = mutableListOf<Pair<PushKind, String>>()
+        val shown get() = byTag.values.toList()
+        private val byTag = mutableMapOf<String, Pair<PushKind, String>>()
+
+        /** What it did for each push. */
+        val sounds = mutableListOf<Boolean>()
         val device = server.device()
 
         /** How many times Mazzo asked Firebase for the id. */
@@ -354,13 +389,16 @@ class NotificationsTest {
         /** What happens between receiving a push and its notification being on the screen. */
         var whileShowing: () -> Unit = {}
 
-        override fun show(kind: PushKind, name: String) {
+        override fun shown(tag: String) = byTag[tag]?.first
+
+        override fun show(tag: String, kind: PushKind, name: String, isRepeated: Boolean) {
             whileShowing()
-            shown += kind to name
+            byTag[tag] = kind to name
+            sounds += !isRepeated
         }
 
         override fun clear(kinds: Set<PushKind>) {
-            shown.removeAll { (kind) -> kind in kinds }
+            byTag.values.removeAll { (kind) -> kind in kinds }
         }
 
         override suspend fun unregister() {
@@ -377,11 +415,13 @@ class NotificationsTest {
 
     private fun registered() = server.phones.mapValues { (_, registration) -> registration.first }
 
-    /** What the server sends when another player with that [name] does something. */
-    private suspend fun push(player: String, kind: String, name: String, vararg phones: Phone) {
+    private val tradeKinds = PushKind.entries.filter { it.isAboutTrades }
+
+    /** What the server sends when another player with that [name] does something, to the Trade with that [id] if there is one. */
+    private suspend fun push(player: String, kind: String, name: String, vararg phones: Phone, id: String? = null) {
         val signIns = server.phones.values.filter { it.first == player }.map { it.second }
         assertEquals(phones.size, signIns.size)
-        phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(mapOf("kind" to kind, "name" to name, "signIn" to signIn)) }
+        phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(mapOf("kind" to kind, "name" to name, "signIn" to signIn) + listOfNotNull(id?.let { "id" to it })) }
     }
 
     private fun notificationsTest(test: suspend TestScope.(ana: Phone) -> Unit) = runTest {

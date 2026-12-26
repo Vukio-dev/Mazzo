@@ -100,6 +100,7 @@ import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
 import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.purple
+import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.red
 import com.vukio.mazzo.resources.see_as_grid
@@ -467,7 +468,12 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                 below = {
                     if (friend != null) {
                         if (copies.isKept) SmallText(stringResource(Res.string.kept))
-                        RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!copies.isKept) {
+                                RowButton(stringResource(Res.string.propose_trade)) { mazzo.startTrade(friend, copies.printing, isProposed = true) }
+                            }
+                            RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
+                        }
                     } else {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {

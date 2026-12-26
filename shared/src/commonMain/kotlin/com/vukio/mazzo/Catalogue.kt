@@ -294,14 +294,16 @@ class Catalogue(
     /**
      * What the owner of a Collection with [ofGiver] can give that matches [query], with the [quantities] so far. First what
      * they have, even if it is retired, and then the rest, because a Collection may lack Copies that its owner did have.
-     * Without a query, only what they have.
+     * Without a query or with [isOnlyOwned], only what they have.
      */
-    fun searchForTrade(query: String, quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>): List<TradedCopies> {
+    fun searchForTrade(
+        query: String, quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>, isOnlyOwned: Boolean,
+    ): List<TradedCopies> {
         val words = words(query)
         val inCollection = ofGiver.associate { it.identity to it.quantity }
         return cardPrintings
             .filter { (card, printing) ->
-                (printing.identity in inCollection || (words.isNotEmpty() && !printing.isRetired)) && matches(card, words)
+                (printing.identity in inCollection || (!isOnlyOwned && words.isNotEmpty() && !printing.isRetired)) && matches(card, words)
             }
             .map { it.traded(quantities, inCollection) }
             .sortedWith(compareBy({ it.inCollection == 0 }, { it.card.number }))
@@ -309,15 +311,16 @@ class Catalogue(
 
     /** The [saved] Trades as the screens show them, where [friends] have the name of now. */
     fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>): List<Trade> {
-        val names = friends.associate { it.player to it.name }
+        val byId = friends.associateBy { it.player }
         return saved.map { (trade, copies) ->
+            val friend = byId[trade.friend]
             fun side(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.let { side ->
                 traded(side.associate { it.identity to it.quantity }, side.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) })
             }
             Trade(
-                trade.id, trade.friend, names[trade.friend] ?: trade.friendName, trade.date, trade.isMine, trade.isSent,
-                trade.state, side(isGiven = true), side(isGiven = false), trade.undo,
-                canBeUndone = trade.state == TradeState.Accepted && (trade.undo == null || trade.undo == Undo.Declined) && trade.friend in names,
+                trade.id, trade.friend, friend?.name ?: trade.friendName, trade.date, trade.isMine, trade.isProposed, trade.version,
+                trade.isTurn, friendHasToUpdate = friend?.hasAcceptedTerms == false, trade.isSent, trade.state, side(isGiven = true), side(isGiven = false), trade.undo,
+                canBeUndone = trade.state == TradeState.Accepted && (trade.undo == null || trade.undo == Undo.Declined) && friend != null,
             )
         }
     }

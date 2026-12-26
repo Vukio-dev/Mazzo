@@ -72,16 +72,22 @@ interface Server {
     ): Download
 
     /**
-     * Accepts a [trade] that waits for the player, which changes both Collections, or declines it. False if it did not wait
-     * any more, unless it already had this answer. Fails as [sync] does.
+     * Proposes a [trade], which waits for the Friend to answer it. Proposing it again with the same id is not an error. Fails
+     * as [sync] does, and never says [ProposeResult.Failed].
      */
-    suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean
+    suspend fun proposeTrade(player: String, trade: NewTrade): ProposeResult
 
     /**
-     * Removes for both a [trade] that the player recorded: a pending one, or a declined one if [isDeclined]. False if it was
-     * in another state, unless it was removed before. Fails as [sync] does.
+     * Accepts a [trade] that waits for the player, which changes both Collections, or declines it. False if it did not wait
+     * any more or has another [version], unless it already had this answer. Fails as [sync] does.
      */
-    suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean
+    suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean): Boolean
+
+    /**
+     * Removes for both a [trade] where it is the Friend's turn: a pending one, or one that they declined if [isDeclined].
+     * False if it was in another state or has another [version], unless it was removed before. Fails as [sync] does.
+     */
+    suspend fun removeTrade(player: String, trade: String, version: Int, isDeclined: Boolean): Boolean
 
     /**
      * Asks the Friend to undo an accepted [trade], or undoes it if they had asked too. False if they are no longer Friends.
@@ -166,7 +172,13 @@ data class DownloadedDeck(val deck: String, val content: DeckContent?)
 /** A Friend and what changed in their Collection up to [version]. */
 @Serializable
 data class DownloadedFriend(
-    val player: String, val name: String, val version: Long, val owned: List<OwnedPrinting>, val kept: List<DownloadedMark>,
+    val player: String,
+    val name: String,
+    val version: Long,
+    val owned: List<OwnedPrinting>,
+    val kept: List<DownloadedMark>,
+    /** Whether they accepted the terms of use, without which they can answer no Trade. */
+    val hasAcceptedTerms: Boolean,
 )
 
 /** The server does nothing for the player until they do something, as [state] says. */
@@ -341,9 +353,13 @@ internal class Sync(
         exchange()
     }
 
-    /** Does the [action] on a [trade], and downloads what that changed. It needs a connection. */
-    suspend fun act(trade: String, action: TradeAction): AnswerResult = syncing.withLock {
-        val player = account.value?.player ?: return AnswerResult.Failed
+    /** Sends a proposal, and downloads it or what does not let it be. It needs a connection. */
+    suspend fun propose(trade: NewTrade): ProposeResult = syncing.withLock {
+        ask(ifFailed = ProposeResult.Failed) { player -> server.proposeTrade(player, trade).also { exchange() } }
+    }
+
+    /** Does the [action] on a [trade], as the player saw it, and downloads what that changed. It needs a connection. */
+    suspend fun act(trade: Trade, action: TradeAction): AnswerResult = syncing.withLock {
         // Asking to undo may accept too.
         if (action == TradeAction.Accept || action == TradeAction.AcceptUndo || action == TradeAction.AskUndo) {
             // Otherwise a Copy added just before would arrive after the giver had stopped at 0, and count twice.
@@ -353,26 +369,34 @@ internal class Sync(
                 // The player may have changed something while the rest was on its way.
             } while (pending.first() != null)
         }
-        try {
+        ask(ifFailed = AnswerResult.Failed) { player ->
             val isDone = when (action) {
-                TradeAction.Accept -> server.answerTrade(player, trade, isAccepting = true)
-                TradeAction.Decline -> server.answerTrade(player, trade, isAccepting = false)
-                TradeAction.Cancel -> server.removeTrade(player, trade, isDeclined = false)
-                TradeAction.Delete -> server.removeTrade(player, trade, isDeclined = true)
-                TradeAction.AskUndo -> server.requestUndo(player, trade)
-                TradeAction.WithdrawUndo -> server.withdrawUndo(player, trade)
-                TradeAction.AcceptUndo -> server.answerUndo(player, trade, isAccepting = true)
-                TradeAction.DeclineUndo -> server.answerUndo(player, trade, isAccepting = false)
+                TradeAction.Accept -> server.answerTrade(player, trade.id, trade.version, isAccepting = true)
+                TradeAction.Decline -> server.answerTrade(player, trade.id, trade.version, isAccepting = false)
+                TradeAction.Cancel -> server.removeTrade(player, trade.id, trade.version, isDeclined = false)
+                TradeAction.Delete -> server.removeTrade(player, trade.id, trade.version, isDeclined = true)
+                TradeAction.AskUndo -> server.requestUndo(player, trade.id)
+                TradeAction.WithdrawUndo -> server.withdrawUndo(player, trade.id)
+                TradeAction.AcceptUndo -> server.answerUndo(player, trade.id, isAccepting = true)
+                TradeAction.DeclineUndo -> server.answerUndo(player, trade.id, isAccepting = false)
             }
             exchange()
             if (isDone) AnswerResult.Done else AnswerResult.Changed
+        }
+    }
+
+    /** What the server answers to [action], or [ifFailed] without an account, a connection or an answer. */
+    private suspend fun <T> ask(ifFailed: T, action: suspend (player: String) -> T): T {
+        val player = account.value?.player ?: return ifFailed
+        return try {
+            action(player)
         } catch (e: CancellationException) {
             throw e
         } catch (e: PlayerNeeded) {
             stop(player, e)
-            AnswerResult.Failed
+            ifFailed
         } catch (_: Exception) {
-            AnswerResult.Failed
+            ifFailed
         }
     }
 
@@ -498,19 +522,11 @@ internal class Sync(
 
     /** Says whether it worked, because it needs a connection. */
     suspend fun changeName(name: String): Boolean = syncing.withLock {
-        val player = account.value?.player ?: return false
         // Never during a sync, whose answer could bring the old name back.
-        try {
+        ask(ifFailed = false) { player ->
             server.changeName(player, name.trim())
             dao.saveName(name.trim())
             true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: PlayerNeeded) {
-            stop(player, e)
-            false
-        } catch (_: Exception) {
-            false
         }
     }
 }
