@@ -77,8 +77,16 @@ The generated face that identifies a player next to their name. It never changes
 _Avoid_: Photo, picture (what a Printing has), icon
 
 **Community**:
-A private group of players that others join by invitation. Its members see each other's Spares that are not Kept, and never the whole Collection.
+A private group of players that others join by asking, once its Owner or an Admin accepts them. Its members see each other's Spares that are not Kept, and never the whole Collection unless they are also Friends.
 _Avoid_: Group, clan, server
+
+**Owner**:
+The one member of a Community who can delete it and whom nobody can expel. It is whoever created it, until they leave and it passes to another member.
+_Avoid_: Creator, leader (a One Piece Card), owner of a Copy (written in lower case)
+
+**Admin**:
+A member of a Community who runs it with its Owner: they accept and expel members, and choose the other Admins.
+_Avoid_: Moderator, maintainer (who runs Mazzo)
 
 **Kept**:
 Said of a Printing whose Copies its owner has marked, all of them together, as not to be given away. Nobody can ask for them, but they still count towards the Playset of their Card.
