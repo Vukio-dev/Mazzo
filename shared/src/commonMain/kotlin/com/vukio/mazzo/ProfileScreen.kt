@@ -62,6 +62,7 @@ import com.vukio.mazzo.resources.sign_out_title
 import com.vukio.mazzo.resources.tray_will_be_lost
 import com.vukio.mazzo.resources.unofficial
 import com.vukio.mazzo.resources.unsynced_will_be_lost
+import com.vukio.mazzo.resources.whats_new
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -108,6 +109,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
             }
         }
+        item { CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew) {} }
         item {
             Text(
                 stringResource(Res.string.unofficial),
