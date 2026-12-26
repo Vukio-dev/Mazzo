@@ -889,7 +889,7 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
     ],
-    version = 16,
+    version = 17,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -897,6 +897,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13, spec = AcceptTrades::class), AutoMigration(from = 13, to = 14, spec = ForgetTradeChanges::class),
         AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = NoteOldVersion::class),
+        AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -992,6 +993,17 @@ internal class AddSignIn : AutoMigrationSpec {
 internal class NoteOldVersion : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) {
         connection.execSQL("INSERT INTO seen_version (version, `row`) VALUES ('1.0', 0)")
+    }
+}
+
+/**
+ * Downloads everything again, because the functions for 1.0.x hide the Trades that wait and leave out what they cannot read. As
+ * the first time, so nothing counts as new.
+ */
+internal class DownloadAgain : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE account SET version = -1")
+        connection.execSQL("UPDATE friends SET version = 0")
     }
 }
 

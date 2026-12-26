@@ -1,6 +1,6 @@
 package com.vukio.mazzo
 
-/** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases. */
+/** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases, also those for 1.0.x. */
 class SimulatedServer {
     private class Player(var code: String) {
         var name: String? = null
@@ -92,12 +92,15 @@ class SimulatedServer {
     fun decks(player: String) = players[player]?.decks.orEmpty().values.mapNotNull { (content) -> content }
         .map { deck -> "${deck.name}: " + deck.cards.joinToString { "${it.card} x${it.quantity}" } }.sorted()
 
-    /** The server as one phone sees it. The Google token stands for the player's id. */
-    fun device() = Device().also { devices += it }
+    /**
+     * The server as one phone sees it, or one with 1.0.x if [isOld], which can only record Trades and sees only the accepted
+     * ones. The Google token stands for the player's id.
+     */
+    fun device(isOld: Boolean = false) = Device(isOld).also { devices += it }
 
     private val devices = mutableListOf<Device>()
 
-    inner class Device : Server {
+    inner class Device(private val isOld: Boolean) : Server {
         private var session: String? = null
 
         fun expire() {
@@ -123,7 +126,7 @@ class SimulatedServer {
 
         override suspend fun signOut() = expire()
 
-        override suspend fun changeName(player: String, name: String) = answer { player(player).name = name.trim() }
+        override suspend fun changeName(player: String, name: String) = act { player(player).name = name.trim() }
 
         override suspend fun deleteAccount(player: String) = answer {
             player(player)
@@ -145,26 +148,28 @@ class SimulatedServer {
             since: Long,
             isJoining: Boolean,
         ): Download {
-            val download = answer { count(player, changes, decks, trades, since, isJoining) }
+            val download = answer {
+                count(player, changes, decks, trades, since, isJoining).let { if (isOld) it.forOldVersions() else it }
+            }
             whileAnswering()
             check(!losesAnswers) { "The connection was lost" }
             return download
         }
 
         override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean) =
-            answer { respond(player, trade, isAccepting) }.also { whileAnsweringTrade() }
+            act { respond(player, trade, isAccepting) }.also { whileAnsweringTrade() }
 
         override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean) =
-            answer { remove(player, trade, isDeclined) }.also { whileAnsweringTrade() }
+            act { remove(player, trade, isDeclined) }.also { whileAnsweringTrade() }
 
         override suspend fun requestUndo(player: String, trade: String) =
-            answer { askUndo(player, trade) }.also { whileAnsweringTrade() }
+            act { askUndo(player, trade) }.also { whileAnsweringTrade() }
 
         override suspend fun withdrawUndo(player: String, trade: String) =
-            answer { stopAsking(player, trade) }.also { whileAnsweringTrade() }
+            act { stopAsking(player, trade) }.also { whileAnsweringTrade() }
 
         override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean) =
-            answer { respondToUndo(player, trade, isAccepting) }.also { whileAnsweringTrade() }
+            act { respondToUndo(player, trade, isAccepting) }.also { whileAnsweringTrade() }
 
         override suspend fun prices(cards: Set<String>) = answer {
             pricesAsked += cards
@@ -188,7 +193,7 @@ class SimulatedServer {
             }
         }
 
-        override suspend fun requestFriend(player: String, code: String) = answer {
+        override suspend fun requestFriend(player: String, code: String) = act {
             find(player, code)?.let {
                 checkNotNull(player(player).name) { "A player needs a name to ask another one" }
                 requests += player to it
@@ -196,22 +201,22 @@ class SimulatedServer {
             }
         }
 
-        override suspend fun acceptRequest(player: String, sender: String) = answer {
+        override suspend fun acceptRequest(player: String, sender: String) = act {
             if (sender to player in requests) requests += player to sender
             friendsOf(player)
         }
 
-        override suspend fun declineRequest(player: String, sender: String) = answer {
+        override suspend fun declineRequest(player: String, sender: String) = act {
             if (player to sender !in requests) requests -= sender to player
             friendsOf(player)
         }
 
-        override suspend fun cancelRequest(player: String, receiver: String) = answer {
+        override suspend fun cancelRequest(player: String, receiver: String) = act {
             if (receiver to player !in requests) requests -= player to receiver
             friendsOf(player)
         }
 
-        override suspend fun endFriendship(player: String, friend: String) = answer {
+        override suspend fun endFriendship(player: String, friend: String) = act {
             val both = setOf(player to friend, friend to player)
             if (requests.containsAll(both)) requests -= both
             val between = trades.values.filter { (it.recorder to it.friend) in both }
@@ -399,6 +404,18 @@ class SimulatedServer {
         private fun player(id: String): Player {
             if (session != id) throw SessionExpired()
             return players.getOrPut(id) { Player(newCode()) }
+        }
+
+        /** What an old version cannot do. */
+        private fun <T> act(action: () -> T): T = answer {
+            check(!isOld) { "This function is gone" }
+            action()
+        }
+
+        private fun Download.forOldVersions(): Download {
+            val (accepted, waiting) = trades.partition { it.state == TradeState.Accepted }
+            val shown = accepted.map { trade -> trade.copy(undo = trade.undo.takeIf { it == Undo.ByPlayer || it == Undo.ByFriend }) }
+            return copy(trades = shown, removed = removed + waiting.map { it.id })
         }
 
         private fun <T> answer(action: () -> T): T {

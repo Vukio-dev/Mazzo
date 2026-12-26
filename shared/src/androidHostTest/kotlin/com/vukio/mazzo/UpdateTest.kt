@@ -11,9 +11,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -309,6 +312,74 @@ class UpdateTest {
                 assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
                 assertTrue("mine$version by me, Pending: gave OP01-016 x2, got " in history(ana))
             }
+        }
+    }
+
+    @Test
+    fun aPhoneWith1013UpdatesWithoutLosingOrCountingAnythingTwice() = updateTest { server, luis ->
+        fun gives(printing: String) = NewTradeCopies(isGiven = true, "en", printing, 1)
+        server.record("undone", by = "ana", with = "luis", gives("OP01-016"))
+        server.accept("undone", "luis")
+        server.undo("undone", asking = "luis", answering = "ana")
+        server.record("asked", by = "ana", with = "luis", gives("OP01-016"))
+        server.accept("asked", "luis")
+        assertTrue(server.device().also { it.resume("luis") }.requestUndo("luis", "asked"))
+        server.record("theirs", by = "luis", with = "ana", gives("OP01-025"))
+        server.record("mine", by = "ana", with = "luis", gives("OP01-016"))
+        // The old function hid the Trades that waited, though the phone has the last version. It also lacks a Copy of Luis.
+        val file = phone(
+            version = 15,
+            "INSERT INTO account VALUES ('ana', 'Google ana', 'Ana', 1000, 'Joined', 0, 'her phone')",
+            "INSERT INTO friends VALUES ('luis', 'Luis', 1000, 0)", "INSERT INTO friend_owned VALUES ('luis', 'en', 'OP01-025', 1)",
+            owned("OP01-016", 3), "INSERT INTO pending (id, language, printing, change) VALUES ('added', 'en', 'OP01-016', 1)",
+            "INSERT INTO trades (id, friend, friendName, isMine, date, isSent, state, undone) " +
+                "VALUES ('undone', 'luis', 'Luis', 1, 0, 1, 'Accepted', 'ByFriend'), ('asked', 'luis', 'Luis', 1, 0, 1, 'Accepted', NULL), " +
+                "('unsent', 'luis', 'Luis', 1, 0, 0, 'Pending', NULL)",
+            "INSERT INTO trade_copies VALUES ('undone', 1, 'en', 'OP01-016', 1, 1), ('asked', 1, 'en', 'OP01-016', 1, 1), " +
+                "('unsent', 1, 'en', 'OP01-016', 1, NULL)",
+        )
+
+        // The first answer gets lost, and the app closes.
+        server.losesAnswers = true
+        opened(file, server) { ana ->
+            assertEquals(listOf("OP01-016 x3"), collection(ana))
+            ana.sync()
+            assertEquals(SyncState.Unreachable, ana.syncState.value)
+            assertTrue("unsent by me, not sent: gave OP01-016 x1, got " in history(ana))
+            // The sync that waits for more changes, or it would start with the app closed.
+            advanceTimeBy(2.seconds)
+        }
+        server.losesAnswers = false
+        opened(file, server) { ana ->
+            repeat(2) {
+                ana.sync()
+                assertEquals(listOf("OP01-016 x3"), collection(ana))
+                assertEquals(
+                    listOf(
+                        "asked by me, Accepted, AskedByFriend: gave OP01-016 x1, got ",
+                        "mine by me, Pending: gave OP01-016 x1, got ",
+                        "theirs by them, Pending: gave , got OP01-025 x1",
+                        "undone by me, Accepted, ByFriend: gave OP01-016 x1, got ",
+                        "unsent by me, Pending: gave OP01-016 x1, got ",
+                    ),
+                    history(ana),
+                )
+                // Only the two that wait for her answer.
+                assertEquals(FriendNews(trades = 2), ana.friendNews.value)
+            }
+            assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
+            // The Collection of a Friend comes whole again, although the phone had its last version.
+            val friend = ana.friendCollection("luis").first()
+            assertEquals(
+                listOf("OP01-016 x1", "OP01-025 x2"),
+                friend.flatMap { it.copiesByPrinting }.map { "${it.printing.id} x${it.quantity}" }.sorted(),
+            )
+
+            luis.sync()
+            assertEquals(2, luis.trades.value!!.count { it.waitsForPlayer })
+            assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single { it.id == "unsent" }))
+            ana.sync()
+            assertEquals(listOf("OP01-016 x2"), collection(ana))
         }
     }
 
