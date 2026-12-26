@@ -63,6 +63,8 @@ class Mazzo(
     /** Null on a phone or in a build without them. */
     private val notifications: Notifications?,
     private val clock: Clock = Clock.System,
+    /** Whether Google Play installed Mazzo, and so updates it. */
+    private val isFromGooglePlay: Boolean,
     /** What each version brings, newest first. The first one is this version. */
     loadChangelog: suspend () -> List<VersionNews>,
     loadShippedCatalogue: suspend () -> Catalogue,
@@ -89,6 +91,7 @@ class Mazzo(
         activitiesInFront++
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
+        scope.launch { downloadNotices() }
         registerOrRemovePhone()
     }
 
@@ -135,6 +138,56 @@ class Mazzo(
         val newest = changelog.value.firstOrNull() ?: return
         scope.launch { database.versions().see(SeenVersion(newest.version)) }
     }
+
+    /** Null without a connection. */
+    private val notices = MutableStateFlow<Notices?>(null)
+
+    /** Those with "Update" that the player closed, which return when Mazzo opens from scratch. */
+    private val closedForNow = MutableStateFlow(emptySet<Long>())
+
+    // shortcut: a Notice that ends while the app is in front stays until it comes back there. Use a timer if that matters.
+    private suspend fun downloadNotices() {
+        notices.value = try {
+            server.notices()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** What the maintainer tells the player at the top of the first screen, or null if there is nothing. */
+    val notice: StateFlow<Notice?> = combine(
+        notices, changelog, database.versions().closedNotices(), closedForNow,
+    ) { notices, changelog, closed, closedForNow ->
+        val installed = changelog.firstOrNull()?.version ?: return@combine null
+        notices?.notices?.firstOrNull { it.isFor(installed) && it.id !in if (it.hasUpdate) closedForNow else closed }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    fun closeNotice(notice: Notice) {
+        if (notice.hasUpdate) closedForNow.update { it + notice.id }
+        else scope.launch { database.versions().close(ClosedNotice(notice.id)) }
+    }
+
+    /** A version newer than this one to tell the player about, or null if there is none. Google Play updates its own. */
+    val newVersion: StateFlow<String?> = combine(
+        notices, changelog, database.versions().closedVersion(), notice,
+    ) { notices, changelog, closed, notice ->
+        val installed = changelog.firstOrNull()?.version ?: return@combine null
+        notices?.latestVersion?.takeIf {
+            !isFromGooglePlay && notice?.hasUpdate != true && it != closed && compareVersions(it, installed) > 0
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Says nothing more about new versions until one after [version]. */
+    fun closeNewVersion(version: String) {
+        scope.launch { database.versions().close(ClosedVersion(version)) }
+    }
+
+    /** Where the player gets the latest version, which is where they got this one. */
+    val updateAddress =
+        if (isFromGooglePlay) "https://play.google.com/store/apps/details?id=com.vukio.mazzo"
+        else "https://github.com/Vukio-dev/Mazzo/releases/latest"
 
     init {
         // Those of the player go first.
@@ -577,27 +630,47 @@ class Mazzo(
         scope.launch { database.decks().create(deck, leader + main) }
     }
 
-    /** The Tournament Decks as the last download left them, or null while there is none. Never stored on the phone. */
-    private val downloaded = MutableStateFlow<Result<TournamentFile>?>(null)
+    /** The Tournament Decks and their prices as the last download left them, or null while there is none. Never stored on the phone. */
+    private val downloaded = MutableStateFlow<Result<Pair<TournamentFile, Map<String, Int>>>?>(null)
 
     private var downloading: Job? = null
 
+    private val _tournamentBrowsing = MutableStateFlow(TournamentBrowsing())
+
+    /** What the player looks for in the Tournament Decks. */
+    val tournamentBrowsing: StateFlow<TournamentBrowsing> = _tournamentBrowsing.asStateFlow()
+
     /** The Tournament Decks that the player is closest to. They are worked out only while a screen shows them. */
-    val tournamentDecks: StateFlow<TournamentDecks> = combine(downloaded, holdings, now) { file, holdings, now ->
+    val tournamentDecks: StateFlow<TournamentDecks> = combine(downloaded, holdings, now, _tournamentBrowsing) { file, holdings, now, browsing ->
         when {
             file == null -> TournamentDecks.Loading
             file.isFailure -> TournamentDecks.Unreachable
             else -> {
-                val (source, decks) = file.getOrThrow()
+                val (published, prices) = file.getOrThrow()
+                val (source, decks) = published
+                val isCollectionEmpty = holdings.owned.isEmpty()
+                val order = when {
+                    prices.isEmpty() -> TournamentOrder.FewestLacking
+                    else -> browsing.order ?: if (isCollectionEmpty) TournamentOrder.Cheapest else TournamentOrder.FewestLacking
+                }
                 // The Catalogue shown has Cards that only stand in for those it does not know.
-                val leaders = latestCatalogue.newest().tournamentDecks(decks, holdings, now)
-                if (source == null || leaders.isEmpty()) TournamentDecks.None else TournamentDecks.Ready(source, leaders)
+                val leaders = latestCatalogue.newest().tournamentDecks(decks, prices, order, holdings, now)
+                if (source == null || leaders.isEmpty()) return@combine TournamentDecks.None
+                val ofColour = leaders.filter { lists ->
+                    browsing.colours.isEmpty() || lists.first().leader.colours.any(browsing.colours::contains)
+                }
+                TournamentDecks.Ready(source, ofColour, order, prices, isCollectionEmpty)
             }
         }
     }.stateIn(scope, SharingStarted.WhileSubscribed(), TournamentDecks.Loading)
 
-    /** Opens the Tournament Decks and downloads them. */
+    fun browseTournamentDecks(browsing: TournamentBrowsing) {
+        _tournamentBrowsing.value = browsing
+    }
+
+    /** Opens the Tournament Decks, all of them and in the order they start with, and downloads them. */
     fun openTournamentDecks() {
+        browseTournamentDecks(TournamentBrowsing())
         downloadTournamentDecksAgain()
         open(OpenTournamentDecks)
     }
@@ -607,12 +680,25 @@ class Mazzo(
         downloaded.value = null
         downloading = scope.launch {
             downloaded.value = try {
-                Result.success(downloadTournamentDecks()?.let(::parseTournamentDecks) ?: TournamentFile())
+                val file = downloadTournamentDecks()?.let(::parseTournamentDecks) ?: TournamentFile()
+                Result.success(file to pricesOf(file.decks))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
+        }
+    }
+
+    /** The prices of every Card in [decks], so that asking says nothing about what the player has, or none if they do not arrive. */
+    private suspend fun pricesOf(decks: List<TournamentDeck>): Map<String, Int> {
+        val cards = decks.flatMap { it.cards.keys + it.leader }.toSet()
+        return try {
+            if (cards.isEmpty()) emptyMap() else server.prices(cards)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 
@@ -1088,6 +1174,7 @@ internal fun openMazzo(
     /** Makes a picture take about 100 KB, or fails if it is not one. */
     compress: (ByteArray) -> ByteArray,
     notifications: Notifications?,
+    isFromGooglePlay: Boolean,
 ): Mazzo {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val internet = HttpClient { expectSuccess = true }
@@ -1098,6 +1185,7 @@ internal fun openMazzo(
         connection = connection,
         pictures = KeptPictures(pictures, FileSystem.SYSTEM, freeSpace) { compress(internet.get(it).bodyAsBytes()) },
         notifications = notifications,
+        isFromGooglePlay = isFromGooglePlay,
         downloadCatalogue = { internet.get(publishedFile("catalogue.json")).bodyAsText() },
         downloadTournamentDecks = {
             try {

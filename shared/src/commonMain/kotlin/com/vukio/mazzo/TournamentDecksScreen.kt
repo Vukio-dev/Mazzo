@@ -26,16 +26,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.about_cost
+import com.vukio.mazzo.resources.about_prices
+import com.vukio.mazzo.resources.add_cards_to_be_close
 import com.vukio.mazzo.resources.almost_build
+import com.vukio.mazzo.resources.cheapest_to_finish
 import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.fewest_lacking
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.looking_for_tournament_decks
 import com.vukio.mazzo.resources.more_with_this_leader
 import com.vukio.mazzo.resources.no_tournament_decks
+import com.vukio.mazzo.resources.no_tournament_decks_of_colour
 import com.vukio.mazzo.resources.nothing_is_close
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.save
 import com.vukio.mazzo.resources.save_deck
+import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.tournament_credit
 import com.vukio.mazzo.resources.tournament_decks_unreachable
 import com.vukio.mazzo.resources.try_again
@@ -47,6 +54,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun TournamentDecksScreen(mazzo: Mazzo, padding: PaddingValues) {
     val decks by mazzo.tournamentDecks.collectAsState()
+    val browsing by mazzo.tournamentBrowsing.collectAsState()
     /** The numbers of the Leaders with all their lists in sight. */
     var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val gridState = rememberLazyGridState()
@@ -69,9 +77,14 @@ fun TournamentDecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                 is TournamentDecks.Ready -> {
                     fullWidth {
                         Credit(decks.source)
-                        if (decks.isFar) SecondaryText(stringResource(Res.string.nothing_is_close))
+                        BrowsingChoices(browsing, decks, mazzo::browseTournamentDecks)
+                        when {
+                            decks.leaders.isEmpty() -> SecondaryText(stringResource(Res.string.no_tournament_decks_of_colour))
+                            decks.isCollectionEmpty -> SecondaryText(stringResource(Res.string.add_cards_to_be_close))
+                            decks.isFar -> SecondaryText(stringResource(Res.string.nothing_is_close))
+                        }
                     }
-                    fun open(result: TournamentResult) = mazzo.open(OpenTournamentDeck(result.deck, decks.source))
+                    fun open(result: TournamentResult) = mazzo.open(OpenTournamentDeck(result.deck, decks.source, decks.prices))
                     fullWidthItems(decks.leaders, key = { it.first().leader.number }) { ofLeader ->
                         val best = ofLeader.first()
                         val number = best.leader.number
@@ -91,6 +104,29 @@ fun TournamentDecksScreen(mazzo: Mazzo, padding: PaddingValues) {
     }
 }
 
+private val orderNames = mapOf(
+    TournamentOrder.FewestLacking to Res.string.fewest_lacking,
+    TournamentOrder.Cheapest to Res.string.cheapest_to_finish,
+)
+
+/** The order and the colours of the Leaders. Without prices, there is no order by cost. */
+@Composable
+private fun BrowsingChoices(browsing: TournamentBrowsing, decks: TournamentDecks.Ready, browse: (TournamentBrowsing) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
+        Choices(
+            Res.string.sort_by,
+            orderNames.keys,
+            setOf(decks.order),
+            { stringResource(orderNames.getValue(it)) },
+            isEnabled = { it != TournamentOrder.Cheapest || decks.prices.isNotEmpty() },
+        ) {
+            browse(browsing.copy(order = it))
+        }
+        if (decks.prices.isNotEmpty()) SmallText(stringResource(Res.string.about_prices))
+        ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
+    }
+}
+
 @Composable
 private fun BestResult(result: TournamentResult, onClick: () -> Unit) {
     Column(
@@ -107,7 +143,7 @@ private fun BestResult(result: TournamentResult, onClick: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        Lacking(result.fromFriends, result.toBuy)
+        Lacking(result.fromFriends, result.toBuy, result.cost)
         SmallText(result.deck.played())
     }
 }
@@ -120,13 +156,13 @@ private fun OtherResult(result: TournamentResult, mazzo: Mazzo, onClick: () -> U
     picture = result.picture,
     onEnlarge = mazzo::enlarge,
     onClick = onClick,
-    below = { Lacking(result.fromFriends, result.toBuy) },
+    below = { Lacking(result.fromFriends, result.toBuy, result.cost) },
 ) {}
 
 /** The whole list of a Tournament Deck, which can only be read or saved as a Deck. */
 @Composable
 fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: PaddingValues) {
-    val (list, source) = screen
+    val (list, source, prices) = screen
     val shown by produceState<Deck?>(null, list) { mazzo.tournamentDeck(list).collect { value = it } }
     val deck = shown ?: return
     var isSaving by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +178,7 @@ fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: Padd
             fullWidth {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     SmallText(list.played())
-                    Lacking(deck.missing - deck.copiesToBuy, deck.copiesToBuy)
+                    Lacking(deck.missing - deck.copiesToBuy, deck.copiesToBuy, deck.buyTotal(prices))
                 }
                 Credit(source)
                 MainButton(stringResource(Res.string.save_deck), mainButtonPlace, isEnabled = true, onClick = { isSaving = true })
@@ -187,12 +223,15 @@ private fun Credit(source: TournamentSource) {
     }
 }
 
-/** How many Copies the player lacks and where they can come from. */
+/** How many Copies the player lacks, where they can come from and, if it is known, what buying the rest costs. */
 @Composable
-private fun Lacking(fromFriends: Int, toBuy: Int) {
+private fun Lacking(fromFriends: Int, toBuy: Int, cost: BuyTotal?) {
     val lacking = fromFriends + toBuy
     if (lacking == 0) StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
-    else StateText(MazzoIcons.Info, pluralStringResource(Res.plurals.you_lack, lacking, lacking, fromFriends, toBuy))
+    else {
+        val copies = pluralStringResource(Res.plurals.you_lack, lacking, lacking, fromFriends, toBuy)
+        StateText(MazzoIcons.Info, if (cost == null) copies else "$copies, ${costText(cost, Res.string.about_cost)}")
+    }
 }
 
 /** The event, the placing and the date. */

@@ -186,7 +186,10 @@ private fun Cards(
                 contentPadding = padding.forGrid(),
             ) {
                 fullWidth {
-                    if (friend == null) NewsStrip(mazzo)
+                    if (friend == null) {
+                        NoticeCard(mazzo)
+                        NewsStrip(mazzo)
+                    }
                     PageTitle(friend?.name ?: stringResource(Res.string.collection)) {
                         if (friend != null) Avatar(friend.player, 64.dp, isMoving = true)
                     }
@@ -554,9 +557,7 @@ private fun BrowsingSheet(
             Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
                 browse(browsing.copy(order = it))
             }
-            Choices(Res.string.colour, colourNames.keys, browsing.colours, { colourName(it) }) {
-                browse(browsing.copy(colours = browsing.colours.toggle(it)))
-            }
+            ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
             Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
                 browse(browsing.copy(types = browsing.types.toggle(it)))
             }
@@ -589,11 +590,16 @@ private fun BrowsingSheet(
 private fun Set<String>.toggle(value: String) = if (value in this) this - value else this + value
 
 @Composable
-private fun <T> Choices(
+fun ColourChoices(chosen: Set<String>, onChange: (Set<String>) -> Unit) =
+    Choices(Res.string.colour, colourNames.keys, chosen, { colourName(it) }) { onChange(chosen.toggle(it)) }
+
+@Composable
+fun <T> Choices(
     title: StringResource,
     options: Collection<T>,
     chosen: Set<T>,
     name: @Composable (T) -> String,
+    isEnabled: (T) -> Boolean = { true },
     onTap: (T) -> Unit,
 ) {
     if (options.isEmpty()) return
@@ -604,16 +610,17 @@ private fun <T> Choices(
         fontWeight = FontWeight.Bold,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { option -> ChoiceChip(name(option), isChosen = option in chosen, onTap = { onTap(option) }) }
+        options.forEach { option -> ChoiceChip(name(option), isChosen = option in chosen, isEnabled(option)) { onTap(option) } }
     }
 }
 
 @Composable
-fun ChoiceChip(name: String, isChosen: Boolean, onTap: () -> Unit) {
+fun ChoiceChip(name: String, isChosen: Boolean, isEnabled: Boolean = true, onTap: () -> Unit) {
     val text = MaterialTheme.colorScheme.onSurface
     FilterChip(
         selected = isChosen,
         onClick = onTap,
+        enabled = isEnabled,
         label = { Text(name) },
         leadingIcon = if (isChosen) {
             { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }

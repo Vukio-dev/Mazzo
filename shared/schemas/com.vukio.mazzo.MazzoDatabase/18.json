@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 18,
-    "identityHash": "38f2e44afd0dbb6466287cef58ce57b2",
+    "identityHash": "5bfeb5be8b247dbd91b92220d2f38abe",
     "entities": [
       {
         "tableName": "owned",
@@ -592,55 +592,12 @@
         }
       },
       {
-        "tableName": "kept",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`language` TEXT NOT NULL, `printing` TEXT NOT NULL, PRIMARY KEY(`language`, `printing`))",
-        "fields": [
-          {
-            "fieldPath": "language",
-            "columnName": "language",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "printing",
-            "columnName": "printing",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "language",
-            "printing"
-          ]
-        }
-      },
-      {
-        "tableName": "pending_marks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `language` TEXT NOT NULL, `printing` TEXT NOT NULL, `isKept` INTEGER NOT NULL, PRIMARY KEY(`language`, `printing`))",
+        "tableName": "closed_notices",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "language",
-            "columnName": "language",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "printing",
-            "columnName": "printing",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "isKept",
-            "columnName": "isKept",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -648,47 +605,38 @@
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "language",
-            "printing"
+            "id"
           ]
         }
       },
       {
-        "tableName": "friend_kept",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`friend` TEXT NOT NULL, `language` TEXT NOT NULL, `printing` TEXT NOT NULL, PRIMARY KEY(`friend`, `language`, `printing`))",
+        "tableName": "closed_version",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`version` TEXT NOT NULL, `row` INTEGER NOT NULL, PRIMARY KEY(`row`))",
         "fields": [
           {
-            "fieldPath": "friend",
-            "columnName": "friend",
+            "fieldPath": "version",
+            "columnName": "version",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "language",
-            "columnName": "language",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "printing",
-            "columnName": "printing",
-            "affinity": "TEXT",
+            "fieldPath": "row",
+            "columnName": "row",
+            "affinity": "INTEGER",
             "notNull": true
           }
         ],
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "friend",
-            "language",
-            "printing"
+            "row"
           ]
         }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '38f2e44afd0dbb6466287cef58ce57b2')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5bfeb5be8b247dbd91b92220d2f38abe')"
     ]
   }
 }

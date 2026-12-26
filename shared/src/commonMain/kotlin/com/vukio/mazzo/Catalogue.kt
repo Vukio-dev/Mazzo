@@ -384,10 +384,16 @@ class Catalogue(
         }
 
     /**
-     * Those of [all] that are complete and Legal in Standard on the day of [now], by Leader. The ones that lack the fewest
-     * Copies go first, both the lists of a Leader and the Leaders by their best list.
+     * Those of [all] that are complete and Legal in Standard on the day of [now], by Leader. The [order] is that of the
+     * lists of a Leader and that of the Leaders by their best list.
      */
-    internal fun tournamentDecks(all: List<TournamentDeck>, holdings: Holdings, now: Instant): List<List<TournamentResult>> {
+    internal fun tournamentDecks(
+        all: List<TournamentDeck>,
+        prices: Map<String, Int>,
+        order: TournamentOrder,
+        holdings: Holdings,
+        now: Instant,
+    ): List<List<TournamentResult>> {
         // A total is enough here, and choosing whom to ask for hundreds of lists would take long.
         val ofFriends = holdings.friends.flatMap { it.copies.entries }
             .groupingBy { it.key }.fold(0) { sum, (_, copies) -> sum + copies.sumOf { it.quantity } }
@@ -400,10 +406,13 @@ class Catalogue(
             val quantities = main + (leader to 1)
             if (checker.problems(quantities, Format.Standard, now).isNotEmpty()) return@mapNotNull null
             val lacking = quantities.map { (card, copies) -> card.number to (copies - (holdings.owned[card.number] ?: 0)).coerceAtLeast(0) }
-            val fromFriends = lacking.sumOf { (number, copies) -> minOf(copies, ofFriends[number] ?: 0) }
-            TournamentResult(deck, leader, picture(leader), fromFriends, toBuy = lacking.sumOf { it.second } - fromFriends)
+            val toBuy = lacking.associate { (number, copies) -> number to copies - minOf(copies, ofFriends[number] ?: 0) }
+                .filterValues { it > 0 }
+            val copiesToBuy = toBuy.values.sum()
+            val fromFriends = lacking.sumOf { it.second } - copiesToBuy
+            TournamentResult(deck, leader, picture(leader), fromFriends, copiesToBuy, buyTotal(toBuy, prices))
         }
-            .sortedWith(compareBy<TournamentResult> { it.lacking }.thenBy { it.toBuy }.thenByDescending { it.deck.date })
+            .sortedWith(order.comparator)
             .groupBy { it.leader.number }.values.toList()
     }
 

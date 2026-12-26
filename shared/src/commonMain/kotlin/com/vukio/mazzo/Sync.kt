@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** The accounts, Collections, Decks, Friends, Trades and prices. Without an answer, every call fails. */
+/** The accounts, Collections, Decks, Friends, Trades, prices and Notices. Without an answer, every call fails. */
 interface Server {
     suspend fun signIn(token: GoogleToken): SignedIn
 
@@ -91,6 +91,9 @@ interface Server {
 
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
+
+    /** The Notices that did not end, also those for older versions, and the latest version. Needs no account. */
+    suspend fun notices(): Notices
 
     /** Everything about Friends fails with [SessionExpired] as [sync] does, and what changes something returns this too. */
     suspend fun friends(player: String): Friends
