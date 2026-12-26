@@ -105,7 +105,7 @@ A message that the maintainer writes for players, shown inside Mazzo until it en
 _Avoid_: Notification (what the phone shows about Friends and Trades), announcement, alert
 
 **Blocked**:
-Said of a player whom another one has shut out. It ends their friendship if they had one, and neither can see, find or contact the other until whoever did it takes it back. The blocked player is not told.
+Said of a player whom another one has shut out. It ends their friendship if they had one, and neither can see, find or contact the other until whoever did it takes it back. Only the Owner and the Admins of a Community still see a member in its list. The blocked player is not told.
 _Avoid_: Banned (a Card's state), expelled (from a Community), Suspended, block (a One Piece Card's block decides its Format)
 
 **Report**:
