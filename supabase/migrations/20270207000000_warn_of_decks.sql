@@ -40,7 +40,7 @@ language sql stable security definer set search_path = '' as $$
     from public.friend_requests as sent
     join public.friend_requests as received on received.sender = sent.receiver and received.receiver = sent.sender
     join public.players as p on p.id = sent.receiver
-    where sent.sender = auth.uid();
+    where sent.sender = auth.uid() and public.can_see(sent.receiver);
 $$;
 
 revoke execute on function public.in_decks from public, anon, authenticated;
