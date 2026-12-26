@@ -922,6 +922,38 @@ class TradesTest {
     }
 
     /** Ana has 3 Copies of OP01-016 and Luis 2 of OP01-025. */
+    /** With the app of today, which reads the same answers, over what the server gives to 1.0.x. */
+    @Test
+    fun aPhoneWith10RecordsTradesAndSeesOnlyTheAcceptedOnes() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.AskUndo))
+        val database = testDatabase()
+        val old = mazzo(database, clock = clock, server = server.device(isOld = true))
+        old.signIn { GoogleToken("ana", "") }
+        runCurrent()
+
+        assertEquals(listOf("Luis 2026-12-23 by me: gave OP01-016 x1, got "), history(old))
+        assertEquals(AnswerResult.Failed, old.act(old.trades.value!!.single(), TradeAction.AskUndo))
+        old.changeName("Eve")
+        old.endFriendship(old.friendList.value.single())
+        syncAll(old)
+        assertEquals("Ana", server.name("ana"))
+        assertEquals(listOf("Luis"), old.friendList.value.map { it.name })
+
+        // What it records leaves its screen until the Friend accepts it.
+        giveOne(old)
+        syncAll(old, luis)
+        assertEquals(SyncState.Synced, old.syncState.value)
+        assertEquals(1, history(old).size)
+        val recorded = luis.trades.value!!.single { it.waitsForPlayer }
+        assertEquals(AnswerResult.Done, luis.acceptTrade(recorded))
+        syncAll(old)
+        assertEquals(2, history(old).size)
+        assertEquals(listOf("OP01-016 x1"), collection(old))
+        database.close()
+    }
+
     private fun tradeTest(test: suspend TestScope.(Mazzo, Mazzo) -> Unit) = runTest {
         val databases = List(2) { testDatabase() }
         val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device(), clock) }
