@@ -295,6 +295,7 @@
     </plurals>
     <string name="updated_on">Updated: %1$s</string>
     <string name="trades">Trades</string>
+    <string name="propose_trade">Propose Trade</string>
     <string name="record_trade">Record Trade</string>
     <string name="no_trades">You have no Trades yet</string>
     <string name="pending_trades">Pending Trades</string>
@@ -307,19 +308,28 @@
     <string name="you_gave">You gave</string>
     <string name="you_got">You received</string>
     <string name="giver_has_fewer">More than in the giver's Collection: %1$d. You can record it anyway.</string>
+    <string name="only_can_be_given">Only %1$d can be given. Take away the rest.</string>
     <string name="collection_had">The giver's Collection had only %1$d</string>
     <string name="recorded_by_you">Recorded by you</string>
     <string name="recorded_by">Recorded by %1$s</string>
+    <string name="proposed_by_you">Proposed by you</string>
+    <string name="proposed_by">Proposed by %1$s</string>
     <string name="not_sent">Not sent yet</string>
     <string name="trade_waits_for">Waiting for %1$s to accept it</string>
+    <string name="friend_has_to_update">%1$s has to update Mazzo to answer</string>
     <string name="trade_waits_for_you">Waiting for you to accept or decline it</string>
     <string name="declined_by">Declined by %1$s</string>
     <string name="accept_trade_title">Accept this Trade?</string>
     <string name="accept_trade_explained">It changes your Collection and that of %1$s at once.</string>
+    <string name="accept_proposed_explained">Accept only once you have given each other the cards. It changes both Collections.</string>
     <string name="trade_may_be_duplicate">It may be a Trade that you already have, shown below the line. If so, its cards would count twice. You can accept it anyway.</string>
     <string name="decline_trade_title">Decline this Trade?</string>
     <string name="decline_trade_explained">Neither Collection changes. You will not see it any more, and %1$s will see it as declined.</string>
     <string name="trade_needs_connection">This needs a connection. Check yours and try again.</string>
+    <string name="propose_not_friends">You and %1$s are no longer Friends.</string>
+    <string name="propose_too_many">You already have 5 proposed Trades waiting with %1$s. Cancel one or wait for an answer.</string>
+    <string name="propose_already_asked">Another proposed Trade that waits with %1$s already asks for one of these cards.</string>
+    <string name="propose_unavailable">%1$s no longer has some of these cards to give. Check what you ask for.</string>
     <string name="trade_changed_title">The Trade changed</string>
     <string name="trade_changed_explained">It was not waiting for your answer any more, so this one changed nothing.</string>
     <string name="cancel_trade">Cancel Trade</string>

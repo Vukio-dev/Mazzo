@@ -1,5 +1,7 @@
 package com.vukio.mazzo
 
+import kotlin.time.Clock
+
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases, also those for 1.0.x. */
 class SimulatedServer {
     private class Player(var code: String) {
@@ -34,7 +36,9 @@ class SimulatedServer {
         val recorder: String,
         val friend: String,
         val names: Map<String, String>,
-        val date: Long,
+        /** When it was accepted, once a proposed one is. */
+        var date: Long,
+        val isProposed: Boolean,
         var versions: Map<String, Long>,
         /** As the recorder sees them. */
         var copies: List<DownloadedTradeCopies>,
@@ -47,13 +51,22 @@ class SimulatedServer {
         /** Gone for both. */
         var isRemoved = false
 
+        /** The player whose move it is or, once it was answered, who answered. */
+        var turn = friend
+
+        /** Which version of its Copies it has. */
+        var version = 1
+
+        /** Whether [player] has the turn, or answered it. */
+        fun isTurnOf(player: String) = turn == player
+
         fun undoSeenBy(player: String) = when {
             undoneBy != null -> if (undoneBy == player) Undo.ByPlayer else Undo.ByFriend
             undoAskedBy == player -> if (isUndoDeclined) Undo.Declined else Undo.AskedByPlayer
             else -> Undo.AskedByFriend.takeIf { undoAskedBy != null && !isUndoDeclined }
         }
 
-        fun isSeenBy(player: String) = !isRemoved && (player == recorder || state != TradeState.Declined)
+        fun isSeenBy(player: String) = !isRemoved && (state != TradeState.Declined || !isTurnOf(player))
     }
 
     private val trades = mutableMapOf<String, RecordedTrade>()
@@ -94,6 +107,9 @@ class SimulatedServer {
 
     /** The player that each phone gets pushes for, and the value that they bring back, by the id of the phone. */
     val phones = mutableMapOf<String, Pair<String, String>>()
+
+    /** The time of the server. */
+    var clock: Clock = Clock.System
 
     /** The version of the terms of use that players have to accept. */
     var requiredTerms = 1
@@ -190,11 +206,13 @@ class SimulatedServer {
             return download
         }
 
-        override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean) =
-            act { respond(player, trade, isAccepting) }.also { whileAnsweringTrade() }
+        override suspend fun proposeTrade(player: String, trade: NewTrade) = act { propose(player, trade) }.also { whileAnsweringTrade() }
 
-        override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean) =
-            act { remove(player, trade, isDeclined) }.also { whileAnsweringTrade() }
+        override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean) =
+            act { respond(player, trade, version, isAccepting) }.also { whileAnsweringTrade() }
+
+        override suspend fun removeTrade(player: String, trade: String, version: Int, isDeclined: Boolean) =
+            act { remove(player, trade, version, isDeclined) }.also { whileAnsweringTrade() }
 
         override suspend fun requestUndo(player: String, trade: String) =
             act { askUndo(player, trade) }.also { whileAnsweringTrade() }
@@ -290,7 +308,9 @@ class SimulatedServer {
                 val friend = players.getValue(id)
                 val since = versions[id] ?: 0
                 val changed = friend.owned.filterValues { it.second > since }.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) }
-                DownloadedFriend(id, name, friend.version, changed, if (isOld) emptyList() else friend.keptSince(since))
+                val marks = if (isOld) emptyList() else friend.keptSince(since)
+                val hasAccepted = isOld || (acceptedTerms[id] ?: 0) >= requiredTerms
+                DownloadedFriend(id, name, friend.version, changed, marks, hasAccepted)
             }
         }
 
@@ -352,13 +372,7 @@ class SimulatedServer {
                 val (allowed, rejected) = newTrades.filter { it.id !in trades }.partition { trade ->
                     isFriend(player, trade.friend) && trade.copies.isNotEmpty()
                 }
-                for ((id, friend, date, copies) in allowed) {
-                    val names = listOf(player, friend).associateWith { players.getValue(it).name.orEmpty() }
-                    trades[id] = RecordedTrade(
-                        player, friend, names, date, mapOf(player to version, friend to ++players.getValue(friend).version),
-                        copies.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) },
-                    )
-                }
+                for (trade in allowed) store(player, trade, isProposed = false)
                 for (change in changes) if (counted.add(change.id)) move(change.identity, change.change)
                 for (mark in marks) if (counted.add(mark.id)) kept[mark.identity] = mark.isKept to version
                 for (new in newDecks) {
@@ -378,7 +392,10 @@ class SimulatedServer {
                         val isMine = trade.recorder == player
                         val other = if (isMine) trade.friend else trade.recorder
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
-                        DownloadedTrade(id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies)
+                        DownloadedTrade(
+                            id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies,
+                            trade.isProposed, trade.isTurnOf(player), isAgreed = false, trade.version, previous = emptyList(),
+                        )
                     },
                     removed.map { it.key },
                     rejected.map { it.id },
@@ -388,14 +405,52 @@ class SimulatedServer {
 
         private fun isFriend(player: String, other: String) = requests.containsAll(setOf(player to other, other to player))
 
-        /** False if it did not wait for this player any more, unless it had this answer. */
-        private fun respond(player: String, id: String, isAccepting: Boolean): Boolean {
+        /** The [player] who sends it has the version that brings it already. */
+        private fun store(player: String, trade: NewTrade, isProposed: Boolean) {
+            val names = listOf(player, trade.friend).associateWith { players.getValue(it).name.orEmpty() }
+            val versions = mapOf(player to players.getValue(player).version, trade.friend to ++players.getValue(trade.friend).version)
+            trades[trade.id] = RecordedTrade(
+                player, trade.friend, names, trade.date, isProposed, versions,
+                trade.copies.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) },
+            )
+        }
+
+        private fun propose(player: String, trade: NewTrade): ProposeResult {
+            val proposer = player(player)
+            if (trades[trade.id]?.recorder == player) return ProposeResult.Done
+            if (!isFriend(player, trade.friend)) return ProposeResult.NotRelated
+            val pending = trades.values.filter {
+                it.recorder == player && it.friend == trade.friend && it.isProposed && it.state == TradeState.Pending && !it.isRemoved
+            }
+            if (pending.size >= 5) return ProposeResult.TooMany
+            val asked = trade.copies.filter { !it.isGiven }.associate { PrintingId(it.language, it.printing) to it.quantity }
+            val asksAlready = pending.any { other -> other.copies.any { !it.isGiven && PrintingId(it.language, it.printing) in asked } }
+            if (asksAlready) return ProposeResult.AlreadyAsked
+            val friend = players.getValue(trade.friend)
+            val canGive = asked.all { (printing, quantity) ->
+                (friend.owned[printing]?.first ?: 0) >= quantity && friend.kept[printing]?.first != true
+            }
+            if (!canGive) return ProposeResult.Unavailable
+            check(trade.copies.isNotEmpty() && trade.id !in trades) { "It has no Copies, or the id of a Trade of someone else" }
+            proposer.version++
+            store(player, trade, isProposed = true)
+            return ProposeResult.Done
+        }
+
+        /** The Trade with that [id] of [player] if it has that [version] and [isTurn] says whether they have, or had, the turn. */
+        private fun answered(player: String, id: String, version: Int, isTurn: Boolean): RecordedTrade? {
             player(player)
-            val trade = trades[id]?.takeIf { it.friend == player && !it.isRemoved } ?: return false
+            return trades[id]?.takeIf { player in it.versions && it.isTurnOf(player) == isTurn && it.version == version }
+        }
+
+        /** False if it did not wait for this player any more, unless it had this answer. */
+        private fun respond(player: String, id: String, version: Int, isAccepting: Boolean): Boolean {
+            val trade = answered(player, id, version, isTurn = true)?.takeIf { !it.isRemoved } ?: return false
             val state = if (isAccepting) TradeState.Accepted else TradeState.Declined
             if (trade.state != TradeState.Pending) return trade.state == state
-            if (isAccepting && !isFriend(player, trade.recorder)) return false
+            if (isAccepting && !isFriend(player, trade.versions.keys.single { it != player })) return false
             trade.state = state
+            if (isAccepting && trade.isProposed) trade.date = clock.now().toEpochMilliseconds()
             raiseVersions(trade)
             if (!isAccepting) return true
             // What the recorder gives goes first, as in the real one.
@@ -410,9 +465,8 @@ class SimulatedServer {
         }
 
         /** False if it was in another state, unless it was removed before. */
-        private fun remove(player: String, id: String, isDeclined: Boolean): Boolean {
-            player(player)
-            val trade = trades[id]?.takeIf { it.recorder == player } ?: return false
+        private fun remove(player: String, id: String, version: Int, isDeclined: Boolean): Boolean {
+            val trade = answered(player, id, version, isTurn = false) ?: return false
             if (trade.isRemoved) return true
             if (trade.state != if (isDeclined) TradeState.Declined else TradeState.Pending) return false
             remove(trade)

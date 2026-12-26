@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.installations.FirebaseInstallations
@@ -25,6 +27,9 @@ const val OPEN_TRADES = "com.vukio.mazzo.OPEN_TRADES"
 
 private const val FRIENDS_CHANNEL = "friends"
 private const val TRADES_CHANNEL = "trades"
+
+/** Where a notification keeps its [PushKind]. */
+private const val KIND = "com.vukio.mazzo.KIND"
 
 /** What Firebase calls, also with Mazzo closed. Never on the main thread, and Android may close Mazzo when they return. */
 class PushService : FirebaseMessagingService() {
@@ -52,12 +57,22 @@ class AndroidNotifications(private val context: Context) : Notifications {
         FirebaseMessaging.getInstance().register().addOnFailureListener { Log.w("Mazzo", "Firebase did not register this phone", it) }
     }
 
-    override fun show(kind: PushKind, name: String) {
+    /** Those from before the kind was noted have it at the start of their tag. */
+    private fun kindOf(shown: StatusBarNotification): PushKind? {
+        val kind = shown.notification.extras.getString(KIND) ?: shown.tag?.substringBefore(' ')
+        return PushKind.entries.find { it.name == kind }
+    }
+
+    override fun shown(tag: String) = manager.activeNotifications.find { it.tag == tag }?.let(::kindOf)
+
+    override fun show(tag: String, kind: PushKind, name: String, isRepeated: Boolean) {
         val (title, text) = when (kind) {
             PushKind.RequestReceived -> R.string.request_received to R.string.request_received_text
             PushKind.RequestAccepted -> R.string.request_accepted to R.string.request_accepted_text
+            PushKind.TradeProposed -> R.string.trade_proposed to R.string.trade_proposed_text
             PushKind.TradeRecorded -> R.string.trade_recorded to R.string.trade_recorded_text
             PushKind.TradeAccepted -> R.string.trade_accepted to R.string.trade_accepted_text
+            PushKind.TradeDeclined -> R.string.trade_declined to R.string.trade_declined_text
             PushKind.UndoRequested -> R.string.undo_requested to R.string.undo_requested_text
             PushKind.UndoAccepted -> R.string.undo_accepted to R.string.undo_accepted_text
         }
@@ -68,18 +83,16 @@ class AndroidNotifications(private val context: Context) : Notifications {
             .setContentText(context.getString(text))
             .setContentIntent(PendingIntent.getActivity(context, 0, opening, PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
-            // One that replaces another makes no sound.
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(isRepeated)
+            .addExtras(Bundle().apply { putString(KIND, kind.name) })
             .build()
-        // One for each kind and player.
-        manager.notify("$kind $name", 0, notification)
+        manager.notify(tag, 0, notification)
     }
 
     override fun clear(kinds: Set<PushKind>) {
         for (shown in manager.activeNotifications) {
             // Android adds one of its own, without our tag, when it groups several.
-            val tag = shown.tag ?: continue
-            if (kinds.any { tag.startsWith("$it ") }) manager.cancel(tag, shown.id)
+            if (kindOf(shown) in kinds) manager.cancel(shown.tag, shown.id)
         }
     }
 

@@ -74,7 +74,8 @@ language sql stable security definer set search_path = '' as $$
         'name', coalesce(p.name, ''),
         'version', p.version,
         'owned', public.owned_since(p.id, coalesce((versions ->> p.id::text)::bigint, 0)),
-        'kept', public.kept_since(p.id, coalesce((versions ->> p.id::text)::bigint, 0))
+        'kept', public.kept_since(p.id, coalesce((versions ->> p.id::text)::bigint, 0)),
+        'hasAcceptedTerms', coalesce(p.terms_version >= public.required_terms(), false)
     )), '[]')
     from public.friend_requests as sent
     join public.friend_requests as received on received.sender = sent.receiver and received.receiver = sent.sender
@@ -148,7 +149,7 @@ end
 $$;
 
 -- As before, and nothing to those who may not see the caller.
-create or replace function public.notify_player(receiver uuid, kind text) returns void
+create or replace function public.notify_player(receiver uuid, kind text, extra jsonb default '{}') returns void
 language plpgsql security definer set search_path = '' as $$
 begin
     if not public.can_see(receiver) then
@@ -161,7 +162,7 @@ begin
             'kind', notify_player.kind,
             'name', (select coalesce(name, '') from public.players where id = auth.uid()),
             'phones', phones.found
-        ),
+        ) || extra,
         -- The function asks Google for a key and then sends each push, which can take longer than the 2 seconds by default.
         timeout_milliseconds := 20000
     )
