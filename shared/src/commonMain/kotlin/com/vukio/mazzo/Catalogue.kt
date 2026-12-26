@@ -75,7 +75,29 @@ data class Printing(
 data class CardPrinting(val card: Card, val printing: Printing)
 
 /** How many Copies of [printing] its player owns, and whether they keep it. 0 for one just removed, which can still be undone. */
-data class PrintingCopies(val printing: Printing, val quantity: Int, val isKept: Boolean = false)
+data class PrintingCopies(
+    val printing: Printing,
+    val quantity: Int,
+    val isKept: Boolean = false,
+    /** The Friends that have it, those with the most Copies first. Empty unless the player asked to see them. */
+    val friends: List<CopiesOfFriend> = emptyList(),
+    /** Whether it is there only because of the [friends], and not because the player owns it or has just corrected it. */
+    val isOnlyOfFriends: Boolean = false,
+) {
+    val friendCopies get() = friends.sumOf { it.quantity }
+}
+
+/** How many Copies of a Printing a [friend] owns, and whether they keep it. */
+data class CopiesOfFriend(val friend: Friend, val quantity: Int, val isKept: Boolean)
+
+private val mostCopiesFirst = compareByDescending<CopiesOfFriend> { it.quantity }.thenBy { it.friend.name.lowercase() }
+
+/** What the [friends] have of each Printing, also what they keep. */
+internal fun copiesOfFriends(friends: List<FriendWithCopies>): Map<PrintingId, List<CopiesOfFriend>> =
+    friends.flatMap { (friend, copies, marks) ->
+        val kept = marks.map { it.identity }.toSet()
+        copies.map { row -> PrintingId(row.language, row.printing).let { it to CopiesOfFriend(friend, row.quantity, it in kept) } }
+    }.groupBy({ it.first }, { it.second }).mapValues { (_, copies) -> copies.sortedWith(mostCopiesFirst) }
 
 /** A Card of a Collection, with the Copies that its player owns of each Printing. */
 data class OwnedCard(
@@ -88,8 +110,17 @@ data class OwnedCard(
     /** Of any Printing, also when only the Kept ones show. */
     private val allCopies: Int = copiesByPrinting.sumOf { it.quantity },
 ) {
-    val printings = copiesByPrinting.count { it.quantity > 0 }
+    /** Those that somebody has. */
+    val printings = copiesByPrinting.count { it.quantity > 0 || it.friends.isNotEmpty() }
     val copies = copiesByPrinting.sumOf { it.quantity }
+    val friendCopies = copiesByPrinting.sumOf { it.friendCopies }
+    val isOnlyOfFriends get() = copiesByPrinting.all { it.isOnlyOfFriends }
+
+    /** The Friends that have any of its Printings with how many Copies, those with the most first. */
+    val friends: List<Pair<Friend, Int>> get() =
+        copiesByPrinting.flatMap { it.friends }.groupBy { it.friend }
+            .map { (friend, copies) -> CopiesOfFriend(friend, copies.sumOf { it.quantity }, isKept = false) }
+            .sortedWith(mostCopiesFirst).map { it.friend to it.quantity }
     val total = card.total(allCopies)
 
     /** How many Spares are not Kept, so that they can be given away or sold. Only right when every Printing shows. */
@@ -231,11 +262,18 @@ class Catalogue(
 
     /**
      * The rows of the Collection that [browsing] asks for. The Printings in [corrected] count there with the quantity
-     * they had, so that no row moves or goes while the player corrects it. Those in [kept] are Kept.
+     * they had, so that no row moves or goes while the player corrects it. Those in [kept] are Kept. Those in [ofFriends] are
+     * there too, but only what the player has counts for the Playset and for what is Kept.
      */
-    fun browse(owned: List<OwnedPrinting>, kept: List<PrintingId>, corrected: Map<PrintingId, Int>, browsing: Browsing): List<OwnedCard> {
+    fun browse(
+        owned: List<OwnedPrinting>,
+        kept: List<PrintingId>,
+        corrected: Map<PrintingId, Int>,
+        browsing: Browsing,
+        ofFriends: Map<PrintingId, List<CopiesOfFriend>> = emptyMap(),
+    ): List<OwnedCard> {
         val words = words(browsing.text)
-        val cards = ownedCards(owned, corrected.keys, kept.toSet())
+        val cards = ownedCards(owned, corrected.keys, kept.toSet(), ofFriends)
         val copies = cards.associate { row ->
             row.card.number to row.copiesByPrinting.sumOf { corrected[it.printing.identity] ?: it.quantity }
         }
@@ -262,7 +300,8 @@ class Catalogue(
             Order.Number -> rows
             Order.Name -> rows.sortedBy { it.card.name.lowercase() }
             Order.Cost -> rows.sortedBy { it.card.cost ?: Int.MAX_VALUE }
-            Order.Copies -> rows.sortedByDescending { copies.getValue(it.card.number) }
+            Order.Copies ->
+                rows.sortedWith(compareByDescending<OwnedCard> { copies.getValue(it.card.number) }.thenByDescending { it.friendCopies })
         }
     }
 
@@ -495,15 +534,24 @@ class Catalogue(
     /** How many Copies of each Card, by its number, whatever their Printing. */
     private fun ownedCopies(owned: List<OwnedPrinting>) = ownedCards(owned).associate { it.card.number to it.copies }
 
-    /** One row per Card, by Set and number. The Printings in [corrected] are there even without Copies, and those in [kept] are Kept. */
+    /**
+     * One row per Card, by Set and number. The Printings in [corrected] and [ofFriends] are there even without Copies, and
+     * those in [kept] are Kept.
+     */
     fun ownedCards(
-        owned: List<OwnedPrinting>, corrected: Set<PrintingId> = emptySet(), kept: Set<PrintingId> = emptySet(),
+        owned: List<OwnedPrinting>,
+        corrected: Set<PrintingId> = emptySet(),
+        kept: Set<PrintingId> = emptySet(),
+        ofFriends: Map<PrintingId, List<CopiesOfFriend>> = emptyMap(),
     ): List<OwnedCard> {
         val quantities = owned.associate { it.identity to it.quantity }
         return cardPrintings
-            .filter { (_, printing) -> printing.identity in quantities || printing.identity in corrected }
+            .filter { (_, printing) -> printing.identity.let { it in quantities || it in corrected || it in ofFriends } }
             .groupBy({ it.card }, { (_, printing) ->
-                PrintingCopies(printing, quantities[printing.identity] ?: 0, printing.identity in kept)
+                val id = printing.identity
+                val isOnlyOfFriends = id !in quantities && id !in corrected
+                // A mark can outlive the player's Copies.
+                PrintingCopies(printing, quantities[id] ?: 0, id in kept && !isOnlyOfFriends, ofFriends[id].orEmpty(), isOnlyOfFriends)
             })
             .map { (card, copies) -> OwnedCard(card, copies, offered(card) - copies.map { it.printing }.toSet()) }
             .sortedWith(compareBy(opFirst) { it.card.number })
