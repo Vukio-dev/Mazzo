@@ -1,0 +1,25 @@
+name: Announce
+
+# Only when the maintainer publishes the draft of release.yml, so that no phone hears of a version that nobody can download.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency: announce
+
+jobs:
+  announce:
+    name: Tell the server which version is the latest
+    runs-on: ubuntu-latest
+    env:
+      SERVER: ${{ vars.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Write it
+        run: >
+          jq -n --arg version "${TAG#v}" '{id: 0, version: $version}' |
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY"
+          -H "Prefer: resolution=merge-duplicates" --json @- "$SERVER/rest/v1/latest_version"
