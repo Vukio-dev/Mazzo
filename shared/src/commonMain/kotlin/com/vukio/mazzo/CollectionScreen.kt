@@ -63,6 +63,7 @@ import com.vukio.mazzo.resources.accepted_requests
 import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_version
 import com.vukio.mazzo.resources.black
+import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.blue
 import com.vukio.mazzo.resources.buy_total
 import com.vukio.mazzo.resources.by_copies
@@ -171,6 +172,7 @@ private fun Cards(
     var addingTo by rememberSaveable { mutableStateOf<String?>(null) }
     var isFiltering by rememberSaveable { mutableStateOf(false) }
     var isEnding by rememberSaveable { mutableStateOf(false) }
+    var isBlocking by rememberSaveable { mutableStateOf(false) }
     val friendActions = rememberFriendActions(mazzo)
     val gridState = rememberLazyGridState()
     val account by mazzo.account.collectAsState()
@@ -189,7 +191,10 @@ private fun Cards(
         if (friend != null && updated != null) {
             BackRow(
                 mazzo::goBack,
-                listOf(stringResource(Res.string.end_friendship) to { isEnding = true }),
+                listOf(
+                    stringResource(Res.string.end_friendship) to { isEnding = true },
+                    stringResource(Res.string.block) to { isBlocking = true },
+                ),
                 friend.name,
                 updated,
                 gridState.isTitleGone(),
@@ -316,6 +321,7 @@ private fun Cards(
             }
         }
     }
+    if (isBlocking && friend != null) BlockQuestion(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isBlocking = false })
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
 }
 
