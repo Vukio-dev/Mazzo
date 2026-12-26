@@ -94,6 +94,10 @@ _Avoid_: Accepted (the Copies have changed hands), confirmed
 A list of Cards and quantities, arranged in Sections, built by a player to play one Game. It does not reserve Copies, so several Decks can count on the same ones.
 _Avoid_: List, build
 
+**Tournament Deck**:
+The list of Cards that someone played in a real tournament, as its source published it. It belongs to no player in Mazzo, and saving it makes a Deck.
+_Avoid_: Meta deck, generated Deck, suggestion (what players send to the maintainer)
+
 **Section**:
 A named part of a Deck defined by its Game. One Piece has two: Leader and Main.
 _Avoid_: Zone, board, slot
