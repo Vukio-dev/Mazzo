@@ -40,8 +40,11 @@ data class TradeDraft(
     val canBeSent =
         (given + received).let { all -> all.isNotEmpty() && all.all(::allows) } && quantities(given, received) != changing?.quantities()
 
-    /** Whether there can be as many of these [copies]. A proposal only has those that their giver has or the Friend had left. */
-    fun allows(copies: TradedCopies) = !isProposed || copies.quantity <= maxOf(copies.inCollection, copies.before ?: 0)
+    /** How many of the Printing of these [copies] a proposal can have: those that their giver has, or the Friend had left. */
+    fun most(copies: TradedCopies) = maxOf(copies.inCollection, copies.before ?: 0)
+
+    /** Whether there can be as many of these [copies]. */
+    fun allows(copies: TradedCopies) = !isProposed || copies.quantity <= most(copies)
 
     /** Whether there can be one more of these [copies]. */
     fun canAdd(copies: TradedCopies) = allows(copies.copy(quantity = copies.quantity + 1))

@@ -216,11 +216,11 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
 private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
     TradedRow(copies, mazzo, below = {
         val shortText = when {
-            !draft.allows(copies) -> Res.string.only_can_be_given
-            draft.changing != null -> Res.string.giver_has_only
-            else -> Res.string.giver_has_fewer
+            !draft.allows(copies) -> stringResource(Res.string.only_can_be_given, draft.most(copies))
+            draft.changing != null -> stringResource(Res.string.giver_has_only, copies.inCollection)
+            else -> stringResource(Res.string.giver_has_fewer, copies.inCollection)
         }
-        if (copies.isShort) StateText(MazzoIcons.Warning, stringResource(shortText, copies.inCollection))
+        if (copies.isShort) StateText(MazzoIcons.Warning, shortText)
         else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
         if (!isGiven && draft.leavesDeckShort(copies)) {
             StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, draft.friend.name))
