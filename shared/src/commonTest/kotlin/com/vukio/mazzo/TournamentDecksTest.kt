@@ -36,7 +36,7 @@ class TournamentDecksTest {
     private val catalogue = """{
         "cards": [${
         listOf(
-            card("L-01", 1, "Leader"), card("L-02", 1, "Leader"), card("L-03", 1, "Leader"),
+            card("L-01", 1, "Leader"), card("L-02", 1, "Leader"), card("L-03", 1, "Leader", colour = """Red", "Blue"""),
             card("A-01"), card("A-02"), card("A-03"), card("OLD-1"), card("BLUE-1", colour = "Blue"),
             card("FREE-1", null), card("SOON-1"),
         ).joinToString()
@@ -138,6 +138,139 @@ class TournamentDecksTest {
     }
 
     private fun DeckCard.asText() = "${card.number}: $owned owned, ${asked.sumOf { it.quantity }} from Friends, $toBuy to buy"
+
+    private suspend fun TestScope.ready(mazzo: Mazzo) = assertIs<TournamentDecks.Ready>(shown(mazzo))
+
+    private suspend fun TestScope.browse(mazzo: Mazzo, browsing: TournamentBrowsing): List<List<String>> {
+        mazzo.browseTournamentDecks(browsing)
+        return ready(mazzo).leaders.map { all -> all.map { it.deck.event } }
+    }
+
+    @Test
+    fun theCostIsThatOfWhatIsLeftToBuyAfterFriends() = runTest {
+        val databases = List(2) { testDatabase() }
+        val (eva, ana) = listOf("Eva", "Ana").mapIndexed { i, name -> signIn(phone(databases[i]), name) }
+        ana.requestFriend(eva.friends.value!!.code)
+        eva.requestFriend(ana.friends.value!!.code)
+        runCurrent()
+        own(ana, "A-01" to 3)
+        ana.sync()
+        own(eva, "L-01" to 1, "FREE-1" to 42)
+        eva.sync()
+        server.prices = mapOf("A-01" to 100, "FREE-1" to 7, "L-01" to 5000)
+        publish(list("L-01", "Cup", "A-01" to 4, "A-02" to 4), list("L-01", "Older", "A-02" to 4, "A-03" to 4, date = "2026-11-02"))
+
+        val (cup, older) = leaders(eva).single()
+
+        // An A-01 at 1 euro, and the four A-02 have no price.
+        assertEquals("Cup: 8 = 3 + 5", cup.asText())
+        assertEquals(BuyTotal(100, cardsWithoutPrice = 1), cup.cost)
+        assertEquals(null, older.cost)
+        // The whole list says the same.
+        assertEquals(cup.cost, eva.tournamentDeck(cup.deck).first().buyTotal(ready(eva).prices))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun pricesAreAskedForEveryCardWhateverThePlayerHas() = tournamentTest { mazzo ->
+        own(mazzo, "L-01" to 1, "A-01" to 4)
+        publish(list("L-01", "Cup", "A-01" to 4), list("L-02", "Not Legal", "OLD-1" to 1))
+
+        opened(mazzo)
+
+        assertEquals(listOf(setOf("L-01", "L-02", "A-01", "OLD-1", "FREE-1")), server.pricesAsked)
+    }
+
+    @Test
+    fun tiesGoToTheCheapest() = tournamentTest { mazzo ->
+        own(mazzo, "FREE-1" to 50)
+        server.prices = mapOf("L-01" to 10, "L-02" to 10, "L-03" to 10, "A-01" to 300, "A-02" to 200)
+        publish(
+            list("L-01", "Dear", "A-01" to 4),
+            list("L-02", "Unknown", "A-03" to 4, date = "2026-12-21"),
+            list("L-03", "Cheap", "A-02" to 4, date = "2026-11-02"),
+        )
+
+        // Unknown only counts its Leader.
+        assertEquals(listOf("Unknown", "Cheap", "Dear"), leaders(mazzo).map { it.single().deck.event })
+    }
+
+    @Test
+    fun theChosenOrderDecidesTheBestListOfEachLeader() = tournamentTest { mazzo ->
+        own(mazzo, "L-01" to 1, "L-02" to 1, "FREE-1" to 48)
+        server.prices = mapOf("A-01" to 1000, "A-02" to 50)
+        publish(
+            // At 20 euros, 2 euros, 10 euros with a FREE-1 that has no price, and unknown.
+            list("L-01", "Two dear", "A-01" to 2),
+            list("L-01", "Four cheap", "A-02" to 4),
+            list("L-02", "One dear", "A-01" to 1),
+            list("L-02", "No price", "A-03" to 3),
+        )
+
+        assertEquals(
+            listOf(listOf("One dear", "No price"), listOf("Two dear", "Four cheap")),
+            leaders(mazzo).map { all -> all.map { it.deck.event } },
+        )
+        assertEquals(TournamentOrder.FewestLacking, ready(mazzo).order)
+        assertEquals(
+            listOf(listOf("Four cheap", "Two dear"), listOf("One dear", "No price")),
+            browse(mazzo, TournamentBrowsing(order = TournamentOrder.Cheapest)),
+        )
+    }
+
+    @Test
+    fun aLeaderWithTwoColoursIsUnderEither() = tournamentTest { mazzo ->
+        publish(list("L-01", "Red"), list("L-03", "Red and blue", date = "2026-11-02"))
+        opened(mazzo)
+
+        assertEquals(listOf(listOf("Red"), listOf("Red and blue")), browse(mazzo, TournamentBrowsing(setOf("Red"))))
+        assertEquals(listOf(listOf("Red and blue")), browse(mazzo, TournamentBrowsing(setOf("Blue"))))
+        assertEquals(listOf(listOf("Red"), listOf("Red and blue")), browse(mazzo, TournamentBrowsing(setOf("Blue", "Red"))))
+        // The filter stays there to be taken off.
+        assertEquals(emptyList(), browse(mazzo, TournamentBrowsing(setOf("Green"))))
+        assertEquals(false, ready(mazzo).isFar)
+
+        mazzo.goBack()
+        assertEquals(2, leaders(mazzo).size)
+    }
+
+    @Test
+    fun withoutPricesThereAreNoCostsNorOrderByCost() = tournamentTest { mazzo ->
+        publish(list("L-01", "Cup", "A-01" to 4))
+        opened(mazzo)
+        browse(mazzo, TournamentBrowsing(order = TournamentOrder.Cheapest))
+
+        val decks = ready(mazzo)
+        assertEquals(emptyMap(), decks.prices)
+        assertEquals(TournamentOrder.FewestLacking, decks.order)
+        assertEquals(null, decks.leaders.single().single().cost)
+    }
+
+    @Test
+    fun theListsAreThereWhenThePricesDoNotArrive() = tournamentTest { mazzo ->
+        server.prices = mapOf("A-01" to 100)
+        server.isReachable = false
+        publish(list("L-01", "Cup", "A-01" to 4))
+
+        assertEquals(emptyMap(), assertIs<TournamentDecks.Ready>(opened(mazzo)).prices)
+    }
+
+    @Test
+    fun anEmptyCollectionStartsByTheCheapest() = tournamentTest { mazzo ->
+        server.prices = mapOf("A-01" to 1000, "A-02" to 1, "FREE-1" to 1)
+        publish(list("L-01", "Dear", "A-01" to 4), list("L-02", "Cheap", "A-02" to 4, date = "2026-11-02"))
+
+        val decks = assertIs<TournamentDecks.Ready>(opened(mazzo))
+        assertEquals(true, decks.isCollectionEmpty)
+        assertEquals(TournamentOrder.Cheapest, decks.order)
+        assertEquals(listOf("Cheap", "Dear"), decks.leaders.map { it.single().deck.event })
+        browse(mazzo, TournamentBrowsing(order = TournamentOrder.FewestLacking))
+        assertEquals(TournamentOrder.FewestLacking, ready(mazzo).order)
+
+        own(mazzo, "A-01" to 1)
+        assertEquals(false, assertIs<TournamentDecks.Ready>(opened(mazzo)).isCollectionEmpty)
+        assertEquals(TournamentOrder.FewestLacking, ready(mazzo).order)
+    }
 
     @Test
     fun onlyCompleteListsLegalInStandardTodayAreThere() = tournamentTest { mazzo ->

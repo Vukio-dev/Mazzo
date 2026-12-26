@@ -498,14 +498,20 @@ private fun MissingCard(row: DeckCard, copies: Int, mazzo: Mazzo, price: String?
 
 @Composable
 private fun TotalText(total: BuyTotal) {
-    val about = stringResource(Res.string.buy_total, euros(total.cents))
-    val unpriced = total.cardsWithoutPrice
     Text(
-        if (unpriced == 0) about else "$about · ${pluralStringResource(Res.plurals.cards_without_price, unpriced, unpriced)}",
+        costText(total, Res.string.buy_total),
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = FontWeight.Medium,
     )
     SmallText(stringResource(Res.string.about_prices))
+}
+
+/** The cost as [about] writes it, and how many Cards it leaves out. */
+@Composable
+fun costText(total: BuyTotal, about: StringResource): String {
+    val cost = stringResource(about, euros(total.cents))
+    val unpriced = total.cardsWithoutPrice
+    return if (unpriced == 0) cost else "$cost · ${pluralStringResource(Res.plurals.cards_without_price, unpriced, unpriced)}"
 }
 
 @Composable

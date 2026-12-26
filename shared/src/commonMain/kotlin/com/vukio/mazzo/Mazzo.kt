@@ -576,27 +576,47 @@ class Mazzo(
         scope.launch { database.decks().create(deck, leader + main) }
     }
 
-    /** The Tournament Decks as the last download left them, or null while there is none. Never stored on the phone. */
-    private val downloaded = MutableStateFlow<Result<TournamentFile>?>(null)
+    /** The Tournament Decks and their prices as the last download left them, or null while there is none. Never stored on the phone. */
+    private val downloaded = MutableStateFlow<Result<Pair<TournamentFile, Map<String, Int>>>?>(null)
 
     private var downloading: Job? = null
 
+    private val _tournamentBrowsing = MutableStateFlow(TournamentBrowsing())
+
+    /** What the player looks for in the Tournament Decks. */
+    val tournamentBrowsing: StateFlow<TournamentBrowsing> = _tournamentBrowsing.asStateFlow()
+
     /** The Tournament Decks that the player is closest to. They are worked out only while a screen shows them. */
-    val tournamentDecks: StateFlow<TournamentDecks> = combine(downloaded, holdings, now) { file, holdings, now ->
+    val tournamentDecks: StateFlow<TournamentDecks> = combine(downloaded, holdings, now, _tournamentBrowsing) { file, holdings, now, browsing ->
         when {
             file == null -> TournamentDecks.Loading
             file.isFailure -> TournamentDecks.Unreachable
             else -> {
-                val (source, decks) = file.getOrThrow()
+                val (published, prices) = file.getOrThrow()
+                val (source, decks) = published
+                val isCollectionEmpty = holdings.owned.isEmpty()
+                val order = when {
+                    prices.isEmpty() -> TournamentOrder.FewestLacking
+                    else -> browsing.order ?: if (isCollectionEmpty) TournamentOrder.Cheapest else TournamentOrder.FewestLacking
+                }
                 // The Catalogue shown has Cards that only stand in for those it does not know.
-                val leaders = latestCatalogue.newest().tournamentDecks(decks, holdings, now)
-                if (source == null || leaders.isEmpty()) TournamentDecks.None else TournamentDecks.Ready(source, leaders)
+                val leaders = latestCatalogue.newest().tournamentDecks(decks, prices, order, holdings, now)
+                if (source == null || leaders.isEmpty()) return@combine TournamentDecks.None
+                val ofColour = leaders.filter { lists ->
+                    browsing.colours.isEmpty() || lists.first().leader.colours.any(browsing.colours::contains)
+                }
+                TournamentDecks.Ready(source, ofColour, order, prices, isCollectionEmpty)
             }
         }
     }.stateIn(scope, SharingStarted.WhileSubscribed(), TournamentDecks.Loading)
 
-    /** Opens the Tournament Decks and downloads them. */
+    fun browseTournamentDecks(browsing: TournamentBrowsing) {
+        _tournamentBrowsing.value = browsing
+    }
+
+    /** Opens the Tournament Decks, all of them and in the order they start with, and downloads them. */
     fun openTournamentDecks() {
+        browseTournamentDecks(TournamentBrowsing())
         downloadTournamentDecksAgain()
         open(OpenTournamentDecks)
     }
@@ -606,12 +626,25 @@ class Mazzo(
         downloaded.value = null
         downloading = scope.launch {
             downloaded.value = try {
-                Result.success(downloadTournamentDecks()?.let(::parseTournamentDecks) ?: TournamentFile())
+                val file = downloadTournamentDecks()?.let(::parseTournamentDecks) ?: TournamentFile()
+                Result.success(file to pricesOf(file.decks))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Result.failure(e)
             }
+        }
+    }
+
+    /** The prices of every Card in [decks], so that asking says nothing about what the player has, or none if they do not arrive. */
+    private suspend fun pricesOf(decks: List<TournamentDeck>): Map<String, Int> {
+        val cards = decks.flatMap { it.cards.keys + it.leader }.toSet()
+        return try {
+            if (cards.isEmpty()) emptyMap() else server.prices(cards)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
         }
     }
 
