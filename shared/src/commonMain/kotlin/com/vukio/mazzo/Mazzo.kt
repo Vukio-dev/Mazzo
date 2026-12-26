@@ -238,8 +238,8 @@ class Mazzo(
 
     /**
      * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in, accepted the terms and allows
-     * notifications. If they do not allow them, the server stops sending. Every time that the app opens, because the id can change, the server forgets those
-     * that fail, and the player can turn them off outside the app.
+     * notifications. If they do not allow them, the server stops sending. Every time that the app opens, because the id can
+     * change, the server forgets those that fail, and the player can turn them off outside the app.
      */
     fun registerOrRemovePhone() {
         if (notifications == null) return
