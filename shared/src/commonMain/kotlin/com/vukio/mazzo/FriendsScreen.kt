@@ -100,6 +100,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     val isShowingTrades = mazzo.navigation.collectAsState().value.isShowingTrades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
     var answering by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The version that the player answers, so that the question goes away if another one takes its place. */
+    var answeredVersion by rememberSaveable { mutableStateOf(0) }
     var tradeAction by rememberSaveable { mutableStateOf(TradeAction.Accept) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     /** The id and the name, which Android can restore. */
@@ -161,6 +163,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     trades, mazzo, canRecord = friendList.isNotEmpty(), onRecord = { isChoosingFriend = true },
                     onAct = { trade, action ->
                         answering = trade.id
+                        answeredVersion = trade.version
                         tradeAction = action
                     },
                     onDelete = { deleting = it.id },
@@ -230,7 +233,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     val shownTrades = trades.takeIf { isShowingTrades }
     if (isChoosingFriend && isShowingTrades) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })
     AnswerTradeQuestion(
-        mazzo, shownTrades?.find { it.id == answering && it.allows(tradeAction) }, tradeAction, onClose = { answering = null },
+        mazzo, shownTrades?.find { it.id == answering && it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
+        onClose = { answering = null },
     )
     shownTrades?.find { it.id == deleting && !it.isSent }?.let { trade ->
         DeleteTradeQuestion(

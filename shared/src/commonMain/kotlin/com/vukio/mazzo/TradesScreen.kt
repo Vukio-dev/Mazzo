@@ -50,9 +50,14 @@ import com.vukio.mazzo.resources.cancel_trade
 import com.vukio.mazzo.resources.cancel_trade_changed
 import com.vukio.mazzo.resources.cancel_trade_explained
 import com.vukio.mazzo.resources.cancel_trade_title
+import com.vukio.mazzo.resources.change
+import com.vukio.mazzo.resources.change_too_late
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.collection_had
 import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.copies_added
+import com.vukio.mazzo.resources.copies_before
+import com.vukio.mazzo.resources.copies_left_out
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.decline_trade_explained
 import com.vukio.mazzo.resources.decline_trade_title
@@ -67,6 +72,7 @@ import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.friend_has_to_update
 import com.vukio.mazzo.resources.friend_uses_in_deck
 import com.vukio.mazzo.resources.giver_has_fewer
+import com.vukio.mazzo.resources.giver_has_only
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_trades
@@ -84,6 +90,7 @@ import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
 import com.vukio.mazzo.resources.report
+import com.vukio.mazzo.resources.send_change
 import com.vukio.mazzo.resources.trade_changed_explained
 import com.vukio.mazzo.resources.trade_changed_title
 import com.vukio.mazzo.resources.trade_history
@@ -115,7 +122,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Fills in a Trade, to record it or to propose it: what each one gives, and a search to put more in either side. */
+/** Fills in a Trade, to record it, to propose it or to change it: what each one gives, and a search to put more in either side. */
 @Composable
 fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
     val draft = mazzo.tradeDraft.collectAsState().value ?: return
@@ -123,7 +130,7 @@ fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
     var isSending by remember { mutableStateOf(false) }
-    /** Why the last try to send the proposal failed, or null. */
+    /** Why the last try to send it failed, or null. */
     var problem by rememberSaveable { mutableStateOf<ProposeResult?>(null) }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -152,12 +159,13 @@ fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
             }
         }
-        if (!draft.isProposed) {
+        if (!draft.isProposed && draft.changing == null) {
             MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = draft.canBeSent, onClick = mazzo::recordTrade)
             return@Column
         }
         problem?.let { ProposeProblem(it, draft.friend, mazzo) }
-        MainButton(stringResource(Res.string.propose_trade), mainButtonPlace, isEnabled = draft.canBeSent && !isSending) {
+        val send = if (draft.changing == null) Res.string.propose_trade else Res.string.send_change
+        MainButton(stringResource(send), mainButtonPlace, isEnabled = draft.canBeSent && !isSending) {
             isSending = true
             problem = null
             scope.launch {
@@ -177,6 +185,7 @@ private fun ProposeProblem(problem: ProposeResult, friend: Friend, mazzo: Mazzo)
         ProposeResult.TooMany -> Res.string.propose_too_many
         ProposeResult.AlreadyAsked -> Res.string.propose_already_asked
         ProposeResult.Unavailable -> Res.string.propose_unavailable
+        ProposeResult.Changed -> Res.string.change_too_late
         ProposeResult.Failed -> if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.trade_needs_connection
     }
     Problem(stringResource(text, friend.name))
@@ -207,8 +216,12 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
 @Composable
 private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
     TradedRow(copies, mazzo, below = {
-        val shortText = if (draft.isProposed) Res.string.only_can_be_given else Res.string.giver_has_fewer
-        if (copies.isShort) StateText(MazzoIcons.Warning, stringResource(shortText, copies.inCollection))
+        val shortText = when {
+            !draft.allows(copies) -> stringResource(Res.string.only_can_be_given, draft.most(copies))
+            draft.changing != null -> stringResource(Res.string.giver_has_only, copies.inCollection)
+            else -> stringResource(Res.string.giver_has_fewer, copies.inCollection)
+        }
+        if (copies.isShort) StateText(MazzoIcons.Warning, shortText)
         else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
         if (!isGiven && draft.leavesDeckShort(copies)) {
             StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, draft.friend.name))
@@ -290,6 +303,7 @@ private fun LazyListScope.tradeGroup(
                     StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for_you))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.Accept) }
+                        RowButton(stringResource(Res.string.change)) { mazzo.startChange(trade) }
                         RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.Decline) }
                     }
                 } else if (trade.state == TradeState.Pending) {
@@ -319,8 +333,8 @@ private fun LazyListScope.tradeGroup(
                 }
                 if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
             }
-            HistorySide(givenTitle(trade), trade.given, mazzo)
-            HistorySide(receivedTitle(trade), trade.received, mazzo)
+            HistorySide(givenTitle(trade), trade.given + trade.noLongerGiven, mazzo)
+            HistorySide(receivedTitle(trade), trade.received + trade.noLongerReceived, mazzo)
         }
     }
 }
@@ -353,6 +367,15 @@ private fun HistorySide(title: String, side: List<TradedCopies>, mazzo: Mazzo) {
         val quantityLabel = stringResource(Res.string.copies, copies.quantity)
         TradedRow(copies, mazzo, below = {
             if (copies.isShort) StateText(MazzoIcons.Info, stringResource(Res.string.collection_had, copies.inCollection))
+            val before = copies.before
+            if (before != null && before != copies.quantity) {
+                val difference = when {
+                    before == 0 -> Res.string.copies_added
+                    copies.quantity == 0 -> Res.string.copies_left_out
+                    else -> Res.string.copies_before
+                }
+                StateText(MazzoIcons.Info, stringResource(difference, before))
+            }
         }) {
             RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantityLabel })
         }

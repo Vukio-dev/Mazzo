@@ -336,6 +336,7 @@
     <string name="you_gave">You gave</string>
     <string name="you_got">You received</string>
     <string name="giver_has_fewer">More than in the giver's Collection: %1$d. You can record it anyway.</string>
+    <string name="giver_has_only">The giver's Collection has only %1$d</string>
     <string name="only_can_be_given">Only %1$d can be given. Take away the rest.</string>
     <string name="friend_uses_in_deck">%1$s uses it in a Deck</string>
     <string name="collection_had">The giver's Collection had only %1$d</string>
@@ -346,7 +347,7 @@
     <string name="not_sent">Not sent yet</string>
     <string name="trade_waits_for">Waiting for %1$s to accept it</string>
     <string name="friend_has_to_update">%1$s has to update Mazzo to answer</string>
-    <string name="trade_waits_for_you">Waiting for you to accept or decline it</string>
+    <string name="trade_waits_for_you">Waiting for you to accept, change or decline it</string>
     <string name="declined_by">Declined by %1$s</string>
     <string name="accept_trade_title">Accept this Trade?</string>
     <string name="accept_trade_explained">It changes your Collection and that of %1$s at once.</string>
@@ -359,12 +360,17 @@
     <string name="propose_too_many">You already have 5 proposed Trades waiting with %1$s. Cancel one or wait for an answer.</string>
     <string name="propose_already_asked">Another proposed Trade that waits with %1$s already asks for one of these cards.</string>
     <string name="propose_unavailable">%1$s no longer has some of these cards to give. Check what you ask for.</string>
+    <string name="send_change">Send change</string>
+    <string name="change_too_late">The Trade is not as you saw it any more, so nothing was sent. Go back to see how it is now.</string>
+    <string name="copies_added">New in this version</string>
+    <string name="copies_before">There were %1$d before</string>
+    <string name="copies_left_out">Taken out. There were %1$d before.</string>
     <string name="trade_changed_title">The Trade changed</string>
-    <string name="trade_changed_explained">It was not waiting for your answer any more, so this one changed nothing.</string>
+    <string name="trade_changed_explained">It is not as you saw it any more, so your answer changed nothing.</string>
     <string name="cancel_trade">Cancel Trade</string>
     <string name="cancel_trade_title">Cancel this Trade?</string>
     <string name="cancel_trade_explained">Neither Collection changes. Neither you nor %1$s will see it any more.</string>
-    <string name="cancel_trade_changed">Your Friend had just answered it, so it was not cancelled.</string>
+    <string name="cancel_trade_changed">Your Friend had just answered or changed it, so it was not cancelled.</string>
     <string name="delete_trade_title">Delete this Trade?</string>
     <string name="delete_trade_explained">It has not been sent yet, so your Friend will never see it.</string>
     <string name="delete_declined_explained">%1$s declined it, so neither Collection changed. You will not see it any more.</string>

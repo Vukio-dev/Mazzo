@@ -11,6 +11,8 @@
     <string name="trade_proposed_text">Mira las cartas y responde</string>
     <string name="trade_recorded">%s ha registrado un Intercambio contigo</string>
     <string name="trade_recorded_text">Comprueba las cartas y acéptalo o recházalo</string>
+    <string name="trade_changed">%s ha cambiado un Intercambio</string>
+    <string name="trade_changed_text">Mira qué es diferente y responde</string>
     <string name="trade_accepted">%s ha aceptado tu Intercambio</string>
     <string name="trade_accepted_text">Vuestras Colecciones ya están al día</string>
     <string name="trade_declined">%s ha rechazado tu Intercambio</string>
