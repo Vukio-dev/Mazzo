@@ -9,6 +9,10 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 - **Codes**: every function that takes a code calls `limit_tries` before it answers. After 20 failed tries in an hour, a player gets HTTP 429 for any code until an hour after the first one. To let someone try again before that: `delete from public.failed_tries where player = '<id>';`
 - **Back up and restore**: see `backup.md`.
 
+## Who sees whom
+
+`can_see(other)` says whether the caller and another player may see each other, which a block by either of them prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do.
+
 ## Terms of use
 
 Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
