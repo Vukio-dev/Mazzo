@@ -56,6 +56,8 @@ class Mazzo(
     downloadCatalogue: suspend () -> String,
     /** Gives the text of the published Tournament Decks, or null if there is no file, or fails. */
     private val downloadTournamentDecks: suspend () -> String?,
+    /** Gives the text of the published Values, or fails. */
+    private val downloadValues: suspend () -> String,
     private val server: Server,
     /** Starting with how it is now. */
     connection: Flow<Connection>,
@@ -92,6 +94,7 @@ class Mazzo(
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
         scope.launch { downloadNotices() }
+        scope.launch { downloadTodaysValues() }
         registerOrRemovePhone()
     }
 
@@ -543,6 +546,31 @@ class Mazzo(
     val collection: StateFlow<List<OwnedCard>?> =
         combine(catalogue, database.copies().owned(), database.copies().kept(), corrected, _browsing, Catalogue::browse)
             .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Never stored on the phone, or null while none has arrived. */
+    private val values = MutableStateFlow<Values?>(null)
+
+    /** The day of the last download, counted from 1970. */
+    private var valuesDownloadedOn: Long? = null
+
+    /** Downloads them whole, so that the server does not learn what the player has. If it fails, the next opening tries again. */
+    private suspend fun downloadTodaysValues() {
+        val today = clock.now().epochSeconds / (24 * 60 * 60)
+        if (valuesDownloadedOn == today) return
+        try {
+            values.value = parseValues(downloadValues())
+            valuesDownloadedOn = today
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Those of before stay.
+        }
+    }
+
+    /** What the Copies in [collection] roughly sell for, or null without a figure. */
+    val collectionValue: StateFlow<CollectionValue?> = combine(collection, _browsing, values, now) { collection, browsing, values, now ->
+        values?.takeIf { it.isRecent(now) }?.of(collection.orEmpty(), browsing)
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Every Set in the Collection, whatever [browsing] says. */
     val ownedSets: Flow<List<String>> = sets(database.copies().owned())
@@ -1195,6 +1223,7 @@ internal fun openMazzo(
                 null
             }
         },
+        downloadValues = { internet.get(publishedFile("values.json")).bodyAsText() },
         loadChangelog = { Json.decodeFromString(Res.readBytes("files/changelog.json").decodeToString()) },
     ) {
         parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())
