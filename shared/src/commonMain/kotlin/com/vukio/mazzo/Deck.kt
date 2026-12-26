@@ -63,7 +63,7 @@ data class Deck(
     /** What stops it from being Legal, except for what it still lacks. A banned pair counts once. */
     val problems: List<DeckProblem>,
     /** What rules about to start will add to [problems]. */
-    val notices: List<Notice>,
+    val notices: List<ComingProblem>,
     /** The text of a Leader with its own deck rule, which Mazzo does not check. */
     val leaderRule: String?,
 ) {
