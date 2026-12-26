@@ -92,6 +92,10 @@ _Avoid_: Loan, sale, swap, Card request, proposal, offer
 Said of a Trade still to be accepted whose terms suit both players, who have yet to hand the Copies over. It changes no Collection.
 _Avoid_: Accepted (the Copies have changed hands), confirmed
 
+**Notice**:
+A message that the maintainer writes for players, shown inside Mazzo until it ends or they close it.
+_Avoid_: Notification (what the phone shows about Friends and Trades), announcement, alert
+
 ### Decks
 
 **Deck**:
