@@ -115,6 +115,7 @@ import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.propose_trade_to
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.red
+import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.show_versions
@@ -188,6 +189,7 @@ private fun Cards(
     var isFiltering by rememberSaveable { mutableStateOf(false) }
     var isEnding by rememberSaveable { mutableStateOf(false) }
     var isBlocking by rememberSaveable { mutableStateOf(false) }
+    var isReporting by rememberSaveable { mutableStateOf(false) }
     val friendActions = rememberFriendActions(mazzo)
     val gridState = rememberLazyGridState()
     val account by mazzo.account.collectAsState()
@@ -208,6 +210,7 @@ private fun Cards(
                 mazzo::goBack,
                 listOf(
                     stringResource(Res.string.end_friendship) to { isEnding = true },
+                    stringResource(Res.string.report) to { isReporting = true },
                     stringResource(Res.string.block) to { isBlocking = true },
                 ),
                 friend.name,
@@ -344,6 +347,7 @@ private fun Cards(
         }
     }
     if (isBlocking && friend != null) BlockQuestion(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isBlocking = false })
+    if (isReporting && friend != null) ReportDialog(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isReporting = false })
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, hasFriends, onClose = { isFiltering = false })
 }
 
