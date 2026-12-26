@@ -50,18 +50,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.about_cost
 import com.vukio.mazzo.resources.accepted_requests
 import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_version
+import com.vukio.mazzo.resources.and_more
 import com.vukio.mazzo.resources.black
 import com.vukio.mazzo.resources.blue
 import com.vukio.mazzo.resources.buy_total
@@ -87,6 +92,9 @@ import com.vukio.mazzo.resources.end_friendship_title
 import com.vukio.mazzo.resources.explain_value
 import com.vukio.mazzo.resources.filter_and_sort
 import com.vukio.mazzo.resources.filters_on
+import com.vukio.mazzo.resources.friend_copies
+import com.vukio.mazzo.resources.friends
+import com.vukio.mazzo.resources.from_your_friends
 import com.vukio.mazzo.resources.green
 import com.vukio.mazzo.resources.hide_versions
 import com.vukio.mazzo.resources.keep
@@ -96,11 +104,14 @@ import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.new_requests
 import com.vukio.mazzo.resources.new_trades
 import com.vukio.mazzo.resources.no_cards_found
+import com.vukio.mazzo.resources.open_collection_of
 import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
 import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.purple
+import com.vukio.mazzo.resources.propose
 import com.vukio.mazzo.resources.propose_trade
+import com.vukio.mazzo.resources.propose_trade_to
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.red
 import com.vukio.mazzo.resources.see_as_grid
@@ -121,6 +132,7 @@ import com.vukio.mazzo.resources.value_unknown
 import com.vukio.mazzo.resources.version
 import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_version
+import com.vukio.mazzo.resources.with_friends_cards
 import com.vukio.mazzo.resources.yellow
 import com.vukio.mazzo.resources.you_have
 import com.vukio.mazzo.resources.you_still_need
@@ -135,7 +147,8 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     val collection by mazzo.collection.collectAsState()
     val browsing by mazzo.browsing.collectAsState()
     val sets by mazzo.ownedSets.collectAsState(emptyList())
-    Cards(mazzo, padding, friend = null, collection, browsing, mazzo::browse, sets)
+    val friends by mazzo.friendList.collectAsState()
+    Cards(mazzo, padding, friend = null, collection, browsing, mazzo::browse, sets, hasFriends = friends.isNotEmpty())
 }
 
 /** The Cards of a Friend, to look at and to start a Trade, with how many of each the player has. */
@@ -162,6 +175,8 @@ private fun Cards(
     browsing: Browsing,
     onBrowse: (Browsing) -> Unit,
     sets: List<String>,
+    /** Whether the player can ask to see what their Friends have too. */
+    hasFriends: Boolean = false,
 ) {
     // Kept here too, because a field that waits for the app to answer can lose letters.
     var text by remember { mutableStateOf(browsing.text) }
@@ -262,6 +277,13 @@ private fun Cards(
                             friend != null || worth == null -> SecondaryText(copies)
                             else -> CopiesAndValue(copies, worth)
                         }
+                        if (browsing.withFriends && cards.isNotEmpty()) {
+                            FriendsText(
+                                stringResource(Res.string.from_your_friends, cards.sumOf { it.friendCopies }),
+                                Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                                MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                     }
                 }
                 if (isGrid) {
@@ -316,8 +338,23 @@ private fun Cards(
             }
         }
     }
-    if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
+    if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, hasFriends, onClose = { isFiltering = false })
 }
+
+/** What the Friends have, in their colour. */
+@Composable
+private fun FriendsText(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyMedium) =
+    Text(text, modifier, MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Medium, style = style)
+
+/** For the picture of what the player does not have. */
+private fun Modifier.fadedIf(isFaded: Boolean) = if (isFaded) alpha(0.45f) else this
+
+/** For the number of what the player does not have. */
+@Composable
+private fun numberColour(isFaded: Boolean) = if (isFaded) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
+
+/** As many Friends as a row names. */
+private const val NAMED_FRIENDS = 3
 
 /** How many [copies] show and what they roughly sell for, which a tap explains. */
 @Composable
@@ -442,6 +479,7 @@ private fun OwnedCardRow(
         name = row.card.name,
         details = "${row.card.number} · ${pluralStringResource(Res.plurals.versions, row.printings, row.printings)}",
         picture = CardPrinting(row.card, row.copiesByPrinting.first().printing),
+        pictureModifier = Modifier.fadedIf(row.isOnlyOfFriends),
         onEnlarge = onEnlarge,
         onClickLabel = onClickLabel,
         onClick = onClick,
@@ -449,9 +487,16 @@ private fun OwnedCardRow(
             row.playerCopies?.let {
                 SmallText(stringResource(Res.string.you_have, it))
             }
+            val friends = row.friends
+            if (friends.isNotEmpty()) {
+                val named = friends.take(NAMED_FRIENDS)
+                    .map { (friend, copies) -> stringResource(Res.string.friend_copies, friend.name, copies) }.joinToString(" · ")
+                val others = friends.size - NAMED_FRIENDS
+                FriendsText(if (others > 0) "$named ${stringResource(Res.string.and_more, others)}" else named)
+            }
         },
     ) {
-        RowNumber(row.total)
+        RowNumber(row.total, color = numberColour(row.isOnlyOfFriends))
     }
 }
 
@@ -464,6 +509,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                 name = copies.printing.id,
                 details = copies.printing.details,
                 picture = CardPrinting(row.card, copies.printing),
+                pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
                 onEnlarge = mazzo::enlarge,
                 below = {
                     if (friend != null) {
@@ -476,7 +522,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                             }
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }
-                    } else {
+                    } else if (!copies.isOnlyOfFriends) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
@@ -497,10 +543,47 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                     )
                 }
             }
+            copies.friends.forEach { FriendWithPrinting(row.card, copies.printing, it, mazzo) }
         }
         if (friend == null && row.otherPrintings.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 RowButton(stringResource(Res.string.add_version), onAddAnother)
+            }
+        }
+    }
+}
+
+/** A Friend who has a [printing] of a [card], to open their Collection or to propose a Trade to them. */
+@Composable
+private fun FriendWithPrinting(card: Card, printing: Printing, copies: CopiesOfFriend, mazzo: Mazzo) {
+    val friend = copies.friend
+    val proposing = stringResource(Res.string.propose_trade_to, friend.name)
+    // With large text, the number and the button go below the name.
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.clickable(
+                onClickLabel = stringResource(Res.string.open_collection_of, friend.name),
+                role = Role.Button,
+            ) { mazzo.openFriend(friend, card) }.heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(friend.player, 32.dp)
+            Text(friend.name, textDecoration = TextDecoration.Underline)
+        }
+        Row(
+            Modifier.heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val quantity = stringResource(Res.string.friend_copies, friend.name, copies.quantity)
+            RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantity }, MaterialTheme.colorScheme.secondary)
+            if (copies.isKept) {
+                SmallText(stringResource(Res.string.kept))
+            } else {
+                RowButton(stringResource(Res.string.propose), Modifier.semantics { contentDescription = proposing }) {
+                    mazzo.startTrade(friend, printing, isProposed = true)
+                }
             }
         }
     }
@@ -539,7 +622,8 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
 
 /**
  * A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card. While the player
- * chooses several, all of it is a single box to tick, which [isChosen] or not. Otherwise that is null.
+ * chooses several, all of it is a single box to tick, which [isChosen] or not. Otherwise that is null. One that only Friends
+ * have cannot be ticked.
  */
 @Composable
 private fun GridPrinting(
@@ -552,20 +636,38 @@ private fun GridPrinting(
 ) {
     val label = listOfNotNull(stringResource(Res.string.copies, copies.quantity), stringResource(Res.string.kept).takeIf { copies.isKept })
         .joinToString(", ")
-    val choosing = if (isChosen == null) Modifier else Modifier.toggleable(isChosen, role = Role.Checkbox) { onChoose() }
+    val choosing =
+        if (isChosen == null) Modifier
+        else Modifier.toggleable(isChosen, enabled = !copies.isOnlyOfFriends, role = Role.Checkbox) { onChoose() }
     val opening =
         if (isChosen == null) Modifier.clickable(onClickLabel = stringResource(Res.string.show_versions), onClick = onOpen) else Modifier
     Column(choosing.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            CardPicture(picture, Modifier.fillMaxWidth(), onClick = { onEnlarge(picture.printing) }.takeIf { isChosen == null })
+            CardPicture(
+                picture,
+                Modifier.fillMaxWidth().fadedIf(copies.isOnlyOfFriends),
+                onClick = { onEnlarge(picture.printing) }.takeIf { isChosen == null },
+            )
             if (copies.isKept) CornerMark(MazzoIcons.Kept.filled, Modifier.align(Alignment.TopEnd))
-            if (isChosen != null) CornerMark(MazzoIcons.Check.outline.takeIf { isChosen }, Modifier.align(Alignment.TopStart))
+            if (isChosen != null && !copies.isOnlyOfFriends) {
+                CornerMark(MazzoIcons.Check.outline.takeIf { isChosen }, Modifier.align(Alignment.TopStart))
+            }
         }
         Box(
             Modifier.fillMaxWidth().then(opening).heightIn(min = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = label })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = label }, numberColour(copies.isOnlyOfFriends))
+                if (copies.friends.isNotEmpty()) {
+                    val ofFriends = stringResource(Res.string.from_your_friends, copies.friendCopies)
+                    FriendsText(
+                        "+${copies.friendCopies}",
+                        Modifier.align(Alignment.CenterVertically).semantics { contentDescription = ofFriends },
+                        MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
         }
     }
 }
@@ -620,6 +722,7 @@ private fun BrowsingSheet(
     browse: (Browsing) -> Unit,
     sets: List<String>,
     isOfFriend: Boolean,
+    hasFriends: Boolean,
     onClose: () -> Unit,
 ) {
     val playsetNames = if (isOfFriend) friendPlaysetFilterNames else playsetFilterNames
@@ -627,6 +730,11 @@ private fun BrowsingSheet(
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
                 browse(browsing.copy(order = it))
+            }
+            if (hasFriends) {
+                Choices(Res.string.friends, listOf(true), setOf(browsing.withFriends), { stringResource(Res.string.with_friends_cards) }) {
+                    browse(browsing.copy(withFriends = !browsing.withFriends))
+                }
             }
             ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
             Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
