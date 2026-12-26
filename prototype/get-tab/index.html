@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #125): how does a Deck's Get tab hold Friends, Communities, Buy and Unreleased cards and stay readable?
+     Three variants of the tab, switchable via ?variant=A|B|C. Left phone: everything at once. Right phone: a Deck where only one part has anything.
+     Real cards and pictures; quantities, prices, people and the EB06 card are invented. In memory only. Run: python3 serve.py -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: the Get tab</title>
+<style>
+@font-face{font-family:Gabarito;src:url(/gabarito.ttf);font-weight:400 900}
+*{box-sizing:border-box}body{margin:0;background:#cfc8c2;color:#222;font:400 16px/1.3 Gabarito,system-ui,sans-serif;padding:14px 14px 90px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}button:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+h1,h2,p{margin:0}
+#ctl{max-width:900px;margin:0 auto 14px;font-size:15px}#ctl b{font-size:18px}
+#board{display:flex;flex-wrap:wrap;gap:22px;justify-content:center}figure{margin:0}figcaption{font-size:14px;margin:0 0 5px 14px;min-height:20px}
+.phone{--bg:#FFF7EA;--up:#FFF7EA;--fg:#33111C;--mute:#7a5a60;--line:#33111c22;--soft:#33111c0f;--friend:#0f5f73;--buy:#A3380F;width:392px;height:800px;border:8px solid #120609;border-radius:38px;overflow:hidden;position:relative;background:var(--bg);color:var(--fg)}
+.dark .phone{--bg:#1f0a11;--up:#2f131d;--fg:#FFF7EA;--mute:#c5a9a5;--line:#fff7ea26;--soft:#fff7ea14;--friend:#7fd0e3;--buy:#FFA98A}
+.scroll{height:100%;overflow:auto;scrollbar-width:none;padding-bottom:30px}.hasfoot .scroll{padding-bottom:96px}
+h1{font-size:32px;font-weight:800;letter-spacing:-.02em;padding:24px 20px 2px}h2{font-size:20px;font-weight:700;display:flex;gap:10px;align-items:center;padding:26px 20px 2px}
+.tabs{display:flex;margin:8px 20px;border-bottom:1px solid var(--line)}.tabs span{flex:1;text-align:center;padding:12px 0;color:var(--mute)}.tabs .on{color:var(--fg);font-weight:700;box-shadow:0 2px var(--fg)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:6px 20px}.btn{border:1px solid var(--mute);border-radius:12px;min-height:40px;padding:0 12px;font-weight:500}
+.btn.main{background:#FFAE1F;border-color:#FFAE1F;color:#33111C;font-weight:700}.btn.chip{background:var(--soft);border-color:transparent}.wide{width:100%;text-align:center}
+.link{font-weight:500;text-decoration:underline;text-underline-offset:3px;min-height:36px;margin-right:14px}
+.sub{color:var(--mute);font-size:14px}.pad{padding:3px 20px}.fr{color:var(--friend)}.by{color:var(--buy)}.st{font-size:14px;font-weight:500}
+.row{display:flex;gap:12px;align-items:center;padding:12px 20px;width:100%}.row.top{align-items:flex-start}.g{flex:1;min-width:0}.nm{font-weight:500}
+.pic{width:56px;aspect-ratio:63/88;object-fit:cover;border-radius:4px;background:#a33;display:block;flex-shrink:0}.pic.no{background:var(--soft);border:1px dashed var(--mute);font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center}
+.num{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.av{width:32px;height:32px;border-radius:50%;flex-shrink:0;display:block}.ic{width:32px;height:32px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:800;flex-shrink:0}
+.place{border-top:1px solid var(--line)}.place:first-of-type{border-top:0}.thumbs{display:flex;margin-top:7px}.thumbs .pic{width:30px;border-radius:3px;margin-right:4px}.more{font-size:14px;color:var(--mute);align-self:center}
+.meter{display:flex;gap:3px;height:10px;margin:8px 20px 6px}.meter i{border-radius:3px;min-width:6px}
+.chips{display:flex;gap:8px;overflow:auto;scrollbar-width:none;padding:6px 20px;position:sticky;top:0;background:var(--bg);z-index:2}.chips .btn{white-space:nowrap;flex-shrink:0}.chips .on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.foot{position:absolute;left:0;right:0;bottom:0;background:var(--up);border-top:1px solid var(--line);padding:12px 16px 18px;display:flex;gap:8px;z-index:3;align-items:center}.foot .btn{flex:1;text-align:center;padding:0 6px}
+.sheet{position:absolute;inset:0;background:#0007;z-index:5;display:flex;align-items:flex-end}.sheet>div{background:var(--up);border-radius:24px 24px 0 0;width:100%;max-height:86%;overflow:auto;padding:6px 0 24px}
+.toast{position:absolute;bottom:18px;left:16px;right:16px;background:#33111C;color:#FFF7EA;border-radius:12px;padding:14px;z-index:6}
+.back{padding:18px 20px 0;min-height:48px;font-weight:500}
+#sw{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;padding:5px;box-shadow:0 4px 18px #0007;z-index:9;white-space:nowrap}#sw button{width:42px;height:42px;text-align:center}#sw span{min-width:230px;text-align:center}
+</style></head><body>
+<div id="ctl"></div><div id="board"></div><div id="sw"></div>
+<script>
+const HUE={Dani:'#2E8FA8',Leo:'#7A4FC0',Marta:'#C23B72',Iker:'#3C8F4E',Noa:'#B07A12',Hugo:'#5A6B7B'}
+const FRIENDS=['Dani','Leo'], COMM={Marta:'Tienda Akihabara',Iker:'Tienda Akihabara, One Piece Bilbao',Noa:'One Piece Bilbao',Hugo:'One Piece Bilbao'}
+// need: Copies the Deck lacks after the player's own. f: Friends who have it. m: members who offer it. In the order of the Deck. Prices in cents.
+const CARDS=[
+ {id:'OP01-013',name:'Sanji',need:2,price:35,f:{Dani:4},m:{}},
+ {id:'OP01-016',name:'Nami',need:3,price:420,f:{Dani:2},m:{Marta:2,Iker:1}},
+ {id:'OP01-017',name:'Nico Robin',need:4,price:60,f:{Leo:4,Dani:1},m:{}},
+ {id:'OP01-025',name:'Roronoa Zoro',need:2,price:890,f:{},m:{Marta:2,Iker:3,Noa:1,Hugo:1}},
+ {id:'OP01-120',name:'Shanks',need:1,price:1450,f:{Leo:1},m:{},pending:'Acordado'},
+ {id:'OP02-013',name:'Portgas.D.Ace',need:3,price:1275,f:{},m:{Iker:2}},
+ {id:'OP02-120',name:'Uta',need:2,price:310,f:{},m:{}},
+ {id:'OP03-112',name:'Charlotte Pudding',need:4,price:95,f:{},m:{Marta:4,Noa:2}},
+ {id:'OP04-083',name:'Sabo',need:2,price:240,f:{},m:{Noa:2}},
+ {id:'OP05-119',name:'Monkey.D.Luffy',need:3,price:3890,f:{},m:{}},
+ {id:'OP06-118',name:'Roronoa Zoro',need:1,price:null,f:{},m:{}},
+ {id:'OP07-051',name:'Boa Hancock',need:2,price:1120,f:{},m:{Marta:1}},
+ {id:'EB06-012',name:'Carta de ejemplo',need:2,un:true,f:{},m:{}},
+]
+const SCEN={buy:['Solo comprar',c=>!c.un&&!Object.keys(c.f).length,c=>({...c,m:{}})],friends:['Solo Amigos',c=>!c.un&&c.id<'OP01-018',c=>({...c,need:Math.min(c.need,2)})],un:['Solo sin publicar',c=>c.un,c=>c],none:['No falta nada',()=>false,c=>c]}
+const NAMES={A:'Todo seguido',B:'Resumen y páginas',C:'Una lista por carta'}
+const ABOUT={
+ A:'Today\'s page with two more sections. Each person, then Buy, then "Sin publicar". Buttons under each title and each card.',
+ B:'CHOSEN. The tab is a short summary: one line per person or place. Opening one shows its cards and its buttons on a page of its own.',
+ C:'Every card once, saying where it comes from. Chips filter the list, the buttons at the bottom change with the chip, and tapping a card changes where it comes from.'}
+const ORDERS={price:'Más caras primero',number:'Set y número',name:'Nombre'}
+const q=new URLSearchParams(location.search)
+const S={v:NAMES[q.get('variant')]?q.get('variant'):'B',sc:SCEN[q.get('scene')]?q.get('scene'):'buy',order:'price',dark:false,ph:[0,1].map(()=>({src:{'OP01-025':['Marta']},sheet:null,page:null,chip:'all',toast:null}))}
+const eur=c=>`${Math.floor(c/100)},${String(c%100).padStart(2,'0')} €`, pl=(n,a,b)=>`${n} ${n==1?a:b}`, cartas=n=>pl(n,'carta','cartas')
+const av=p=>`<svg class="av" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="${HUE[p]}"/><circle cx="11" cy="14" r="2.2" fill="#fff"/><circle cx="19" cy="14" r="2.2" fill="#fff"/><path d="M10 20q5 4 10 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`
+const img=c=>c.un?`<div class="pic no">Sin publicar</div>`:`<img class="pic" src="/img/${c.id}.png" alt="">`
+const btn=(t,a,k='btn')=>`<button class="${k}" ${a}>${t}</button>`, say=(t,m,k)=>btn(t,`data-t="${m}"`,k)
+function model(i){
+ const P=S.ph[i],cards=i?CARDS.filter(SCEN[S.sc][1]).map(SCEN[S.sc][2]):CARDS
+ const rows=cards.map(c=>{let rest=c.need;const from={};for(const p of P.src[c.id]||Object.keys(c.f)){const k=Math.min(rest,c.f[p]||c.m[p]||0);if(k){from[p]=k;rest-=k}}return{...c,from,buy:c.un?0:rest}})
+ const of=p=>rows.filter(c=>c.from[p])
+ const buy=rows.filter(c=>c.buy).sort({price:(a,b)=>(b.price??-1)-(a.price??-1),number:(a,b)=>a.id<b.id?-1:1,name:(a,b)=>a.name.localeCompare(b.name)}[S.order])
+ return{P,rows,of,buy,un:rows.filter(c=>c.un),friends:FRIENDS.filter(p=>of(p).length),members:Object.keys(COMM).filter(p=>of(p).length),
+  total:buy.reduce((s,c)=>s+(c.price||0)*c.buy,0),noPrice:buy.filter(c=>c.price==null).length,copies:buy.reduce((s,c)=>s+c.buy,0)}}
+const more=(m,p)=>m.buy.filter(c=>c.m[p]) // what else of Buy this member offers
+const offers=c=>Object.keys(c.m).filter(p=>!c.from[p])
+const offerLine=(m,c)=>{const n=offers(c).length;return n&&c.buy&&!m.rows.find(r=>r.id==c.id&&FRIENDS.some(f=>r.from[f])&&!r.buy)?`${pl(n,'miembro la ofrece','miembros la ofrecen')}`:''}
+const people=m=>[...m.friends,...m.members]
+const allBtn=(m,k)=>people(m).length>1?say(`Proponer a todos (${people(m).length})`,'Enseña cada propuesta, una por una: '+people(m).join(', '),k):''
+const totalText=m=>`Unos ${eur(m.total)}${m.noPrice?` · ${m.noPrice} sin precio`:''}`
+const buyBtns=()=>say('Comprar en Cardmarket','Pasos para Cardmarket')+say('¿Qué sobres?','Abre los sobres y mazos de inicio')+say('Compartir lista','Comparte la lista')
+const sortBtn=m=>m.buy.length>1?btn(`Ordenar: ${ORDERS[S.order]}`,'data-sheet="order"'):''
+const price=c=>c.price==null?'Sin precio':`desde ${eur(c.price)}`
+const base=(c,n,below,num=n)=>`<div class="row top">${img(c)}<div class="g"><div class="nm">${c.name}</div><div class="sub">${c.id}</div>${below}</div><span class="num">${num}</span></div>`
+const pend=(c,p)=>c.pending&&c.from[p]?`<div class="st fr">${c.pending}</div>`:''
+const personCard=(c,p)=>base(c,c.from[p],pend(c,p)+`<div>${c.pending||S.v=='B'?'':say('Proponer Intercambio',`Propuesta a ${p}: ${c.id}`,'link')}${btn('Mejor comprarla',`data-un="${c.id}|${p}"`,'link')}${Object.keys(c.f).filter(f=>!c.from[f]).map(f=>btn('Pedir a '+f,`data-pick="${c.id}|${f}|${p}"`,'link')).join('')}</div>`)
+const buyCard=(m,c)=>base(c,c.buy,`<div class="sub">${price(c)}</div>${offerLine(m,c)?btn(offerLine(m,c),`data-sheet="offer:${c.id}"`,'link fr'):''}<div>${say('Ya la tengo','Elige la Impresión','link')}${Object.keys(c.f).filter(f=>!c.from[f]).map(f=>btn('Pedir a '+f,`data-pick="${c.id}|${f}|"`,'link')).join('')}</div>`)
+const unCard=c=>base(c,c.need,'<div class="sub">Texto no oficial, puede tener errores</div>')
+const addRest=(m,p)=>COMM[p]&&more(m,p).length?btn(`Añadir sus otras ${cartas(more(m,p).length)}`,`data-rest="${p}"`):''
+const personBtns=(m,p)=>`<div class="bar">${say('Proponer Intercambio',`Propuesta a ${p} con ${cartas(m.of(p).length)}`)}${addRest(m,p)}${say('Compartir lista','Comparte la lista')}</div>`
+const where=p=>COMM[p]||'Amigo · Actualizada: hoy'
+
+function A(m){
+ const person=(p)=>`<h2 class="fr">${av(p)}${p}</h2><p class="sub pad">${where(p)}</p>${personBtns(m,p)}${m.of(p).map(c=>personCard(c,p)).join('')}`
+ return `${people(m).length>1?`<div class="bar">${allBtn(m)}</div>`:''}${m.friends.map(person).join('')}${m.members.length?`<h2>Comunidades</h2>${m.members.map(person).join('')}`:''}${
+ m.buy.length?`<h2 class="by">Comprar</h2><p class="pad nm">${totalText(m)}</p><p class="sub pad">Tendencia de Cardmarket, sin contar el envío</p><div class="bar">${buyBtns()}${sortBtn(m)}</div>${m.buy.map(c=>buyCard(m,c)).join('')}`:''}${
+ m.un.length?`<h2>Sin publicar</h2><p class="sub pad">Todavía no se pueden comprar ni pedir.</p>${m.un.map(unCard).join('')}`:''}`}
+
+const thumbs=cs=>`<div class="thumbs">${cs.slice(0,6).map(img).join('')}${cs.length>6?`<span class="more">+${cs.length-6}</span>`:''}</div>`
+const place=(key,icon,name,line,cs,cls='')=>`<button class="row place" data-page="${key}">${icon}<div class="g"><div class="nm ${cls}">${name}</div><div class="sub">${line}</div>${thumbs(cs)}</div><span class="num">${cs.reduce((s,c)=>s+(c.from[key]||c.buy||c.need),0)}</span><span class="sub">›</span></button>`
+const ic=t=>`<span class="ic">${t}</span>`
+function pageOf(m,k){
+ if(k=='buy')return m.buy.length?`<h1 class="by">Comprar</h1><p class="pad nm">${totalText(m)}</p><p class="sub pad">Tendencia de Cardmarket, sin contar el envío</p><div class="bar">${buyBtns()}${sortBtn(m)}</div>${m.buy.map(c=>buyCard(m,c)).join('')}`:'<p class="pad sub">Ya no queda nada que comprar.</p>'
+ if(k=='un')return `<h1>Sin publicar</h1><p class="sub pad">Todavía no se pueden comprar ni pedir.</p>${m.un.map(unCard).join('')}`
+ return `<h1 class="fr">${k}</h1><p class="sub pad">${where(k)}</p>${personBtns(m,k)}${m.of(k).map(c=>personCard(c,k)).join('')||'<p class="pad sub">Ya no le pides nada.</p>'}`}
+function B(m){
+ const parts=people(m).length+(m.buy.length>0)+(m.un.length>0)
+ if(parts==1)return pageOf(m,people(m)[0]||(m.buy.length?'buy':'un')).replace('<h1','<h2').replace('</h1>','</h2>') // One place: no summary in between
+ const offered=m.buy.filter(c=>offers(c).length).length
+ return `${m.friends.map(p=>place(p,av(p),p,cartas(m.of(p).length)+(m.of(p).some(c=>c.pending)?' · 1 acordada':''),m.of(p),'fr')).join('')}${m.members.map(p=>place(p,av(p),p,cartas(m.of(p).length)+' · '+where(p),m.of(p),'fr')).join('')}${
+ m.buy.length?place('buy',ic('€'),'Comprar',totalText(m)+(offered?`<br>${cartas(offered)} las ofrecen en tus Comunidades`:''),m.buy,'by'):''}${m.un.length?place('un',ic('…'),'Sin publicar','Todavía no se pueden comprar',m.un):''}<div class="bar">${allBtn(m,'btn main wide')}</div>`}
+
+function C(m){
+ const chips=[['all','Todas',m.rows.length],...people(m).map(p=>[p,p,m.of(p).length]),['buy','Comprar',m.buy.length],['un','Sin publicar',m.un.length]].filter(x=>x[2])
+ let k=chips.some(x=>x[0]==m.P.chip)?m.P.chip:'all';if(chips.length==2)k=chips[1][0]
+ const list=k=='all'?m.rows:k=='buy'?m.buy:k=='un'?m.un:m.of(k)
+ const src=c=>c.un?'<div class="st sub">Sin publicar</div>':people(m).filter(p=>c.from[p]).map(p=>`<div class="st fr">${p}: ${c.from[p]}${c.pending?' · '+c.pending:''}</div>`).join('')+(c.buy?`<div class="st by">Comprar: ${c.buy} · ${price(c)}</div>`:'')+(offerLine(m,c)?`<div class="st fr">${offerLine(m,c)}</div>`:'')
+ const row=c=>`<button class="row" ${c.un?'data-t="Abre la carta con su texto no oficial"':`data-sheet="card:${c.id}"`}>${img(c)}<div class="g"><div class="nm">${c.name}</div><div class="sub">${c.id}</div>${src(c)}</div><span class="num">${k=='buy'?c.buy:c.from[k]||c.need}</span></button>`
+ const foot=k=='buy'?say('Cardmarket','Pasos para Cardmarket','btn main')+say('¿Qué sobres?','Abre los sobres')+say('Compartir','Comparte la lista'):k=='un'?'':k=='all'?allBtn(m,'btn main'):say('Proponer Intercambio',`Propuesta a ${k}`,'btn main')+say('Compartir','Comparte la lista')
+ return [`${chips.length>2?`<div class="chips">${chips.map(([id,t,n])=>btn(`${t} ${n}`,`data-chip="${id}" aria-pressed="${k==id}"`,'btn '+(k==id?'on':''))).join('')}</div>`:''}${
+ k=='buy'?`<p class="pad nm">${totalText(m)}</p><p class="sub pad">Tendencia de Cardmarket, sin contar el envío</p><div class="bar">${sortBtn(m)}</div>`:k=='all'&&m.buy.length?`<p class="pad sub">Comprar el resto: ${totalText(m).toLowerCase()}</p>`:COMM[k]?`<p class="sub pad">${where(k)}</p><div class="bar">${addRest(m,k)}</div>`:''}${list.map(row).join('')}`,foot]}
+
+function sheet(m){
+ const s=m.P.sheet;if(!s)return ''
+ let h=''
+ if(s=='order')h=`<h2>Ordenar por</h2><div class="bar">${Object.entries(ORDERS).map(([k,t])=>btn((S.order==k?'✓ ':'')+t,`data-order="${k}"`,'btn '+(S.order==k?'chip':''))).join('')}</div>`
+ else{const [kind,id]=s.split(':'),c=m.rows.find(x=>x.id==id),left=m.buy
+  const score=p=>left.filter(x=>x.m[p]).reduce((t,x)=>t+Math.min(x.buy,x.m[p]),0)
+  const list=offers(c).sort((a,b)=>score(b)-score(a)||c.m[b]-c.m[a]||a.localeCompare(b))
+  const member=p=>{const o=left.filter(x=>x.m[p]&&x.id!=id).length;return `<button class="row" data-pick="${id}|${p}|">${av(p)}<div class="g"><div class="nm fr">${p}</div><div class="sub">${COMM[p]}</div><div class="sub">Ofrece ${c.m[p]}${o?` · y ${o} más de tus cartas`:''}</div></div><span class="btn" style="line-height:38px">Elegir</span></button>`}
+  h=`<h2>${c.name}</h2><p class="sub pad">${c.id} · Faltan ${c.need}</p>`
+  if(kind=='card'){h+=Object.keys(c.from).map(p=>`<div class="row">${av(p)}<div class="g"><div class="nm fr">${p}: ${c.from[p]}</div>${pend(c,p)}</div>${btn('Mejor comprarla',`data-un="${id}|${p}"`)}</div>`).join('')
+   if(c.buy)h+=`<div class="row">${ic('€')}<div class="g"><div class="nm by">Comprar: ${c.buy}</div><div class="sub">${price(c)}</div></div>${say('Ya la tengo','Elige la Impresión')}</div>`
+   h+=Object.keys(c.f).filter(p=>!c.from[p]).map(p=>`<button class="row" data-pick="${id}|${p}|">${av(p)}<div class="g"><div class="nm fr">${p}</div><div class="sub">Amigo · Tiene ${c.f[p]}</div></div><span class="btn" style="line-height:38px">Elegir</span></button>`).join('')
+   if(c.buy&&list.length)h+=`<h2>En tus Comunidades</h2>`}
+  if(c.buy)h+=list.map(member).join('')}
+ return `<div class="sheet"><div>${h}</div></div>`}
+function screen(i){
+ const m=model(i),P=m.P;let body,foot='',head=`<h1>Zoro rojo</h1><p class="pad">Standard · ${i&&S.sc=='none'?'50/50':'Faltan: '+m.rows.reduce((s,c)=>s+c.need,0)}</p><div class="tabs"><span>Montar</span><span class="on">Conseguir</span></div>`
+ if(!m.rows.length)body='<p class="sub pad">Por ahora no falta nada</p>'
+ else if(S.v=='A')body=A(m)
+ else if(S.v=='B'){if(P.page){head=btn('← Zoro rojo','data-page=""','back');body=pageOf(m,P.page)}else body=B(m)}
+ else [body,foot]=C(m)
+ return `<div class="phone ${foot?'hasfoot':''}"><div class="scroll">${head}${body}</div>${foot?`<div class="foot">${foot}</div>`:''}${sheet(m)}${P.toast?`<div class="toast">${P.toast}</div>`:''}</div>`}
+function render(){
+ const tops=[...document.querySelectorAll('.scroll')].map(e=>e.scrollTop)
+ document.body.className=S.dark?'dark':''
+ ctl.innerHTML=`<b>${S.v}. ${NAMES[S.v]}</b> · <button data-dark="1"><u>${S.dark?'light':'dark'}</u></button> · <button data-reset="1"><u>reset</u></button><p>${ABOUT[S.v]}</p>`
+ board.innerHTML=[0,1].map(i=>`<figure data-i="${i}"><figcaption>${i?Object.entries(SCEN).map(([k,s])=>`<button data-sc="${k}">${k==S.sc?`<b>${s[0]}</b>`:`<u>${s[0]}</u>`}</button>`).join(' · '):'Todo a la vez'}</figcaption>${screen(i)}</figure>`).join('')
+ sw.innerHTML=`<button data-v="-1" aria-label="Previous">←</button><span>${S.v} (${NAMES[S.v]})</span><button data-v="1" aria-label="Next">→</button>`
+ document.querySelectorAll('.scroll').forEach((e,k)=>e.scrollTop=S.top===k?0:tops[k]||0);S.top=null}
+const url=()=>history.replaceState(0,'',`?variant=${S.v}&scene=${S.sc}`)
+function go(d){const k=Object.keys(NAMES);S.v=k[(k.indexOf(S.v)+d+3)%3];S.ph.forEach(P=>{P.sheet=P.page=P.toast=null});url();render()}
+document.onclick=e=>{
+ const b=e.target.closest('button'),i=+(e.target.closest('figure')?.dataset.i??0),P=S.ph[i];S.ph.forEach(p=>p.toast=null)
+ if(!b){if(e.target.classList.contains('sheet'))P.sheet=null;return render()}
+ const d=b.dataset
+ if(d.v)return go(+d.v)
+ if(d.dark)S.dark=!S.dark
+ if(d.reset)S.ph.forEach(p=>Object.assign(p,{src:{'OP01-025':['Marta']},sheet:null,page:null,chip:'all'}))
+ if(d.sc){S.sc=d.sc;Object.assign(S.ph[1],{src:{},sheet:null,page:null,chip:'all'});url()}
+ if(d.t)P.toast=d.t
+ if(d.sheet)P.sheet=d.sheet
+ if('page' in d){P.page=d.page||null;S.top=i}
+ if(d.chip){P.chip=d.chip}
+ if(d.order){S.order=d.order;P.sheet=null}
+ const cur=id=>P.src[id]||Object.keys(CARDS.find(c=>c.id==id).f)
+ if(d.un){const[id,p]=d.un.split('|');P.src[id]=cur(id).filter(x=>x!=p);P.toast=`${id} vuelve a Comprar`}
+ if(d.pick){const[id,p,old]=d.pick.split('|');P.src[id]=[...cur(id).filter(x=>x!=old&&x!=p),p];P.sheet=null;P.toast=`${id}: se la pides a ${p}`}
+ if(d.rest){const cs=more(model(i),d.rest);cs.forEach(c=>P.src[c.id]=[...cur(c.id),d.rest]);P.toast=`Añadidas a ${d.rest}: ${cs.length}`}
+ render()}
+document.onkeydown=e=>{if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1)}
+render()
+</script></body></html>
