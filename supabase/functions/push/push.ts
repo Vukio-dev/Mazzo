@@ -3,8 +3,8 @@
 import { Buffer } from "node:buffer";
 import { createHash, sign, timingSafeEqual } from "node:crypto";
 
-/** The `id` is that of the Trade, so that each one keeps a single notification. Without one, it is not sent. */
-type Event = { kind: string; name: string; id?: string; phones: { fid: string; signIn: string }[] };
+/** The `id` is that of the Trade, so that each one keeps a single notification. What an event lacks is not sent. */
+type Event = { kind: string; name?: string; id?: string; phones: { fid: string; signIn: string }[] };
 type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 type Env = (name: string) => string | undefined;
 
