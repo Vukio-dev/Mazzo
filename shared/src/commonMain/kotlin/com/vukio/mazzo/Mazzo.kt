@@ -106,13 +106,16 @@ class Mazzo(
     /** False from when something other than its icon opens Mazzo until it is no longer in front. */
     private val hasNormalOpening = MutableStateFlow(true)
 
-    /** The versions to tell the player about, newest first: those missed since the last one seen, or all if they ask. */
+    /**
+     * The versions to tell the player about, newest first: those missed since the last one seen, or all if they ask. The terms
+     * of use go first.
+     */
     val whatsNew: StateFlow<List<VersionNews>> = combine(
-        changelog, database.versions().seen(), isAskingWhatsNew, hasNormalOpening,
-    ) { changelog, seen, isAsking, hasNormalOpening ->
+        changelog, database.versions().seen(), isAskingWhatsNew, hasNormalOpening, sync.hasNoTermsPending,
+    ) { changelog, seen, isAsking, hasNormalOpening, hasNoTermsPending ->
         when {
             isAsking -> changelog
-            seen == null || !hasNormalOpening -> emptyList()
+            seen == null || !hasNormalOpening || !hasNoTermsPending -> emptyList()
             else -> changelog.takeWhile { it.version != seen }
         }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -181,8 +184,8 @@ class Mazzo(
     val hasNotifications = notifications != null
 
     /**
-     * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in and allows notifications. If they
-     * do not, the server stops sending. Every time that the app opens, because the id can change, the server forgets those
+     * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in, accepted the terms and allows
+     * notifications. If they do not allow them, the server stops sending. Every time that the app opens, because the id can change, the server forgets those
      * that fail, and the player can turn them off outside the app.
      */
     fun registerOrRemovePhone() {
@@ -192,7 +195,7 @@ class Mazzo(
                 sync.removePhone()
                 // For a phone that the server has from an earlier sign-in, which it forgets once Firebase does not know the id.
                 notifications.unregister()
-            } else if (database.sync().readAccount() != null) {
+            } else if (sync.hasAcceptedTerms()) {
                 notifications.register()
             }
         }
@@ -229,7 +232,20 @@ class Mazzo(
         scope.launch { sync.join(isAdding = false) }
     }
 
-    /** Leaves the phone as it was before signing in. */
+    /**
+     * The version of the terms of use that the player has to accept before anything else, or null if there is none. Without a
+     * connection there is none either.
+     */
+    val termsToAccept: StateFlow<Int?> = sync.termsToAccept
+
+    /** Accepts the terms, and uploads what waited for it. If it fails without a connection, they wait for the next one. */
+    suspend fun acceptTerms() = scope.launch {
+        if (termsToAccept.value == null) return@launch
+        sync.acceptTerms()
+        registerOrRemovePhone()
+    }.join()
+
+    /** Leaves the phone as it was before signing in, with its Copies and Decks. Nothing if it is part of the account already. */
     fun cancelSignIn() {
         scope.launch { sync.cancelSignIn() }
     }
@@ -244,8 +260,8 @@ class Mazzo(
     }
 
     /**
-     * Deletes the account for good, and removes the player's data from this phone, tray included. False if it failed, because
-     * it needs a connection. Leaving the screen does not stop it.
+     * Deletes the account for good, and removes the player's data from this phone, tray included, unless it never became part
+     * of the account. False if it failed, because it needs a connection. Leaving the screen does not stop it.
      */
     suspend fun deleteAccount(): Boolean = scope.async {
         sync.deleteAccount().also { if (it) leaveNothingToUndo() }
@@ -261,7 +277,7 @@ class Mazzo(
     suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
 
     private val friendships = Friendships(
-        scope, sync.account, server, database.sync(), onChanged = { scope.launch { sync.sync() } }, onExpired = sync::expire,
+        scope, sync.account, server, database.sync(), onChanged = { scope.launch { sync.sync() } }, onPlayerNeeded = sync::stop,
     )
 
     /** The Friends on this phone by name, also without a connection. Their Collections are as each one was last downloaded. */

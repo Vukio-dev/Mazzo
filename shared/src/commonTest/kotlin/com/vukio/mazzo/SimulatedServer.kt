@@ -82,6 +82,12 @@ class SimulatedServer {
     /** The player that each phone gets pushes for, and the value that they bring back, by the id of the phone. */
     val phones = mutableMapOf<String, Pair<String, String>>()
 
+    /** The version of the terms of use that players have to accept. */
+    var requiredTerms = 1
+
+    /** The version of the terms that each player accepted. */
+    val acceptedTerms = mutableMapOf<String, Int>()
+
     fun name(player: String) = players[player]?.name
 
     /** The Copies in the account of [player], as `OP01-016 x2`. */
@@ -124,12 +130,24 @@ class SimulatedServer {
             Unit
         }
 
+        override suspend fun missingTerms(player: String) = answer {
+            if (session != player) throw SessionExpired()
+            requiredTerms.takeIf { !isOld && it > (acceptedTerms[player] ?: 0) }
+        }
+
+        override suspend fun acceptTerms(player: String, version: Int) = answer {
+            if (session != player) throw SessionExpired()
+            check(version == requiredTerms) { "These are not the terms to accept" }
+            acceptedTerms[player] = version
+        }
+
         override suspend fun signOut() = expire()
 
         override suspend fun changeName(player: String, name: String) = act { player(player).name = name.trim() }
 
         override suspend fun deleteAccount(player: String) = answer {
-            player(player)
+            if (session != player) throw SessionExpired()
+            acceptedTerms -= player
             for (trade in trades.values.filter { player in it.versions }) {
                 trade.versions -= player
                 remove(trade)
@@ -403,6 +421,8 @@ class SimulatedServer {
 
         private fun player(id: String): Player {
             if (session != id) throw SessionExpired()
+            // An old version does not know of them.
+            if (!isOld && requiredTerms > (acceptedTerms[id] ?: 0)) throw TermsNotAccepted()
             return players.getOrPut(id) { Player(newCode()) }
         }
 

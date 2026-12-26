@@ -834,10 +834,12 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         return true
     }
 
-    /** Forgets an account that refused the data on the phone, which stays. False if there is none. */
+    /** Forgets an account that the data on the phone never became part of, and keeps that data. False if there is none. */
     @Transaction
-    suspend fun leaveRefused(): Boolean {
-        if (readAccount()?.stage != Stage.Apart) return false
+    suspend fun leaveUnjoined(): Boolean {
+        if ((readAccount() ?: return false).stage == Stage.Joined) return false
+        deletePending(Long.MAX_VALUE)
+        clearPendingDecks()
         clearRequests()
         deleteAccount()
         return true
