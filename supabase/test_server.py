@@ -88,6 +88,12 @@ def sql(text):
     return done.stdout.strip()
 
 
+# How many codes that nobody has a player can try in an hour.
+LIMIT_OF_TRIES = 20
+# No code has a U.
+NOBODYS_CODE = "MZ-UUUUU"
+
+
 class Player:
     """Someone with an account, or without one if there is no token."""
 
@@ -518,6 +524,42 @@ class FriendsTest(unittest.TestCase):
         self.assertEqual(400, new_player().call("request_friend_v2", typed_code=self.ana.code())[0])
 
         self.assertEqual(seen(), self.ana.friends())
+
+    def test_past_the_limit_of_failed_tries_no_function_says_anything_until_an_hour_passes(self):
+        code, functions = self.ana.code(), ("find_player", "find_code_owner_v2", "request_friend_v2", "find_code_owner")
+        for number in range(LIMIT_OF_TRIES):
+            # A code that somebody has never counts.
+            self.assertEqual((200, "Ana"), self.luis.call("find_player", typed_code=code))
+            self.assertEqual((200, None), self.luis.call(functions[number % 4], typed_code=NOBODYS_CODE))
+
+        for function in functions:
+            for typed in (code, NOBODYS_CODE, self.luis.code()):
+                with self.subTest(function=function, typed=typed):
+                    status, answer = self.luis.call(function, typed_code=typed)
+                    # The apps before 1.1.0 show any of these as having no connection, except 401.
+                    self.assertEqual((429, "Too many failed tries of a code"), (status, answer["message"]))
+        self.assert_seen(seen(), seen())
+        # Each player has a count of their own.
+        self.assertEqual((200, "Luis"), self.ana.call("find_player", typed_code=self.luis.code()))
+
+        self.wait(self.luis, "59 minutes")
+        self.assertEqual(429, self.luis.call("find_player", typed_code=code)[0])
+        self.wait(self.luis, "1 minute")
+        for _ in range(LIMIT_OF_TRIES):
+            self.assertEqual((200, None), self.luis.call("find_code_owner_v2", typed_code=NOBODYS_CODE))
+        self.assertEqual(429, self.luis.call("find_code_owner_v2", typed_code=code)[0])
+
+    def test_failed_tries_at_the_same_time_do_not_pass_the_limit(self):
+        with ThreadPoolExecutor(8) as pool:
+            tries = pool.map(lambda _: self.luis.call("find_code_owner_v2", typed_code=NOBODYS_CODE)[0], range(LIMIT_OF_TRIES + 10))
+            self.assertEqual([200] * LIMIT_OF_TRIES + [429] * 10, sorted(tries))
+
+    def test_a_player_who_never_synced_can_try_a_code(self):
+        self.assertEqual((200, None), new_player().call("find_code_owner_v2", typed_code=NOBODYS_CODE))
+
+    def wait(self, player, time):
+        """As if that `time` had passed since the first failed try of the player."""
+        sql(f"update public.failed_tries set since = since - interval '{time}' where player = '{player.id}'")
 
     def test_a_stranger_cannot_answer_a_request_for_someone_else(self):
         self.request(self.ana, self.luis)
@@ -1237,6 +1279,7 @@ class DeleteAccountTest(TradesCase):
     def test_nothing_of_the_player_is_left(self):
         self.ana.sync(change("OP01-016", 2), decks=[deck("Zoro", str(uuid.uuid4()))])
         self.ana.register("ana's phone")
+        self.ana.call("find_code_owner_v2", typed_code=NOBODYS_CODE)
         accepted, pending = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
         self.ana.sync(trades=[accepted, pending])
         self.luis.accept(accepted)
@@ -1246,7 +1289,7 @@ class DeleteAccountTest(TradesCase):
         self.assertEqual("0", sql(f"select count(*) from auth.users where id = '{self.ana.id}'"))
         for table, column in {
             "players": "id", "owned": "player", "collection_changes": "player", "decks": "player", "phones": "player",
-            "friend_requests": "sender", "trades": "recorder",
+            "friend_requests": "sender", "trades": "recorder", "failed_tries": "player",
         }.items():
             with self.subTest(table=table):
                 self.assertEqual("0", sql(f"select count(*) from public.{table} where {column} = '{self.ana.id}'"))
@@ -1919,6 +1962,7 @@ class AccessTest(unittest.TestCase):
             "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
             "trade_copies": {"trade": str(uuid.uuid4()), "is_given": True, "language": "en", "printing": "OP01-016", "quantity": 1},
             "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
+            "failed_tries": {"player": self.ana.id, "tries": 0},
         }
         # Not even Ana: only the functions touch them.
         for who, player in {**self.others, "Ana": self.ana}.items():
@@ -2008,6 +2052,8 @@ class AccessTest(unittest.TestCase):
                 "removed_since": {"who": ana, "since": 0},
                 "end_waiting_trades": {"other": ana},
                 "only_keys": {"rows": [], "keys": []},
+                "limit_tries": {"is_found": False},
+                "player_with_code": {"typed_code": self.ana.code()},
             }.items():
                 with self.subTest(function=function):
                     status, answer = player.call(function, **parameters)

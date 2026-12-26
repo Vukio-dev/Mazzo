@@ -6,6 +6,7 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 - **Publish**: `npx supabase@3.8.0 db push --db-url "$SUPABASE_DB_URL"` applies to the hosted project the migrations it lacks. Do it before releasing an app that needs them. Never edit a published migration: add another one.
 - **Publish the Edge Function**: `npx supabase@3.8.0 login` once, and then `npx supabase@3.8.0 functions deploy push --remote=<project> --use-api`, where `<project>` is what goes before `.supabase.co` in `SUPABASE_URL`. It is only needed when `supabase/functions/push` changes.
 - **Versions of the app**: the functions that end in `_v2` are for 1.1.0 and later. The same names without it, and `sync_collection` and `find_player`, are for the versions before it, which can do less and read only the answers that they know. A migration deletes them 6 months after the release of 1.1.0.
+- **Codes**: every function that takes a code calls `limit_tries` before it answers. After 20 failed tries in an hour, a player gets HTTP 429 for any code until an hour after the first one. To let someone try again before that: `delete from public.failed_tries where player = '<id>';`
 - **Back up and restore**: see `backup.md`.
 
 ## Notifications
