@@ -32,6 +32,7 @@ import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.account_expired_here
 import com.vukio.mazzo.resources.account_unreachable
 import com.vukio.mazzo.resources.add_to_account
+import com.vukio.mazzo.resources.blocked_players
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
@@ -97,7 +98,10 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     if (syncState == SyncState.Expired) SignInButton(mazzo)
                     DisplayName(account, mazzo)
                     // Nobody finds a player without a name.
-                    if (account.name != null) CodeSettings(mazzo, syncState, onMessage)
+                    if (account.name != null) {
+                        CodeSettings(mazzo, syncState, onMessage)
+                        CardRow(stringResource(Res.string.blocked_players), details = null, onClick = mazzo::openBlocked) {}
+                    }
                     if (mazzo.hasNotifications) {
                         CardRow(
                             stringResource(Res.string.notifications),

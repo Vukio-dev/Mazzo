@@ -29,6 +29,9 @@ class SimulatedServer {
     /** Who asked whom. Two players who asked each other are Friends. */
     private val requests = mutableSetOf<Pair<String, String>>()
 
+    /** Who blocked whom. */
+    private val blocks = mutableSetOf<Pair<String, String>>()
+
     private class RecordedTrade(
         val recorder: String,
         val friend: String,
@@ -180,6 +183,7 @@ class SimulatedServer {
             }
             players -= player
             requests.removeAll { player == it.first || player == it.second }
+            blocks.removeAll { player == it.first || player == it.second }
             phones.values.removeAll { it.first == player }
             devices.filter { it.session == player }.forEach { it.expire() }
         }
@@ -233,6 +237,10 @@ class SimulatedServer {
                 limitTries(player, isFound = true)
                 return@answer CodeOwner.Self
             }
+            blocks.find { it.first == player && players.getValue(it.second).code == written(code) }?.let { (_, id) ->
+                limitTries(player, isFound = true)
+                return@answer CodeOwner.Blocked(OtherPlayer(id, players.getValue(id).name.orEmpty()))
+            }
             find(player, code)?.let { id ->
                 val other = OtherPlayer(id, players.getValue(id).name!!)
                 val isSent = player to id in requests
@@ -272,9 +280,21 @@ class SimulatedServer {
         override suspend fun endFriendship(player: String, friend: String) = act {
             val both = setOf(player to friend, friend to player)
             if (requests.containsAll(both)) requests -= both
-            val between = trades.values.filter { (it.recorder to it.friend) in both }
-            between.filter { it.state == TradeState.Pending }.forEach { remove(it) }
-            between.filter { it.undoAskedBy != null && !it.isUndoDeclined }.forEach { setUndoRequest(it, null) }
+            endWaitingTrades(player, friend)
+            friendsOf(player)
+        }
+
+        override suspend fun blockPlayer(player: String, other: String) = act {
+            player(player)
+            if (other in players && other != player) blocks += player to other
+            requests -= setOf(player to other, other to player)
+            endWaitingTrades(player, other)
+            friendsOf(player)
+        }
+
+        override suspend fun unblockPlayer(player: String, other: String) = act {
+            player(player)
+            blocks -= player to other
             friendsOf(player)
         }
 
@@ -294,6 +314,14 @@ class SimulatedServer {
             }
         }
 
+        private fun canSee(player: String, other: String) = player to other !in blocks && other to player !in blocks
+
+        private fun endWaitingTrades(player: String, other: String) {
+            val between = trades.values.filter { it.versions.keys == setOf(player, other) }
+            between.filter { it.state == TradeState.Pending && !it.isRemoved }.forEach { remove(it) }
+            between.filter { it.undoAskedBy != null && !it.isUndoDeclined }.forEach { setUndoRequest(it, null) }
+        }
+
         /** The code is at the end of what the player types or pastes. */
         private fun written(code: String) =
             "MZ-" + code.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.uppercase()
@@ -301,7 +329,7 @@ class SimulatedServer {
 
         private fun find(player: String, code: String): String? {
             player(player)
-            return players.entries.find { (id, other) -> id != player && other.name != null && other.code == written(code) }?.key
+            return players.entries.find { (id, other) -> id != player && other.name != null && other.code == written(code) && canSee(player, id) }?.key
                 .also { limitTries(player, isFound = it != null) }
         }
 
@@ -315,7 +343,10 @@ class SimulatedServer {
             val sent = requests.filter { it.first == player }.map { it.second }
             val received = requests.filter { it.second == player }.map { it.first }
             fun named(ids: List<String>) = ids.map { OtherPlayer(it, players.getValue(it).name.orEmpty()) }.sortedBy { it.name }
-            return Friends(code, named(sent.filter { it in received }), named(received - sent.toSet()), named(sent - received.toSet()))
+            val blocked = blocks.filter { it.first == player }.map { it.second }
+            return Friends(
+                code, named(sent.filter { it in received }), named(received - sent.toSet()), named(sent - received.toSet()), named(blocked),
+            )
         }
 
         private fun count(

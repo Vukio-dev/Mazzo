@@ -286,6 +286,13 @@
     <string name="end_friendship">End friendship</string>
     <string name="end_friendship_title">End your friendship with %1$s?</string>
     <string name="end_friendship_explained">You will stop seeing each other's Collection. Trades and requests to undo that wait for an answer disappear for both. Becoming Friends again takes a new request.</string>
+    <string name="block">Block</string>
+    <string name="block_title">Block %1$s?</string>
+    <string name="block_explained">Neither of you will be able to see, find or send anything to the other, and they are not told. If you are Friends, the friendship ends. Requests, Trades and requests to undo that wait for an answer disappear for both. Accepted Trades stay in the history, but can no longer be undone.\n\nYou can unblock them in Profile, but that restores nothing.</string>
+    <string name="unblock">Unblock</string>
+    <string name="you_blocked">You blocked %1$s. If you unblock them, you can send them a request.</string>
+    <string name="blocked_players">Blocked players</string>
+    <string name="nobody_blocked">You have not blocked anyone.</string>
     <string name="you_still_need">You still need</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">
