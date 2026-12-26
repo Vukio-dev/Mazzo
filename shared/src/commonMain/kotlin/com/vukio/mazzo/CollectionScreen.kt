@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -57,11 +58,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.about_cost
 import com.vukio.mazzo.resources.accepted_requests
 import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_version
 import com.vukio.mazzo.resources.black
 import com.vukio.mazzo.resources.blue
+import com.vukio.mazzo.resources.buy_total
 import com.vukio.mazzo.resources.by_copies
 import com.vukio.mazzo.resources.by_cost
 import com.vukio.mazzo.resources.by_name
@@ -72,13 +75,16 @@ import com.vukio.mazzo.resources.card_type
 import com.vukio.mazzo.resources.choose_several
 import com.vukio.mazzo.resources.chosen
 import com.vukio.mazzo.resources.clear_filters
+import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.collection
 import com.vukio.mazzo.resources.collection_is_empty
 import com.vukio.mazzo.resources.colour
 import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.copies_and_value
 import com.vukio.mazzo.resources.end_friendship
 import com.vukio.mazzo.resources.end_friendship_explained
 import com.vukio.mazzo.resources.end_friendship_title
+import com.vukio.mazzo.resources.explain_value
 import com.vukio.mazzo.resources.filter_and_sort
 import com.vukio.mazzo.resources.filters_on
 import com.vukio.mazzo.resources.green
@@ -92,6 +98,7 @@ import com.vukio.mazzo.resources.new_trades
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
+import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.purple
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.red
@@ -99,9 +106,17 @@ import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
+import com.vukio.mazzo.resources.spares_value
 import com.vukio.mazzo.resources.stop_keeping
 import com.vukio.mazzo.resources.undo
 import com.vukio.mazzo.resources.updated_on
+import com.vukio.mazzo.resources.value_estimated
+import com.vukio.mazzo.resources.value_fees
+import com.vukio.mazzo.resources.value_from
+import com.vukio.mazzo.resources.value_source
+import com.vukio.mazzo.resources.value_spares
+import com.vukio.mazzo.resources.value_title
+import com.vukio.mazzo.resources.value_unknown
 import com.vukio.mazzo.resources.version
 import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_version
@@ -161,6 +176,7 @@ private fun Cards(
     val syncState by mazzo.syncState.collectAsState()
     // Never in the Collection of a Friend.
     val chosen by mazzo.chosenToKeep.collectAsState()
+    val value by mazzo.collectionValue.collectAsState()
 
     fun browse(change: Browsing) {
         onBrowse(change)
@@ -238,10 +254,13 @@ private fun Cards(
                     FriendsProblem(friendActions, syncState)
                     SyncNotice(syncState)
                     collection?.let { cards ->
-                        SecondaryText(
-                            if (cards.isEmpty() && browsing != Browsing()) stringResource(Res.string.no_cards_found)
-                            else stringResource(Res.string.copies, cards.sumOf { it.copies })
-                        )
+                        val copies = stringResource(Res.string.copies, cards.sumOf { it.copies })
+                        val worth = value
+                        when {
+                            cards.isEmpty() && browsing != Browsing() -> SecondaryText(stringResource(Res.string.no_cards_found))
+                            friend != null || worth == null -> SecondaryText(copies)
+                            else -> CopiesAndValue(copies, worth)
+                        }
                     }
                 }
                 if (isGrid) {
@@ -298,6 +317,50 @@ private fun Cards(
     }
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
 }
+
+/** How many [copies] show and what they roughly sell for, which a tap explains. */
+@Composable
+private fun CopiesAndValue(copies: String, value: CollectionValue) {
+    var isExplaining by rememberSaveable { mutableStateOf(false) }
+    val amount = roughEuros(value.cents)
+    val worth = when {
+        value.areSpares ->
+            stringResource(Res.string.spares_value, stringResource(if (value.isAtLeast) Res.string.price_from else Res.string.about_cost, amount))
+        else -> stringResource(if (value.isAtLeast) Res.string.value_from else Res.string.buy_total, amount)
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(onClickLabel = stringResource(Res.string.explain_value), role = Role.Button) { isExplaining = true }
+            .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(Res.string.copies_and_value, copies, worth),
+            Modifier.weight(1f, fill = false),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Icon(MazzoIcons.Info.outline, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (isExplaining) ValueDialog(value, onClose = { isExplaining = false })
+}
+
+@Composable
+private fun ValueDialog(value: CollectionValue, onClose: () -> Unit) = AlertDialog(
+    onDismissRequest = onClose,
+    title = { Text(stringResource(Res.string.value_title)) },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.value_source, dateText(value.time, stringResource(Res.string.language))))
+            Text(stringResource(Res.string.value_fees))
+            if (value.areSpares) Text(stringResource(Res.string.value_spares))
+            if (value.estimated > 0) Text(stringResource(Res.string.value_estimated, value.estimated))
+            if (value.unknown > 0) Text(stringResource(Res.string.value_unknown, value.unknown))
+        }
+    },
+    confirmButton = { DialogButton(stringResource(Res.string.close), onClick = onClose) },
+)
 
 /** What to do with as many Printings as the player has [chosen] in the grid. */
 @Composable
