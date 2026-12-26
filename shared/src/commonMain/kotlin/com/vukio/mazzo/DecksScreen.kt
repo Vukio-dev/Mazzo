@@ -84,6 +84,7 @@ import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.export
 import com.vukio.mazzo.resources.friend_copies
+import com.vukio.mazzo.resources.friend_uses_in_deck
 import com.vukio.mazzo.resources.from_day
 import com.vukio.mazzo.resources.get
 import com.vukio.mazzo.resources.got_it
@@ -439,7 +440,8 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     }
     fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
         val card = asked.row.card
-        MissingCard(asked.row, asked.copies.quantity, mazzo) {
+        val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, friend.name) else null
+        MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning) {
             RowButton(stringResource(Res.string.request_trade)) { mazzo.startTrade(asked.copies) }
             RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
             asked.others.forEach { other ->
@@ -488,7 +490,9 @@ private fun LazyGridScope.shoppingList(
 
 /** Some [copies] of a Missing card, that all come from the same place. */
 @Composable
-private fun MissingCard(row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, buttons: @Composable () -> Unit) {
+private fun MissingCard(
+    row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, warning: String? = null, buttons: @Composable () -> Unit,
+) {
     val quantityLabel = stringResource(Res.string.copies, copies)
     CardRow(
         name = row.card.name,
@@ -498,6 +502,7 @@ private fun MissingCard(row: DeckCard, copies: Int, mazzo: Mazzo, price: String?
         below = {
             if (price != null) SmallText(price)
             row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
+            if (warning != null) StateText(MazzoIcons.Warning, warning)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
         },
     ) {

@@ -176,10 +176,15 @@ data class FriendKept(val friend: String, val language: String, val printing: St
     val identity get() = PrintingId(language, printing)
 }
 
+/** A [card] that a [friend] owns and uses in a Deck, and how many Copies of it they can give without leaving any Deck short. */
+@Entity(tableName = "friend_in_decks", primaryKeys = ["friend", "card"])
+data class FriendCardInDecks(val friend: String, val card: String, val canGive: Int)
+
 data class FriendWithCopies(
     @Embedded val friend: Friend,
     @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val copies: List<FriendCopies>,
     @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val kept: List<FriendKept>,
+    @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val inDecks: List<FriendCardInDecks>,
 )
 
 /** A Community of the player, or one that they asked to join, as last downloaded. */
@@ -715,6 +720,9 @@ interface FriendsDao {
     @Query("SELECT language, printing AS id FROM friend_kept WHERE friend = :friend")
     fun keptBy(friend: String): Flow<List<PrintingId>>
 
+    @Query("SELECT * FROM friend_in_decks WHERE friend = :friend")
+    fun inDecksOf(friend: String): Flow<List<FriendCardInDecks>>
+
     /** Every Printing that some Friend owns. */
     @Query("SELECT DISTINCT language, printing AS id FROM friend_owned")
     fun friendPrintings(): Flow<List<PrintingId>>
@@ -731,8 +739,9 @@ interface FriendsDao {
             deleteFriend(it)
             deleteOwnedBy(it)
             deleteKeptBy(it)
+            deleteInDecksOf(it)
         }
-        download.forEach { (player, name, version, owned, marks, hasAcceptedTerms) ->
+        download.forEach { (player, name, version, owned, marks, hasAcceptedTerms, inDecks) ->
             saveFriend(Friend(player, name, version, now, hasAcceptedTerms))
             val (some, none) = owned.map { FriendCopies(player, it.language, it.printing, it.quantity) }.partition { it.quantity > 0 }
             saveFriendCopies(some)
@@ -740,6 +749,10 @@ interface FriendsDao {
             val (kept, others) = marks.partition { it.isKept }
             saveFriendKept(kept.map { FriendKept(player, it.language, it.printing) })
             deleteFriendKept(others.map { FriendKept(player, it.language, it.printing) })
+            if (inDecks != null) {
+                deleteInDecksOf(player)
+                saveInDecks(inDecks.map { FriendCardInDecks(player, it.card, it.canGive) })
+            }
         }
     }
 
@@ -766,6 +779,12 @@ interface FriendsDao {
 
     @Query("DELETE FROM friend_kept WHERE friend = :friend")
     suspend fun deleteKeptBy(friend: String)
+
+    @Insert
+    suspend fun saveInDecks(cards: List<FriendCardInDecks>)
+
+    @Query("DELETE FROM friend_in_decks WHERE friend = :friend")
+    suspend fun deleteInDecksOf(friend: String)
 }
 
 @Dao
@@ -1114,9 +1133,9 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
-        PreviousTradeCopies::class, SavedCommunity::class, SavedCommunityPlayer::class,
+        PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
     ],
-    version = 21,
+    version = 22,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1126,7 +1145,8 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = NoteOldVersion::class),
         AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
         AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19),
-        AutoMigration(from = 19, to = 20, spec = TakeTurns::class), AutoMigration(from = 20, to = 21),
+        AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
+        AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

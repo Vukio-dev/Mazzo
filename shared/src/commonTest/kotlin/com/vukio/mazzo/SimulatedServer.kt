@@ -15,6 +15,15 @@ class SimulatedServer {
 
         fun keptSince(version: Long) = kept.filterValues { it.second > version }.map { (id, row) -> DownloadedMark(id.language, id.id, row.first) }
 
+        fun inDecks(): List<DownloadedCardInDecks> {
+            val contents = decks.values.mapNotNull { it.first }
+            return owned.filterValues { it.first > 0 }.entries.groupBy({ it.key.id.substringBefore('_') }, { it.value.first })
+                .mapNotNull { (card, copies) ->
+                    val used = contents.maxOfOrNull { deck -> deck.cards.filter { it.card == card }.sumOf { it.quantity } } ?: 0
+                    DownloadedCardInDecks(card, maxOf(0, copies.sum() - used)).takeIf { used > 0 }
+                }
+        }
+
         /** Returns how many Copies it took away. */
         fun move(printing: PrintingId, change: Int): Int {
             val before = owned[printing]?.first ?: 0
@@ -341,7 +350,7 @@ class SimulatedServer {
                 val changed = friend.owned.filterValues { it.second > since }.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) }
                 val marks = if (isOld) emptyList() else friend.keptSince(since)
                 val hasAccepted = isOld || (acceptedTerms[id] ?: 0) >= requiredTerms
-                DownloadedFriend(id, name, friend.version, changed, marks, hasAccepted)
+                DownloadedFriend(id, name, friend.version, changed, marks, hasAccepted, friend.inDecks().takeIf { !isOld && friend.version > since })
             }
         }
 

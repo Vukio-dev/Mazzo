@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 21,
-    "identityHash": "70865bf76d2cf8fe56a05778899871ab",
+    "identityHash": "28ce7f9b4ae274e990b98bd89e92e2da",
     "entities": [
       {
         "tableName": "owned",
@@ -808,64 +808,24 @@
         }
       },
       {
-        "tableName": "communities",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `code` TEXT, PRIMARY KEY(`id`))",
+        "tableName": "friend_in_decks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`friend` TEXT NOT NULL, `card` TEXT NOT NULL, `canGive` INTEGER NOT NULL, PRIMARY KEY(`friend`, `card`))",
         "fields": [
           {
-            "fieldPath": "id",
-            "columnName": "id",
+            "fieldPath": "friend",
+            "columnName": "friend",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "name",
-            "columnName": "name",
+            "fieldPath": "card",
+            "columnName": "card",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "code",
-            "columnName": "code",
-            "affinity": "TEXT"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        }
-      },
-      {
-        "tableName": "community_players",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`community` TEXT NOT NULL, `player` TEXT NOT NULL, `name` TEXT NOT NULL, `role` TEXT, `position` INTEGER NOT NULL, PRIMARY KEY(`community`, `player`))",
-        "fields": [
-          {
-            "fieldPath": "community",
-            "columnName": "community",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "player",
-            "columnName": "player",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "name",
-            "columnName": "name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "role",
-            "columnName": "role",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "position",
-            "columnName": "position",
+            "fieldPath": "canGive",
+            "columnName": "canGive",
             "affinity": "INTEGER",
             "notNull": true
           }
@@ -873,15 +833,15 @@
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "community",
-            "player"
+            "friend",
+            "card"
           ]
         }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70865bf76d2cf8fe56a05778899871ab')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '28ce7f9b4ae274e990b98bd89e92e2da')"
     ]
   }
 }
