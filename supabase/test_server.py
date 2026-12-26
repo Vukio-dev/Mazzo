@@ -1635,13 +1635,25 @@ class PushTest(unittest.TestCase):
 
         self.assertEqual([], self.sent())
 
-    def test_no_answer_to_a_request_to_undo_notifies_anybody(self):
-        for answer in (
+    def test_accepting_to_undo_a_trade_notifies_the_one_who_asked_once(self):
+        for accept in (
             lambda sent: self.luis.answer_undo(sent, True),
-            lambda sent: self.luis.answer_undo(sent, False),
-            lambda sent: self.ana.withdraw_undo(sent),
             # Asking for the same is accepting it.
             lambda sent: self.luis.ask_undo(sent),
+        ):
+            sent = self.friends_with_a_trade()
+            self.ana.ask_undo(sent)
+            self.sent()
+
+            for _ in range(2):
+                self.assertTrue(accept(sent))
+
+            self.assertEqual([("UndoAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
+    def test_declining_or_withdrawing_a_request_to_undo_notifies_nobody(self):
+        for answer in (
+            lambda sent: self.luis.answer_undo(sent, False),
+            lambda sent: self.ana.withdraw_undo(sent),
         ):
             sent = self.friends_with_a_trade()
             self.ana.ask_undo(sent)
@@ -1651,12 +1663,12 @@ class PushTest(unittest.TestCase):
 
             self.assertEqual([], self.sent())
 
-    def test_two_requests_to_undo_at_the_same_time_notify_only_the_first(self):
+    def test_two_requests_to_undo_at_the_same_time_notify_one_and_its_acceptance(self):
         sent = self.friends_with_a_trade()
         with ThreadPoolExecutor(2) as pool:
             list(pool.map(lambda player: player.ask_undo(sent), (self.ana, self.luis)))
 
-        self.assertEqual(["UndoRequested"], [kind for kind, _, _ in self.sent()])
+        self.assertEqual(["UndoAccepted", "UndoRequested"], sorted(kind for kind, _, _ in self.sent()))
 
     def test_ending_a_friendship_with_trades_that_wait_notifies_nobody(self):
         asked = self.friends_with_a_trade()
