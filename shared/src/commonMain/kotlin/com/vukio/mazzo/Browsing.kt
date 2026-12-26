@@ -7,9 +7,11 @@ data class Browsing(
     val types: Set<String> = emptySet(),
     val sets: Set<String> = emptySet(),
     val playset: PlaysetFilter? = null,
+    /** Only the Kept Printings. Never in a Friend's Collection. */
+    val isKept: Boolean = false,
     val order: Order = Order.Number,
 ) {
-    val filters = colours.size + types.size + sets.size + if (playset == null) 0 else 1
+    val filters = colours.size + types.size + sets.size + (if (playset == null) 0 else 1) + if (isKept) 1 else 0
 }
 
 /** In a Friend's Collection there is only [Incomplete], which means that the player still needs the Card. */

@@ -134,6 +134,14 @@ class TournamentDecksTest {
         // The whole list says the same, row by row.
         val row = eva.tournamentDeck(leaders(eva).first().single().deck).first().main.first()
         assertEquals("A-01: 0 owned, 4 from Friends, 0 to buy", row.asText())
+
+        // What Ana keeps does not count, and nothing says why.
+        friends.first().keep(setOf(PrintingId("en", "A-01")), isKept = true)
+        friends.first().sync()
+        eva.sync()
+        val lists = leaders(eva)
+        assertEquals(listOf("From Friends: 4 = 3 + 1", "To buy: 4 = 0 + 4"), lists.map { it.single().asText() })
+        assertEquals("A-01: 0 owned, 3 from Friends, 1 to buy", eva.tournamentDeck(lists.first().single().deck).first().main.first().asText())
         databases.forEach { it.close() }
     }
 
