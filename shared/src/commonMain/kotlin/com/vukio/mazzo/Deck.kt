@@ -26,7 +26,8 @@ data class DeckCard(
     /** Those who have more Copies than they are asked for. While there are some [toBuy], only those the player does not count on. */
     val otherFriends: List<Friend>,
 ) {
-    val missing = (quantity - owned).coerceAtLeast(0)
+    /** None of a Card that is gone, because nobody can get it. */
+    val missing = if (card.isGone) 0 else (quantity - owned).coerceAtLeast(0)
 
     /** The [missing] Copies that no Friend covers. */
     val toBuy = missing - asked.sumOf { it.quantity }

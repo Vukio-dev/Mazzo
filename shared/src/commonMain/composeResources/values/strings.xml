@@ -125,7 +125,7 @@
     <string name="import_deck">Import Deck</string>
     <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
     <string name="no_deck_here">There is no Deck here</string>
-    <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links from oplaytcg.com.</string>
+    <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links or codes from oplaytcg.com.</string>
     <string name="unreadable_link">Mazzo cannot read this link</string>
     <string name="unreadable_link_explained">Try copying it again.</string>
     <string name="unknown_cards">Mazzo does not know %1$s</string>
@@ -164,6 +164,7 @@
     <string name="restricted">Restricted to 1 Copy</string>
     <string name="banned_pair">Banned together with %1$s</string>
     <string name="not_in_standard">Its block is not in Standard</string>
+    <string name="card_gone">Mazzo no longer has this card</string>
     <string name="build">Build</string>
     <string name="get">Get</string>
     <string name="buy">Buy</string>
@@ -198,6 +199,8 @@
     </plurals>
     <string name="about_prices">Cardmarket trend, shipping not included</string>
     <string name="your_code">Your code</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_copied">Code copied</string>
     <string name="share_code">Share</string>
     <!-- The link goes last, because older versions of Mazzo let the server read the end of what is pasted. -->
     <string name="share_link_text">Add me as a Friend in Mazzo: %1$s</string>

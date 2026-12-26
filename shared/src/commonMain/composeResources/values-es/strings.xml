@@ -125,7 +125,7 @@
     <string name="import_deck">Importar Mazo</string>
     <string name="looking_for_cards">Buscando cartas que Mazzo aún no conoce…</string>
     <string name="no_deck_here">Aquí no hay ningún Mazo</string>
-    <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces de oplaytcg.com.</string>
+    <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces o códigos de oplaytcg.com.</string>
     <string name="unreadable_link">Mazzo no puede leer este enlace</string>
     <string name="unreadable_link_explained">Prueba a copiarlo otra vez.</string>
     <string name="unknown_cards">Mazzo no conoce %1$s</string>
@@ -164,6 +164,7 @@
     <string name="restricted">Limitada a 1 Copia</string>
     <string name="banned_pair">Prohibida junto con %1$s</string>
     <string name="not_in_standard">Su bloque no está en Standard</string>
+    <string name="card_gone">Mazzo ya no tiene esta carta</string>
     <string name="build">Montar</string>
     <string name="get">Conseguir</string>
     <string name="buy">Comprar</string>
@@ -198,6 +199,8 @@
     </plurals>
     <string name="about_prices">Tendencia de Cardmarket, sin contar el envío</string>
     <string name="your_code">Tu código</string>
+    <string name="copy_code">Copiar código</string>
+    <string name="code_copied">Código copiado</string>
     <string name="share_code">Compartir</string>
     <!-- El enlace va al final, porque en versiones anteriores de Mazzo el servidor lee el final de lo que se pega. -->
     <string name="share_link_text">Añádeme como Amigo en Mazzo: %1$s</string>
