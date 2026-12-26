@@ -46,11 +46,12 @@ class NotificationsTest {
         push("ana", "TradeProposed", "Luis", ana, id = "one")
         push("ana", "TradeProposed", "Luis", ana, id = "other")
         push("ana", "TradeProposed", "Luis", ana, id = "one")
+        push("ana", "TradeChanged", "Luis", ana, id = "one")
         push("ana", "TradeDeclined", "Luis", ana, id = "one")
 
         assertEquals(listOf(PushKind.TradeDeclined to "Luis", PushKind.TradeProposed to "Luis"), ana.shown)
         // It is silent only when it repeats the one that is showing.
-        assertEquals(listOf(true, true, false, true), ana.sounds)
+        assertEquals(listOf(true, true, false, true, true), ana.sounds)
 
         ana.mazzo.seeTrades()
         assertEquals(emptyList(), ana.shown)
