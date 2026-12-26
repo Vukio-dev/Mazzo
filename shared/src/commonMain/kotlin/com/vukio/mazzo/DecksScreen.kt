@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,6 +55,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.about_prices
+import com.vukio.mazzo.resources.almost_build
 import com.vukio.mazzo.resources.also_in
 import com.vukio.mazzo.resources.ask_friend
 import com.vukio.mazzo.resources.banned
@@ -142,6 +144,13 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                 Box(half, propagateMinConstraints = true) {
                     RowButton(stringResource(Res.string.paste_deck)) { mazzo.importDeck(paste().orEmpty()) }
                 }
+            }
+            // As tall as the ones above.
+            Box(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp).heightIn(min = 52.dp),
+                propagateMinConstraints = true,
+            ) {
+                RowButton(stringResource(Res.string.almost_build), mazzo::openTournamentDecks)
             }
         }
         if (decks?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_decks)) }
@@ -621,7 +630,7 @@ private fun GridCard(row: DeckCard, mazzo: Mazzo) {
 
 /** What is wrong with the Card in the Deck, how many Copies the player owns, where the rest come from, and which other Decks need them. */
 @Composable
-private fun CardStates(row: DeckCard) {
+fun CardStates(row: DeckCard) {
     States {
         row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
         if (row.card.isGone) return@States
@@ -643,7 +652,7 @@ fun DeckNameField(name: String, onName: (String) -> Unit) =
 
 /** Asks for the name of a Deck, which cannot be blank. */
 @Composable
-private fun NameDialog(title: StringResource, action: StringResource, name: String, onName: (String) -> Unit, onClose: () -> Unit) {
+fun NameDialog(title: StringResource, action: StringResource, name: String, onName: (String) -> Unit, onClose: () -> Unit) {
     var text by rememberSaveable { mutableStateOf(name) }
     Question(
         title = stringResource(title),

@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import androidx.room3.RoomDatabase
 import com.vukio.mazzo.resources.Res
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
@@ -53,6 +54,8 @@ class Mazzo(
     private val scope: CoroutineScope,
     /** Gives the text of the published Catalogue, or fails. */
     downloadCatalogue: suspend () -> String,
+    /** Gives the text of the published Tournament Decks, or null if there is no file, or fails. */
+    private val downloadTournamentDecks: suspend () -> String?,
     private val server: Server,
     /** Starting with how it is now. */
     connection: Flow<Connection>,
@@ -573,6 +576,58 @@ class Mazzo(
         scope.launch { database.decks().create(deck, leader + main) }
     }
 
+    /** The Tournament Decks as the last download left them, or null while there is none. Never stored on the phone. */
+    private val downloaded = MutableStateFlow<Result<TournamentFile>?>(null)
+
+    private var downloading: Job? = null
+
+    /** The Tournament Decks that the player is closest to. They are worked out only while a screen shows them. */
+    val tournamentDecks: StateFlow<TournamentDecks> = combine(downloaded, holdings, now) { file, holdings, now ->
+        when {
+            file == null -> TournamentDecks.Loading
+            file.isFailure -> TournamentDecks.Unreachable
+            else -> {
+                val (source, decks) = file.getOrThrow()
+                // The Catalogue shown has Cards that only stand in for those it does not know.
+                val leaders = latestCatalogue.newest().tournamentDecks(decks, holdings, now)
+                if (source == null || leaders.isEmpty()) TournamentDecks.None else TournamentDecks.Ready(source, leaders)
+            }
+        }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(), TournamentDecks.Loading)
+
+    /** Opens the Tournament Decks and downloads them. */
+    fun openTournamentDecks() {
+        downloadTournamentDecksAgain()
+        open(OpenTournamentDecks)
+    }
+
+    fun downloadTournamentDecksAgain() {
+        downloading?.cancel()
+        downloaded.value = null
+        downloading = scope.launch {
+            downloaded.value = try {
+                Result.success(downloadTournamentDecks()?.let(::parseTournamentDecks) ?: TournamentFile())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+
+    /** The whole list of a Tournament Deck, as a Deck that is not saved, with what each Card needs. */
+    fun tournamentDeck(deck: TournamentDeck): Flow<Deck> =
+        combine(holdings, now) { holdings, now -> latestCatalogue.newest().tournamentDeck(deck, holdings, now) }
+            .flowOn(Dispatchers.Default)
+
+    /** Creates an ordinary Deck with the Cards of [deck] and opens it, unless [name] is blank. */
+    fun saveTournamentDeck(deck: TournamentDeck, name: String) {
+        if (name.isBlank()) return
+        val new = deck.toSave(Uuid.random().toString(), name.trim())
+        open(OpenDeck(new.deck.id))
+        scope.launch { database.decks().create(new.deck, new.cards) }
+    }
+
     /** Does nothing if [name] is blank. */
     fun renameDeck(deck: String, name: String) {
         if (name.isBlank()) return
@@ -983,6 +1038,10 @@ class EmptiedTray(internal val rows: List<WaitingCopies>, val isDiscarded: Boole
 private fun TrayRow.toWaitingCopies() =
     WaitingCopies(card.number, printing?.language.orEmpty(), printing?.id.orEmpty(), quantity)
 
+/** The address of the public file with this [name], which the daily jobs publish beside the Catalogue. */
+private suspend fun publishedFile(name: String) =
+    Res.readBytes("files/catalogue-url.txt").decodeToString().substringBeforeLast("/") + "/$name"
+
 /** The real app, with the player's data in [database] and the Catalogue that the build shipped or a newer one. */
 internal fun openMazzo(
     database: RoomDatabase.Builder<MazzoDatabase>,
@@ -1004,9 +1063,14 @@ internal fun openMazzo(
         connection = connection,
         pictures = KeptPictures(pictures, FileSystem.SYSTEM, freeSpace) { compress(internet.get(it).bodyAsBytes()) },
         notifications = notifications,
-        downloadCatalogue = {
-            val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
-            internet.get(url).bodyAsText()
+        downloadCatalogue = { internet.get(publishedFile("catalogue.json")).bodyAsText() },
+        downloadTournamentDecks = {
+            try {
+                internet.get(publishedFile("tournaments.json")).bodyAsText()
+            } catch (_: ClientRequestException) {
+                // Storage answers 400 for a file that does not exist.
+                null
+            }
         },
         loadChangelog = { Json.decodeFromString(Res.readBytes("files/changelog.json").decodeToString()) },
     ) {

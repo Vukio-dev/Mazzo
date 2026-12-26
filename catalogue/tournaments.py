@@ -1,0 +1,101 @@
+"""Makes the file of Tournament Decks that the app downloads, from the pages of the source that tournaments.json names.
+
+It keeps the complete lists of the last 6 months, and identical ones once, with the most recent. The pages also have the
+names and countries of the players, which must never reach the file nor the logs: only the listed columns are read.
+It writes nothing and exits with an error if a page is missing or cannot be read.
+
+Usage: tournaments.py <tournaments.json> <pages folder> <decks.json>
+"""
+
+import json
+import re
+import sys
+from datetime import date, datetime, timedelta
+from html.parser import HTMLParser
+from pathlib import Path
+
+# Such as 1nOP18-001a4nOP13-016, with the Leader first.
+LIST = re.compile(r"[1-9]\d?n[A-Z]+\d*-\d{3}(a[1-9]\d?n[A-Z]+\d*-\d{3})+")
+MAIN_SIZE = 50
+KEPT = timedelta(days=183)
+
+
+class Tables(HTMLParser):
+    """Collects the text of each cell, by row."""
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self.is_in_cell = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.rows.append([])
+        self.is_in_cell = tag in ("td", "th") or (self.is_in_cell and tag != "tr")
+        if tag in ("td", "th") and self.rows:
+            self.rows[-1].append("")
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th", "tr", "table"):
+            self.is_in_cell = False
+
+    def handle_data(self, data):
+        if self.is_in_cell and self.rows and self.rows[-1]:
+            self.rows[-1][-1] += data
+
+
+def read_deck(cells, places, date_format):
+    """The Deck in a row, or None if it is not a complete one with a date."""
+    if len(cells) <= max(places.values()):
+        return None
+    listed, day, placing, event = (cells[places[what]] for what in ("list", "date", "placing", "event"))
+    if not LIST.fullmatch(listed):
+        return None
+    try:
+        played = datetime.strptime(day, date_format).date()
+    except ValueError:
+        return None
+    (leaders, leader), *rest = (card.split("n") for card in listed.split("a"))
+    cards = {}
+    for quantity, number in rest:
+        cards[number] = cards.get(number, 0) + int(quantity)
+    if leaders != "1" or sum(cards.values()) != MAIN_SIZE:
+        return None
+    return {"leader": leader, "cards": cards, "event": event, "placing": placing, "date": played.isoformat()}
+
+
+def read_page(file, source):
+    if not file.exists():
+        sys.exit(f"{file.name} was not downloaded")
+    tables = Tables()
+    tables.feed(file.read_text(errors="replace"))
+    rows = [[" ".join(cell.split()) for cell in row] for row in tables.rows]
+    columns = source["columns"]
+    header = next((index for index, row in enumerate(rows) if set(columns.values()) <= set(row)), None)
+    if header is None:
+        sys.exit(f"{file.name} has no table with the columns {list(columns.values())}")
+    places = {what: rows[header].index(name) for what, name in columns.items()}
+    decks = [deck for row in rows[header + 1:] if (deck := read_deck(row, places, source["dateFormat"]))]
+    print(f"{file.name}: {len(decks)} complete lists in {len(rows) - header - 1} rows")
+    if not decks:
+        sys.exit(f"{file.name} has no list that can be read")
+    return decks
+
+
+if __name__ == "__main__":
+    source_file, pages, output = map(Path, sys.argv[1:])
+    source = json.loads(source_file.read_text())
+    if not source["pages"]:
+        sys.exit(f"{source_file.name} names no page")
+    decks = [deck for index in range(len(source["pages"])) for deck in read_page(pages / f"{index}.html", source)]
+    # Japan is a day ahead for some hours.
+    first, last = (date.today() - KEPT).isoformat(), (date.today() + timedelta(days=1)).isoformat()
+    recent = sorted((deck for deck in decks if first <= deck["date"] <= last), key=lambda deck: deck["date"], reverse=True)
+    different = {}
+    for deck in recent:
+        different.setdefault((deck["leader"], frozenset(deck["cards"].items())), deck)
+    if not different:
+        sys.exit("No list is from the last 6 months: add the page of the current Set")
+    published = {"source": {"name": source["name"], "link": source["link"]}, "decks": list(different.values())}
+    output.write_text(json.dumps(published, ensure_ascii=False, separators=(",", ":")))
+    print(f"{len(different)} Tournament Decks in {output.stat().st_size} bytes")
