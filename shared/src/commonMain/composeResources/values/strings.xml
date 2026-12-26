@@ -198,6 +198,8 @@
     </plurals>
     <string name="about_prices">Cardmarket trend, shipping not included</string>
     <string name="your_code">Your code</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_copied">Code copied</string>
     <string name="share_code">Share</string>
     <!-- The link goes last, because older versions of Mazzo let the server read the end of what is pasted. -->
     <string name="share_link_text">Add me as a Friend in Mazzo: %1$s</string>
