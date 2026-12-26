@@ -96,6 +96,18 @@ _Avoid_: Accepted (the Copies have changed hands), confirmed
 A message that the maintainer writes for players, shown inside Mazzo until it ends or they close it.
 _Avoid_: Notification (what the phone shows about Friends and Trades), announcement, alert
 
+**Blocked**:
+Said of a player whom another one has shut out. It ends their friendship if they had one, and neither can see, find or contact the other until whoever did it takes it back. The blocked player is not told.
+_Avoid_: Banned (a Card's state), expelled (from a Community), Suspended, block (a One Piece Card's block decides its Format)
+
+**Report**:
+A player's private message to the maintainer that another one goes against the terms of use. It changes nothing between the two by itself.
+_Avoid_: Complaint, flag, suggestion (what players send to improve Mazzo)
+
+**Suspended**:
+Said of a player whom the maintainer has cut off from all the others. They keep their own Collection and Decks, and nobody else sees them until it is lifted.
+_Avoid_: Banned (a Card's state), Blocked (what one player does to another), deleted
+
 ### Decks
 
 **Deck**:
