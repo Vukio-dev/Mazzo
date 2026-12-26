@@ -39,7 +39,7 @@ The maximum number of Copies of a Card that a Deck may contain under the Card's 
 _Avoid_: Full set, complete set
 
 **Spare**:
-A Copy that a player owns beyond a Playset of its Card. A Card without a Playset has no Spares.
+A Copy that a player owns beyond a Playset of its Card, counted across all its Printings, also the Kept ones. A Card without a Playset has no Spares.
 _Avoid_: Extra (a Format), surplus, duplicate
 
 **Unreleased card**:
@@ -73,7 +73,7 @@ A private group of players that others join by invitation. Its members see each 
 _Avoid_: Group, clan, server
 
 **Kept**:
-Said of a Printing whose Copies its owner has marked as not to be given away. Nobody can ask for it.
+Said of a Printing whose Copies its owner has marked, all of them together, as not to be given away. Nobody can ask for them, but they still count towards the Playset of their Card.
 _Avoid_: Locked, reserved (a Deck reserves nothing), favourite
 
 **Card request**:
