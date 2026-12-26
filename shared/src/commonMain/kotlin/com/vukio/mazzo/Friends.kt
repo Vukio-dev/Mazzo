@@ -94,7 +94,7 @@ internal class Friendships(
     private val dao: SyncDao,
     /** The Friends on the phone are no longer those that the server says, or have another name. */
     private val onChanged: () -> Unit,
-    private val onExpired: (player: String) -> Unit,
+    private val onPlayerNeeded: (player: String, reason: PlayerNeeded) -> Unit,
 ) {
     /** What the server last said, and to which player. */
     private val latest = MutableStateFlow<Pair<String, Friends>?>(null)
@@ -131,8 +131,8 @@ internal class Friendships(
             server.action(player)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SessionExpired) {
-            onExpired(player)
+        } catch (e: PlayerNeeded) {
+            onPlayerNeeded(player, e)
             ifFailed
         } catch (_: Exception) {
             ifFailed

@@ -55,6 +55,8 @@ suspend fun TestScope.signedIn(database: MazzoDatabase, name: String, server: Se
 suspend fun TestScope.signIn(mazzo: Mazzo, name: String): Mazzo {
     mazzo.signIn { GoogleToken(name.lowercase(), "") }
     runCurrent()
+    mazzo.acceptTerms()
+    runCurrent()
     mazzo.changeName(name)
     mazzo.refreshFriends()
     runCurrent()

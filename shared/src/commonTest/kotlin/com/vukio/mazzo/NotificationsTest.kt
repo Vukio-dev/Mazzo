@@ -67,6 +67,20 @@ class NotificationsTest {
         assertEquals(mapOf("ana's phone" to "ana"), registered())
     }
 
+    /** Not even with Google. */
+    @Test
+    fun aPhoneRegistersOnlyOnceThePlayerAcceptsTheTerms() = notificationsTest { ana ->
+        ana.mazzo.signIn { GoogleToken("ana", "") }
+        ana.open()
+        assertEquals(0, ana.asked)
+        ana.mazzo.registerPhone("ana's phone")
+        assertEquals(emptyMap(), server.phones)
+
+        ana.mazzo.acceptTerms()
+        runCurrent()
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+    }
+
     @Test
     fun aPhoneRegistersAgainEveryTimeThatMazzoOpens() = notificationsTest { ana ->
         signIn(ana.mazzo, "Ana")

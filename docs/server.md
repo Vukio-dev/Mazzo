@@ -8,6 +8,21 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 - **Versions of the app**: the functions that end in `_v2` are for 1.1.0 and later. The same names without it, and `sync_collection` and `find_player`, are for the versions before it, which can do less and read only the answers that they know. A migration deletes them 6 months after the release of 1.1.0.
 - **Back up and restore**: see `backup.md`.
 
+## Terms of use
+
+Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
+
+`players.terms_version` and `players.terms_accepted` keep which version each player accepted last, and when.
+
+To ask everybody again, only when the terms change in something that matters, publish the new text and then a migration with the next number:
+
+```sql
+create or replace function public.required_terms() returns integer
+language sql immutable set search_path = '' as $$
+    select 2;
+$$;
+```
+
 ## Notices
 
 A Notice is a message for players, which shows as a card at the top of the first screen until it ends or they close it. To write one, insert a row in the table `notices`, in the **Table Editor** of the dashboard:

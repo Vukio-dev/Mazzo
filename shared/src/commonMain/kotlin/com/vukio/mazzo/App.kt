@@ -177,13 +177,19 @@ fun App(mazzo: Mazzo) {
                 }
             }
         }
-        if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
-        LargeCardDialog(mazzo)
-        WhatsNewDialog(mazzo)
-        JoinDialog(mazzo)
-        RejectionDialog(mazzo)
-        ImportDialog(mazzo)
-        FriendLinkDialog(mazzo)
+        val termsToAccept by mazzo.termsToAccept.collectAsState()
+        // Nothing else may cover the terms.
+        if (termsToAccept != null) {
+            TermsDialog(mazzo)
+        } else {
+            if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
+            LargeCardDialog(mazzo)
+            WhatsNewDialog(mazzo)
+            JoinDialog(mazzo)
+            RejectionDialog(mazzo)
+            ImportDialog(mazzo)
+            FriendLinkDialog(mazzo)
+        }
         LifecycleStartEffect(mazzo) {
             mazzo.opened()
             onStopOrDispose { mazzo.closed() }

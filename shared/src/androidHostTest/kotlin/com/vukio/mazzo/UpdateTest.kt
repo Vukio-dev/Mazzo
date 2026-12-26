@@ -42,6 +42,7 @@ class UpdateTest {
         val first = mazzo(other, server = server.device())
         create(first, "Nami")
         first.signIn { GoogleToken("ana", "") }
+        first.acceptTerms()
 
         val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
         val device = server.device().also { it.signIn(GoogleToken("ana", "")) }

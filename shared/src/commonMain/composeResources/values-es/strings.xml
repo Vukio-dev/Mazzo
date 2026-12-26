@@ -114,6 +114,11 @@
     <string name="notifications">Notificaciones</string>
     <string name="notifications_explained">Actívalas o desactívalas en los ajustes del teléfono</string>
     <string name="whats_new">Novedades</string>
+    <string name="terms_of_use">Términos de uso</string>
+    <string name="privacy_policy">Política de privacidad</string>
+    <string name="accept_terms">Tengo 16 años o más y acepto los términos de uso</string>
+    <string name="terms_not_accepted">Si no los aceptas, cierra sesión. Tus cartas y tus Mazos siguen en este teléfono, y Mazzo funciona sin cuenta.</string>
+    <string name="delete_account_unjoined">Tu cuenta y todo lo que hay en ella se borran para siempre. Las cartas y los Mazos de este teléfono se quedan. No se puede deshacer.</string>
     <string name="unofficial">Mazzo es un proyecto no oficial hecho por fans, sin afiliación con Bandai ni respaldo suyo. «One Piece Card Game» © Bandai Co., Ltd. «One Piece» © Eiichiro Oda / Shueisha, Toei Animation. Las imágenes, los textos y las marcas de las cartas pertenecen a sus respectivos dueños.</string>
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
