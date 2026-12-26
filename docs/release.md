@@ -12,6 +12,7 @@ Only the maintainer sees the draft. Install its APK and check it, and then publi
 gh release edit v<version> --draft=false
 ```
 
+- **Publishing it announces the version**: `.github/workflows/announce.yml` writes it on the server, and the phones that did not install Mazzo from Google Play say that it is out. If that workflow fails, run it again from its page. Until then nobody hears of the version.
 - **A draft that is no good** is deleted before running the workflow again, which would otherwise leave two of the same version: `gh release delete v<version>`.
 - **If the Catalogue or the picture of any Printing is missing**, the workflow fails and leaves no draft. If the download failed, run it again. If the source removed a picture for good, no release with pictures can be published until `catalogue/check_apk.py` allows that one to be missing.
 - **The internal code** is the number of the run, so it always goes up and a phone accepts each release over the previous one.

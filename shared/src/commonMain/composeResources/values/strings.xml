@@ -319,6 +319,8 @@
     <string name="undo_rejected_title">The Trade was not undone</string>
     <string name="undo_rejected_explained">You and %1$s are no longer Friends. The Trade stays as it was, with these cards:</string>
     <string name="waiting_for_you">New or waiting for you: %1$d</string>
+    <string name="version_is_out">Mazzo %1$s is out</string>
+    <string name="update">Update</string>
     <string name="new_requests">New requests</string>
     <string name="accepted_requests">Requests accepted</string>
     <string name="new_trades">Trade updates from Friends</string>

@@ -57,7 +57,7 @@ data class DeckProblem(
 }
 
 /** A [problem] that a Deck will have from a day on, if it does not change. */
-data class Notice(val problem: DeckProblem, val from: String)
+data class ComingProblem(val problem: DeckProblem, val from: String)
 
 /** Checks Decks against the [rules]. [blocks] has those of every Printing of each Card, null for one without. */
 class DeckChecker(private val rules: Rules, private val blocks: Map<String, List<Int?>>) {
@@ -65,12 +65,12 @@ class DeckChecker(private val rules: Rules, private val blocks: Map<String, List
     fun problems(quantities: Map<Card, Int>, format: Format, now: Instant) = problems(quantities, format, day(now))
 
     /** The problems that rules starting in the next 30 days will add. */
-    fun notices(quantities: Map<Card, Int>, format: Format, now: Instant): List<Notice> {
+    fun notices(quantities: Map<Card, Int>, format: Format, now: Instant): List<ComingProblem> {
         val today = day(now)
         val last = day(now + 30.days)
         val current = problems(quantities, format, today)
         return startDays.filter { it > today && it <= last }
-            .flatMap { day -> (problems(quantities, format, day) - current.toSet()).map { Notice(it, day) } }
+            .flatMap { day -> (problems(quantities, format, day) - current.toSet()).map { ComingProblem(it, day) } }
             .distinctBy { it.problem }
     }
 
