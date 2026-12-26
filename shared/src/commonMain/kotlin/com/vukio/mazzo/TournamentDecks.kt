@@ -52,9 +52,33 @@ data class TournamentResult(
     val fromFriends: Int,
     /** Copies that neither the player nor their Friends have. */
     val toBuy: Int,
+    /** That of the Copies [toBuy], or null if none of their Cards has a price. */
+    val cost: BuyTotal?,
 ) {
     val lacking = fromFriends + toBuy
+
+    /** What orders by [cost]. Those with an unknown one go last. */
+    internal val centsToFinish = if (toBuy == 0) 0 else cost?.cents ?: Int.MAX_VALUE
 }
+
+/** What makes a Tournament Deck go first. The ties of each one go on with the others, and end with the most recent. */
+enum class TournamentOrder(internal val comparator: Comparator<TournamentResult>) {
+    FewestLacking(
+        compareBy<TournamentResult>({ it.lacking }, { it.toBuy }, { it.centsToFinish }).thenByDescending { it.deck.date },
+    ),
+    Cheapest(
+        compareBy<TournamentResult>({ it.centsToFinish }, { it.cost?.cardsWithoutPrice ?: 0 }, { it.lacking }, { it.toBuy })
+            .thenByDescending { it.deck.date },
+    ),
+}
+
+/** Which Tournament Decks to show and in what order. */
+data class TournamentBrowsing(
+    /** Those of the Leader. Without any, every Leader is there. */
+    val colours: Set<String> = emptySet(),
+    /** Null until the player chooses one. */
+    val order: TournamentOrder? = null,
+)
 
 /** Lacking more Copies than these, no Deck is close. */
 private const val MOST_TO_BE_CLOSE = 25
@@ -69,15 +93,22 @@ sealed interface TournamentDecks {
     /** There is no list, or none is Legal today. */
     data object None : TournamentDecks
 
-    /** The lists of each of the [leaders], the closest first in both. */
-    data class Ready(val source: TournamentSource, val leaders: List<List<TournamentResult>>) : TournamentDecks {
-        /** Whether not even the best one is close. */
-        val isFar = leaders.first().first().lacking > MOST_TO_BE_CLOSE
+    /** The lists of each of the [leaders], in the same [order] in both. No Leader is there if none has the chosen colours. */
+    data class Ready(
+        val source: TournamentSource,
+        val leaders: List<List<TournamentResult>>,
+        val order: TournamentOrder,
+        /** In cents of euro and by number. Empty if they could not be downloaded, and then no list has a cost. */
+        val prices: Map<String, Int>,
+        val isCollectionEmpty: Boolean,
+    ) : TournamentDecks {
+        /** Whether not even the one lacking the fewest is close. */
+        val isFar = leaders.isNotEmpty() && leaders.flatten().minOf { it.lacking } > MOST_TO_BE_CLOSE
     }
 }
 
 /** The screen with the Tournament Decks that the player is closest to. */
 data object OpenTournamentDecks : Screen
 
-/** The screen with the whole list of a [deck] from [source]. */
-data class OpenTournamentDeck(val deck: TournamentDeck, val source: TournamentSource) : Screen
+/** The screen with the whole list of a [deck] from [source], and what it costs with these [prices]. */
+data class OpenTournamentDeck(val deck: TournamentDeck, val source: TournamentSource, val prices: Map<String, Int>) : Screen
