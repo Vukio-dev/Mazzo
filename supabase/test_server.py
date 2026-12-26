@@ -1674,7 +1674,7 @@ class TermsTest(TradesCase):
         # As a player who had an account before the terms.
         sql(f"update public.players set terms_version = null, terms_accepted = null where id = '{self.ana.id}'")
         functions = {
-            "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
+            "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": [], "new_marks": []},
             "answer_trade_v2": {"trade": waiting["id"], "accepting": True},
             "remove_trade_v2": {"trade": waiting["id"], "declined": False},
             "request_undo_v2": {"trade": asked["id"]},

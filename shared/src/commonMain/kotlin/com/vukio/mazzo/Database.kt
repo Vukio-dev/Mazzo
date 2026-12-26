@@ -951,6 +951,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     suspend fun leaveUnjoined(): Boolean {
         if ((readAccount() ?: return false).stage == Stage.Joined) return false
         deletePending(Long.MAX_VALUE)
+        clearPendingMarks()
         clearPendingDecks()
         clearRequests()
         deleteAccount()
