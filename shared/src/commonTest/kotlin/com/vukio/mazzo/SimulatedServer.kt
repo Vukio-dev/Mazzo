@@ -6,6 +6,7 @@ class SimulatedServer {
         var name: String? = null
         var version = 0L
         val counted = mutableSetOf<String>()
+        var failedTries = 0
         val owned = mutableMapOf<PrintingId, Pair<Int, Long>>()
         val kept = mutableMapOf<PrintingId, Pair<Boolean, Long>>()
         val decks = mutableMapOf<String, Pair<DeckContent?, Long>>()
@@ -57,6 +58,9 @@ class SimulatedServer {
     private var codes = 0
 
     private fun newCode() = "MZ-" + "${++codes}".padStart(5, '0')
+
+    /** An hour later, every player can try codes again. */
+    fun forgetFailedTries() = players.values.forEach { it.failedTries = 0 }
 
     var isReachable = true
 
@@ -207,7 +211,10 @@ class SimulatedServer {
         override suspend fun friends(player: String) = answer { friendsOf(player) }
 
         override suspend fun findPlayer(player: String, code: String) = answer {
-            if (player(player).code == written(code)) return@answer CodeOwner.Self
+            if (player(player).code == written(code)) {
+                limitTries(player, isFound = true)
+                return@answer CodeOwner.Self
+            }
             find(player, code)?.let { id ->
                 val other = OtherPlayer(id, players.getValue(id).name!!)
                 val isSent = player to id in requests
@@ -275,6 +282,12 @@ class SimulatedServer {
         private fun find(player: String, code: String): String? {
             player(player)
             return players.entries.find { (id, other) -> id != player && other.name != null && other.code == written(code) }?.key
+                .also { limitTries(player, isFound = it != null) }
+        }
+
+        private fun limitTries(player: String, isFound: Boolean) {
+            if (player(player).failedTries >= 20) throw TooManyTries()
+            if (!isFound) player(player).failedTries++
         }
 
         private fun friendsOf(player: String): Friends {
