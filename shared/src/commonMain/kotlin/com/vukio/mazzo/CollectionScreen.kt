@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -61,8 +66,11 @@ import com.vukio.mazzo.resources.by_copies
 import com.vukio.mazzo.resources.by_cost
 import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
+import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.card_set
 import com.vukio.mazzo.resources.card_type
+import com.vukio.mazzo.resources.choose_several
+import com.vukio.mazzo.resources.chosen
 import com.vukio.mazzo.resources.clear_filters
 import com.vukio.mazzo.resources.collection
 import com.vukio.mazzo.resources.collection_is_empty
@@ -75,6 +83,8 @@ import com.vukio.mazzo.resources.filter_and_sort
 import com.vukio.mazzo.resources.filters_on
 import com.vukio.mazzo.resources.green
 import com.vukio.mazzo.resources.hide_versions
+import com.vukio.mazzo.resources.keep
+import com.vukio.mazzo.resources.kept
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.new_requests
@@ -89,8 +99,10 @@ import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
+import com.vukio.mazzo.resources.stop_keeping
 import com.vukio.mazzo.resources.undo
 import com.vukio.mazzo.resources.updated_on
+import com.vukio.mazzo.resources.version
 import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_version
 import com.vukio.mazzo.resources.yellow
@@ -147,6 +159,8 @@ private fun Cards(
     val gridState = rememberLazyGridState()
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
+    // Never in the Collection of a Friend.
+    val chosen by mazzo.chosenToKeep.collectAsState()
 
     fun browse(change: Browsing) {
         onBrowse(change)
@@ -193,10 +207,14 @@ private fun Cards(
                 // Stays at the top, over the rows.
                 stickyHeader {
                     Surface(Modifier.overGridMargin(), color = MaterialTheme.colorScheme.background) {
-                        SearchField(text, onQuery = {
-                            text = it
-                            browse(browsing.copy(text = it))
-                        })
+                        Column {
+                            SearchField(text, onQuery = {
+                                text = it
+                                browse(browsing.copy(text = it))
+                            })
+                            // Here, so that the player can go on searching and scrolling and still have them at hand.
+                            chosen?.let { ChosenActions(mazzo, it.size) }
+                        }
                     }
                 }
                 fullWidth {
@@ -208,8 +226,13 @@ private fun Cards(
                             if (browsing.filters == 0) stringResource(Res.string.filter_and_sort)
                             else stringResource(Res.string.filters_on, browsing.filters),
                         ) { isFiltering = true }
-                        RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
-                            isGrid = !isGrid
+                        if (chosen == null) {
+                            RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
+                                isGrid = !isGrid
+                            }
+                            if (isGrid && friend == null) {
+                                RowButton(stringResource(Res.string.choose_several), onClick = mazzo::startChoosingToKeep)
+                            }
                         }
                     }
                     FriendsProblem(friendActions, syncState)
@@ -226,9 +249,11 @@ private fun Cards(
                     items(pictures, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
                         GridPrinting(
                             CardPrinting(card, copies.printing),
-                            copies.quantity,
+                            copies,
+                            isChosen = chosen?.let { copies.printing.identity in it },
                             mazzo::enlarge,
                             onOpen = { inSheet = card.number },
+                            onChoose = { mazzo.chooseToKeep(copies.printing.identity) },
                         )
                     }
                 } else {
@@ -272,6 +297,17 @@ private fun Cards(
         }
     }
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, onClose = { isFiltering = false })
+}
+
+/** What to do with as many Printings as the player has [chosen] in the grid. */
+@Composable
+private fun ChosenActions(mazzo: Mazzo, chosen: Int) {
+    SecondaryText(stringResource(Res.string.chosen, chosen))
+    FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RowButton(stringResource(Res.string.keep), { mazzo.keepChosen(true) }.takeIf { chosen > 0 })
+        RowButton(stringResource(Res.string.stop_keeping), { mazzo.keepChosen(false) }.takeIf { chosen > 0 })
+        RowButton(stringResource(Res.string.cancel), onClick = mazzo::stopChoosingToKeep)
+    }
 }
 
 /** Says what is new from Friends, and leads there. */
@@ -366,8 +402,17 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                 picture = CardPrinting(row.card, copies.printing),
                 onEnlarge = mazzo::enlarge,
                 below = {
-                    if (friend != null) RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
-                    else if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
+                    if (friend != null) {
+                        if (copies.isKept) SmallText(stringResource(Res.string.kept))
+                        RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
+                                mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
+                            }
+                            if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
+                        }
+                    }
                 },
             ) {
                 if (friend != null) {
@@ -421,21 +466,49 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
     }
 }
 
-/** A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card. */
+/**
+ * A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card. While the player
+ * chooses several, all of it is a single box to tick, which [isChosen] or not. Otherwise that is null.
+ */
 @Composable
-private fun GridPrinting(picture: CardPrinting, quantity: Int, onEnlarge: (Printing) -> Unit, onOpen: () -> Unit) {
-    val quantityLabel = stringResource(Res.string.copies, quantity)
-    Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CardPicture(picture, Modifier.fillMaxWidth(), onClick = { onEnlarge(picture.printing) })
+private fun GridPrinting(
+    picture: CardPrinting,
+    copies: PrintingCopies,
+    isChosen: Boolean?,
+    onEnlarge: (Printing) -> Unit,
+    onOpen: () -> Unit,
+    onChoose: () -> Unit,
+) {
+    val label = listOfNotNull(stringResource(Res.string.copies, copies.quantity), stringResource(Res.string.kept).takeIf { copies.isKept })
+        .joinToString(", ")
+    val choosing = if (isChosen == null) Modifier else Modifier.toggleable(isChosen, role = Role.Checkbox) { onChoose() }
+    val opening =
+        if (isChosen == null) Modifier.clickable(onClickLabel = stringResource(Res.string.show_versions), onClick = onOpen) else Modifier
+    Column(choosing.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            CardPicture(picture, Modifier.fillMaxWidth(), onClick = { onEnlarge(picture.printing) }.takeIf { isChosen == null })
+            if (copies.isKept) CornerMark(MazzoIcons.Kept.filled, Modifier.align(Alignment.TopEnd))
+            if (isChosen != null) CornerMark(MazzoIcons.Check.outline.takeIf { isChosen }, Modifier.align(Alignment.TopStart))
+        }
         Box(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClickLabel = stringResource(Res.string.show_versions), onClick = onOpen)
-                .heightIn(min = 48.dp),
+            Modifier.fillMaxWidth().then(opening).heightIn(min = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            RowNumber("$quantity", Modifier.semantics { contentDescription = quantityLabel })
+            RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = label })
         }
+    }
+}
+
+/** A small [icon] over a corner of a picture, or an empty circle. What it means is said elsewhere to screen readers. */
+@Composable
+private fun CornerMark(icon: ImageVector?, modifier: Modifier) {
+    Surface(
+        modifier.padding(4.dp).size(28.dp).border(1.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(5.dp))
     }
 }
 
@@ -495,6 +568,11 @@ private fun BrowsingSheet(
                 { stringResource(playsetNames.getValue(it)) },
             ) {
                 browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
+            }
+            if (!isOfFriend) {
+                Choices(Res.string.version, listOf(true), setOf(browsing.isKept), { stringResource(Res.string.kept) }) {
+                    browse(browsing.copy(isKept = !browsing.isKept))
+                }
             }
             // A chosen Set stays even without Copies, so that it can be turned off.
             Choices(Res.string.card_set, (sets + browsing.sets).distinct().sortedWith(opFirst), browsing.sets, { it }) {

@@ -51,6 +51,16 @@ def change(printing, copies, id=None):
     return {"id": id or str(uuid.uuid4()), "language": "en", "printing": printing, "change": copies}
 
 
+def mark(printing, kept, id=None):
+    """Whether that Printing is Kept from now on."""
+    return {"id": id or str(uuid.uuid4()), "language": "en", "printing": printing, "isKept": kept}
+
+
+def kept(answer):
+    """The marks in an answer, by Printing."""
+    return {row["printing"]: row["isKept"] for row in answer["kept"]}
+
+
 def deck(name, id, change=None):
     """A version of the Deck with that `id`. Without a name, its deletion."""
     content = name and {"name": name, "format": "Standard", "cards": [{"section": "Main", "card": "OP01-016", "quantity": 4}]}
@@ -104,10 +114,10 @@ class Player:
     def call(self, function, **parameters):
         return request("POST", f"/rest/v1/rpc/{function}", parameters, token=self.token)
 
-    def sync(self, *changes, decks=(), trades=(), since=0, joining=False):
+    def sync(self, *changes, decks=(), trades=(), marks=(), since=0, joining=False):
         status, body = self.call(
-            "sync_account_v2", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), since=since,
-            joining=joining,
+            "sync_account_v2", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), new_marks=list(marks),
+            since=since, joining=joining,
         )
         assert status == 200, body
         return body
@@ -385,6 +395,60 @@ class DecksTest(unittest.TestCase):
 
 def seen(friends=(), received=(), sent=()):
     return {"friends": list(friends), "received": list(received), "sent": list(sent)}
+
+
+class KeptTest(unittest.TestCase):
+    def setUp(self):
+        self.ana = named_player("Ana")
+
+    def test_a_mark_stays_whatever_the_quantity_until_it_is_removed(self):
+        self.ana.sync(change("OP01-016", 1), marks=[mark("OP01-016", True), mark("OP01-025", True)])
+        self.ana.sync(change("OP01-016", -1))
+
+        self.assertEqual({"OP01-016": True, "OP01-025": True}, kept(self.ana.sync()))
+        self.assertEqual({"OP01-016": False, "OP01-025": True}, kept(self.ana.sync(marks=[mark("OP01-016", False)])))
+
+    def test_the_last_mark_to_arrive_wins_and_a_retry_does_not_arrive_again(self):
+        first = mark("OP01-016", True)
+        self.ana.sync(marks=[first])
+        self.ana.sync(marks=[mark("OP01-016", False)])
+
+        self.assertEqual({"OP01-016": False}, kept(self.ana.sync(marks=[first])))
+        self.assertEqual({"OP01-016": True}, kept(self.ana.sync(marks=[mark("OP01-016", True)])))
+
+    def test_only_what_changed_is_downloaded(self):
+        before = self.ana.sync(marks=[mark("OP01-016", True)])
+        after = self.ana.sync(marks=[mark("OP01-025", True)], since=before["version"])
+
+        self.assertEqual({"OP01-025": True}, kept(after))
+        self.assertEqual({}, kept(self.ana.sync(since=after["version"])))
+
+    def test_marks_alone_never_refuse_a_device(self):
+        self.ana.sync(marks=[mark("OP01-016", True)])
+        # The account has only marks, and then only the device does.
+        answer = self.ana.sync(change("OP01-016", 1), marks=[mark("OP01-025", True)], joining=True)
+        self.assertEqual((False, {"OP01-016": True, "OP01-025": True}), (answer["refused"], kept(answer)))
+        answer = self.ana.sync(marks=[mark("OP01-001", True)], joining=True)
+        self.assertEqual((False, {"OP01-016", "OP01-025", "OP01-001"}), (answer["refused"], set(kept(answer))))
+
+        # With Copies in both, the marks do not count either.
+        refused = self.ana.sync(change("OP01-016", 1), marks=[mark("OP01-040", True)], joining=True)
+        self.assertEqual((True, {}), (refused["refused"], kept(refused)))
+        self.assertNotIn("OP01-040", kept(self.ana.sync()))
+
+    def test_only_friends_see_the_marks_and_only_those_that_changed(self):
+        luis, eve = named_player("Luis"), named_player("Eve")
+        make_friends(self.ana, luis)
+        self.ana.sync(change("OP01-016", 2), marks=[mark("OP01-016", True)])
+
+        ana = luis.friend_collections()["Ana"]
+        self.assertEqual({"OP01-016": True}, kept(ana))
+        self.assertEqual({}, eve.friend_collections())
+        self.ana.sync(marks=[mark("OP01-016", False), mark("OP01-025", True)])
+        changed = luis.friend_collections(**{self.ana.id: ana["version"]})["Ana"]
+        self.assertEqual(({"OP01-016": False, "OP01-025": True}, []), (kept(changed), changed["owned"]))
+        self.assertEqual({}, kept(luis.friend_collections(**{self.ana.id: changed["version"]})["Ana"]))
+        self.assertEqual({}, kept(luis.sync()))
 
 
 class FriendsTest(unittest.TestCase):
@@ -678,7 +742,7 @@ class FriendCollectionsTest(unittest.TestCase):
         make_friends(self.ana, self.luis)
         self.ana.sync(decks=[deck("Zoro", str(uuid.uuid4()))])
 
-        self.assertEqual({"player", "name", "version", "owned"}, set(self.luis.friend_collections()["Ana"]))
+        self.assertEqual({"player", "name", "version", "owned", "kept"}, set(self.luis.friend_collections()["Ana"]))
 
 
 def moved(*copies):
@@ -1277,7 +1341,7 @@ class DeleteAccountTest(TradesCase):
         self.assertEqual(204, status, body)
 
     def test_nothing_of_the_player_is_left(self):
-        self.ana.sync(change("OP01-016", 2), decks=[deck("Zoro", str(uuid.uuid4()))])
+        self.ana.sync(change("OP01-016", 2), decks=[deck("Zoro", str(uuid.uuid4()))], marks=[mark("OP01-016", True)])
         self.ana.register("ana's phone")
         self.ana.call("find_code_owner_v2", typed_code=NOBODYS_CODE)
         accepted, pending = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
@@ -1289,7 +1353,8 @@ class DeleteAccountTest(TradesCase):
         self.assertEqual("0", sql(f"select count(*) from auth.users where id = '{self.ana.id}'"))
         for table, column in {
             "players": "id", "owned": "player", "collection_changes": "player", "decks": "player", "phones": "player",
-            "friend_requests": "sender", "trades": "recorder", "failed_tries": "player",
+            "kept": "player", "failed_tries": "player",
+            "friend_requests": "sender", "trades": "recorder",
         }.items():
             with self.subTest(table=table):
                 self.assertEqual("0", sql(f"select count(*) from public.{table} where {column} = '{self.ana.id}'"))
@@ -1460,6 +1525,18 @@ class Version10Test(TradesCase):
         copies = [{"language": "en", "printing": "OP01-025", "quantity": 2}]
         self.assertEqual((200, [{**luis, "owned": copies}]), self.ana.call("get_friend_collections", versions={}))
         self.assertEqual((200, [{**luis, "owned": []}]), self.ana.call("get_friend_collections", versions={self.luis.id: version}))
+
+    def test_it_neither_sees_nor_erases_the_marks(self):
+        self.ana.sync(marks=[mark("OP01-016", True), mark("OP01-025", True)])
+
+        # It gives away its last Copy, and gets another one.
+        for copies in (-3, 1):
+            self.assertNotIn("kept", self.ana.sync_1_0(change("OP01-016", copies)))
+        self.assertNotIn("kept", self.ana.old_sync())
+        self.assertNotIn("kept", self.ana.sync_1_0(change("OP01-016", 1), joining=True))
+        self.assertNotIn("kept", self.luis.call("get_friend_collections", versions={})[1][0])
+
+        self.assertEqual({"OP01-016": True, "OP01-025": True}, kept(self.ana.sync()))
 
     def test_it_looks_up_and_replaces_codes(self):
         eva, leo, tim = named_player("Eva"), named_player("Leo"), named_player("Tim")
@@ -2014,6 +2091,7 @@ class AccessTest(unittest.TestCase):
             "owned": {"player": self.ana.id, "language": "en", "printing": "OP01-016", "quantity": 9, "version": 9},
             "collection_changes": {"player": self.ana.id, "id": str(uuid.uuid4())},
             "decks": {"player": self.ana.id, "id": self.deck["deck"], "content": None, "version": 9},
+            "kept": {"player": self.ana.id, "language": "en", "printing": "OP01-016", "is_kept": True, "version": 9},
             "prices": {"card": "OP01-016", "cents": 1, "day": "2026-12-23"},
             "friend_requests": {"sender": self.ana.id, "receiver": self.others["another player"].id},
             "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
@@ -2039,7 +2117,7 @@ class AccessTest(unittest.TestCase):
         nobody = self.others["nobody"]
         for function, parameters in {
             "sync_collection": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False},
-            "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
+            "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": [], "new_marks": []},
             "answer_trade_v2": {"trade": str(uuid.uuid4()), "accepting": True},
             "remove_trade_v2": {"trade": str(uuid.uuid4()), "declined": False},
             "request_undo_v2": {"trade": str(uuid.uuid4())},
@@ -2105,7 +2183,9 @@ class AccessTest(unittest.TestCase):
                 "record_trade": {"new_trade": trade_of_ana, "new_version": 9},
                 "count_changes": {"new_changes": [self.change], "new_version": 9},
                 "store_decks": {"new_decks": [self.deck], "new_version": 9},
+                "store_marks": {"new_marks": [mark("OP01-016", True)], "new_version": 9},
                 "owned_since": {"who": ana, "since": 0},
+                "kept_since": {"who": ana, "since": 0},
                 "decks_since": {"who": ana, "since": 0},
                 "trades_since": {"who": ana, "since": 0},
                 "removed_since": {"who": ana, "since": 0},
