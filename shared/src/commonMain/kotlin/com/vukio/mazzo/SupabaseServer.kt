@@ -121,6 +121,8 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         return anonymous.await().postgrest.rpc("get_prices", parameters).decodeAs()
     }
 
+    override suspend fun notices(): Notices = anonymous.await().postgrest.rpc("get_notices").decodeAs()
+
     override suspend fun friends(player: String): Friends = call(player, "get_friends").decodeAs()
 
     override suspend fun findPlayer(player: String, code: String): CodeOwner? =

@@ -17,6 +17,7 @@ fun openMazzo(context: Context, notifications: Notifications?): Mazzo {
         freeSpace = files::getUsableSpace,
         compress = ::compress,
         notifications,
+        isFromGooglePlay = context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == "com.android.vending",
     )
 }
 

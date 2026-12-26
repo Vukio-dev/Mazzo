@@ -60,6 +60,8 @@ class Mazzo(
     /** Null on a phone or in a build without them. */
     private val notifications: Notifications?,
     private val clock: Clock = Clock.System,
+    /** Whether Google Play installed Mazzo, and so updates it. */
+    private val isFromGooglePlay: Boolean,
     /** What each version brings, newest first. The first one is this version. */
     loadChangelog: suspend () -> List<VersionNews>,
     loadShippedCatalogue: suspend () -> Catalogue,
@@ -86,6 +88,7 @@ class Mazzo(
         activitiesInFront++
         sync.isInFront.value = true
         scope.launch { latestCatalogue.check(isOpening = true) }
+        scope.launch { downloadNotices() }
         registerOrRemovePhone()
     }
 
@@ -132,6 +135,56 @@ class Mazzo(
         val newest = changelog.value.firstOrNull() ?: return
         scope.launch { database.versions().see(SeenVersion(newest.version)) }
     }
+
+    /** Null without a connection. */
+    private val notices = MutableStateFlow<Notices?>(null)
+
+    /** Those with "Update" that the player closed, which return when Mazzo opens from scratch. */
+    private val closedForNow = MutableStateFlow(emptySet<Long>())
+
+    // shortcut: a Notice that ends while the app is in front stays until it comes back there. Use a timer if that matters.
+    private suspend fun downloadNotices() {
+        notices.value = try {
+            server.notices()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** What the maintainer tells the player at the top of the first screen, or null if there is nothing. */
+    val notice: StateFlow<Notice?> = combine(
+        notices, changelog, database.versions().closedNotices(), closedForNow,
+    ) { notices, changelog, closed, closedForNow ->
+        val installed = changelog.firstOrNull()?.version ?: return@combine null
+        notices?.notices?.firstOrNull { it.isFor(installed) && it.id !in if (it.hasUpdate) closedForNow else closed }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    fun closeNotice(notice: Notice) {
+        if (notice.hasUpdate) closedForNow.update { it + notice.id }
+        else scope.launch { database.versions().close(ClosedNotice(notice.id)) }
+    }
+
+    /** A version newer than this one to tell the player about, or null if there is none. Google Play updates its own. */
+    val newVersion: StateFlow<String?> = combine(
+        notices, changelog, database.versions().closedVersion(), notice,
+    ) { notices, changelog, closed, notice ->
+        val installed = changelog.firstOrNull()?.version ?: return@combine null
+        notices?.latestVersion?.takeIf {
+            !isFromGooglePlay && notice?.hasUpdate != true && it != closed && compareVersions(it, installed) > 0
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Says nothing more about new versions until one after [version]. */
+    fun closeNewVersion(version: String) {
+        scope.launch { database.versions().close(ClosedVersion(version)) }
+    }
+
+    /** Where the player gets the latest version, which is where they got this one. */
+    val updateAddress =
+        if (isFromGooglePlay) "https://play.google.com/store/apps/details?id=com.vukio.mazzo"
+        else "https://github.com/Vukio-dev/Mazzo/releases/latest"
 
     init {
         // Those of the player go first.
@@ -994,6 +1047,7 @@ internal fun openMazzo(
     /** Makes a picture take about 100 KB, or fails if it is not one. */
     compress: (ByteArray) -> ByteArray,
     notifications: Notifications?,
+    isFromGooglePlay: Boolean,
 ): Mazzo {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val internet = HttpClient { expectSuccess = true }
@@ -1004,6 +1058,7 @@ internal fun openMazzo(
         connection = connection,
         pictures = KeptPictures(pictures, FileSystem.SYSTEM, freeSpace) { compress(internet.get(it).bodyAsBytes()) },
         notifications = notifications,
+        isFromGooglePlay = isFromGooglePlay,
         downloadCatalogue = {
             val url = Res.readBytes("files/catalogue-url.txt").decodeToString()
             internet.get(url).bodyAsText()

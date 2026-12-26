@@ -37,8 +37,11 @@ fun TestScope.mazzo(
     pictures: KeptPictures = noPictures,
     notifications: Notifications? = null,
     changelog: List<VersionNews> = listOf(VersionNews("1.1.0", es = "", en = "")),
+    isFromGooglePlay: Boolean = false,
     download: suspend () -> String = { error("No connection") },
-) = Mazzo(database, backgroundScope, download, server, connection, pictures, notifications, clock, { changelog }) { shipped }
+) = Mazzo(
+    database, backgroundScope, download, server, connection, pictures, notifications, clock, isFromGooglePlay, { changelog },
+) { shipped }
 
 /** The app of a player with a [name], who can already add Friends. */
 @OptIn(ExperimentalCoroutinesApi::class)

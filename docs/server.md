@@ -7,6 +7,25 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 - **Publish the Edge Function**: `npx supabase@3.8.0 login` once, and then `npx supabase@3.8.0 functions deploy push --remote=<project> --use-api`, where `<project>` is what goes before `.supabase.co` in `SUPABASE_URL`. It is only needed when `supabase/functions/push` changes.
 - **Back up and restore**: see `backup.md`.
 
+## Notices
+
+A Notice is a message for players, which shows as a card at the top of the first screen until it ends or they close it. To write one, insert a row in the table `notices`, in the **Table Editor** of the dashboard:
+
+| Column | What to write |
+| --- | --- |
+| `id` | Nothing, it fills itself. The highest one is the newest |
+| `es`, `en` | The text in Spanish and in English. Both are required |
+| `ends` | When it stops showing. Required, and in UTC unless it has another time zone: `2027-03-01 20:00+01` |
+| `highest_version` | The last version that gets it, such as `1.1.0`, always with three numbers. Empty for everyone |
+| `has_update` | Whether it has an "Update" button, which leads to Google Play or GitHub, wherever the phone installed Mazzo from. It needs a `highest_version`: the last version that is too old |
+
+- Phones ask for the Notices each time that Mazzo comes to the front with a connection. It is never a notification.
+- Players see one at a time, from the newest. One that they close does not come back on that phone, except one with "Update", which returns each time that Mazzo opens from scratch until they update.
+- To take one back, delete its row or bring `ends` forward. A corrected text does not come back to those who closed it: for that, write another one.
+- A Notice never blocks Mazzo. If an old version can damage shared data, the server has to reject its changes.
+
+The table `latest_version` is not for writing by hand. `.github/workflows/announce.yml` fills it when the draft of a release is published, and phones that did not install Mazzo from Google Play then see that there is a new version.
+
 ## Notifications
 
 A trigger decides which phones to notify and calls the Edge Function `push`, which sends the notification through Firebase. See `adr/0005-push-through-firebase.md`.

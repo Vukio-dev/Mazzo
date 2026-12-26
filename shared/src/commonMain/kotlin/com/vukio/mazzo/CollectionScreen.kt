@@ -172,7 +172,10 @@ private fun Cards(
                 contentPadding = padding.forGrid(),
             ) {
                 fullWidth {
-                    if (friend == null) NewsStrip(mazzo)
+                    if (friend == null) {
+                        NoticeCard(mazzo)
+                        NewsStrip(mazzo)
+                    }
                     PageTitle(friend?.name ?: stringResource(Res.string.collection)) {
                         if (friend != null) Avatar(friend.player, 64.dp, isMoving = true)
                     }

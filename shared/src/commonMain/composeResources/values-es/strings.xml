@@ -302,6 +302,8 @@
     <string name="undo_rejected_title">El Intercambio no se ha deshecho</string>
     <string name="undo_rejected_explained">Tú y %1$s ya no sois Amigos. El Intercambio se queda como estaba, con estas cartas:</string>
     <string name="waiting_for_you">Nuevo o pendiente: %1$d</string>
+    <string name="version_is_out">Ya está disponible Mazzo %1$s</string>
+    <string name="update">Actualizar</string>
     <string name="new_requests">Solicitudes nuevas</string>
     <string name="accepted_requests">Solicitudes aceptadas</string>
     <string name="new_trades">Novedades en tus Intercambios</string>
