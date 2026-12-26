@@ -20,7 +20,11 @@ _Avoid_: Variant, version, edition
 
 **Set**:
 The group a Card belongs to according to its card number, such as OP01 for `OP01-016`. A Card has exactly one Set, even when some of its Printings came out in other products.
-_Avoid_: Expansion, pack, product (what a Printing was sold in)
+_Avoid_: Expansion, pack, Product (what a Printing was sold in)
+
+**Product**:
+What a Printing was sold in, such as a booster or a starter deck. A booster gives its Cards by luck, and a starter deck always gives the same ones. A Card can come in several.
+_Avoid_: Set (what the card number says), expansion, box
 
 **Catalogue**:
 Every Card and Printing that Mazzo knows, whoever owns them. A Printing never leaves it, even when the official card list drops it.
