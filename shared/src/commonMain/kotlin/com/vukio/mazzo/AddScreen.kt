@@ -516,9 +516,13 @@ fun StateText(icon: MazzoIcon, text: String, tint: Color = MaterialTheme.colorSc
 
 /** Off when [onClick] is null. */
 @Composable
-fun RowButton(text: String, onClick: (() -> Unit)?) {
+fun RowButton(text: String, onClick: (() -> Unit)?) = RowButton(text, Modifier, onClick)
+
+@Composable
+fun RowButton(text: String, modifier: Modifier, onClick: (() -> Unit)?) {
     OutlinedButton(
         { onClick?.invoke() },
+        modifier,
         enabled = onClick != null,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
