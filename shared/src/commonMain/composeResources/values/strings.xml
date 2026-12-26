@@ -315,6 +315,7 @@
     <string name="you_got">You received</string>
     <string name="giver_has_fewer">More than in the giver's Collection: %1$d. You can record it anyway.</string>
     <string name="only_can_be_given">Only %1$d can be given. Take away the rest.</string>
+    <string name="friend_uses_in_deck">%1$s uses it in a Deck</string>
     <string name="collection_had">The giver's Collection had only %1$d</string>
     <string name="recorded_by_you">Recorded by you</string>
     <string name="recorded_by">Recorded by %1$s</string>

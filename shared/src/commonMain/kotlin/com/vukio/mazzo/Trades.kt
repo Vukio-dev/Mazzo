@@ -21,12 +21,25 @@ data class TradedCopies(
 }
 
 /** A Trade while the player fills it in, to propose it or to record it. Seen by the player, so they are who gives what is [given]. */
-data class TradeDraft(val friend: Friend, val isProposed: Boolean, val given: List<TradedCopies>, val received: List<TradedCopies>) {
+data class TradeDraft(
+    val friend: Friend,
+    val isProposed: Boolean,
+    val given: List<TradedCopies>,
+    val received: List<TradedCopies>,
+    /** How many Copies the Friend can give without leaving any of their Decks short, by number. Only of the Cards in one. */
+    private val canGive: Map<String, Int>,
+) {
     /** A proposal can only have Copies that their giver has. */
     val canBeSent = (given + received).let { all -> all.isNotEmpty() && !(isProposed && all.any { it.isShort }) }
 
     /** Whether there can be one more of these [copies]. */
     fun canAdd(copies: TradedCopies) = !isProposed || copies.quantity < copies.inCollection
+
+    /** Whether the Friend uses in a Deck some of the [copies] asked for, counted with the other Printings of their Card. */
+    fun leavesDeckShort(copies: TradedCopies): Boolean {
+        val most = canGive[copies.card.number] ?: return false
+        return isProposed && copies.quantity > 0 && received.filter { it.card == copies.card }.sumOf { it.quantity } > most
+    }
 }
 
 /** A Trade in the history, as the player sees it. */

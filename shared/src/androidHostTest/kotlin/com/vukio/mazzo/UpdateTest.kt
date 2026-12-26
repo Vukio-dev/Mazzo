@@ -442,11 +442,13 @@ class UpdateTest {
     }
 
     @Test
-    fun aPhoneWith1013GetsTheMarksOfAnotherPhoneAndOfAFriendWhoDidNotChange() = updateTest { server, luis ->
+    fun aPhoneWith1013GetsWhatIsNewOfAnotherPhoneAndOfAFriendWhoDidNotChange() = updateTest { server, luis ->
         val other = testDatabase()
         val another = signedIn(other, "Ana", server.device())
         another.keep(setOf(PrintingId("en", "OP01-016")), isKept = true)
         luis.keep(setOf(PrintingId("en", "OP01-025")), isKept = true)
+        own(luis, "OP01-040" to 1)
+        put(luis, create(luis, "Kin'emon"), "OP01-040" to 1)
         runCurrent()
         listOf(another, luis).forEach { it.sync() }
         val file = phone(
@@ -460,8 +462,11 @@ class UpdateTest {
             ana.sync()
             runCurrent()
             for (collection in listOf(ana.collection.value!!, ana.friendCollection("luis").first())) {
-                assertTrue(collection.single().copiesByPrinting.single().isKept)
+                assertTrue(collection.first().copiesByPrinting.single().isKept)
             }
+            ana.startTrade(ana.friendList.value.single(), ana.search("OP01-040").single().printing, isProposed = true)
+            runCurrent()
+            assertTrue(with(ana.tradeDraft.value!!) { leavesDeckShort(received.single()) })
         }
         other.close()
     }

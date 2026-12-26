@@ -315,6 +315,7 @@
     <string name="you_got">Recibiste</string>
     <string name="giver_has_fewer">Más que en la Colección de quien la da: %1$d. Puedes registrarlo igualmente.</string>
     <string name="only_can_be_given">Solo se pueden dar %1$d. Quita las demás.</string>
+    <string name="friend_uses_in_deck">%1$s la usa en un Mazo</string>
     <string name="collection_had">En la Colección de quien la dio solo había %1$d</string>
     <string name="recorded_by_you">Registrado por ti</string>
     <string name="recorded_by">Registrado por %1$s</string>

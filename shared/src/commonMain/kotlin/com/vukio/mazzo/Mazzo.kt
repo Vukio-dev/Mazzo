@@ -497,11 +497,13 @@ class Mazzo(
         if (entries == null) return@flatMapLatest flowOf(null)
         combine(
             catalogue, database.friends().friends(), ofGiver(entries, isGiven = true), ofGiver(entries, isGiven = false),
-        ) { catalogue, friends, owned, ofFriend ->
+            database.friends().inDecksOf(entries.friend),
+        ) { catalogue, friends, owned, ofFriend, inDecks ->
             friends.find { it.player == entries.friend }?.let {
                 TradeDraft(
                     it, entries.isProposed,
                     catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend),
+                    inDecks.associate { it.card to it.canGive },
                 )
             }
         }
