@@ -109,17 +109,17 @@ fun CardPicture(
     }
 }
 
-/** A wide crop of the upper part of a [leader]. Without a picture, a plain band with the Leader's name, if there is one. */
+/** A wide crop of the upper part of a [leader]. Without a picture, a plain band with its [name], if there is one. */
 @Composable
-fun LeaderArt(leader: CardPrinting?, modifier: Modifier = Modifier) {
-    val name = leader?.card?.name ?: stringResource(Res.string.no_leader)
+fun LeaderArt(leader: CardPrinting?, name: String?, modifier: Modifier = Modifier) {
+    val shownName = name ?: stringResource(Res.string.no_leader)
     Box(
         modifier
             .fillMaxWidth()
             .aspectRatio(16f / 7f)
             .clipToBounds()
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
-            .clearAndSetSemantics { contentDescription = name },
+            .clearAndSetSemantics { contentDescription = shownName },
     ) {
         val band = @Composable {
             Column(
@@ -129,7 +129,7 @@ fun LeaderArt(leader: CardPrinting?, modifier: Modifier = Modifier) {
             ) {
                 val color = MaterialTheme.colorScheme.onSurfaceVariant
                 Icon(MazzoIcons.Decks.outline, contentDescription = null, tint = color)
-                Text(name, color = color, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(shownName, color = color, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (leader == null) band() else PictureOr(leader.printing, isLarge = true, isCropped = true, band)

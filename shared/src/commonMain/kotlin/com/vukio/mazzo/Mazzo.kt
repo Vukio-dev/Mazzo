@@ -495,7 +495,7 @@ class Mazzo(
     }
 
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
-    private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, String>>())
+    private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
     private val holdings =
         combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
@@ -601,7 +601,7 @@ class Mazzo(
 
     /** Takes one Copy of [card] out of a Deck. At 0 its row stays until the player leaves the screen. */
     fun takeFromDeck(deck: String, card: Card) {
-        takenFromDecks.update { it + (deck to card.number) }
+        takenFromDecks.update { it + (deck to card) }
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
     }
 
