@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -17,6 +19,12 @@ val firebaseValues = mapOf(
     "google_api_key" to firebaseValue("FIREBASE_API_KEY"),
 )
 
+/** That of the newest entry of the changelog, which names each version. */
+@Suppress("UNCHECKED_CAST")
+val newestVersion = providers.fileContents(
+    rootProject.layout.projectDirectory.file("shared/src/commonMain/composeResources/files/changelog.json")
+).asText.map { (JsonSlurper().parseText(it) as List<Map<String, String>>).first().getValue("version") }
+
 android {
     namespace = "com.vukio.mazzo"
     compileSdk {
@@ -31,7 +39,7 @@ android {
         targetSdk = 37
         // Android only installs an update with a higher one. The release workflow sets it.
         versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 1
-        versionName = "1.0.$versionCode"
+        versionName = newestVersion.get()
         // Without all of them Firebase does not start, and the app has no notifications.
         if (null !in firebaseValues.values) firebaseValues.forEach { (name, value) -> resValue("string", name, value!!) }
     }
