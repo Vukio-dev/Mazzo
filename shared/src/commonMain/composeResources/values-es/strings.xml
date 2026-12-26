@@ -164,6 +164,7 @@
     <string name="restricted">Limitada a 1 Copia</string>
     <string name="banned_pair">Prohibida junto con %1$s</string>
     <string name="not_in_standard">Su bloque no está en Standard</string>
+    <string name="card_gone">Mazzo ya no tiene esta carta</string>
     <string name="build">Montar</string>
     <string name="get">Conseguir</string>
     <string name="buy">Comprar</string>

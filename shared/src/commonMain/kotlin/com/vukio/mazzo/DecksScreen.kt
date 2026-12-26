@@ -64,6 +64,7 @@ import com.vukio.mazzo.resources.buy_copies
 import com.vukio.mazzo.resources.buy_instead
 import com.vukio.mazzo.resources.buy_on_cardmarket
 import com.vukio.mazzo.resources.buy_total
+import com.vukio.mazzo.resources.card_gone
 import com.vukio.mazzo.resources.cards_without_price
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.copy_list
@@ -152,7 +153,7 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                     .clickable { mazzo.open(OpenDeck(deck.id)) }
                     .padding(bottom = 8.dp),
             ) {
-                LeaderArt(deck.leader?.picture, Modifier.clip(RoundedCornerShape(12.dp)))
+                LeaderArt(deck.leader?.picture, deck.leader?.card?.name, Modifier.clip(RoundedCornerShape(12.dp)))
                 Text(
                     deck.name,
                     Modifier.padding(top = 8.dp),
@@ -252,7 +253,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         ) {
             fullWidth {
                 // Out of the way of the results.
-                if (!isSearching) LeaderArt(deck.leader?.picture)
+                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name)
                 PageTitle(deck.name)
             }
             fullWidth {
@@ -558,7 +559,7 @@ private fun ProblemsSheet(deck: Deck, onClose: () -> Unit) {
 private fun ProblemRow(problem: DeckProblem, icon: MazzoIcon, text: String) {
     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 12.dp)) {
         problem.card?.let {
-            Text("${it.name} · ${it.number}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(if (it.isGone) it.number else "${it.name} · ${it.number}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
         }
         StateText(icon, text)
     }
@@ -573,6 +574,7 @@ private fun reason(problem: DeckProblem) = when (problem.reason) {
     Reason.Restricted -> stringResource(Res.string.restricted)
     Reason.BannedPair -> stringResource(Res.string.banned_pair, problem.with?.let { "${it.name} (${it.number})" }.orEmpty())
     Reason.Block -> stringResource(Res.string.not_in_standard)
+    Reason.Gone -> stringResource(Res.string.card_gone)
 }
 
 /** Nothing if the Section is empty. */
@@ -588,13 +590,14 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
     fullWidthItems(cards, key = { it.card.number }) { row ->
         CardRow(
             name = row.card.name,
-            details = row.card.number,
+            // The name of one that is gone is its number.
+            details = row.card.number.takeIf { !row.card.isGone },
             picture = row.picture,
             onEnlarge = mazzo::enlarge,
             below = { CardStates(row) },
         ) {
             Stepper(
-                "${row.card.name}, ${row.card.number}",
+                if (row.card.isGone) row.card.number else "${row.card.name}, ${row.card.number}",
                 row.quantity,
                 onLess = { mazzo.takeFromDeck(deck, row.card) }.takeIf { row.quantity > 0 },
                 // Another tap would only put the same Leader again.
@@ -610,7 +613,7 @@ private fun GridCard(row: DeckCard, mazzo: Mazzo) {
     Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         row.picture?.let { picture ->
             CardPicture(picture, Modifier.fillMaxWidth(), onClick = { mazzo.enlarge(picture.printing) })
-        }
+        } ?: Text(row.card.name, fontWeight = FontWeight.Medium)
         RowNumber("${row.quantity}", Modifier.semantics { contentDescription = quantityLabel })
         CardStates(row)
     }
@@ -621,6 +624,7 @@ private fun GridCard(row: DeckCard, mazzo: Mazzo) {
 private fun CardStates(row: DeckCard) {
     States {
         row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
+        if (row.card.isGone) return@States
         StateText(if (row.owned > 0) MazzoIcons.Check else MazzoIcons.Close, stringResource(Res.string.you_have, row.owned))
         row.asked.forEach {
             StateText(MazzoIcons.Friends, stringResource(Res.string.friend_copies, it.friend.name, it.quantity), MaterialTheme.colorScheme.secondary)

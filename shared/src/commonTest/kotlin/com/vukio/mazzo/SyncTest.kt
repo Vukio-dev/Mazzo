@@ -543,6 +543,24 @@ class SyncTest {
     }
 
     @Test
+    fun editingADeckOnAPhoneWithoutOneOfItsCardsDoesNotLoseIt() = syncTest {
+        val first = phone()
+        val zoro = create(first.mazzo, "Zoro")
+        put(first.mazzo, zoro, "OP01-016" to 4)
+        signIn(first)
+        val second = phone(shipped = testCatalogue.replace("OP01-016", "OP01-017"))
+        signIn(second)
+
+        put(second.mazzo, zoro, "OP01-025" to 2)
+        second.mazzo.takeFromDeck(zoro, decks(second.mazzo).single().main.first().card)
+        second.mazzo.sync()
+        first.mazzo.sync()
+
+        assertEquals(listOf("Zoro: OP01-016 x3, OP01-025 x2"), server.decks("ana"))
+        assertEquals(listOf("Nami x3", "Roronoa Zoro x2"), decks(first.mazzo).single().main.map { "${it.card.name} x${it.quantity}" })
+    }
+
+    @Test
     fun theLastVersionOfADeckToReachTheServerWinsWhole() = syncTest {
         val (first, second, zoro) = twoPhonesWithADeck()
         // Offline, so that only the order of the syncs below counts.
@@ -745,10 +763,13 @@ class SyncTest {
         databases.forEach { it.close() }
     }
 
-    private fun TestScope.phone(connection: MutableStateFlow<Connection> = MutableStateFlow(Connection.WiFi)): Phone {
+    private fun TestScope.phone(
+        connection: MutableStateFlow<Connection> = MutableStateFlow(Connection.WiFi),
+        shipped: String = testCatalogue,
+    ): Phone {
         val database = testDatabase().also { databases += it }
         val device = server.device()
-        return Phone(mazzo(database, server = device, connection = connection), device)
+        return Phone(mazzo(database, parseCatalogue(shipped), server = device, connection = connection), device)
     }
 
     private suspend fun TestScope.signIn(phone: Phone, player: String = "ana"): SignInResult {
