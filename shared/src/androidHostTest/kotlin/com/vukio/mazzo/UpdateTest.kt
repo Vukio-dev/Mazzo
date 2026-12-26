@@ -423,6 +423,20 @@ class UpdateTest {
         }.sorted()
     }
 
+    @Test
+    fun comingFromAVersionThatNotedNothingShowsWhatIsNewOnce() = runTest {
+        val file = phone(version = 15)
+        for (expected in listOf(listOf("1.1.0"), emptyList())) {
+            val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
+            val updated = mazzo(database)
+            runCurrent()
+            assertEquals(expected, updated.whatsNew.value.map { it.version })
+            updated.closeWhatsNew()
+            runCurrent()
+            database.close()
+        }
+    }
+
     private val gave2AndGot1 =
         arrayOf(NewTradeCopies(isGiven = true, "en", "OP01-016", 2), NewTradeCopies(isGiven = false, "en", "OP01-025", 1))
 

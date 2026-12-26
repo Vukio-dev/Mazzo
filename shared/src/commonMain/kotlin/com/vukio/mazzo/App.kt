@@ -176,6 +176,7 @@ fun App(mazzo: Mazzo) {
         }
         if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
         LargeCardDialog(mazzo)
+        WhatsNewDialog(mazzo)
         JoinDialog(mazzo)
         RejectionDialog(mazzo)
         ImportDialog(mazzo)

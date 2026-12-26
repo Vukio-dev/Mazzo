@@ -45,6 +45,10 @@ data class WaitingCopies(val card: String, val language: String, val printing: S
 @Entity(tableName = "downloaded")
 data class DownloadedCatalogue(@PrimaryKey val id: Int, val checkedOn: Long, val file: String?)
 
+/** The last version whose news the player saw, or the one that they installed first. It is of the phone, not of the account. A single row. */
+@Entity(tableName = "seen_version")
+data class SeenVersion(val version: String, @PrimaryKey val row: Int = 0)
+
 /** The account that this phone signed in to, which stays when the session expires. A single row. */
 @Entity(tableName = "account")
 data class Account(
@@ -215,6 +219,19 @@ interface CatalogueDao {
         """
     )
     suspend fun save(checkedOn: Long, file: String?)
+}
+
+@Dao
+interface VersionsDao {
+    /** Null until a new install notes its own. */
+    @Query("SELECT version FROM seen_version")
+    fun seen(): Flow<String?>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun noteFirst(version: SeenVersion)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun see(version: SeenVersion)
 }
 
 /** The Copies the player owns and the ones waiting in the tray. */
@@ -870,16 +887,17 @@ private fun pending(language: String, printing: String, change: Int) =
     entities = [
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
-        FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class,
+        FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
     ],
-    version = 16,
+    version = 17,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
         AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12),
         AutoMigration(from = 12, to = 13, spec = AcceptTrades::class), AutoMigration(from = 13, to = 14, spec = ForgetTradeChanges::class),
-        AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = DownloadAgain::class),
+        AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = NoteOldVersion::class),
+        AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -890,6 +908,7 @@ abstract class MazzoDatabase : RoomDatabase() {
     abstract fun friends(): FriendsDao
     abstract fun trades(): TradesDao
     abstract fun sync(): SyncDao
+    abstract fun versions(): VersionsDao
 }
 
 /** Sends the Decks of a phone that was part of an account before they synced, and downloads those of other phones. */
@@ -967,6 +986,13 @@ internal class ForgetTradeChanges : AutoMigrationSpec
 internal class AddSignIn : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) {
         connection.execSQL("UPDATE account SET signIn = lower(hex(randomblob(16)))")
+    }
+}
+
+/** The versions before this one noted nothing, and only their data tells an update from a first install. */
+internal class NoteOldVersion : AutoMigrationSpec {
+    override suspend fun onPostMigrate(connection: SQLiteConnection) {
+        connection.execSQL("INSERT INTO seen_version (version, `row`) VALUES ('1.0', 0)")
     }
 }
 
