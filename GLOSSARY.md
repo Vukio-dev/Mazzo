@@ -38,6 +38,14 @@ _Avoid_: Unit, item
 The maximum number of Copies of a Card that a Deck may contain under the Card's own limit, counted across all its Printings. Bans and restrictions do not change it. A Card with no maximum has no Playset.
 _Avoid_: Full set, complete set
 
+**Spare**:
+A Copy that a player owns beyond a Playset of its Card. A Card without a Playset has no Spares.
+_Avoid_: Extra (a Format), surplus, duplicate
+
+**Unreleased card**:
+A Card known before the official card list has it. A Deck can use it, but nobody can own Copies of it yet.
+_Avoid_: Leak, spoiler, preview
+
 ### Players
 
 **Collection**:
@@ -59,6 +67,18 @@ _Avoid_: Invitation, invite link
 **Avatar**:
 The generated face that identifies a player next to their name. It never changes, not even with the name, and nobody chooses theirs.
 _Avoid_: Photo, picture (what a Printing has), icon
+
+**Community**:
+A private group of players that others join by invitation. Its members see each other's Spares that are not Kept, and never the whole Collection.
+_Avoid_: Group, clan, server
+
+**Kept**:
+Said of a Printing whose Copies its owner has marked as not to be given away. Nobody can ask for it.
+_Avoid_: Locked, reserved (a Deck reserves nothing), favourite
+
+**Card request**:
+A player asking another one for some of their Copies. Accepting it changes no Collection: the players then meet and record a Trade.
+_Avoid_: Trade request, order, offer
 
 **Trade**:
 A handover of Copies between two Friends, in one or both directions, that has already happened in person. One of them records it, and both Collections reflect it once the other accepts.
