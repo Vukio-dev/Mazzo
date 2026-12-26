@@ -34,9 +34,9 @@ class NotificationsTest {
     fun whatAFriendDoesWithATradeIsShown() = notificationsTest { ana ->
         signIn(ana.mazzo, "Ana")
 
-        for (kind in listOf("TradeRecorded", "TradeAccepted", "UndoRequested")) push("ana", kind, "Luis", ana)
+        for (kind in listOf("TradeRecorded", "TradeAccepted", "UndoRequested", "UndoAccepted")) push("ana", kind, "Luis", ana)
 
-        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested).map { it to "Luis" }, ana.shown)
+        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested, PushKind.UndoAccepted).map { it to "Luis" }, ana.shown)
     }
 
     @Test
@@ -204,7 +204,7 @@ class NotificationsTest {
 
         one.mazzo.seeRequests()
 
-        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested).map { it to "Luis" }, one.shown)
+        assertEquals(listOf(PushKind.TradeRecorded, PushKind.TradeAccepted, PushKind.UndoRequested, PushKind.UndoAccepted).map { it to "Luis" }, one.shown)
         assertEquals(PushKind.entries.map { it to "Luis" }, other.shown)
         databases.forEach { it.close() }
     }

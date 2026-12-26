@@ -14,4 +14,6 @@
     <string name="trade_accepted_text">Both Collections are up to date</string>
     <string name="undo_requested">%s wants to undo a Trade</string>
     <string name="undo_requested_text">Accept or decline the change</string>
+    <string name="undo_accepted">%s accepted undoing a Trade</string>
+    <string name="undo_accepted_text">Both Collections are up to date</string>
 </resources>

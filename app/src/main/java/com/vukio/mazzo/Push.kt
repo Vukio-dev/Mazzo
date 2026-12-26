@@ -59,6 +59,7 @@ class AndroidNotifications(private val context: Context) : Notifications {
             PushKind.TradeRecorded -> R.string.trade_recorded to R.string.trade_recorded_text
             PushKind.TradeAccepted -> R.string.trade_accepted to R.string.trade_accepted_text
             PushKind.UndoRequested -> R.string.undo_requested to R.string.undo_requested_text
+            PushKind.UndoAccepted -> R.string.undo_accepted to R.string.undo_accepted_text
         }
         val opening = Intent(if (kind.isAboutTrades) OPEN_TRADES else OPEN_FRIENDS, null, context, MainActivity::class.java)
         val notification = Notification.Builder(context, if (kind.isAboutTrades) TRADES_CHANNEL else FRIENDS_CHANNEL)
