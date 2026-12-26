@@ -187,6 +187,34 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         return rpc(player, "get_friend_collections_v2", parameters).decodeAs()
     }
 
+    override suspend fun communities(player: String): Communities = call(player, "get_communities_v2").decodeAs()
+
+    override suspend fun findCommunity(player: String, code: String): FoundCommunity? =
+        call(player, "find_community_v2", "typed_code" to code).orNull()?.decodeAs()
+
+    override suspend fun createCommunity(player: String, name: String): CommunityResult =
+        call(player, "create_community_v2", "new_name" to name).decodeAs()
+
+    override suspend fun askToJoin(player: String, code: String): CommunityResult? =
+        call(player, "ask_to_join_v2", "typed_code" to code).orNull()?.decodeAs()
+
+    override suspend fun cancelJoinRequest(player: String, community: String) {
+        call(player, "cancel_join_request_v2", "community" to community)
+    }
+
+    override suspend fun answerJoinRequest(player: String, community: String, other: String, isAccepting: Boolean): CommunityResult {
+        val parameters = buildJsonObject {
+            put("community", community)
+            put("other", other)
+            put("accepting", isAccepting)
+        }
+        return rpc(player, "answer_join_request_v2", parameters).decodeAs()
+    }
+
+    override suspend fun leaveCommunity(player: String, community: String) {
+        call(player, "leave_community_v2", "community" to community)
+    }
+
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
         rpc(player, function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
 
