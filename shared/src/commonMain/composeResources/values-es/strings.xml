@@ -123,6 +123,18 @@
     <string name="deck_name">Nombre del Mazo</string>
     <string name="create">Crear</string>
     <string name="paste_deck">Pegar Mazo</string>
+    <string name="almost_build">Mazos que casi puedes montar</string>
+    <string name="looking_for_tournament_decks">Buscando Mazos de torneo…</string>
+    <string name="tournament_decks_unreachable">Los Mazos de torneo necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
+    <string name="no_tournament_decks">Ahora mismo no hay Mazos de torneo</string>
+    <string name="nothing_is_close">Aún no tienes ninguno cerca. Estos son los más cercanos</string>
+    <string name="more_with_this_leader">%1$d más con este Leader</string>
+    <string name="tournament_credit">Mazos de torneo de %1$s</string>
+    <string name="save_deck">Guardar Mazo</string>
+    <plurals name="you_lack">
+        <item quantity="one">Te falta %1$d: %2$d de Amigos, %3$d por comprar</item>
+        <item quantity="other">Te faltan %1$d: %2$d de Amigos, %3$d por comprar</item>
+    </plurals>
     <string name="import_deck">Importar Mazo</string>
     <string name="looking_for_cards">Buscando cartas que Mazzo aún no conoce…</string>
     <string name="no_deck_here">Aquí no hay ningún Mazo</string>
