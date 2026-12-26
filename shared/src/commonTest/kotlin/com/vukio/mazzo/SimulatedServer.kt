@@ -41,6 +41,14 @@ class SimulatedServer {
     /** Who blocked whom. */
     private val blocks = mutableSetOf<Pair<String, String>>()
 
+    private class Report(val id: Long, var reporter: String?, val reported: String, val name: String, val reason: ReportReason, val text: String) {
+        /** Null until the maintainer reviews it. */
+        var tookAction: Boolean? = null
+        var isOutcomeSeen = false
+    }
+
+    private val reports = mutableListOf<Report>()
+
     private class RecordedTrade(
         val recorder: String,
         val friend: String,
@@ -65,6 +73,9 @@ class SimulatedServer {
 
         /** Which version of its Copies it has. */
         var version = 1
+
+        /** Those of the version before, as the recorder sees them. */
+        var previous = emptyList<NewTradeCopies>()
 
         /** Whether [player] has the turn, or answered it. */
         fun isTurnOf(player: String) = turn == player
@@ -161,6 +172,12 @@ class SimulatedServer {
     fun collection(player: String) = players[player]?.owned.orEmpty()
         .filterValues { (quantity) -> quantity > 0 }.map { (id, row) -> "${id.id} x${row.first}" }.sorted()
 
+    /** What the maintainer reads, as `ana reports Luis for Cheating: He never gave me the Nami.` */
+    fun reports() = reports.map { "${it.reporter} reports ${it.name} for ${it.reason}: ${it.text}" }
+
+    /** The maintainer reviews those that wait. */
+    fun closeReports(tookAction: Boolean) = reports.filter { it.tookAction == null }.forEach { it.tookAction = tookAction }
+
     /** The Decks in the account of [player], as `Zoro: OP01-016 x4`. */
     fun decks(player: String) = players[player]?.decks.orEmpty().values.mapNotNull { (content) -> content }
         .map { deck -> "${deck.name}: " + deck.cards.joinToString { "${it.card} x${it.quantity}" } }.sorted()
@@ -224,6 +241,8 @@ class SimulatedServer {
             players -= player
             requests.removeAll { player == it.first || player == it.second }
             blocks.removeAll { player == it.first || player == it.second }
+            reports.removeAll { it.reported == player }
+            reports.filter { it.reporter == player }.forEach { it.reporter = null }
             phones.values.removeAll { it.first == player }
             devices.filter { it.session == player }.forEach { it.expire() }
         }
@@ -247,6 +266,9 @@ class SimulatedServer {
         }
 
         override suspend fun proposeTrade(player: String, trade: NewTrade) = act { propose(player, trade) }.also { whileAnsweringTrade() }
+
+        override suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>) =
+            act { change(player, trade, version, copies) }.also { whileAnsweringTrade() }
 
         override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean) =
             act { respond(player, trade, version, isAccepting) }.also { whileAnsweringTrade() }
@@ -336,6 +358,32 @@ class SimulatedServer {
             player(player)
             blocks -= player to other
             friendsOf(player)
+        }
+
+        override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String) = act {
+            player(player)
+            val sent = reports.filter { it.reporter == player }
+            when {
+                other !in players -> ReportResult.Done
+                sent.any { it.reported == other && it.tookAction == null } -> ReportResult.AlreadyReported
+                // Here no day ever passes.
+                sent.size >= 10 -> ReportResult.TooMany
+                else -> {
+                    check(other != player && text.length <= 500 && (reason != ReportReason.SomethingElse || text.isNotBlank()))
+                    reports += Report(reports.size + 1L, player, other, players.getValue(other).name.orEmpty(), reason, text)
+                    ReportResult.Done
+                }
+            }
+        }
+
+        override suspend fun reportOutcomes(player: String) = act {
+            player(player)
+            reports.filter { it.reporter == player && !it.isOutcomeSeen }.mapNotNull { report -> report.tookAction?.let { ReportOutcome(report.id, it) } }
+        }
+
+        override suspend fun seeReportOutcomes(player: String, ids: Set<Long>) = act {
+            player(player)
+            reports.filter { it.reporter == player && it.id in ids && it.tookAction != null }.forEach { it.isOutcomeSeen = true }
         }
 
         override suspend fun replaceCode(player: String) = answer {
@@ -520,7 +568,8 @@ class SimulatedServer {
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
                         DownloadedTrade(
                             id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies,
-                            trade.isProposed, trade.isTurnOf(player), isAgreed = false, trade.version, previous = emptyList(),
+                            trade.isProposed, trade.isTurnOf(player), isAgreed = false, trade.version,
+                            trade.previous.map { it.copy(isGiven = it.isGiven == isMine) },
                         )
                     },
                     removed.map { it.key },
@@ -545,21 +594,56 @@ class SimulatedServer {
             val proposer = player(player)
             if (trades[trade.id]?.recorder == player) return ProposeResult.Done
             if (!isFriend(player, trade.friend)) return ProposeResult.NotRelated
-            val pending = trades.values.filter {
-                it.recorder == player && it.friend == trade.friend && it.isProposed && it.state == TradeState.Pending && !it.isRemoved
-            }
+            val pending = proposals(player, trade.friend)
             if (pending.size >= 5) return ProposeResult.TooMany
-            val asked = trade.copies.filter { !it.isGiven }.associate { PrintingId(it.language, it.printing) to it.quantity }
-            val asksAlready = pending.any { other -> other.copies.any { !it.isGiven && PrintingId(it.language, it.printing) in asked } }
-            if (asksAlready) return ProposeResult.AlreadyAsked
-            val friend = players.getValue(trade.friend)
-            val canGive = asked.all { (printing, quantity) ->
-                (friend.owned[printing]?.first ?: 0) >= quantity && friend.kept[printing]?.first != true
-            }
-            if (!canGive) return ProposeResult.Unavailable
+            problemAsking(trade.friend, trade.copies.filter { !it.isGiven }, pending)?.let { return it }
             check(trade.copies.isNotEmpty() && trade.id !in trades) { "It has no Copies, or the id of a Trade of someone else" }
             proposer.version++
             store(player, trade, isProposed = true)
+            return ProposeResult.Done
+        }
+
+        private fun proposals(player: String, friend: String) = trades.values.filter {
+            it.recorder == player && it.friend == friend && it.isProposed && it.state == TradeState.Pending && !it.isRemoved
+        }
+
+        /** Why nobody can ask a [friend] for the Copies in [asked], with [others] pending, or null. */
+        private fun problemAsking(friend: String, asked: List<NewTradeCopies>, others: List<RecordedTrade>): ProposeResult? {
+            val quantities = asked.associate { PrintingId(it.language, it.printing) to it.quantity }
+            val asksAlready = others.any { other -> other.copies.any { !it.isGiven && PrintingId(it.language, it.printing) in quantities } }
+            if (asksAlready) return ProposeResult.AlreadyAsked
+            val giver = players.getValue(friend)
+            val canGive = quantities.all { (printing, quantity) ->
+                (giver.owned[printing]?.first ?: 0) >= quantity && giver.kept[printing]?.first != true
+            }
+            return if (canGive) null else ProposeResult.Unavailable
+        }
+
+        private fun change(player: String, id: String, version: Int, copies: List<NewTradeCopies>): ProposeResult {
+            player(player)
+            val trade = trades[id]?.takeIf { player in it.versions && !it.isRemoved } ?: return ProposeResult.Changed
+            val isRecorder = trade.recorder == player
+            val before = trade.copies.map { NewTradeCopies(it.isGiven, it.language, it.printing, it.quantity) }
+            val after = copies.map { it.copy(isGiven = it.isGiven == isRecorder) }
+            val isSame = before.toSet() == after.toSet()
+            if (trade.version == version + 1 && !trade.isTurnOf(player) && isSame) return ProposeResult.Done
+            if (trade.version != version || trade.state != TradeState.Pending || !trade.isTurnOf(player)) return ProposeResult.Changed
+            val other = trade.versions.keys.single { it != player }
+            if (!isFriend(player, other)) return ProposeResult.NotRelated
+            check(after.isNotEmpty() && !isSame) { "It has no Copies, or nothing different" }
+            if (trade.isProposed) {
+                val asked = copies.filter { new ->
+                    !new.isGiven && before.none {
+                        it.isGiven != isRecorder && it.language == new.language && it.printing == new.printing && it.quantity >= new.quantity
+                    }
+                }
+                problemAsking(other, asked, proposals(player, other) - trade)?.let { return it }
+            }
+            trade.previous = before
+            trade.copies = after.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) }
+            trade.version++
+            trade.turn = other
+            raiseVersions(trade)
             return ProposeResult.Done
         }
 

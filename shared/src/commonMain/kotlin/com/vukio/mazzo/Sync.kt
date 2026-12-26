@@ -78,6 +78,13 @@ interface Server {
     suspend fun proposeTrade(player: String, trade: NewTrade): ProposeResult
 
     /**
+     * Puts [copies] in the place of those of a [trade] where it is the player's turn, which passes the turn. It says
+     * [ProposeResult.Changed] if it did not wait any more or has another [version], unless it was changed so before. Fails as
+     * [sync] does, and never says [ProposeResult.Failed].
+     */
+    suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>): ProposeResult
+
+    /**
      * Accepts a [trade] that waits for the player, which changes both Collections, or declines it. False if it did not wait
      * any more or has another [version], unless it already had this answer. Fails as [sync] does.
      */
@@ -136,6 +143,15 @@ interface Server {
 
     /** Restores nothing of what blocking removed. */
     suspend fun unblockPlayer(player: String, other: String): Friends
+
+    /** Tells the maintainer that the [other] player goes against the terms of use. Never says [ReportResult.Failed]. */
+    suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String): ReportResult
+
+    /** What came of the Reports of [player], without those seen. Fails as [sync] does. */
+    suspend fun reportOutcomes(player: String): List<ReportOutcome>
+
+    /** The [player] has seen those outcomes. Fails as [sync] does. */
+    suspend fun seeReportOutcomes(player: String, ids: Set<Long>)
 
     /** Gives the player another code. The one before stops working. */
     suspend fun replaceCode(player: String): Friends
@@ -414,6 +430,11 @@ internal class Sync(
         }
     }
 
+    /** Sends the [copies] that a [trade] has from now on, as [propose] does. */
+    suspend fun change(trade: Trade, copies: List<NewTradeCopies>): ProposeResult = syncing.withLock {
+        ask(ifFailed = ProposeResult.Failed) { player -> server.changeTrade(player, trade.id, trade.version, copies).also { exchange() } }
+    }
+
     /** Does the [action] on a [trade], as the player saw it, and downloads what that changed. It needs a connection. */
     suspend fun act(trade: Trade, action: TradeAction): AnswerResult = syncing.withLock {
         // Asking to undo may accept too.
@@ -511,6 +532,23 @@ internal class Sync(
         }
     }
 
+    /** Those that the player has not seen, as Mazzo found them when it last opened. */
+    val reportOutcomes = MutableStateFlow(emptyList<ReportOutcome>())
+
+    // shortcut: closed without a connection, an outcome shows again if the app closes before the next one. Store it if that matters.
+    private var seenOutcomes = emptySet<Long>()
+
+    suspend fun downloadReportOutcomes() = ifAccepted {
+        if (seenOutcomes.isNotEmpty()) server.seeReportOutcomes(it.player, seenOutcomes)
+        reportOutcomes.value = server.reportOutcomes(it.player)
+    }
+
+    suspend fun closeReportOutcomes() {
+        seenOutcomes = seenOutcomes + reportOutcomes.value.map { it.id }
+        reportOutcomes.value = emptyList()
+        ifAccepted { server.seeReportOutcomes(it.player, seenOutcomes) }
+    }
+
     /** Another call found the [reason] why the server does nothing for [player]. */
     fun stop(player: String, reason: PlayerNeeded) {
         if (account.value?.player != player) return
@@ -528,6 +566,7 @@ internal class Sync(
     private suspend fun leave(account: Account?) {
         state.value = null
         acceptedBy = null
+        reportOutcomes.value = emptyList()
         if (account != null && notifications != null) {
             notifications.clear(PushKind.entries.toSet())
             try {

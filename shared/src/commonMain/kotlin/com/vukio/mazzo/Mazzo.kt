@@ -95,6 +95,7 @@ class Mazzo(
         scope.launch { latestCatalogue.check(isOpening = true) }
         scope.launch { downloadNotices() }
         scope.launch { downloadTodaysValues() }
+        scope.launch { sync.downloadReportOutcomes() }
         registerOrRemovePhone()
     }
 
@@ -268,7 +269,8 @@ class Mazzo(
         val account = database.sync().readAccount() ?: return
         if (push["signIn"] != account.signIn) return
         val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
-        if (sync.isInFront.value) return sync()
+        // A sync brings no Report.
+        if (sync.isInFront.value && kind != PushKind.Report) return sync()
         if (notifications == null) return
         val name = push["name"].orEmpty()
         // One for each Trade, with its latest news, and otherwise for each kind and player. A server from before 1.1.0 sends no id.
@@ -410,7 +412,7 @@ class Mazzo(
     }
 
     private fun clearNotifications(areAboutTrades: Boolean) {
-        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades }.toSet())
+        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades && it != PushKind.Report }.toSet())
     }
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
@@ -463,6 +465,21 @@ class Mazzo(
 
     /** What blocking removed does not come back. */
     suspend fun unblock(other: OtherPlayer): Boolean = updateFriends { unblockPlayer(it, other.player) }
+
+    /**
+     * Tells the maintainer that the [other] player goes against the terms of use, with a [text] that some reasons need. It
+     * changes nothing between the two, and the other one is not told.
+     */
+    suspend fun report(other: OtherPlayer, reason: ReportReason, text: String): ReportResult =
+        scope.async { friendships.report(other.player, reason, text.trim()) }.await()
+
+    /** What came of the player's Reports, each time that Mazzo opens until [closeReportOutcomes]. */
+    val reportOutcomes: StateFlow<List<ReportOutcome>> = sync.reportOutcomes.asStateFlow()
+
+    /** The player has seen them, and no phone of theirs shows them again. */
+    fun closeReportOutcomes() {
+        scope.launch { sync.closeReportOutcomes() }
+    }
 
     /** Shows those that the player blocked. */
     fun openBlocked() = open(OpenBlocked)
@@ -537,19 +554,26 @@ class Mazzo(
             friends.find { it.player == entries.friend }?.let {
                 TradeDraft(
                     it, entries.isProposed,
-                    catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend),
-                    inDecks.associate { it.card to it.canGive },
+                    catalogue.traded(entries.of(isGiven = true), owned, entries.before(isGiven = true)),
+                    catalogue.traded(entries.of(isGiven = false), ofFriend, entries.before(isGiven = false)),
+                    inDecks.associate { it.card to it.canGive }, entries.changing,
                 )
             }
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** What there is on one side of the Trade being filled in. A proposal cannot ask for what the Friend keeps. */
+    /**
+     * What there is on one side of the Trade being filled in. A proposal cannot ask for what the Friend keeps, except for what
+     * they had left themselves in the version before.
+     */
     private fun ofGiver(entries: TradeEntries, isGiven: Boolean): Flow<List<OwnedPrinting>> {
         if (isGiven) return database.copies().owned()
         val ofFriend = database.friends().ownedBy(entries.friend)
         if (!entries.isProposed) return ofFriend
-        return combine(ofFriend, database.friends().keptBy(entries.friend)) { owned, kept -> owned.filter { it.identity !in kept } }
+        val left = entries.before(isGiven = false).orEmpty()
+        return combine(ofFriend, database.friends().keptBy(entries.friend)) { owned, kept ->
+            owned.map { if (it.identity in kept) it.copy(quantity = minOf(it.quantity, left[it.identity] ?: 0)) else it }.filter { it.quantity > 0 }
+        }
     }
 
     /** Starts recording a Trade with [friend], or a proposal if [isProposed], who gives a Copy of [printing] if there is one. */
@@ -569,11 +593,18 @@ class Mazzo(
         navigate { it.startTrade(OpenTrade(player)) }
     }
 
+    /** Starts changing a [trade] where it is the player's turn. It takes the place of the one being filled in, if any. */
+    fun startChange(trade: Trade) {
+        if (!trade.waitsForPlayer) return
+        entries.value = TradeEntries(trade.friend, trade.isProposed, trade.quantities(), changing = trade)
+        navigate { it.startTrade(OpenTrade(trade.friend)) }
+    }
+
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
         combine(catalogue, ofGiver(entries, isGiven)) { catalogue, ofGiver ->
-            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed)
+            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
         }
     }.flowOn(Dispatchers.Default)
 
@@ -588,7 +619,8 @@ class Mazzo(
     fun recordTrade() {
         // It may lag behind the last tap, even with another Friend.
         val friend = tradeDraft.value?.friend ?: return
-        fun isReady(entries: TradeEntries?) = entries?.friend == friend.player && !entries.isProposed && entries.quantities.isNotEmpty()
+        fun isReady(entries: TradeEntries?) =
+            entries?.friend == friend.player && !entries.isProposed && entries.changing == null && entries.quantities.isNotEmpty()
         // Null on a second tap.
         val entries = entries.getAndUpdate { if (isReady(it)) null else it }?.takeIf(::isReady) ?: return
         _navigation.update { it.close(OpenTrade(entries.friend)) }
@@ -598,12 +630,15 @@ class Mazzo(
     }
 
     /**
-     * Sends the proposal being filled in, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
+     * Sends the proposal being filled in, or the change of any Trade, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
      * rotating the phone does not leave it open after sending it.
      */
     suspend fun proposeTrade(): ProposeResult = scope.async {
-        val sent = entries.value?.takeIf { it.isProposed && it.quantities.isNotEmpty() } ?: return@async ProposeResult.Failed
-        val result = sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
+        val sent = entries.value?.takeIf { (it.isProposed || it.changing != null) && it.quantities.isNotEmpty() }
+            ?: return@async ProposeResult.Failed
+        val result =
+            if (sent.changing != null) sync.change(sent.changing, sent.copies())
+            else sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
         // The player may have left it and be filling in another one.
         if (result == ProposeResult.Done && entries.compareAndSet(sent, null)) _navigation.update { it.close(OpenTrade(sent.friend)) }
         result

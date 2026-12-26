@@ -60,6 +60,7 @@ import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
 import com.vukio.mazzo.resources.own_code
 import com.vukio.mazzo.resources.own_link
+import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.request_sent
 import com.vukio.mazzo.resources.requests_received
 import com.vukio.mazzo.resources.requests_sent
@@ -101,10 +102,13 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     val isShowingTrades = part == FriendsPart.Trades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
     var answering by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The version that the player answers, so that the question goes away if another one takes its place. */
+    var answeredVersion by rememberSaveable { mutableStateOf(0) }
     var tradeAction by rememberSaveable { mutableStateOf(TradeAction.Accept) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     /** The id and the name, which Android can restore. */
     var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     val news by mazzo.friendNews.collectAsState()
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
@@ -167,10 +171,12 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     trades, mazzo, canRecord = friendList.isNotEmpty(), onRecord = { isChoosingFriend = true },
                     onAct = { trade, action ->
                         answering = trade.id
+                        answeredVersion = trade.version
                         tradeAction = action
                     },
                     onDelete = { deleting = it.id },
                     onBlock = { blocking = it.player to it.name },
+                    onReport = { reporting = it.player to it.name },
                 )
                 return@Page
             }
@@ -185,7 +191,14 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
                             }
-                        }) { MoreMenu(listOf(stringResource(Res.string.block) to { blocking = from.player to from.name })) }
+                        }) {
+                            MoreMenu(
+                                listOf(
+                                    stringResource(Res.string.report) to { reporting = from.player to from.name },
+                                    stringResource(Res.string.block) to { blocking = from.player to from.name },
+                                ),
+                            )
+                        }
                     }
                 }
                 item(key = "friends") { MovingRow { SectionTitle(stringResource(Res.string.friends)) } }
@@ -228,7 +241,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     val shownTrades = trades.takeIf { isShowingTrades }
     if (isChoosingFriend && isShowingTrades) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })
     AnswerTradeQuestion(
-        mazzo, shownTrades?.find { it.id == answering && it.allows(tradeAction) }, tradeAction, onClose = { answering = null },
+        mazzo, shownTrades?.find { it.id == answering && it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
+        onClose = { answering = null },
     )
     shownTrades?.find { it.id == deleting && !it.isSent }?.let { trade ->
         DeleteTradeQuestion(
@@ -252,6 +266,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
         }
     }
     blocking?.let { (id, name) -> BlockQuestion(mazzo, OtherPlayer(id, name), onClose = { blocking = null }) }
+    reporting?.let { (id, name) -> ReportDialog(mazzo, OtherPlayer(id, name), onClose = { reporting = null }) }
     // Outside the list, where the rows that a request adds could take it off the screen and close it.
     finding?.let { looked -> CodeDialog(mazzo, looked, isLink = false, onClose = { finding = null }, onSent = { code = "" }) }
 }

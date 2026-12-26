@@ -163,6 +163,12 @@ class Player:
     def cancel(self, sent, seen=1):
         return self.remove(sent, False, seen)
 
+    def change(self, sent, gives={}, gets={}, seen=1):
+        """How it went."""
+        status, body = self.call("change_trade_v2", trade=sent["id"], seen=seen, new_copies=trade(self, gives, gets)["copies"])
+        assert status == 200, body
+        return body
+
     def undo(self, function, sent, **parameters):
         """Whether the undo is as this call wants it."""
         status, body = self.call(function, trade=sent["id"], **parameters)
@@ -236,6 +242,18 @@ class Player:
 
     def leave(self, community):
         self.ok("leave_community_v2", community=community["id"])
+
+    def report(self, other, reason="OffensiveName", explanation=""):
+        """How it went."""
+        status, body = self.call("report_player_v2", other=other.id, reason=reason, explanation=explanation)
+        assert status == 200, body
+        return body
+
+    def report_outcomes(self):
+        """What the player has yet to see of the Reports that were reviewed."""
+        status, body = self.call("get_report_outcomes_v2")
+        assert status == 200, body
+        return body
 
     def register(self, fid, sign_in="now"):
         """Lets the phone with that id get this player's notifications."""
@@ -1430,6 +1448,167 @@ class ProposalsTest(TradesCase):
         self.assertEqual("Removed|", sql(f"select state, previous_copies from public.trades where id = '{sent['id']}'"))
 
 
+class ChangesTest(TradesCase):
+    """Changing a Trade in turns, whether Ana proposed it or recorded it."""
+
+    def start(self, proposed, **options):
+        sent = trade(self.luis, **options)
+        if proposed:
+            self.assertEqual("Done", self.ana.propose(sent))
+        else:
+            self.record(sent)
+        return sent
+
+    def seen_by(self, who):
+        (row,) = who.trades()
+        return row
+
+    def test_a_change_passes_the_turn_and_keeps_the_copies_of_the_version_before(self):
+        for proposed in (True, False):
+            with self.subTest(proposed=proposed):
+                self.setUp()
+                sent = self.start(proposed, gives={"OP01-016": 2})
+                ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
+
+                self.assertEqual("Done", self.luis.change(sent, gives={"OP01-025": 1}, gets={"OP01-016": 1}))
+
+                (hers,), (his,) = self.ana.sync(since=ana)["trades"], self.luis.sync(since=luis)["trades"]
+                shared = {"state": "Pending", "isProposed": proposed, "isAgreed": False, "version": 2, "date": sent["date"]}
+                for row, own in ((hers, {"isMine": True, "isTurn": True}), (his, {"isMine": False, "isTurn": False})):
+                    self.assertEqual({**shared, **own}, {key: row[key] for key in {**shared, **own}})
+                self.assertCountEqual([(True, "OP01-016", 1, None), (False, "OP01-025", 1, None)], moved(*hers["copies"]))
+                self.assertCountEqual([(False, "OP01-016", 1, None), (True, "OP01-025", 1, None)], moved(*his["copies"]))
+                before = {"language": "en", "printing": "OP01-016", "quantity": 2}
+                self.assertEqual(([{**before, "isGiven": True}], [{**before, "isGiven": False}]), (hers["previous"], his["previous"]))
+
+                # Only the version before is kept.
+                self.assertEqual("Done", self.ana.change(sent, gives={"OP01-016": 3}, seen=2))
+                row = self.seen_by(self.luis)
+                self.assertEqual((3, True, 2), (row["version"], row["isTurn"], len(row["previous"])))
+                self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+
+                self.assertTrue(self.luis.accept(sent, seen=3))
+                self.assert_collections({}, {"OP01-016": 3, "OP01-025": 2})
+
+    def test_only_who_has_the_turn_changes_answers_and_the_other_one_cancels(self):
+        for proposed in (True, False):
+            with self.subTest(proposed=proposed):
+                self.setUp()
+                eve = named_player("Eve")
+                sent = self.start(proposed, gives={"OP01-016": 1})
+                for who in (self.ana, eve):
+                    self.assertEqual("Changed", who.change(sent, gives={"OP01-016": 2}))
+                self.assertEqual("Done", self.luis.change(sent, gets={"OP01-016": 2}))
+                for who in (self.luis, eve):
+                    self.assertEqual("Changed", who.change(sent, gets={"OP01-016": 3}, seen=2))
+                    self.assertFalse(who.accept(sent, 2))
+                    self.assertFalse(who.answer(sent, False, 2))
+                self.assertFalse(self.ana.cancel(sent, 2))
+                self.assertEqual(2, self.seen_by(self.ana)["version"])
+
+                self.assertTrue(self.luis.cancel(sent, 2))
+                self.assertEqual("Changed", self.ana.change(sent, gives={"OP01-016": 1}, seen=2))
+                self.assert_states([], [])
+
+                other = self.start(proposed, gives={"OP01-016": 1})
+                self.luis.change(other, gets={"OP01-016": 2})
+                self.assertTrue(self.ana.answer(other, False, 2))
+                # Now it is the Friend who sees it as declined.
+                self.assert_states([], ["Declined"])
+                self.assertEqual("Changed", self.ana.change(other, gives={"OP01-016": 1}, seen=2))
+                self.assertTrue(self.luis.remove(other, True, 2))
+
+    def test_a_change_to_another_version_does_nothing(self):
+        sent = self.start(True, gives={"OP01-016": 1})
+        self.luis.change(sent, gets={"OP01-016": 2})
+        self.ana.change(sent, gives={"OP01-016": 3}, seen=2)
+
+        for seen in (0, 1, 2, 4, None):
+            self.assertEqual("Changed", self.luis.change(sent, gets={"OP01-016": 1}, seen=seen))
+            self.assertFalse(self.luis.accept(sent, seen))
+            self.assertFalse(self.ana.cancel(sent, seen))
+        self.assertEqual((3, True), (self.seen_by(self.luis)["version"], self.seen_by(self.luis)["isTurn"]))
+
+    def test_repeating_a_change_is_not_an_error(self):
+        sent = self.start(True, gives={"OP01-016": 1})
+        copies = {"gives": {"OP01-025": 1}, "gets": {"OP01-016": 2}}
+        for _ in range(2):
+            self.assertEqual("Done", self.luis.change(sent, **copies))
+        self.assertEqual(2, self.seen_by(self.ana)["version"])
+        # In another order it is the same.
+        turned = list(reversed(trade(self.ana, **copies)["copies"]))
+        self.assertEqual((200, "Done"), self.luis.call("change_trade_v2", trade=sent["id"], seen=1, new_copies=turned))
+        self.assertEqual("Changed", self.luis.change(sent, gets={"OP01-016": 3}))
+
+        # Also once the Friend has answered it.
+        self.ana.accept(sent, 2)
+        self.assertEqual("Done", self.luis.change(sent, **copies))
+        self.assert_collections({"OP01-016": 1, "OP01-025": 1}, {"OP01-016": 2, "OP01-025": 1})
+
+    def test_it_checks_what_a_new_version_asks_for_except_what_the_other_one_had_left(self):
+        sent = self.start(True, gives={"OP01-016": 3}, gets={"OP01-025": 1})
+        # Ana offered them, and then she had fewer and keeps them.
+        self.ana.sync(change("OP01-016", -2), change("OP01-040", 1), marks=[mark("OP01-016", True), mark("OP01-040", True)])
+
+        for gets in ({"OP01-016": 4}, {"OP01-040": 1}, {"OP01-016": 3, "OP01-001": 1}):
+            with self.subTest(gets=gets):
+                self.assertEqual("Unavailable", self.luis.change(sent, gets=gets))
+        self.assertEqual(1, self.seen_by(self.ana)["version"])
+        # Fewer is fine, and he can offer any Copy.
+        self.assertEqual("Done", self.luis.change(sent, gives={"OP01-025": 9}, gets={"OP01-016": 2}))
+        # What she had asked for in an older version is not in the one before.
+        self.assertEqual("Done", self.ana.change(sent, gives={"OP01-016": 2}, seen=2))
+        self.assertEqual("Done", self.luis.change(sent, gives={"OP01-025": 9}, gets={"OP01-016": 1}, seen=3))
+        self.assertEqual("Done", self.ana.change(sent, gets={"OP01-025": 8}, seen=4))
+
+    def test_a_recorded_trade_is_not_checked(self):
+        self.ana.sync(marks=[mark("OP01-016", True)])
+        sent = self.start(False, gives={"OP01-016": 1})
+        self.assertEqual("Done", self.luis.change(sent, gets={"OP01-016": 9, "OP01-001": 1}))
+
+    def test_a_change_asks_for_no_printing_of_another_proposal(self):
+        self.start(True, gets={"OP01-025": 1})
+        sent = self.start(True, gives={"OP01-016": 1})
+        self.luis.change(sent, gets={"OP01-016": 2})
+        self.assertEqual("AlreadyAsked", self.ana.change(sent, gives={"OP01-016": 2}, gets={"OP01-025": 1}, seen=2))
+        # Unless the Friend offers it.
+        self.ana.change(sent, gives={"OP01-016": 1}, seen=2)
+        self.luis.change(sent, gives={"OP01-025": 1}, gets={"OP01-016": 1}, seen=3)
+        self.assertEqual("Done", self.ana.change(sent, gives={"OP01-016": 2}, gets={"OP01-025": 1}, seen=4))
+
+    def test_one_that_the_app_cannot_read_or_without_anything_different_changes_nothing(self):
+        sent = self.start(True, gives={"OP01-016": 1})
+        (copies,) = trade(self.ana, gets={"OP01-016": 2})["copies"]
+        for broken in (
+            [], None, 1, [copies] * 2, [{**copies, "quantity": 0}], [{**copies, "isGiven": None}], [{**copies, "quantity": 1}],
+        ):
+            with self.subTest(broken=broken):
+                status, body = self.luis.call("change_trade_v2", trade=sent["id"], seen=1, new_copies=broken)
+                self.assertIn(status, (400, 409), body)
+        self.assertEqual(1, self.seen_by(self.ana)["version"])
+
+    def test_changes_and_answers_at_the_same_time_leave_only_one(self):
+        rivals = {
+            "another change": lambda sent: self.luis.change(sent, gets={"OP01-016": 3}) == "Done",
+            "an acceptance": lambda sent: self.luis.accept(sent),
+            "a decline": lambda sent: self.luis.decline(sent),
+            "a cancellation": lambda sent: self.ana.cancel(sent),
+        }
+        for name, rival in rivals.items():
+            for _ in range(3):
+                with self.subTest(rival=name):
+                    self.setUp()
+                    sent = self.start(True, gives={"OP01-016": 1})
+                    with ThreadPoolExecutor(2) as pool:
+                        changed = pool.submit(self.luis.change, sent, gets={"OP01-016": 2})
+                        other = pool.submit(rival, sent)
+                    self.assertNotEqual(changed.result() == "Done", other.result())
+                    if changed.result() == "Done":
+                        row = self.seen_by(self.ana)
+                        self.assertEqual((2, "Pending", 2), (row["version"], row["state"], row["copies"][0]["quantity"]))
+                    self.assertEqual(2 if other.result() and name == "an acceptance" else 3, self.ana.collection()["OP01-016"])
+
+
 class UndoTest(TradesCase):
     def setUp(self):
         super().setUp()
@@ -2094,6 +2273,140 @@ class CommunitiesTest(unittest.TestCase):
         self.assertEqual([], self.ana.communities()["Shop"]["requests"])
         self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
 
+class ReportTest(TradesCase):
+    """Ana reports Luis, her Friend, and the maintainer reviews it."""
+
+    def reports(self, what="reason, name, explanation"):
+        """Those that Ana sent, as the maintainer reads them."""
+        return sql(f"select {what} from public.reports where reporter = '{self.ana.id}' order by id").splitlines()
+
+    def close(self, took_action, reported=None):
+        reported = reported or self.luis
+        sql(f"select public.close_report(id, {took_action}) from public.reports where reported = '{reported.id}' and reviewed is null")
+
+    def test_the_maintainer_gets_the_reason_the_text_and_the_name_of_that_moment(self):
+        self.assertEqual("Done", self.ana.report(self.luis, "Cheating", "  He never gave me the Nami.\n"))
+        self.luis.call("change_name_v2", new_name="Leo")
+
+        self.assertEqual(["Cheating|Luis|He never gave me the Nami."], self.reports())
+
+    def test_it_takes_five_reasons_and_only_something_else_needs_a_text(self):
+        reasons = "OffensiveName", "Impersonation", "Harassment", "Cheating"
+        for reason in reasons:
+            self.assertEqual("Done", self.ana.report(named_player("Eva"), reason))
+        for reason, explanation in (("SomethingElse", ""), ("SomethingElse", " \n"), ("Rudeness", "x"), (None, "x"), ("Cheating", "x" * 501)):
+            with self.subTest(reason=reason):
+                self.assertEqual(400, self.ana.call("report_player_v2", other=self.luis.id, reason=reason, explanation=explanation)[0])
+        self.assertEqual("Done", self.ana.report(self.luis, "SomethingElse", "ñ" * 500))
+
+        self.assertEqual([*reasons, "SomethingElse"], self.reports("reason"))
+
+    def test_there_is_one_unreviewed_report_about_the_same_player(self):
+        eva = named_player("Eva")
+        with ThreadPoolExecutor(4) as pool:
+            answers = list(pool.map(lambda _: self.ana.report(self.luis), range(4)))
+        self.assertEqual(["AlreadyReported"] * 3 + ["Done"], sorted(answers))
+        self.assertEqual(1, len(self.reports()))
+
+        # Those of others and about others are apart.
+        self.assertEqual(("Done", "Done"), (eva.report(self.luis), self.ana.report(eva)))
+        self.close(True)
+        self.assertEqual("Done", self.ana.report(self.luis))
+
+    def test_a_player_sends_ten_a_day_reviewed_or_not(self):
+        others = [named_player("Eva") for _ in range(10)]
+        for other in others:
+            self.assertEqual("Done", self.ana.report(other))
+        self.close(False, others[0])
+
+        self.assertEqual("TooMany", self.ana.report(self.luis))
+        self.assertEqual("AlreadyReported", self.ana.report(others[1]))
+        self.assertEqual("Done", self.luis.report(self.ana))
+
+        sql(f"update public.reports set created = created - interval '1 day' where reporter = '{self.ana.id}' and reported = '{others[1].id}'")
+        self.assertEqual("Done", self.ana.report(self.luis))
+
+    def test_it_changes_nothing_between_them_and_the_other_one_is_not_told(self):
+        waiting = trade(self.luis, gives={"OP01-016": 1})
+        self.record(waiting)
+
+        def seen_by(player):
+            return player.sync(), player.call("get_friends_v2"), player.friend_collections(), player.report_outcomes()
+
+        before = seen_by(self.ana), seen_by(self.luis)
+        self.ana.report(self.luis)
+        self.assertEqual(before, (seen_by(self.ana), seen_by(self.luis)))
+        self.close(True)
+        self.assertEqual(before[1], seen_by(self.luis))
+
+    def test_whoever_blocked_or_was_blocked_can_report(self):
+        self.ana.block(self.luis)
+
+        self.assertEqual(("Done", "Done"), (self.ana.report(self.luis), self.luis.report(self.ana)))
+
+    def test_nobody_reports_themselves_and_one_about_someone_who_is_gone_is_not_kept(self):
+        self.assertEqual(400, self.ana.call("report_player_v2", other=self.ana.id, reason="Cheating", explanation="")[0])
+        eva = named_player("Eva")
+        eva.call("delete_account_v2")
+
+        self.assertEqual("Done", self.ana.report(eva))
+        self.assertEqual([], self.reports())
+
+    def test_the_reporter_sees_the_outcome_once(self):
+        eva = named_player("Eva")
+        self.ana.report(self.luis)
+        self.ana.report(eva)
+        self.assertEqual([], self.ana.report_outcomes())
+
+        self.close(True)
+        self.close(False, eva)
+
+        outcomes = self.ana.report_outcomes()
+        self.assertEqual([True, False], [row["tookAction"] for row in outcomes])
+        # Nothing says whom it was about.
+        self.assertEqual({"id", "tookAction"}, set(outcomes[0]))
+        # Until the player closes it, and nobody closes it for them.
+        ids = [row["id"] for row in outcomes]
+        self.assertEqual(204, self.luis.call("see_report_outcomes_v2", ids=ids)[0])
+        self.assertEqual(outcomes, self.ana.report_outcomes())
+        self.assertEqual(204, self.ana.call("see_report_outcomes_v2", ids=ids[:1])[0])
+        self.assertEqual(outcomes[1:], self.ana.report_outcomes())
+
+    def test_closing_one_that_is_not_waiting_fails(self):
+        self.ana.report(self.luis)
+        self.close(True)
+
+        for report in (self.reports("id")[0], "0"):
+            with self.assertRaisesRegex(AssertionError, "No Report"):
+                sql(f"select public.close_report({report}, false)")
+        self.assertEqual(["t"], self.reports("took_action"))
+
+    def test_without_the_reporter_it_stays_and_without_the_reported_player_it_goes(self):
+        eva = named_player("Eva")
+        eva.report(self.luis, "Harassment")
+        self.ana.report(eva)
+
+        eva.call("delete_account_v2")
+
+        self.assertEqual([], self.reports())
+        self.assertEqual("Harassment|", sql(f"select reason, reporter from public.reports where reported = '{self.luis.id}'"))
+
+    def test_the_daily_job_deletes_it_a_year_after_its_review(self):
+        daily = (Path(__file__).parent / "daily.sql").read_text()
+        old, recent, waiting = (named_player("Eva") for _ in range(3))
+        for other in (old, recent, waiting):
+            self.ana.report(other)
+        for other, days in ((old, 367), (recent, 364)):
+            self.close(True, other)
+            sql(f"update public.reports set reviewed = now() - interval '{days} days' where reported = '{other.id}'")
+        sql(f"update public.reports set created = now() - interval '3 years' where reported = '{waiting.id}'")
+
+        # It runs before the table exists too.
+        sql(f"alter table public.reports rename to later; {daily}; alter table public.later rename to reports;")
+        self.assertEqual(3, len(self.reports()))
+        sql(daily)
+        self.assertEqual([recent.id, waiting.id], self.reports("reported"))
+
 
 class DeleteAccountTest(TradesCase):
     def delete(self, player):
@@ -2466,6 +2779,7 @@ class TermsTest(TradesCase):
             "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": [], "new_marks": []},
             "propose_trade_v2": {"new_trade": trade(self.luis, gives={"OP01-016": 1})},
             "answer_trade_v2": {"trade": waiting["id"], "seen": 1, "accepting": True},
+            "change_trade_v2": {"trade": waiting["id"], "seen": 1, "new_copies": trade(self.luis, gets={"OP01-025": 2})["copies"]},
             "remove_trade_v2": {"trade": waiting["id"], "seen": 1, "declined": False},
             "request_undo_v2": {"trade": asked["id"]},
             "withdraw_undo_v2": {"trade": asked["id"]},
@@ -2481,6 +2795,9 @@ class TermsTest(TradesCase):
             "end_friendship_v2": {"friend": self.luis.id},
             "block_player_v2": {"other": self.luis.id},
             "unblock_player_v2": {"other": self.luis.id},
+            "report_player_v2": {"other": self.luis.id, "reason": "Cheating", "explanation": ""},
+            "get_report_outcomes_v2": {},
+            "see_report_outcomes_v2": {"ids": []},
             "replace_code_v2": {},
             "get_communities_v2": {},
             "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
@@ -2730,10 +3047,11 @@ class PushTest(unittest.TestCase):
         for secret, body in pushes:
             self.assertEqual("only the database knows it", secret)
             # Google gets nothing else, such as an id or a code.
-            self.assertEqual({"kind", "name", "phones"} | (set() if body["kind"].startswith("Request") else {"id"}), set(body))
+            about = {"Report": set(), "RequestReceived": {"name"}, "RequestAccepted": {"name"}}.get(body["kind"], {"name", "id"})
+            self.assertEqual({"kind", "phones"} | about, set(body))
             for phone in body["phones"]:
                 self.assertEqual({"fid", "signIn"}, set(phone))
-        return [(body["kind"], body["name"], {phone["fid"]: phone["signIn"] for phone in body["phones"]}) for _, body in pushes]
+        return [(body["kind"], body.get("name"), {phone["fid"]: phone["signIn"] for phone in body["phones"]}) for _, body in pushes]
 
     def ask(self, sender, receiver):
         self.assertEqual(200, sender.call("request_friend_v2", typed_code=receiver.code())[0])
@@ -2911,6 +3229,24 @@ class PushTest(unittest.TestCase):
         self.luis.accept(accepted)
         self.assertEqual([("TradeAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
 
+    def test_a_changed_trade_notifies_the_other_player_once_each_time(self):
+        make_friends(self.ana, self.luis)
+        sent = self.record()
+        self.sent()
+
+        for _ in range(2):
+            self.assertEqual("Done", self.luis.change(sent, gets={"OP01-016": 5}))
+        self.assertEqual([("TradeChanged", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+        self.assertEqual([sent["id"]], self.ids)
+
+        self.assertEqual("Changed", self.luis.change(sent, gets={"OP01-016": 6}))
+        self.assertEqual([], self.sent())
+        self.assertEqual("Done", self.ana.change(sent, gives={"OP01-016": 6}, seen=2))
+        self.assertEqual([("TradeChanged", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
+        self.assertTrue(self.luis.accept(sent, seen=3))
+        self.assertEqual([("TradeAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
     def test_a_request_to_undo_a_trade_notifies_the_other_player_once_whoever_recorded_it(self):
         for asker, name, other in ((self.ana, "Ana", self.luis), (self.luis, "Luis", self.ana)):
             with self.subTest(asker=name):
@@ -3020,6 +3356,34 @@ class PushTest(unittest.TestCase):
 
         self.assertEqual([("Accepted", "AskedByFriend")], [(row["state"], row["undo"]) for row in self.luis.trades()])
 
+    def set_maintainer(self, account):
+        sql("delete from vault.secrets where name = 'maintainer';"
+            + (f"select vault.create_secret('{account}', 'maintainer');" if account else ""))
+
+    def test_a_report_notifies_only_the_maintainer_and_names_nobody(self):
+        maintainer = named_player("Dani")
+        maintainer.register("the maintainer's phone")
+        self.addCleanup(self.set_maintainer, None)
+        self.set_maintainer(maintainer.id)
+        # Which has nothing to do with it.
+        self.ana.block(maintainer)
+
+        for _ in range(2):
+            self.ana.report(self.luis, "Harassment", "He insults me")
+        self.assertEqual([("Report", None, {"the maintainer's phone": "now"})], self.sent())
+
+        sql(f"select public.close_report(id, true) from public.reports where reporter = '{self.ana.id}'")
+        sql(f"insert into public.reports (reported, name, reason) values ('{self.luis.id}', 'Luis', 'Cheating')")
+        self.assertEqual([], self.sent())
+
+    def test_a_report_arrives_without_a_maintainer_to_notify(self):
+        self.addCleanup(self.set_maintainer, None)
+        for account in (None, "nobody", str(uuid.uuid4())):
+            with self.subTest(account=account):
+                self.set_maintainer(account)
+                self.assertEqual("Done", named_player("Eva").report(self.luis))
+        self.assertEqual([], self.sent())
+
     def test_a_phone_goes_with_its_account(self):
         sql(f"delete from auth.users where id = '{self.luis.id}'")
 
@@ -3060,6 +3424,8 @@ class AccessTest(unittest.TestCase):
             "communities": {"id": str(uuid.uuid4()), "name": "Shop"},
             "community_members": {"community": str(uuid.uuid4()), "player": self.ana.id},
             "join_requests": {"community": str(uuid.uuid4()), "player": self.ana.id},
+
+            "reports": {"reported": self.ana.id, "name": "Ana", "reason": "Cheating"},
             "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
             "failed_tries": {"player": self.ana.id, "tries": 0},
             "notices": {"ends": "2126-12-23", "es": "Hola", "en": "Hello"},
@@ -3084,6 +3450,7 @@ class AccessTest(unittest.TestCase):
             "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": [], "new_marks": []},
             "propose_trade_v2": {"new_trade": trade(self.ana, gives={"OP01-016": 1})},
             "answer_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1, "accepting": True},
+            "change_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1, "new_copies": trade(self.ana, gives={"OP01-016": 1})["copies"]},
             "remove_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1, "declined": False},
             "request_undo_v2": {"trade": str(uuid.uuid4())},
             "withdraw_undo_v2": {"trade": str(uuid.uuid4())},
@@ -3100,6 +3467,9 @@ class AccessTest(unittest.TestCase):
             "end_friendship_v2": {"friend": self.ana.id},
             "block_player_v2": {"other": self.ana.id},
             "unblock_player_v2": {"other": self.ana.id},
+            "report_player_v2": {"other": self.ana.id, "reason": "Cheating", "explanation": ""},
+            "get_report_outcomes_v2": {},
+            "see_report_outcomes_v2": {"ids": []},
             "replace_code_v2": {},
             "get_communities_v2": {},
             "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
@@ -3134,6 +3504,7 @@ class AccessTest(unittest.TestCase):
     def test_nobody_can_send_a_notification_directly(self):
         for player in self.others.values():
             self.assertIn(player.call("notify_player", receiver=self.ana.id, kind="RequestReceived", extra={})[0], (401, 403))
+            self.assertIn(player.call("send_push", receiver=self.ana.id, body={"kind": "Report"})[0], (401, 403))
 
     def test_nobody_can_change_the_state_of_a_trade_directly(self):
         for player in self.others.values():
@@ -3177,6 +3548,8 @@ class AccessTest(unittest.TestCase):
                 "sees_member": {"community": str(uuid.uuid4()), "other": ana},
                 "next_owner": {"community": str(uuid.uuid4())},
                 "take_out": {"community": str(uuid.uuid4()), "who": ana},
+
+                "close_report": {"report": 1, "took_action": True},
                 "only_keys": {"rows": [], "keys": []},
                 "limit_tries": {"is_found": False},
                 "player_with_code": {"typed_code": self.ana.code()},

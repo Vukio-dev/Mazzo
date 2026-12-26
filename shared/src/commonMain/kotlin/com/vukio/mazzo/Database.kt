@@ -277,7 +277,9 @@ data class SavedTradeCopies(
 
 /** Copies that a [trade] moved in the version before, to mark what is different. */
 @Entity(tableName = "previous_trade_copies", primaryKeys = ["trade", "isGiven", "language", "printing"])
-data class PreviousTradeCopies(val trade: String, val isGiven: Boolean, val language: String, val printing: String, val quantity: Int)
+data class PreviousTradeCopies(val trade: String, val isGiven: Boolean, val language: String, val printing: String, val quantity: Int) {
+    val identity get() = PrintingId(language, printing)
+}
 
 data class SavedTradeWithCopies(
     @Embedded val trade: SavedTrade,
@@ -894,7 +896,8 @@ interface TradesDao : CopiesDao, FriendsDao {
     @Transaction
     suspend fun saveDownloaded(trade: DownloadedTrade, isFirst: Boolean) {
         val before = readTrades().find { it.trade.id == trade.id }?.trade
-        val isSame = before?.state == trade.state && before.undo == trade.undo
+        val isSame = before?.state == trade.state && before.undo == trade.undo &&
+            before.version == trade.version && before.isAgreed == trade.isAgreed
         // An answer to the player, or what they had not seen before a request to undo it, which may have been withdrawn.
         val hasOlderNews = when {
             before?.state != trade.state -> !trade.isTurn
@@ -905,7 +908,8 @@ interface TradesDao : CopiesDao, FriendsDao {
         val isNews = when (trade.undo) {
             Undo.AskedByFriend, Undo.Declined, Undo.ByPlayer -> true
             Undo.AskedByPlayer, Undo.ByFriend -> false
-            null -> if (trade.state == TradeState.Pending) trade.isTurn else hasOlderNews
+            // A new version passes the turn, and agreeing to it does not.
+            null -> if (trade.state == TradeState.Pending) trade.isTurn != trade.isAgreed else hasOlderNews
         }
         saveTrade(
             SavedTrade(

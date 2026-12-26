@@ -27,6 +27,7 @@ const val OPEN_TRADES = "com.vukio.mazzo.OPEN_TRADES"
 
 private const val FRIENDS_CHANNEL = "friends"
 private const val TRADES_CHANNEL = "trades"
+private const val REPORTS_CHANNEL = "reports"
 
 /** Where a notification keeps its [PushKind]. */
 private const val KIND = "com.vukio.mazzo.KIND"
@@ -48,14 +49,15 @@ class AndroidNotifications(private val context: Context) : Notifications {
 
     override fun register() {
         // Each time, because the language may have changed. It keeps what the player chose for each channel.
-        for ((channel, name) in listOf(FRIENDS_CHANNEL to R.string.friends, TRADES_CHANNEL to R.string.trades)) {
-            // With sound, and without popping up over the screen.
-            manager.createNotificationChannel(
-                NotificationChannel(channel, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT)
-            )
-        }
+        createChannel(FRIENDS_CHANNEL, R.string.friends)
+        createChannel(TRADES_CHANNEL, R.string.trades)
         FirebaseMessaging.getInstance().register().addOnFailureListener { Log.w("Mazzo", "Firebase did not register this phone", it) }
     }
+
+    /** With sound, and without popping up over the screen. */
+    private fun createChannel(id: String, name: Int) = manager.createNotificationChannel(
+        NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_DEFAULT)
+    )
 
     /** Those from before the kind was noted have it at the start of their tag. */
     private fun kindOf(shown: StatusBarNotification): PushKind? {
@@ -71,13 +73,23 @@ class AndroidNotifications(private val context: Context) : Notifications {
             PushKind.RequestAccepted -> R.string.request_accepted to R.string.request_accepted_text
             PushKind.TradeProposed -> R.string.trade_proposed to R.string.trade_proposed_text
             PushKind.TradeRecorded -> R.string.trade_recorded to R.string.trade_recorded_text
+            PushKind.TradeChanged -> R.string.trade_changed to R.string.trade_changed_text
             PushKind.TradeAccepted -> R.string.trade_accepted to R.string.trade_accepted_text
             PushKind.TradeDeclined -> R.string.trade_declined to R.string.trade_declined_text
             PushKind.UndoRequested -> R.string.undo_requested to R.string.undo_requested_text
             PushKind.UndoAccepted -> R.string.undo_accepted to R.string.undo_accepted_text
+            PushKind.Report -> R.string.new_report to R.string.new_report_text
         }
-        val opening = Intent(if (kind.isAboutTrades) OPEN_TRADES else OPEN_FRIENDS, null, context, MainActivity::class.java)
-        val notification = Notification.Builder(context, if (kind.isAboutTrades) TRADES_CHANNEL else FRIENDS_CHANNEL)
+        // Only now, so that no other player sees it in the settings of the phone.
+        if (kind == PushKind.Report) createChannel(REPORTS_CHANNEL, R.string.reports)
+        val (channel, action) = when {
+            // No part of Mazzo shows the Reports.
+            kind == PushKind.Report -> REPORTS_CHANNEL to null
+            kind.isAboutTrades -> TRADES_CHANNEL to OPEN_TRADES
+            else -> FRIENDS_CHANNEL to OPEN_FRIENDS
+        }
+        val opening = Intent(action, null, context, MainActivity::class.java)
+        val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(context.getString(title, name))
             .setContentText(context.getString(text))

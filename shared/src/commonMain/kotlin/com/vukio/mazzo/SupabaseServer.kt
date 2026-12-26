@@ -116,6 +116,15 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun proposeTrade(player: String, trade: NewTrade): ProposeResult =
         rpc(player, "propose_trade_v2", buildJsonObject { put("new_trade", Json.encodeToJsonElement(trade)) }).decodeAs()
 
+    override suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>): ProposeResult {
+        val parameters = buildJsonObject {
+            put("trade", trade)
+            put("seen", version)
+            put("new_copies", Json.encodeToJsonElement(copies))
+        }
+        return rpc(player, "change_trade_v2", parameters).decodeAs()
+    }
+
     override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean): Boolean =
         act(player, "answer_trade_v2", trade, "accepting" to isAccepting, version)
 
@@ -161,6 +170,15 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
 
     override suspend fun unblockPlayer(player: String, other: String): Friends =
         call(player, "unblock_player_v2", "other" to other).decodeAs()
+
+    override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String): ReportResult =
+        call(player, "report_player_v2", "other" to other, "reason" to reason.name, "explanation" to text).decodeAs()
+
+    override suspend fun reportOutcomes(player: String): List<ReportOutcome> = call(player, "get_report_outcomes_v2").decodeAs()
+
+    override suspend fun seeReportOutcomes(player: String, ids: Set<Long>) {
+        rpc(player, "see_report_outcomes_v2", buildJsonObject { put("ids", Json.encodeToJsonElement(ids)) })
+    }
 
     override suspend fun replaceCode(player: String): Friends = call(player, "replace_code_v2").decodeAs()
 
