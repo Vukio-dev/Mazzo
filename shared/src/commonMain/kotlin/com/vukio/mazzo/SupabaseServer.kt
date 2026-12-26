@@ -33,7 +33,7 @@ internal class ServerConfig(val url: String, val publishableKey: String, val goo
 internal suspend fun serverConfig() =
     Json.decodeFromString<ServerConfig>(Res.readBytes("files/server.json").decodeToString())
 
-/** The hosted server, whose functions are in `supabase/migrations`. */
+/** The hosted server, whose functions are in `supabase/migrations`. Those without `_v2` are for the versions before 1.1.0. */
 @OptIn(SupabaseInternal::class) // For `httpConfig`.
 internal class SupabaseServer(scope: CoroutineScope) : Server {
     private val connecting = scope.async(start = CoroutineStart.LAZY) {
@@ -68,21 +68,21 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     }
 
     override suspend fun registerPhone(player: String, phone: String, signIn: String) {
-        call(player, "register_phone", "fid" to phone, "sign_in" to signIn)
+        call(player, "register_phone_v2", "fid" to phone, "sign_in" to signIn)
     }
 
     override suspend fun removePhone(player: String, signIn: String) {
-        call(player, "remove_phone", "sign_in" to signIn)
+        call(player, "remove_phone_v2", "sign_in" to signIn)
     }
 
     override suspend fun signOut() = connecting.await().auth.clearSession()
 
     override suspend fun changeName(player: String, name: String) {
-        clientOf(player).postgrest.rpc("change_name", buildJsonObject { put("new_name", name) })
+        clientOf(player).postgrest.rpc("change_name_v2", buildJsonObject { put("new_name", name) })
     }
 
     override suspend fun deleteAccount(player: String) {
-        call(player, "delete_account")
+        call(player, "delete_account_v2")
     }
 
     override suspend fun sync(
@@ -100,54 +100,54 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
             put("since", since)
             put("joining", isJoining)
         }
-        return clientOf(player).postgrest.rpc("sync_account", parameters).decodeAs()
+        return clientOf(player).postgrest.rpc("sync_account_v2", parameters).decodeAs()
     }
 
     override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean =
-        act(player, "answer_trade", trade, "accepting" to isAccepting)
+        act(player, "answer_trade_v2", trade, "accepting" to isAccepting)
 
     override suspend fun removeTrade(player: String, trade: String, isDeclined: Boolean): Boolean =
-        act(player, "remove_trade", trade, "declined" to isDeclined)
+        act(player, "remove_trade_v2", trade, "declined" to isDeclined)
 
-    override suspend fun requestUndo(player: String, trade: String): Boolean = call(player, "request_undo", "trade" to trade).decodeAs()
+    override suspend fun requestUndo(player: String, trade: String): Boolean = call(player, "request_undo_v2", "trade" to trade).decodeAs()
 
-    override suspend fun withdrawUndo(player: String, trade: String): Boolean = call(player, "withdraw_undo", "trade" to trade).decodeAs()
+    override suspend fun withdrawUndo(player: String, trade: String): Boolean = call(player, "withdraw_undo_v2", "trade" to trade).decodeAs()
 
     override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean =
-        act(player, "answer_undo", trade, "accepting" to isAccepting)
+        act(player, "answer_undo_v2", trade, "accepting" to isAccepting)
 
     override suspend fun prices(cards: Set<String>): Map<String, Int> {
         val parameters = buildJsonObject { put("cards", Json.encodeToJsonElement(cards)) }
-        return anonymous.await().postgrest.rpc("get_prices", parameters).decodeAs()
+        return anonymous.await().postgrest.rpc("get_prices_v2", parameters).decodeAs()
     }
 
     override suspend fun notices(): Notices = anonymous.await().postgrest.rpc("get_notices").decodeAs()
 
-    override suspend fun friends(player: String): Friends = call(player, "get_friends").decodeAs()
+    override suspend fun friends(player: String): Friends = call(player, "get_friends_v2").decodeAs()
 
     override suspend fun findPlayer(player: String, code: String): CodeOwner? =
-        call(player, "find_code_owner", "typed_code" to code).orNull()?.decodeAs()
+        call(player, "find_code_owner_v2", "typed_code" to code).orNull()?.decodeAs()
 
     override suspend fun requestFriend(player: String, code: String): Friends? =
-        call(player, "request_friend", "typed_code" to code).orNull()?.decodeAs()
+        call(player, "request_friend_v2", "typed_code" to code).orNull()?.decodeAs()
 
     override suspend fun acceptRequest(player: String, sender: String): Friends =
-        call(player, "accept_request", "sender" to sender).decodeAs()
+        call(player, "accept_request_v2", "sender" to sender).decodeAs()
 
     override suspend fun declineRequest(player: String, sender: String): Friends =
-        call(player, "decline_request", "sender" to sender).decodeAs()
+        call(player, "decline_request_v2", "sender" to sender).decodeAs()
 
     override suspend fun cancelRequest(player: String, receiver: String): Friends =
-        call(player, "cancel_request", "receiver" to receiver).decodeAs()
+        call(player, "cancel_request_v2", "receiver" to receiver).decodeAs()
 
     override suspend fun endFriendship(player: String, friend: String): Friends =
-        call(player, "end_friendship", "friend" to friend).decodeAs()
+        call(player, "end_friendship_v2", "friend" to friend).decodeAs()
 
-    override suspend fun replaceCode(player: String): Friends = call(player, "replace_code").decodeAs()
+    override suspend fun replaceCode(player: String): Friends = call(player, "replace_code_v2").decodeAs()
 
     override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {
         val parameters = buildJsonObject { put("versions", Json.encodeToJsonElement(versions)) }
-        return clientOf(player).postgrest.rpc("get_friend_collections", parameters).decodeAs()
+        return clientOf(player).postgrest.rpc("get_friend_collections_v2", parameters).decodeAs()
     }
 
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =

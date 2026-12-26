@@ -163,6 +163,8 @@ fun App(mazzo: Mazzo) {
                                 Tab.Collection -> CollectionScreen(mazzo, padding)
                                 Tab.Decks -> DecksScreen(mazzo, padding)
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
+                                OpenTournamentDecks -> TournamentDecksScreen(mazzo, padding)
+                                is OpenTournamentDeck -> TournamentDeckScreen(mazzo, screen, padding)
                                 Tab.Friends -> FriendsScreen(mazzo, padding, showMessage)
                                 is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
                                 is OpenTrade -> TradeScreen(mazzo, padding)

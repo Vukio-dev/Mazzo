@@ -48,7 +48,7 @@ Without `-Ppictures=false`, the build also downloads more than 1 GB of card pict
 
 - [Glossary](GLOSSARY.md): what each term means.
 - [Decisions](docs/adr): why Mazzo is built this way.
-- [Server](docs/server.md), [release](docs/release.md), [secrets](docs/secrets.md), [prices](docs/prices.md) and [backup](docs/backup.md).
+- [Server](docs/server.md), [release](docs/release.md), [secrets](docs/secrets.md), [prices](docs/prices.md), [Tournament Decks](docs/tournaments.md) and [backup](docs/backup.md).
 - [Logo guidelines](brand/logo/GUIDELINES.md).
 
 ## License

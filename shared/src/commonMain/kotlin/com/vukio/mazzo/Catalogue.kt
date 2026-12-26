@@ -374,6 +374,34 @@ class Catalogue(
             )
         }
 
+    /**
+     * Those of [all] that are complete and Legal in Standard on the day of [now], by Leader. The ones that lack the fewest
+     * Copies go first, both the lists of a Leader and the Leaders by their best list.
+     */
+    internal fun tournamentDecks(all: List<TournamentDeck>, holdings: Holdings, now: Instant): List<List<TournamentResult>> {
+        // A total is enough here, and choosing whom to ask for hundreds of lists would take long.
+        val ofFriends = holdings.friends.flatMap { it.copies.entries }
+            .groupingBy { it.key }.fold(0) { sum, (_, copies) -> sum + copies.sumOf { it.quantity } }
+        return all.mapNotNull { deck ->
+            val leader = cardsByNumber[deck.leader]
+            val main = deck.cards.entries.mapNotNull { (number, copies) -> cardsByNumber[number]?.let { it to copies } }.toMap()
+            val isComplete = leader?.section == Section.Leader && main.size == deck.cards.size &&
+                main.keys.all { it.section == Section.Main } && main.values.sum() == Section.Main.size
+            if (leader == null || !isComplete) return@mapNotNull null
+            val quantities = main + (leader to 1)
+            if (checker.problems(quantities, Format.Standard, now).isNotEmpty()) return@mapNotNull null
+            val lacking = quantities.map { (card, copies) -> card.number to (copies - (holdings.owned[card.number] ?: 0)).coerceAtLeast(0) }
+            val fromFriends = lacking.sumOf { (number, copies) -> minOf(copies, ofFriends[number] ?: 0) }
+            TournamentResult(deck, leader, picture(leader), fromFriends, toBuy = lacking.sumOf { it.second } - fromFriends)
+        }
+            .sortedWith(compareBy<TournamentResult> { it.lacking }.thenBy { it.toBuy }.thenByDescending { it.deck.date })
+            .groupBy { it.leader.number }.values.toList()
+    }
+
+    /** The whole list of [deck] as the screen of a Deck shows it, though it is not one of the player. */
+    internal fun tournamentDeck(deck: TournamentDeck, holdings: Holdings, now: Instant): Deck =
+        decks(listOf(deck.toSave(id = "", cardsByNumber[deck.leader]?.name ?: deck.leader)), holdings, emptySet(), now).single()
+
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
         val missing = deck.cards.filterNot { isGone(it.card) }
             .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }

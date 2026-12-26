@@ -1,0 +1,201 @@
+package com.vukio.mazzo
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.almost_build
+import com.vukio.mazzo.resources.copies
+import com.vukio.mazzo.resources.language
+import com.vukio.mazzo.resources.looking_for_tournament_decks
+import com.vukio.mazzo.resources.more_with_this_leader
+import com.vukio.mazzo.resources.no_tournament_decks
+import com.vukio.mazzo.resources.nothing_is_close
+import com.vukio.mazzo.resources.nothing_missing
+import com.vukio.mazzo.resources.save
+import com.vukio.mazzo.resources.save_deck
+import com.vukio.mazzo.resources.tournament_credit
+import com.vukio.mazzo.resources.tournament_decks_unreachable
+import com.vukio.mazzo.resources.try_again
+import com.vukio.mazzo.resources.you_lack
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+
+/** The Tournament Decks that the player is closest to: the best one of each Leader, with the rest behind a button. */
+@Composable
+fun TournamentDecksScreen(mazzo: Mazzo, padding: PaddingValues) {
+    val decks by mazzo.tournamentDecks.collectAsState()
+    /** The numbers of the Leaders with all their lists in sight. */
+    var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val gridState = rememberLazyGridState()
+    val title = stringResource(Res.string.almost_build)
+    val credit = (decks as? TournamentDecks.Ready)?.let { stringResource(Res.string.tournament_credit, it.source.name) }
+
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        BackRow(mazzo::goBack, emptyList(), title, credit.orEmpty(), gridState.isTitleGone())
+        LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
+            fullWidth { PageTitle(title) }
+            when (val decks = decks) {
+                TournamentDecks.Loading -> fullWidth { SecondaryText(stringResource(Res.string.looking_for_tournament_decks)) }
+                TournamentDecks.None -> fullWidth { SecondaryText(stringResource(Res.string.no_tournament_decks)) }
+                TournamentDecks.Unreachable -> fullWidth {
+                    Problem(stringResource(Res.string.tournament_decks_unreachable))
+                    MainButton(
+                        stringResource(Res.string.try_again), mainButtonPlace, isEnabled = true, onClick = mazzo::downloadTournamentDecksAgain,
+                    )
+                }
+                is TournamentDecks.Ready -> {
+                    fullWidth {
+                        Credit(decks.source)
+                        if (decks.isFar) SecondaryText(stringResource(Res.string.nothing_is_close))
+                    }
+                    fun open(result: TournamentResult) = mazzo.open(OpenTournamentDeck(result.deck, decks.source))
+                    fullWidthItems(decks.leaders, key = { it.first().leader.number }) { ofLeader ->
+                        val best = ofLeader.first()
+                        val number = best.leader.number
+                        BestResult(best, onClick = { open(best) })
+                        val others = ofLeader.size - 1
+                        if (number in expanded) {
+                            ofLeader.drop(1).forEach { OtherResult(it, mazzo, onClick = { open(it) }) }
+                        } else if (others > 0) {
+                            Column(Modifier.padding(horizontal = 20.dp)) {
+                                RowButton(stringResource(Res.string.more_with_this_leader, others)) { expanded = expanded + number }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BestResult(result: TournamentResult, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(bottom = 8.dp),
+    ) {
+        LeaderArt(result.picture, result.leader.name, Modifier.clip(RoundedCornerShape(12.dp)))
+        Text(
+            result.leader.name,
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Lacking(result.fromFriends, result.toBuy)
+        SmallText(result.deck.played())
+    }
+}
+
+/** Another list of a Leader whose art is already above. */
+@Composable
+private fun OtherResult(result: TournamentResult, mazzo: Mazzo, onClick: () -> Unit) = CardRow(
+    name = result.leader.name,
+    details = result.deck.played(),
+    picture = result.picture,
+    onEnlarge = mazzo::enlarge,
+    onClick = onClick,
+    below = { Lacking(result.fromFriends, result.toBuy) },
+) {}
+
+/** The whole list of a Tournament Deck, which can only be read or saved as a Deck. */
+@Composable
+fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: PaddingValues) {
+    val (list, source) = screen
+    val shown by produceState<Deck?>(null, list) { mazzo.tournamentDeck(list).collect { value = it } }
+    val deck = shown ?: return
+    var isSaving by rememberSaveable { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+
+    Column(Modifier.padding(top = padding.calculateTopPadding())) {
+        BackRow(mazzo::goBack, emptyList(), deck.name, list.played(), gridState.isTitleGone())
+        LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
+            fullWidth {
+                LeaderArt(deck.leader?.picture, deck.name)
+                PageTitle(deck.name)
+            }
+            fullWidth {
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    SmallText(list.played())
+                    Lacking(deck.missing - deck.copiesToBuy, deck.copiesToBuy)
+                }
+                Credit(source)
+                MainButton(stringResource(Res.string.save_deck), mainButtonPlace, isEnabled = true, onClick = { isSaving = true })
+            }
+            for ((section, rows) in listOf(Section.Leader to deck.leaderRows, Section.Main to deck.main)) {
+                fullWidth { SectionTitle(section.name) }
+                fullWidthItems(rows, key = { it.card.number }) { ListedCard(it, mazzo) }
+            }
+        }
+    }
+    if (isSaving) {
+        NameDialog(
+            Res.string.save_deck,
+            Res.string.save,
+            deck.name,
+            onName = { mazzo.saveTournamentDeck(list, it) },
+            onClose = { isSaving = false },
+        )
+    }
+}
+
+@Composable
+private fun ListedCard(row: DeckCard, mazzo: Mazzo) {
+    val quantityLabel = stringResource(Res.string.copies, row.quantity)
+    CardRow(
+        name = row.card.name,
+        details = row.card.number,
+        picture = row.picture,
+        onEnlarge = mazzo::enlarge,
+        below = { CardStates(row) },
+    ) {
+        RowNumber("${row.quantity}", Modifier.semantics { contentDescription = quantityLabel })
+    }
+}
+
+/** Who published the lists, which opens their page. */
+@Composable
+private fun Credit(source: TournamentSource) {
+    val browser = LocalUriHandler.current
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        RowButton(stringResource(Res.string.tournament_credit, source.name)) { browser.openUri(source.link) }
+    }
+}
+
+/** How many Copies the player lacks and where they can come from. */
+@Composable
+private fun Lacking(fromFriends: Int, toBuy: Int) {
+    val lacking = fromFriends + toBuy
+    if (lacking == 0) StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
+    else StateText(MazzoIcons.Info, pluralStringResource(Res.plurals.you_lack, lacking, lacking, fromFriends, toBuy))
+}
+
+/** The event, the placing and the date. */
+@Composable
+private fun TournamentDeck.played() =
+    listOf(event, placing, dateText(time, stringResource(Res.string.language))).filter { it.isNotBlank() }.joinToString(" · ")

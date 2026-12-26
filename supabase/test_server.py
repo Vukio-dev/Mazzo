@@ -100,24 +100,28 @@ class Player:
 
     def sync(self, *changes, decks=(), trades=(), since=0, joining=False):
         status, body = self.call(
-            "sync_account", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), since=since,
+            "sync_account_v2", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), since=since,
             joining=joining,
         )
         assert status == 200, body
         return body
 
-    def old_sync(self, *changes, decks=(), trades=(), since=0, joining=False):
+    def old_sync(self, *changes, decks=(), trades=(), since=0, joining=False, function="sync_collection"):
         """As the versions from before a Trade had to be accepted."""
         status, body = self.call(
-            "sync_collection", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), since=since,
+            function, new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), since=since,
             joining=joining,
         )
         assert status == 200, body
         return body
+
+    def sync_1_0(self, *changes, **rest):
+        """As the last versions before 1.1.0."""
+        return self.old_sync(*changes, **rest, function="sync_account")
 
     def answer(self, sent, accepting):
         """Whether the Trade ended as this answer says."""
-        status, body = self.call("answer_trade", trade=sent["id"], accepting=accepting)
+        status, body = self.call("answer_trade_v2", trade=sent["id"], accepting=accepting)
         assert status == 200, body
         return body
 
@@ -129,7 +133,7 @@ class Player:
 
     def remove(self, sent, declined):
         """Whether the Trade is gone."""
-        status, body = self.call("remove_trade", trade=sent["id"], declined=declined)
+        status, body = self.call("remove_trade_v2", trade=sent["id"], declined=declined)
         assert status == 200, body
         return body
 
@@ -143,13 +147,13 @@ class Player:
         return body
 
     def ask_undo(self, sent):
-        return self.undo("request_undo", sent)
+        return self.undo("request_undo_v2", sent)
 
     def withdraw_undo(self, sent):
-        return self.undo("withdraw_undo", sent)
+        return self.undo("withdraw_undo_v2", sent)
 
     def answer_undo(self, sent, accepting):
-        return self.undo("answer_undo", sent, accepting=accepting)
+        return self.undo("answer_undo_v2", sent, accepting=accepting)
 
     def trades(self):
         return self.sync()["trades"]
@@ -162,39 +166,39 @@ class Player:
 
     def friends(self):
         """The names in each part of what the player sees."""
-        status, body = self.call("get_friends")
+        status, body = self.call("get_friends_v2")
         assert status == 200, body
         return {part: [row["name"] for row in body[part]] for part in ("friends", "received", "sent")}
 
     def code(self):
-        return self.call("get_friends")[1]["code"]
+        return self.call("get_friends_v2")[1]["code"]
 
     def register(self, fid, sign_in="now"):
         """Lets the phone with that id get this player's notifications."""
-        status, body = self.call("register_phone", fid=fid, sign_in=sign_in)
+        status, body = self.call("register_phone_v2", fid=fid, sign_in=sign_in)
         assert status == 204, body
 
     def remove_phone(self, sign_in):
         """What signing out does, with the value that the phone had registered."""
-        status, body = self.call("remove_phone", sign_in=sign_in)
+        status, body = self.call("remove_phone_v2", sign_in=sign_in)
         assert status == 204, body
 
     def friend_collections(self, **versions):
         """What the player downloads of each Friend, by name, having the `versions` by id."""
-        status, body = self.call("get_friend_collections", versions=versions)
+        status, body = self.call("get_friend_collections_v2", versions=versions)
         assert status == 200, body
         return {friend["name"]: friend for friend in body}
 
 
 def named_player(name):
     player = new_player()
-    assert player.call("change_name", new_name=name)[0] == 204
+    assert player.call("change_name_v2", new_name=name)[0] == 204
     return player
 
 
 def make_friends(one, other):
-    one.call("request_friend", typed_code=other.code())
-    other.call("request_friend", typed_code=one.code())
+    one.call("request_friend_v2", typed_code=other.code())
+    other.call("request_friend_v2", typed_code=one.code())
 
 
 def new_player():
@@ -294,15 +298,15 @@ class SyncTest(unittest.TestCase):
     def test_the_display_name_is_the_one_the_player_chooses(self):
         self.assertIsNone(self.ana.sync()["name"])
 
-        self.assertEqual(204, self.ana.call("change_name", new_name="  Ana ")[0])
+        self.assertEqual(204, self.ana.call("change_name_v2", new_name="  Ana ")[0])
         self.assertEqual("Ana", self.ana.sync()["name"])
 
         for name in ("  ", "a" * 41):
-            self.assertEqual(400, self.ana.call("change_name", new_name=name)[0])
+            self.assertEqual(400, self.ana.call("change_name_v2", new_name=name)[0])
         self.assertEqual("Ana", self.ana.sync()["name"])
 
     def test_the_name_can_be_chosen_before_the_first_sync(self):
-        self.assertEqual(204, self.ana.call("change_name", new_name="Ana")[0])
+        self.assertEqual(204, self.ana.call("change_name_v2", new_name="Ana")[0])
 
         self.assertEqual("Ana", self.ana.sync()["name"])
 
@@ -382,7 +386,7 @@ class FriendsTest(unittest.TestCase):
         self.ana, self.luis = named_player("Ana"), named_player("Luis")
 
     def request(self, sender, receiver):
-        status, answer = sender.call("request_friend", typed_code=receiver.code())
+        status, answer = sender.call("request_friend_v2", typed_code=receiver.code())
         self.assertEqual(200, status, answer)
         self.assertIsNotNone(answer)
 
@@ -404,20 +408,20 @@ class FriendsTest(unittest.TestCase):
         for typed in (code, f" {code.lower()} ", plain, plain[2:], misread, f"My code: {code}", f"Add me: https://mazzo.vukio.dev/add/{code}"):
             with self.subTest(typed=typed):
                 self.assertEqual((200, "Ana"), self.luis.call("find_player", typed_code=typed))
-                self.assertEqual((200, {"type": "none", "name": "Ana"}), self.luis.call("find_code_owner", typed_code=typed))
-                self.assertEqual((200, {"type": "self"}), self.ana.call("find_code_owner", typed_code=typed))
+                self.assertEqual((200, {"type": "none", "name": "Ana"}), self.luis.call("find_code_owner_v2", typed_code=typed))
+                self.assertEqual((200, {"type": "self"}), self.ana.call("find_code_owner_v2", typed_code=typed))
         # Looking is not asking.
         self.assert_seen(seen(), seen())
 
     def test_a_code_of_nobody_else_gives_nothing(self):
         unnamed = new_player()
         for typed in ("", "%", "MZ-_____", self.ana.code()[:-1], self.luis.code(), unnamed.code()):
-            for function in ("find_player", "request_friend"):
+            for function in ("find_player", "request_friend_v2"):
                 with self.subTest(typed=typed, function=function):
                     self.assertEqual((200, None), self.luis.call(function, typed_code=typed))
             if typed != self.luis.code():
-                with self.subTest(typed=typed, function="find_code_owner"):
-                    self.assertEqual((200, None), self.luis.call("find_code_owner", typed_code=typed))
+                with self.subTest(typed=typed, function="find_code_owner_v2"):
+                    self.assertEqual((200, None), self.luis.call("find_code_owner_v2", typed_code=typed))
 
     def test_a_code_says_how_its_owner_is_related_and_gives_the_id_only_with_a_request(self):
         eva = named_player("Eva")
@@ -426,16 +430,16 @@ class FriendsTest(unittest.TestCase):
             """What Ana gets with the code of Luis, and Luis with hers."""
             for caller, owner, name, type in ((self.ana, self.luis, "Luis", of_luis), (self.luis, self.ana, "Ana", of_ana)):
                 rest = {"name": name} if type == "none" else {"player": {"player": owner.id, "name": name}}
-                self.assertEqual((200, {"type": type, **rest}), caller.call("find_code_owner", typed_code=owner.code()))
+                self.assertEqual((200, {"type": type, **rest}), caller.call("find_code_owner_v2", typed_code=owner.code()))
                 # Whatever there is between them, nobody else learns it.
-                self.assertEqual((200, {"type": "none", "name": name}), eva.call("find_code_owner", typed_code=owner.code()))
+                self.assertEqual((200, {"type": "none", "name": name}), eva.call("find_code_owner_v2", typed_code=owner.code()))
 
         assert_owners("none", "none")
         self.request(self.ana, self.luis)
         assert_owners("sent", "received")
-        self.luis.call("accept_request", sender=self.ana.id)
+        self.luis.call("accept_request_v2", sender=self.ana.id)
         assert_owners("friend", "friend")
-        self.luis.call("end_friendship", friend=self.ana.id)
+        self.luis.call("end_friendship_v2", friend=self.ana.id)
         assert_owners("none", "none")
 
     def test_an_accepted_request_makes_them_friends(self):
@@ -443,13 +447,13 @@ class FriendsTest(unittest.TestCase):
         self.assert_seen(seen(sent=["Luis"]), seen(received=["Ana"]))
 
         for _ in range(2):
-            self.assertEqual(200, self.luis.call("accept_request", sender=self.ana.id)[0])
+            self.assertEqual(200, self.luis.call("accept_request_v2", sender=self.ana.id)[0])
         self.assert_seen(seen(friends=["Luis"]), seen(friends=["Ana"]))
 
         # Too late for any of these.
         self.request(self.ana, self.luis)
-        self.luis.call("decline_request", sender=self.ana.id)
-        self.ana.call("cancel_request", receiver=self.luis.id)
+        self.luis.call("decline_request_v2", sender=self.ana.id)
+        self.ana.call("cancel_request_v2", receiver=self.luis.id)
         self.assert_seen(seen(friends=["Luis"]), seen(friends=["Ana"]))
 
     def test_crossed_requests_make_them_friends(self):
@@ -463,14 +467,14 @@ class FriendsTest(unittest.TestCase):
             self.setUp()
             calls = [(self.ana, self.luis.code()), (self.luis, self.ana.code())]
             with ThreadPoolExecutor(2) as pool:
-                list(pool.map(lambda call: call[0].call("request_friend", typed_code=call[1]), calls))
+                list(pool.map(lambda call: call[0].call("request_friend_v2", typed_code=call[1]), calls))
 
             self.assert_seen(seen(friends=["Luis"]), seen(friends=["Ana"]))
 
     def test_accepting_while_the_other_one_cancels_never_turns_the_request_around(self):
         for _ in range(30):
             self.request(self.ana, self.luis)
-            calls = [(self.luis, "accept_request", {"sender": self.ana.id}), (self.ana, "cancel_request", {"receiver": self.luis.id})]
+            calls = [(self.luis, "accept_request_v2", {"sender": self.ana.id}), (self.ana, "cancel_request_v2", {"receiver": self.luis.id})]
             with ThreadPoolExecutor(2) as pool:
                 list(pool.map(lambda call: call[0].call(call[1], **call[2]), calls))
 
@@ -482,36 +486,36 @@ class FriendsTest(unittest.TestCase):
 
     def test_a_declined_or_cancelled_request_disappears_and_can_be_sent_again(self):
         for player, function, parameters in (
-            (self.luis, "decline_request", {"sender": self.ana.id}),
-            (self.ana, "cancel_request", {"receiver": self.luis.id}),
+            (self.luis, "decline_request_v2", {"sender": self.ana.id}),
+            (self.ana, "cancel_request_v2", {"receiver": self.luis.id}),
         ):
             with self.subTest(function=function):
                 self.request(self.ana, self.luis)
                 self.assertEqual(200, player.call(function, **parameters)[0])
                 self.assert_seen(seen(), seen())
 
-                self.luis.call("accept_request", sender=self.ana.id)
+                self.luis.call("accept_request_v2", sender=self.ana.id)
                 self.assert_seen(seen(), seen())
 
     def test_a_new_code_stops_the_old_one_and_keeps_friends_and_requests(self):
         eva = named_player("Eva")
         self.request(self.ana, self.luis)
-        self.luis.call("accept_request", sender=self.ana.id)
+        self.luis.call("accept_request_v2", sender=self.ana.id)
         self.request(eva, self.ana)
         old = self.ana.code()
 
-        status, answer = self.ana.call("replace_code")
+        status, answer = self.ana.call("replace_code_v2")
 
         self.assertEqual((200, self.ana.code()), (status, answer["code"]))
         self.assertNotEqual(old, answer["code"])
         self.assertEqual((200, None), eva.call("find_player", typed_code=old))
-        self.assertEqual((200, None), eva.call("find_code_owner", typed_code=old))
-        self.assertEqual((200, None), eva.call("request_friend", typed_code=old))
+        self.assertEqual((200, None), eva.call("find_code_owner_v2", typed_code=old))
+        self.assertEqual((200, None), eva.call("request_friend_v2", typed_code=old))
         self.assertEqual((200, "Ana"), eva.call("find_player", typed_code=answer["code"]))
         self.assert_seen(seen(friends=["Luis"], received=["Eva"]), seen(friends=["Ana"]))
 
     def test_a_player_without_a_name_cannot_ask(self):
-        self.assertEqual(400, new_player().call("request_friend", typed_code=self.ana.code())[0])
+        self.assertEqual(400, new_player().call("request_friend_v2", typed_code=self.ana.code())[0])
 
         self.assertEqual(seen(), self.ana.friends())
 
@@ -520,13 +524,13 @@ class FriendsTest(unittest.TestCase):
         eve = named_player("Eve")
 
         for function, parameter in (
-            ("accept_request", "sender"), ("decline_request", "sender"), ("cancel_request", "receiver"),
+            ("accept_request_v2", "sender"), ("decline_request_v2", "sender"), ("cancel_request_v2", "receiver"),
         ):
             for player in (self.ana, self.luis):
                 with self.subTest(function=function):
                     self.assertEqual(200, eve.call(function, **{parameter: player.id})[0])
         # Nor can Ana accept her own.
-        self.ana.call("accept_request", sender=self.luis.id)
+        self.ana.call("accept_request_v2", sender=self.luis.id)
 
         self.assertEqual(seen(), eve.friends())
         self.assert_seen(seen(sent=["Luis"]), seen(received=["Ana"]))
@@ -557,8 +561,8 @@ class FriendCollectionsTest(unittest.TestCase):
         # A Friend of a Friend, and someone whose request has no answer, in either direction.
         eve, sender, receiver = named_player("Eve"), named_player("Sender"), named_player("Receiver")
         make_friends(eve, self.luis)
-        sender.call("request_friend", typed_code=self.ana.code())
-        self.ana.call("request_friend", typed_code=receiver.code())
+        sender.call("request_friend_v2", typed_code=self.ana.code())
+        self.ana.call("request_friend_v2", typed_code=receiver.code())
 
         self.assertEqual({"Luis": {}}, self.copies(eve))
         # Not even by naming her.
@@ -577,7 +581,7 @@ class FriendCollectionsTest(unittest.TestCase):
 
     def test_a_changed_name_reaches_friends(self):
         make_friends(self.ana, self.luis)
-        self.ana.call("change_name", new_name="Anita")
+        self.ana.call("change_name_v2", new_name="Anita")
 
         self.assertEqual(["Anita"], list(self.luis.friend_collections()))
 
@@ -586,11 +590,11 @@ class FriendCollectionsTest(unittest.TestCase):
         before = self.luis.friend_collections()["Ana"]["version"]
 
         # Ana ends it alone.
-        status, answer = self.ana.call("end_friendship", friend=self.luis.id)
+        status, answer = self.ana.call("end_friendship_v2", friend=self.luis.id)
 
         self.assertEqual((200, []), (status, answer["friends"]))
         self.ana.sync(change("OP01-001", 1))
-        self.ana.call("change_name", new_name="Anita")
+        self.ana.call("change_name_v2", new_name="Anita")
         self.assertEqual({}, self.copies(self.luis, **{self.ana.id: before}))
         self.assertEqual({}, self.copies(self.luis))
         self.assertEqual({}, self.copies(self.ana))
@@ -600,16 +604,16 @@ class FriendCollectionsTest(unittest.TestCase):
 
     def test_becoming_friends_again_takes_a_new_request(self):
         make_friends(self.ana, self.luis)
-        self.ana.call("end_friendship", friend=self.luis.id)
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
 
         # The answer to the old request is worth nothing.
-        self.luis.call("accept_request", sender=self.ana.id)
+        self.luis.call("accept_request_v2", sender=self.ana.id)
         self.assertEqual({}, self.copies(self.luis))
-        self.luis.call("request_friend", typed_code=self.ana.code())
+        self.luis.call("request_friend_v2", typed_code=self.ana.code())
         self.assertEqual(seen(received=["Luis"]), self.ana.friends())
         self.assertEqual({}, self.copies(self.luis))
 
-        self.ana.call("accept_request", sender=self.luis.id)
+        self.ana.call("accept_request_v2", sender=self.luis.id)
         self.assertEqual({"Ana": {"OP01-016": 2, "OP01-025": 1}}, self.copies(self.luis))
 
     def test_ending_a_friendship_touches_no_request_and_no_other_friendship(self):
@@ -617,13 +621,13 @@ class FriendCollectionsTest(unittest.TestCase):
         eva = named_player("Eva")
         make_friends(self.ana, eva)
         sender = named_player("Sender")
-        sender.call("request_friend", typed_code=self.ana.code())
+        sender.call("request_friend_v2", typed_code=self.ana.code())
 
         # Neither from a stranger, nor when there is only a request, nor twice, nor with oneself.
-        self.assertEqual(200, self.ana.call("end_friendship", friend=self.ana.id)[0])
-        self.assertEqual(200, sender.call("end_friendship", friend=self.luis.id)[0])
+        self.assertEqual(200, self.ana.call("end_friendship_v2", friend=self.ana.id)[0])
+        self.assertEqual(200, sender.call("end_friendship_v2", friend=self.luis.id)[0])
         for player, other in ((sender, self.ana), (self.ana, sender), (self.ana, eva), (self.ana, eva)):
-            self.assertEqual(200, player.call("end_friendship", friend=other.id)[0])
+            self.assertEqual(200, player.call("end_friendship_v2", friend=other.id)[0])
 
         self.assertEqual(seen(friends=["Luis"], received=["Sender"]), self.ana.friends())
         self.assertEqual(seen(sent=["Ana"]), sender.friends())
@@ -844,7 +848,7 @@ class TradesTest(TradesCase):
         self.luis.decline(declined)
         ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
 
-        self.ana.call("end_friendship", friend=self.luis.id)
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
 
         for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
             self.assertCountEqual([waiting["id"], from_luis["id"]], answer["removed"])
@@ -864,7 +868,7 @@ class TradesTest(TradesCase):
             self.record(sent)
 
             with ThreadPoolExecutor(3) as pool:
-                ended = pool.submit(self.luis.call, "end_friendship", friend=self.ana.id)
+                ended = pool.submit(self.luis.call, "end_friendship_v2", friend=self.ana.id)
                 accepted = pool.submit(self.luis.accept, sent)
                 recorded = pool.submit(self.ana.sync, trades=[late])
 
@@ -882,7 +886,7 @@ class TradesTest(TradesCase):
         self.luis.accept(sent)
         self.record(sent)
         # Not even once they are no longer Friends.
-        self.ana.call("end_friendship", friend=self.luis.id)
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
         self.record(sent)
 
         self.assert_states(["Accepted"], ["Accepted"])
@@ -939,8 +943,8 @@ class TradesTest(TradesCase):
     def test_a_trade_between_players_who_are_not_friends_is_rejected_and_the_rest_counts(self):
         former, asked, stranger = named_player("Former"), named_player("Asked"), named_player("Stranger")
         make_friends(self.ana, former)
-        self.ana.call("end_friendship", friend=former.id)
-        self.ana.call("request_friend", typed_code=asked.code())
+        self.ana.call("end_friendship_v2", friend=former.id)
+        self.ana.call("request_friend_v2", typed_code=asked.code())
 
         for other in (former, asked, stranger, self.ana):
             with self.subTest(other=other.friends()):
@@ -965,7 +969,7 @@ class TradesTest(TradesCase):
         self.assertEqual(1, len(self.ana.sync(trades=[trade(self.luis)])["rejected"]))
         for quantity in (0, -1, 10001):
             status, _ = self.ana.call(
-                "sync_account", new_changes=[], new_decks=[], new_trades=[trade(self.luis, gives={"OP01-016": quantity})], since=0,
+                "sync_account_v2", new_changes=[], new_decks=[], new_trades=[trade(self.luis, gives={"OP01-016": quantity})], since=0,
                 joining=False,
             )
             self.assertEqual(400, status)
@@ -985,7 +989,7 @@ class TradesTest(TradesCase):
             # Another id, because one already recorded would only be a retry.
             sent = {**fields, "id": str(uuid.uuid4())}
             with self.subTest(sent=sent):
-                status, body = self.ana.call("sync_account", new_changes=[], new_decks=[], new_trades=[sent], since=0, joining=False)
+                status, body = self.ana.call("sync_account_v2", new_changes=[], new_decks=[], new_trades=[sent], since=0, joining=False)
                 self.assertTrue(status == 400 or body["rejected"] == [sent["id"]], (status, body))
                 self.assert_states([], [])
 
@@ -996,8 +1000,8 @@ class TradesTest(TradesCase):
 
     def test_a_name_changed_after_the_friendship_does_not_reach_the_history(self):
         self.apply(trade(self.luis, gives={"OP01-016": 1}))
-        self.ana.call("end_friendship", friend=self.luis.id)
-        self.ana.call("change_name", new_name="Anita")
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
+        self.ana.call("change_name_v2", new_name="Anita")
 
         self.assertEqual(["Ana"], [row["friendName"] for row in self.luis.trades()])
 
@@ -1194,7 +1198,7 @@ class UndoTest(TradesCase):
         for asking in (self.ana, self.luis):
             asking.ask_undo(self.sent)
             ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
-            self.ana.call("end_friendship", friend=self.luis.id)
+            self.ana.call("end_friendship_v2", friend=self.luis.id)
 
             for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
                 self.assertEqual(([None], []), ([row["undo"] for row in answer["trades"]], answer["removed"]))
@@ -1208,7 +1212,7 @@ class UndoTest(TradesCase):
             self.assert_undo(None, None)
 
         self.undo(self.sent)
-        self.ana.call("end_friendship", friend=self.luis.id)
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
         self.assertTrue(self.ana.ask_undo(self.sent))
         self.assertTrue(self.luis.answer_undo(self.sent, True))
         self.assert_undo("ByPlayer", "ByFriend")
@@ -1218,7 +1222,7 @@ class UndoTest(TradesCase):
         for _ in range(5):
             self.setUp()
             with ThreadPoolExecutor(2) as pool:
-                ended = pool.submit(self.luis.call, "end_friendship", friend=self.ana.id)
+                ended = pool.submit(self.luis.call, "end_friendship_v2", friend=self.ana.id)
                 pool.submit(self.ana.ask_undo, self.sent).result()
 
             self.assertEqual(200, ended.result()[0])
@@ -1227,7 +1231,7 @@ class UndoTest(TradesCase):
 
 class DeleteAccountTest(TradesCase):
     def delete(self, player):
-        status, body = player.call("delete_account")
+        status, body = player.call("delete_account_v2")
         self.assertEqual(204, status, body)
 
     def test_nothing_of_the_player_is_left(self):
@@ -1295,7 +1299,7 @@ class DeleteAccountTest(TradesCase):
         # The first answer got lost.
         self.delete(self.ana)
         self.assertNotEqual(200, self.ana.call(
-            "sync_account", new_changes=[change("OP01-016", 1)], new_decks=[], new_trades=[], since=0, joining=False,
+            "sync_account_v2", new_changes=[change("OP01-016", 1)], new_decks=[], new_trades=[], since=0, joining=False,
         )[0])
 
         self.assertEqual("0", sql(f"select count(*) from public.players where id = '{self.ana.id}'"))
@@ -1377,6 +1381,176 @@ class OlderVersionTest(TradesCase):
         self.assertEqual([{"language": "en", "printing": "OP01-016", "quantity": 0}], answer["owned"])
 
 
+class Version10Test(TradesCase):
+    """What the last versions before 1.1.0 can still do, with the exact form of each answer, because they know no other."""
+
+    def test_its_collection_and_decks_sync(self):
+        id, added = str(uuid.uuid4()), change("OP01-016", 1)
+
+        for _ in range(2):
+            answer = self.ana.sync_1_0(added, decks=[deck("Zoro", id)])
+
+        self.assertEqual({
+            "refused": False, "name": "Ana", "version": answer["version"],
+            "owned": [{"language": "en", "printing": "OP01-016", "quantity": 4}],
+            "decks": [{"deck": id, "content": deck("Zoro", id)["content"]}],
+            "trades": [], "removed": [], "rejected": [],
+        }, answer)
+        self.assertEqual({"OP01-016": 4}, self.ana.collection())
+        self.assertEqual({
+            "refused": True, "name": "Ana", "version": 0, "owned": [], "decks": [], "trades": [], "removed": [], "rejected": [],
+        }, self.ana.sync_1_0(change("OP01-016", 1), joining=True))
+
+    def test_it_sees_its_friends_and_their_collections(self):
+        eva, leo = named_player("Eva"), named_player("Leo")
+        self.ana.call("request_friend_v2", typed_code=eva.code())
+        leo.call("request_friend_v2", typed_code=self.ana.code())
+        self.assertEqual((200, {
+            "code": self.ana.code(),
+            "friends": [{"player": self.luis.id, "name": "Luis"}],
+            "received": [{"player": leo.id, "name": "Leo"}],
+            "sent": [{"player": eva.id, "name": "Eva"}],
+        }), self.ana.call("get_friends"))
+
+        version = self.luis.sync()["version"]
+        luis = {"player": self.luis.id, "name": "Luis", "version": version}
+        copies = [{"language": "en", "printing": "OP01-025", "quantity": 2}]
+        self.assertEqual((200, [{**luis, "owned": copies}]), self.ana.call("get_friend_collections", versions={}))
+        self.assertEqual((200, [{**luis, "owned": []}]), self.ana.call("get_friend_collections", versions={self.luis.id: version}))
+
+    def test_it_looks_up_and_replaces_codes(self):
+        eva, leo, tim = named_player("Eva"), named_player("Leo"), named_player("Tim")
+        self.ana.call("request_friend_v2", typed_code=eva.code())
+        leo.call("request_friend_v2", typed_code=self.ana.code())
+        for owner, answer in (
+            (self.ana, {"type": "self"}),
+            (self.luis, {"type": "friend", "player": {"player": self.luis.id, "name": "Luis"}}),
+            (eva, {"type": "sent", "player": {"player": eva.id, "name": "Eva"}}),
+            (leo, {"type": "received", "player": {"player": leo.id, "name": "Leo"}}),
+            (tim, {"type": "none", "name": "Tim"}),
+        ):
+            self.assertEqual((200, answer), self.ana.call("find_code_owner", typed_code=owner.code()))
+        self.assertEqual((200, None), self.ana.call("find_code_owner", typed_code="MZ-UUUUU"))
+
+        old = self.luis.code()
+        status, answer = self.luis.call("replace_code")
+        self.assertEqual((200, {"code", "friends", "received", "sent"}), (status, set(answer)))
+        self.assertNotEqual(old, answer["code"])
+        self.assertEqual((200, None), self.ana.call("find_code_owner", typed_code=old))
+
+    def test_it_gets_prices_registers_its_phone_and_deletes_its_account(self):
+        self.assertEqual((200, {}), Player().call("get_prices", cards=["OP99-001"]))
+        phones = f"select count(*) from public.phones where player = '{self.ana.id}'"
+        self.assertEqual(204, self.ana.call("register_phone", fid=f"old phone of {self.ana.id}", sign_in="now")[0])
+        self.assertEqual("1", sql(phones))
+        self.assertEqual(204, self.ana.call("remove_phone", sign_in="now")[0])
+        self.assertEqual("0", sql(phones))
+
+        self.assertEqual(204, self.ana.call("delete_account")[0])
+        self.assertEqual([], self.luis.friends()["friends"])
+
+    def test_it_can_do_nothing_to_other_players_and_not_change_its_name(self):
+        eva, leo = named_player("Eva"), named_player("Leo")
+        self.ana.call("request_friend_v2", typed_code=eva.code())
+        leo.call("request_friend_v2", typed_code=self.ana.code())
+        waiting, mine, asked = trade(self.ana, gives={"OP01-025": 1}), *(trade(self.luis, gives={"OP01-016": 1}) for _ in range(2))
+        self.luis.sync(trades=[waiting])
+        self.record(mine, asked)
+        self.luis.accept(asked)
+        self.luis.ask_undo(asked)
+        before = self.ana.sync(), self.ana.friends()
+
+        for function, parameters in (
+            ("request_friend", {"typed_code": named_player("Tim").code()}),
+            ("accept_request", {"sender": leo.id}),
+            ("decline_request", {"sender": leo.id}),
+            ("cancel_request", {"receiver": eva.id}),
+            ("end_friendship", {"friend": self.luis.id}),
+            ("answer_trade", {"trade": waiting["id"], "accepting": True}),
+            ("remove_trade", {"trade": mine["id"], "declined": False}),
+            ("request_undo", {"trade": asked["id"]}),
+            ("withdraw_undo", {"trade": asked["id"]}),
+            ("answer_undo", {"trade": asked["id"], "accepting": True}),
+            ("change_name", {"new_name": "Eve"}),
+        ):
+            with self.subTest(function=function):
+                status, _ = self.ana.call(function, **parameters)
+                # Its app takes 401 for an expired session, and those from 500 for a broken server.
+                self.assertIn(status, (400, 403, 404))
+        self.assertEqual(before, (self.ana.sync(), self.ana.friends()))
+
+    def test_a_trade_that_it_records_waits_for_the_other_player(self):
+        sent = trade(self.luis, gives={"OP01-016": 1}, gets={"OP01-025": 1})
+        stranger = trade(named_player("Eva"), gives={"OP01-016": 1})
+
+        added = change("OP01-040", 1)
+
+        # The second one is a retry.
+        for _ in range(2):
+            answer = self.ana.sync_1_0(added, trades=[sent, stranger])
+            self.assertEqual(([], [sent["id"]], [stranger["id"]]), (answer["trades"], answer["removed"], answer["rejected"]))
+
+        self.assert_states(["Pending"], ["Pending"])
+        self.assertTrue(self.luis.accept(sent))
+        self.assert_collections({"OP01-016": 2, "OP01-025": 1, "OP01-040": 1}, {"OP01-016": 1, "OP01-025": 1})
+        accepted = self.ana.sync_1_0()["trades"]
+        accepted[0]["copies"].sort(key=lambda row: row["printing"])
+        self.assertEqual([{
+            "id": sent["id"], "friend": self.luis.id, "friendName": "Luis", "isMine": True, "state": "Accepted", "undo": None,
+            "date": sent["date"], "copies": [{**row, "removed": 1} for row in sent["copies"]],
+        }], accepted)
+
+    def test_it_sees_only_accepted_trades_without_requests_to_undo(self):
+        waiting, declined, cancelled, accepted, undone, asked, refused = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(7))
+        self.record(waiting, declined, cancelled, accepted, undone, asked, refused)
+        self.luis.decline(declined)
+        self.ana.cancel(cancelled)
+        for one in (accepted, undone, asked, refused):
+            self.luis.accept(one)
+        for one in (undone, asked, refused):
+            self.luis.ask_undo(one)
+        self.ana.answer_undo(undone, True)
+        self.ana.answer_undo(refused, False)
+
+        for who, undo in ((self.ana, "ByFriend"), (self.luis, "ByPlayer")):
+            answer = who.sync_1_0()
+            self.assertEqual(
+                {accepted["id"]: None, undone["id"]: undo, asked["id"]: None, refused["id"]: None},
+                {row["id"]: row["undo"] for row in answer["trades"]},
+            )
+            self.assertEqual({"Accepted"}, {row["state"] for row in answer["trades"]})
+            self.assertEqual({waiting["id"], declined["id"], cancelled["id"]}, set(answer["removed"]))
+
+        # It gets the one that waited once it is accepted.
+        before = self.ana.sync_1_0()["version"]
+        self.luis.accept(waiting)
+        self.assertEqual([waiting["id"]], [row["id"] for row in self.ana.sync_1_0(since=before)["trades"]])
+
+    def test_what_waited_before_the_new_server_stays_and_leaves_its_phones(self):
+        waiting, declined, accepted, asked = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(4))
+        self.record(waiting, declined, accepted, asked)
+        self.luis.decline(declined)
+        self.luis.accept(accepted)
+        self.luis.accept(asked)
+        self.luis.ask_undo(asked)
+
+        def seen(who):
+            return sorted((row["id"], row["state"], row["undo"]) for row in who.trades())
+
+        before = {who: (who.sync()["version"], seen(who)) for who in (self.ana, self.luis)}
+
+        sql((Path(__file__).parent / "migrations/20270201000001_hide_waiting_trades.sql").read_text())
+
+        for who, (version, trades) in before.items():
+            self.assertEqual(trades, seen(who))
+            answer = who.sync_1_0(since=version)
+            self.assertEqual([(asked["id"], None)], [(row["id"], row["undo"]) for row in answer["trades"]])
+            self.assertIn(waiting["id"], answer["removed"])
+            self.assertNotIn(accepted["id"], answer["removed"])
+        self.assertTrue(self.luis.accept(waiting))
+        self.assertTrue(self.ana.answer_undo(asked, True))
+
+
 class PricesTest(unittest.TestCase):
     """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
 
@@ -1397,14 +1571,14 @@ class PricesTest(unittest.TestCase):
         self.store(**{"OP01-016": 40, "OP01-025": 1250})
 
         for player in (Player(), new_player()):
-            self.assertEqual((200, {"OP01-016": 40}), player.call("get_prices", cards=["OP01-016", "OP01-001"]))
-            self.assertEqual((200, {}), player.call("get_prices", cards=["OP01-001"]))
+            self.assertEqual((200, {"OP01-016": 40}), player.call("get_prices_v2", cards=["OP01-016", "OP01-001"]))
+            self.assertEqual((200, {}), player.call("get_prices_v2", cards=["OP01-001"]))
 
     def test_a_newer_price_replaces_the_older_one(self):
         self.store(days_ago=1, **{"OP01-016": 40, "OP01-025": 1250})
         self.store(**{"OP01-016": 55})
 
-        answer = Player().call("get_prices", cards=["OP01-016", "OP01-025"])
+        answer = Player().call("get_prices_v2", cards=["OP01-016", "OP01-025"])
 
         self.assertEqual((200, {"OP01-016": 55, "OP01-025": 1250}), answer)
 
@@ -1413,7 +1587,7 @@ class PricesTest(unittest.TestCase):
         self.store(days_ago=31, **{"OP01-016": 40})
         self.store(days_ago=30, **{"OP01-025": 1250})
 
-        self.assertEqual((200, {"OP01-025": 1250}), Player().call("get_prices", cards=["OP01-016", "OP01-025"]))
+        self.assertEqual((200, {"OP01-025": 1250}), Player().call("get_prices_v2", cards=["OP01-016", "OP01-025"]))
 
 
 class NoticesTest(unittest.TestCase):
@@ -1532,7 +1706,7 @@ class PushTest(unittest.TestCase):
         return [(body["kind"], body["name"], {phone["fid"]: phone["signIn"] for phone in body["phones"]}) for _, body in pushes]
 
     def ask(self, sender, receiver):
-        self.assertEqual(200, sender.call("request_friend", typed_code=receiver.code())[0])
+        self.assertEqual(200, sender.call("request_friend_v2", typed_code=receiver.code())[0])
 
     def test_a_request_and_its_answer_notify_the_other_player_once(self):
         for _ in range(2):
@@ -1540,7 +1714,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent())
 
         for _ in range(2):
-            self.luis.call("accept_request", sender=self.ana.id)
+            self.luis.call("accept_request_v2", sender=self.ana.id)
         self.assertEqual([("RequestAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
 
     def test_asking_back_is_accepting(self):
@@ -1554,24 +1728,24 @@ class PushTest(unittest.TestCase):
     def test_requests_crossed_at_the_same_time_are_one_request_and_its_answer(self):
         codes = {self.ana: self.luis.code(), self.luis: self.ana.code()}
         with ThreadPoolExecutor(2) as pool:
-            list(pool.map(lambda player: player.call("request_friend", typed_code=codes[player]), codes))
+            list(pool.map(lambda player: player.call("request_friend_v2", typed_code=codes[player]), codes))
 
         self.assertEqual(["RequestAccepted", "RequestReceived"], sorted(kind for kind, _, _ in self.sent()))
 
     def test_declining_cancelling_and_ending_a_friendship_notify_nobody(self):
         self.ask(self.ana, self.luis)
         self.sent()
-        self.luis.call("decline_request", sender=self.ana.id)
+        self.luis.call("decline_request_v2", sender=self.ana.id)
         self.assertEqual([], self.sent())
 
         self.ask(self.ana, self.luis)
         self.sent()
-        self.ana.call("cancel_request", receiver=self.luis.id)
+        self.ana.call("cancel_request_v2", receiver=self.luis.id)
         self.assertEqual([], self.sent())
 
         make_friends(self.ana, self.luis)
         self.sent()
-        self.ana.call("end_friendship", friend=self.luis.id)
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
         self.assertEqual([], self.sent())
 
     def test_every_phone_of_the_player_gets_it_with_the_value_of_its_sign_in(self):
@@ -1609,7 +1783,7 @@ class PushTest(unittest.TestCase):
 
     def test_a_restored_backup_and_a_transaction_that_fails_notify_nobody(self):
         self.ask(self.ana, self.luis)
-        self.luis.call("accept_request", sender=self.ana.id)
+        self.luis.call("accept_request_v2", sender=self.ana.id)
         self.sent()
         both = f"('{self.ana.id}', '{self.luis.id}'), ('{self.luis.id}', '{self.ana.id}')"
         sql(f"delete from public.friend_requests where (sender, receiver) in ({both});"
@@ -1621,7 +1795,7 @@ class PushTest(unittest.TestCase):
         claims = json.dumps({"sub": eva.id})
         with self.assertRaisesRegex(AssertionError, "on purpose"):
             sql(f"select set_config('request.jwt.claims', '{claims}', true);"
-                f"select public.request_friend('{self.luis.code()}');"
+                f"select public.request_friend_v2('{self.luis.code()}');"
                 "do $$ begin raise 'on purpose'; end $$;")
         self.assertEqual([], self.sent())
 
@@ -1733,7 +1907,7 @@ class PushTest(unittest.TestCase):
         self.record()
         self.sent()
 
-        self.luis.call("end_friendship", friend=self.ana.id)
+        self.luis.call("end_friendship_v2", friend=self.ana.id)
 
         self.assertEqual([], self.sent())
 
@@ -1778,7 +1952,7 @@ class AccessTest(unittest.TestCase):
 
     def setUp(self):
         self.ana = new_player()
-        self.ana.call("change_name", new_name="Ana")
+        self.ana.call("change_name_v2", new_name="Ana")
         self.change = change("OP01-016", 2)
         self.deck = deck("Zoro", str(uuid.uuid4()))
         self.ana.sync(self.change, decks=[self.deck])
@@ -1821,22 +1995,31 @@ class AccessTest(unittest.TestCase):
         nobody = self.others["nobody"]
         for function, parameters in {
             "sync_collection": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False},
+            "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
+            "answer_trade_v2": {"trade": str(uuid.uuid4()), "accepting": True},
+            "remove_trade_v2": {"trade": str(uuid.uuid4()), "declined": False},
+            "request_undo_v2": {"trade": str(uuid.uuid4())},
+            "withdraw_undo_v2": {"trade": str(uuid.uuid4())},
+            "answer_undo_v2": {"trade": str(uuid.uuid4()), "accepting": True},
+            "change_name_v2": {"new_name": "Eve"},
+            "get_friends_v2": {},
+            "get_friend_collections_v2": {"versions": {}},
+            "find_player": {"typed_code": self.ana.code()},
+            "find_code_owner_v2": {"typed_code": self.ana.code()},
+            "request_friend_v2": {"typed_code": self.ana.code()},
+            "accept_request_v2": {"sender": self.ana.id},
+            "decline_request_v2": {"sender": self.ana.id},
+            "cancel_request_v2": {"receiver": self.ana.id},
+            "end_friendship_v2": {"friend": self.ana.id},
+            "replace_code_v2": {},
+            "register_phone_v2": {"fid": "phone", "sign_in": "now"},
+            "remove_phone_v2": {"sign_in": "now"},
+            "delete_account_v2": {},
+            # Those that the versions before 1.1.0 still use.
             "sync_account": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
-            "answer_trade": {"trade": str(uuid.uuid4()), "accepting": True},
-            "remove_trade": {"trade": str(uuid.uuid4()), "declined": False},
-            "request_undo": {"trade": str(uuid.uuid4())},
-            "withdraw_undo": {"trade": str(uuid.uuid4())},
-            "answer_undo": {"trade": str(uuid.uuid4()), "accepting": True},
-            "change_name": {"new_name": "Eve"},
             "get_friends": {},
             "get_friend_collections": {"versions": {}},
-            "find_player": {"typed_code": self.ana.code()},
             "find_code_owner": {"typed_code": self.ana.code()},
-            "request_friend": {"typed_code": self.ana.code()},
-            "accept_request": {"sender": self.ana.id},
-            "decline_request": {"sender": self.ana.id},
-            "cancel_request": {"receiver": self.ana.id},
-            "end_friendship": {"friend": self.ana.id},
             "replace_code": {},
             "register_phone": {"fid": "phone", "sign_in": "now"},
             "remove_phone": {"sign_in": "now"},
@@ -1869,6 +2052,25 @@ class AccessTest(unittest.TestCase):
                 "change_owned", owner=self.ana.id, its_language="en", its_printing="OP01-016", copies=1, new_version=9,
             )
             self.assertIn(status, (401, 403))
+
+    def test_nobody_can_use_a_part_of_a_function_directly(self):
+        ana, trade_of_ana = self.ana.id, trade(self.ana, gives={"OP01-016": 1})
+        for player in self.others.values():
+            for function, parameters in {
+                "refuses_to_join": {"who": ana, "new_changes": [], "new_decks": []},
+                "record_trade": {"new_trade": trade_of_ana, "new_version": 9},
+                "count_changes": {"new_changes": [self.change], "new_version": 9},
+                "store_decks": {"new_decks": [self.deck], "new_version": 9},
+                "owned_since": {"who": ana, "since": 0},
+                "decks_since": {"who": ana, "since": 0},
+                "trades_since": {"who": ana, "since": 0},
+                "removed_since": {"who": ana, "since": 0},
+                "end_waiting_trades": {"other": ana},
+                "only_keys": {"rows": [], "keys": []},
+            }.items():
+                with self.subTest(function=function):
+                    status, answer = player.call(function, **parameters)
+                    self.assertEqual("42501", answer["code"], answer)
 
     def test_another_player_only_reaches_their_own_collection(self):
         for who, name in (("another player", None), ("a Friend", "Luis")):

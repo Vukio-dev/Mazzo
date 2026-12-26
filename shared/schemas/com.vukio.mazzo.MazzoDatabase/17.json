@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 17,
-    "identityHash": "5bfeb5be8b247dbd91b92220d2f38abe",
+    "identityHash": "e526de0614df3f65507392ae5d454fdd",
     "entities": [
       {
         "tableName": "owned",
@@ -590,53 +590,11 @@
             "row"
           ]
         }
-      },
-      {
-        "tableName": "closed_notices",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, PRIMARY KEY(`id`))",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "id"
-          ]
-        }
-      },
-      {
-        "tableName": "closed_version",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`version` TEXT NOT NULL, `row` INTEGER NOT NULL, PRIMARY KEY(`row`))",
-        "fields": [
-          {
-            "fieldPath": "version",
-            "columnName": "version",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "row",
-            "columnName": "row",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "row"
-          ]
-        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5bfeb5be8b247dbd91b92220d2f38abe')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e526de0614df3f65507392ae5d454fdd')"
     ]
   }
 }

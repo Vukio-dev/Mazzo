@@ -123,6 +123,18 @@
     <string name="deck_name">Deck name</string>
     <string name="create">Create</string>
     <string name="paste_deck">Paste Deck</string>
+    <string name="almost_build">Decks you can almost build</string>
+    <string name="looking_for_tournament_decks">Looking for Tournament Decks…</string>
+    <string name="tournament_decks_unreachable">Tournament Decks need a connection. Check yours and try again.</string>
+    <string name="no_tournament_decks">No tournament Decks right now</string>
+    <string name="nothing_is_close">Nothing is close yet. These are the nearest</string>
+    <string name="more_with_this_leader">%1$d more with this Leader</string>
+    <string name="tournament_credit">Tournament Decks from %1$s</string>
+    <string name="save_deck">Save Deck</string>
+    <plurals name="you_lack">
+        <item quantity="one">You lack %1$d: %2$d from Friends, %3$d to buy</item>
+        <item quantity="other">You lack %1$d: %2$d from Friends, %3$d to buy</item>
+    </plurals>
     <string name="import_deck">Import Deck</string>
     <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
     <string name="no_deck_here">There is no Deck here</string>
