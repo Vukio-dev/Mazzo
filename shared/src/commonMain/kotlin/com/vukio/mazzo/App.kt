@@ -164,6 +164,8 @@ fun App(mazzo: Mazzo) {
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding) { message ->
                                     scope.launch { messages.showSnackbar(message, duration = SnackbarDuration.Long) }
                                 }
+                                OpenTournamentDecks -> TournamentDecksScreen(mazzo, padding)
+                                is OpenTournamentDeck -> TournamentDeckScreen(mazzo, screen, padding)
                                 Tab.Friends -> FriendsScreen(mazzo, padding)
                                 is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
                                 is OpenTrade -> TradeScreen(mazzo, padding)
