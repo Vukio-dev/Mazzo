@@ -225,6 +225,7 @@
     <string name="friend_code">Código de otro jugador</string>
     <string name="find_player">Buscar jugador</string>
     <string name="nobody_with_code">Ningún otro jugador tiene este código. Puede que lo haya cambiado.</string>
+    <string name="too_many_codes">Has probado demasiados códigos que nadie tiene. Inténtalo de nuevo más tarde.</string>
     <string name="link_needs_sign_in">Una solicitud espera a que inicies sesión.</string>
     <string name="link_needs_name">Una solicitud espera a que elijas un nombre.</string>
     <string name="own_code">Este es tu propio código. Envíaselo a otro jugador.</string>

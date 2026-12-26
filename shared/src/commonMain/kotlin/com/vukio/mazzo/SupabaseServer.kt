@@ -8,6 +8,7 @@ import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
@@ -124,10 +125,10 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun friends(player: String): Friends = call(player, "get_friends_v2").decodeAs()
 
     override suspend fun findPlayer(player: String, code: String): CodeOwner? =
-        call(player, "find_code_owner_v2", "typed_code" to code).orNull()?.decodeAs()
+        callWithCode(player, "find_code_owner_v2", code).orNull()?.decodeAs()
 
     override suspend fun requestFriend(player: String, code: String): Friends? =
-        call(player, "request_friend_v2", "typed_code" to code).orNull()?.decodeAs()
+        callWithCode(player, "request_friend_v2", code).orNull()?.decodeAs()
 
     override suspend fun acceptRequest(player: String, sender: String): Friends =
         call(player, "accept_request_v2", "sender" to sender).decodeAs()
@@ -150,6 +151,12 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
 
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
         clientOf(player).postgrest.rpc(function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
+
+    private suspend fun callWithCode(player: String, function: String, code: String) = try {
+        call(player, function, "typed_code" to code)
+    } catch (e: RestException) {
+        throw if (e.statusCode == 429) TooManyTries() else e
+    }
 
     private suspend fun act(player: String, function: String, trade: String, choice: Pair<String, Boolean>): Boolean {
         val parameters = buildJsonObject {
