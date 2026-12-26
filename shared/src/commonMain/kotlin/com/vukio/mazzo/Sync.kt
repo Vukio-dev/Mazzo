@@ -134,6 +134,15 @@ interface Server {
     /** The [friend] is not told, and becoming Friends again takes a new request. */
     suspend fun endFriendship(player: String, friend: String): Friends
 
+    /**
+     * From now on neither of the two sees, finds or sends anything to the other. It also ends their friendship, or removes the
+     * requests between them. The [other] one is not told.
+     */
+    suspend fun blockPlayer(player: String, other: String): Friends
+
+    /** Restores nothing of what blocking removed. */
+    suspend fun unblockPlayer(player: String, other: String): Friends
+
     /** Gives the player another code. The one before stops working. */
     suspend fun replaceCode(player: String): Friends
 

@@ -84,6 +84,7 @@ class FriendsTest {
             """{"type":"friend",$player}""" to CodeOwner.AlreadyFriend(luis),
             """{"type":"sent",$player}""" to CodeOwner.Asked(luis),
             """{"type":"received",$player}""" to CodeOwner.HasAsked(luis),
+            """{"type":"blocked",$player}""" to CodeOwner.Blocked(luis),
             """{"type":"none","name":"Luis"}""" to CodeOwner.Stranger("Luis"),
         )) assertEquals(owner, Json.decodeFromString<CodeOwner>(answer))
     }
@@ -144,6 +145,83 @@ class FriendsTest {
         server.forgetFailedTries()
         assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(code))
         assertEquals(RequestResult.Done, ana.requestFriend(code))
+    }
+
+    @Test
+    fun blockingEndsTheFriendshipAndOnlyWhoeverDidItKnows() = friendsTest { ana, luis ->
+        val (codeOfAna, codeOfLuis) = listOf(ana, luis).map { it.friends.value!!.code }
+        ana.requestFriend(codeOfLuis)
+        luis.requestFriend(codeOfAna)
+        assertEquals("friend Luis", seen(ana))
+        val friend = ana.friendList.value.single()
+        ana.openFriend(friend)
+
+        assertTrue(ana.block(OtherPlayer(friend.player, friend.name)))
+
+        runCurrent()
+        assertEquals(emptyList(), ana.friendList.value)
+        assertFalse(ana.navigation.value.isOpen(OpenFriend("luis")))
+        assertEquals("blocked Luis", seen(ana))
+        assertEquals(CodeOwner.Blocked(OtherPlayer("luis", "Luis")), ana.findPlayer(codeOfLuis))
+        assertEquals("", seen(luis))
+        assertEquals(emptyList(), luis.friendList.value)
+        assertEquals(FriendNews(), luis.friendNews.value)
+        assertEquals(FoundPlayer.Nobody, luis.findPlayer(codeOfAna))
+        assertEquals(RequestResult.Nobody, luis.requestFriend(codeOfAna))
+    }
+
+    @Test
+    fun aRequestGoesWhenEitherOfThemBlocksTheOther() = friendsTest { ana, luis ->
+        val codeOfLuis = luis.friends.value!!.code
+        ana.requestFriend(codeOfLuis)
+        seen(luis)
+        assertTrue(luis.block(luis.friends.value!!.received.single()))
+        assertEquals("blocked Ana", seen(luis))
+        assertEquals("", seen(ana))
+        assertEquals(0, luis.friendNews.value.requests)
+
+        luis.unblock(luis.friends.value!!.blocked.single())
+        ana.requestFriend(codeOfLuis)
+        assertTrue(ana.block(ana.friends.value!!.sent.single()))
+        assertEquals("", seen(luis))
+    }
+
+    @Test
+    fun unblockingRestoresNothingAndLetsThemStartAgain() = friendsTest { ana, luis ->
+        val codeOfLuis = luis.friends.value!!.code
+        ana.requestFriend(codeOfLuis)
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.block(OtherPlayer("luis", "Luis"))
+
+        assertTrue(ana.unblock(ana.friends.value!!.blocked.single()))
+
+        assertEquals("", seen(ana))
+        assertEquals("", seen(luis))
+        assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(codeOfLuis))
+        assertEquals(CodeOwner.Stranger("Ana"), luis.findPlayer(ana.friends.value!!.code))
+    }
+
+    @Test
+    fun blockingNeedsAConnection() = friendsTest { ana, _ ->
+        val luis = OtherPlayer("luis", "Luis")
+        server.isReachable = false
+        assertFalse(ana.block(luis))
+        server.isReachable = true
+        assertEquals("", seen(ana))
+        assertTrue(ana.block(luis))
+
+        server.isReachable = false
+        assertFalse(ana.unblock(luis))
+        server.isReachable = true
+        assertEquals("blocked Luis", seen(ana))
+    }
+
+    @Test
+    fun aBlockGoesWithEitherAccount() = friendsTest { ana, luis ->
+        ana.block(OtherPlayer("luis", "Luis"))
+        assertTrue(luis.deleteAccount())
+
+        assertEquals("", seen(ana))
     }
 
     @Test
@@ -211,12 +289,12 @@ class FriendsTest {
         databases.forEach { it.close() }
     }
 
-    /** What the player sees on opening Friends, as `friend Ana, received Eva, sent Luis`. */
+    /** What the player sees on opening Friends, and whom they blocked, as `friend Ana, received Eva, sent Luis, blocked Leo`. */
     private suspend fun TestScope.seen(mazzo: Mazzo): String {
         assertTrue(mazzo.refreshFriends())
         runCurrent()
         val friends = mazzo.friends.value!!
-        return listOf("friend" to friends.friends, "received" to friends.received, "sent" to friends.sent)
+        return listOf("friend" to friends.friends, "received" to friends.received, "sent" to friends.sent, "blocked" to friends.blocked)
             .flatMap { (part, players) -> players.map { "$part ${it.name}" } }.joinToString()
     }
 }

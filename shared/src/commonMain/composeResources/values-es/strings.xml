@@ -280,6 +280,13 @@
     <string name="end_friendship">Terminar amistad</string>
     <string name="end_friendship_title">¿Terminar tu amistad con %1$s?</string>
     <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Los Intercambios y las peticiones de deshacer que esperan respuesta desaparecen para ambos. Para volver a ser Amigos hará falta otra solicitud.</string>
+    <string name="block">Bloquear</string>
+    <string name="block_title">¿Bloquear a %1$s?</string>
+    <string name="block_explained">Ninguno de los dos podrá ver ni encontrar al otro, ni enviarle nada, y no se le avisa. Si sois Amigos, la amistad termina. Las solicitudes, los Intercambios y las peticiones de deshacer que esperan respuesta desaparecen para ambos. Los Intercambios aceptados siguen en el historial, pero ya no se pueden deshacer.\n\nPuedes desbloquearle en Perfil, pero eso no recupera nada.</string>
+    <string name="unblock">Desbloquear</string>
+    <string name="you_blocked">Has bloqueado a %1$s. Si le desbloqueas, podrás enviarle una solicitud.</string>
+    <string name="blocked_players">Jugadores bloqueados</string>
+    <string name="nobody_blocked">No has bloqueado a nadie.</string>
     <string name="you_still_need">Aún necesitas</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">

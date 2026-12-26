@@ -892,6 +892,70 @@ class TradesTest {
     }
 
     @Test
+    fun blockingRemovesWhatWaitsAndAcceptedTradesStayAndCannotBeUndone() = tradeTest { ana, luis ->
+        giveOne(ana)
+        accept(ana, luis)
+        ana.act(ana.trades.value!!.single(), TradeAction.AskUndo)
+        giveOne(ana)
+        syncAll(ana, luis)
+        val (waiting, asked) = luis.trades.value!!.partition { it.waitsForPlayer }.toList().map { it.single() }
+        assertTrue(ana.block(OtherPlayer("luis", "Luis")))
+
+        // Before he knows.
+        assertEquals(AnswerResult.Changed, luis.acceptTrade(waiting))
+        assertEquals(AnswerResult.Changed, luis.act(asked, TradeAction.AcceptUndo))
+        syncAll(ana, luis)
+        assertEquals(listOf("Luis 2026-12-23 by me: gave OP01-016 x1, got "), history(ana))
+        assertEquals(listOf("Ana 2026-12-23 by them: gave , got OP01-016 x1"), history(luis))
+        for (phone in listOf(ana, luis)) assertEquals(emptyList(), actions(phone))
+        assertEquals(listOf("OP01-016 x2"), collection(ana))
+    }
+
+    @Test
+    fun blockingEndsAProposalInEitherDirectionAndNoOtherOneArrives() = tradeTest { ana, luis ->
+        suspend fun offer(from: Mazzo, id: String): ProposeResult {
+            from.startTrade(from.friendList.value.single(), isProposed = true)
+            give(from, id, 1)
+            return from.proposeTrade()
+        }
+        assertEquals(ProposeResult.Done, offer(ana, "OP01-016"))
+        assertEquals(ProposeResult.Done, offer(luis, "OP01-025"))
+        syncAll(ana, luis)
+        assertEquals(listOf(2, 2), listOf(ana, luis).map { it.trades.value!!.size })
+
+        assertTrue(ana.block(OtherPlayer("luis", "Luis")))
+
+        // Before he knows.
+        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
+        syncAll(ana)
+        assertEquals(listOf(emptyList(), emptyList()), listOf(ana, luis).map { history(it) })
+        assertEquals(listOf(listOf("OP01-016 x3"), listOf("OP01-025 x2")), listOf(ana, luis).map { collection(it) })
+    }
+
+    @Test
+    fun aBlockedPlayerWhoDoesNotKnowCannotPropose() = tradeTest { ana, luis ->
+        luis.startTrade(luis.friendList.value.single(), isProposed = true)
+        give(luis, "OP01-025", 1)
+        ana.block(OtherPlayer("luis", "Luis"))
+
+        assertEquals(ProposeResult.NotRelated, luis.proposeTrade())
+        syncAll(ana, luis)
+        assertEquals(emptyList(), history(ana))
+    }
+
+    @Test
+    fun aTradeRecordedWithoutKnowingOfTheBlockIsRejected() = tradeTest { ana, luis ->
+        server.isReachable = false
+        giveOne(ana)
+        server.isReachable = true
+        luis.block(OtherPlayer("ana", "Ana"))
+        syncAll(ana, luis)
+
+        assertEquals("Trade with Luis: gave OP01-016 x1, got ", rejection(ana))
+        assertEquals(emptyList(), history(luis))
+    }
+
+    @Test
     fun aRejectionWaitsUntilTheAppOpensAgain() = runTest {
         val databases = List(2) { testDatabase() }
         val device = server.device()
