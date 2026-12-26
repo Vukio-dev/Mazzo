@@ -19,6 +19,7 @@ Try it on the local Supabase first. It needs Docker. Work outside the repo, exce
    reset search_path;
    update public.players set version = version + extract(epoch from now())::bigint;
    update public.owned set version = version + extract(epoch from now())::bigint;
+   update public.kept set version = version + extract(epoch from now())::bigint;
    update public.decks set version = version + extract(epoch from now())::bigint;
    update public.trades set recorder_version = recorder_version + extract(epoch from now())::bigint,
        friend_version = friend_version + extract(epoch from now())::bigint;
