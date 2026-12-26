@@ -1,7 +1,7 @@
 package com.vukio.mazzo
 
-/** Copies of a Card that a Deck counts on a [friend] for. */
-data class AskedCopies(val friend: Friend, val copies: List<PrintingCopies>) {
+/** Copies of a Card that a Deck counts on a [friend] for, and whether giving them [leavesDeckShort], one of the Friend's own. */
+data class AskedCopies(val friend: Friend, val copies: List<PrintingCopies>, val leavesDeckShort: Boolean = false) {
     val quantity = copies.sumOf { it.quantity }
 }
 
@@ -15,7 +15,12 @@ internal class Sources(
 /** What there is to build Decks with, by the number of each Card. */
 internal class Holdings(val owned: Map<String, Int>, val friends: List<FriendCards>)
 
-internal class FriendCards(val friend: Friend, val copies: Map<String, List<PrintingCopies>>) {
+internal class FriendCards(
+    val friend: Friend,
+    val copies: Map<String, List<PrintingCopies>>,
+    /** How many Copies they can give without leaving any of their Decks short. Only of the Cards in one. */
+    val canGive: Map<String, Int>,
+) {
     val player get() = friend.player
 
     fun quantity(card: String) = copies[card].orEmpty().sumOf { it.quantity }
@@ -58,7 +63,11 @@ internal fun sources(missing: Map<String, Int>, friends: List<FriendCards>, choi
             asked.map { (player, quantity) ->
                 val friend = friends.first { it.player == player }
                 val printings = friend.copies.getValue(card).associate { it.printing to it.quantity }
-                AskedCopies(friend.friend, take(quantity, printings).map { PrintingCopies(it.key, it.value) })
+                AskedCopies(
+                    friend.friend,
+                    take(quantity, printings).map { PrintingCopies(it.key, it.value) },
+                    leavesDeckShort = friend.canGive[card].let { it != null && quantity > it },
+                )
             },
             friends.filter { it.quantity(card) > (asked[it.player] ?: 0) }.map { it.friend },
         )

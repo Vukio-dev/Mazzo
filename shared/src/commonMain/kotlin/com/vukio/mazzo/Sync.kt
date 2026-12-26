@@ -135,6 +135,15 @@ interface Server {
     /** The [friend] is not told, and becoming Friends again takes a new request. */
     suspend fun endFriendship(player: String, friend: String): Friends
 
+    /**
+     * From now on neither of the two sees, finds or sends anything to the other. It also ends their friendship, or removes the
+     * requests between them. The [other] one is not told.
+     */
+    suspend fun blockPlayer(player: String, other: String): Friends
+
+    /** Restores nothing of what blocking removed. */
+    suspend fun unblockPlayer(player: String, other: String): Friends
+
     /** Gives the player another code. The one before stops working. */
     suspend fun replaceCode(player: String): Friends
 
@@ -186,7 +195,13 @@ data class DownloadedFriend(
     val kept: List<DownloadedMark>,
     /** Whether they accepted the terms of use, without which they can answer no Trade. */
     val hasAcceptedTerms: Boolean,
+    /** Every Card that they own and use in a Deck, or null if nothing of theirs changed. */
+    val inDecks: List<DownloadedCardInDecks>?,
 )
+
+/** How many Copies of a [card] a Friend can give without leaving any of their Decks short. */
+@Serializable
+data class DownloadedCardInDecks(val card: String, val canGive: Int)
 
 /** The server does nothing for the player until they do something, as [state] says. */
 sealed class PlayerNeeded(val state: SyncState, message: String) : Exception(message)

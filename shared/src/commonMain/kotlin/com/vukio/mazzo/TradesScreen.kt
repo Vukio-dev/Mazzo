@@ -44,6 +44,7 @@ import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.ask_undo
 import com.vukio.mazzo.resources.ask_undo_changed
 import com.vukio.mazzo.resources.ask_undo_explained
+import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_trade
 import com.vukio.mazzo.resources.cancel_trade_changed
@@ -69,6 +70,7 @@ import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.friend_has_to_update
+import com.vukio.mazzo.resources.friend_uses_in_deck
 import com.vukio.mazzo.resources.giver_has_fewer
 import com.vukio.mazzo.resources.giver_has_only
 import com.vukio.mazzo.resources.language
@@ -209,7 +211,7 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
     }
 }
 
-/** Copies that can be changed, with a warning if the giver has fewer. */
+/** Copies that can be changed, with a warning if the giver has fewer or the Friend uses them in a Deck. */
 @Composable
 private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
     TradedRow(copies, mazzo, below = {
@@ -220,6 +222,9 @@ private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, 
         }
         if (copies.isShort) StateText(MazzoIcons.Warning, stringResource(shortText, copies.inCollection))
         else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
+        if (!isGiven && draft.leavesDeckShort(copies)) {
+            StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, draft.friend.name))
+        }
     }) {
         Stepper(
             "${copies.card.name}, ${copies.printing.id}",
@@ -253,24 +258,34 @@ fun LazyListScope.tradeHistory(
     onRecord: () -> Unit,
     onAct: (Trade, TradeAction) -> Unit,
     onDelete: (Trade) -> Unit,
+    onBlock: (OtherPlayer) -> Unit,
 ) {
     item {
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
     val history = trades.orEmpty().filter { !it.isPending }
-    tradeGroup(Res.string.pending_trades, trades.orEmpty().pending(), mazzo, onAct, onDelete)
-    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete)
+    tradeGroup(Res.string.pending_trades, trades.orEmpty().pending(), mazzo, onAct, onDelete, onBlock)
+    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete, onBlock)
 }
 
 private fun LazyListScope.tradeGroup(
     title: StringResource, trades: List<Trade>, mazzo: Mazzo, onAct: (Trade, TradeAction) -> Unit, onDelete: (Trade) -> Unit,
+    onBlock: (OtherPlayer) -> Unit,
 ) {
     if (trades.isEmpty()) return
     item(key = title.key) { MovingRow { GroupTitle(stringResource(title)) } }
     items(trades, key = { "trade ${it.id}" }) { trade ->
         MovingRow {
-            SectionTitle(stringResource(Res.string.trade_with, trade.friendName)) { Avatar(trade.friend) }
+            SectionTitle(
+                stringResource(Res.string.trade_with, trade.friendName),
+                end = {
+                    val friends by mazzo.friends.collectAsState()
+                    if (friends?.blocked.orEmpty().none { it.player == trade.friend }) {
+                        MoreMenu(listOf(stringResource(Res.string.block) to { onBlock(OtherPlayer(trade.friend, trade.friendName)) }))
+                    }
+                },
+            ) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(dateAndRecorder(trade))
                 if (!trade.isSent) {

@@ -65,6 +65,12 @@
     <string name="filter_and_sort">Filtrar y ordenar</string>
     <string name="filters_on">Filtrar y ordenar (%1$d)</string>
     <string name="clear_filters">Quitar filtros</string>
+    <string name="with_friends_cards">Con las cartas de mis Amigos</string>
+    <string name="from_your_friends">De tus Amigos: %1$d</string>
+    <string name="and_more">y %1$d más</string>
+    <string name="propose">Proponer</string>
+    <string name="propose_trade_to">Proponer Intercambio a %1$s</string>
+    <string name="open_collection_of">Abrir la Colección de %1$s</string>
     <string name="sort_by">Ordenar por</string>
     <string name="by_number">Set y número</string>
     <string name="by_name">Nombre</string>
@@ -280,6 +286,13 @@
     <string name="end_friendship">Terminar amistad</string>
     <string name="end_friendship_title">¿Terminar tu amistad con %1$s?</string>
     <string name="end_friendship_explained">Ninguno de los dos podrá ver la Colección del otro. Los Intercambios y las peticiones de deshacer que esperan respuesta desaparecen para ambos. Para volver a ser Amigos hará falta otra solicitud.</string>
+    <string name="block">Bloquear</string>
+    <string name="block_title">¿Bloquear a %1$s?</string>
+    <string name="block_explained">Ninguno de los dos podrá ver ni encontrar al otro, ni enviarle nada, y no se le avisa. Si sois Amigos, la amistad termina. Las solicitudes, los Intercambios y las peticiones de deshacer que esperan respuesta desaparecen para ambos. Los Intercambios aceptados siguen en el historial, pero ya no se pueden deshacer.\n\nPuedes desbloquearle en Perfil, pero eso no recupera nada.</string>
+    <string name="unblock">Desbloquear</string>
+    <string name="you_blocked">Has bloqueado a %1$s. Si le desbloqueas, podrás enviarle una solicitud.</string>
+    <string name="blocked_players">Jugadores bloqueados</string>
+    <string name="nobody_blocked">No has bloqueado a nadie.</string>
     <string name="you_still_need">Aún necesitas</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">
@@ -303,6 +316,7 @@
     <string name="giver_has_fewer">Más que en la Colección de quien la da: %1$d. Puedes registrarlo igualmente.</string>
     <string name="giver_has_only">En la Colección de quien la da solo hay %1$d</string>
     <string name="only_can_be_given">Solo se pueden dar %1$d. Quita las demás.</string>
+    <string name="friend_uses_in_deck">%1$s la usa en un Mazo</string>
     <string name="collection_had">En la Colección de quien la dio solo había %1$d</string>
     <string name="recorded_by_you">Registrado por ti</string>
     <string name="recorded_by">Registrado por %1$s</string>

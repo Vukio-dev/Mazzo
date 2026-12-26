@@ -165,6 +165,12 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun endFriendship(player: String, friend: String): Friends =
         call(player, "end_friendship_v2", "friend" to friend).decodeAs()
 
+    override suspend fun blockPlayer(player: String, other: String): Friends =
+        call(player, "block_player_v2", "other" to other).decodeAs()
+
+    override suspend fun unblockPlayer(player: String, other: String): Friends =
+        call(player, "unblock_player_v2", "other" to other).decodeAs()
+
     override suspend fun replaceCode(player: String): Friends = call(player, "replace_code_v2").decodeAs()
 
     override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {

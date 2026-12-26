@@ -31,6 +31,8 @@ data class TradeDraft(
     val isProposed: Boolean,
     val given: List<TradedCopies>,
     val received: List<TradedCopies>,
+    /** How many Copies the Friend can give without leaving any of their Decks short, by number. Only of the Cards in one. */
+    private val canGive: Map<String, Int>,
     /** The Trade that it changes, or null if it is another one. */
     val changing: Trade? = null,
 ) {
@@ -43,6 +45,12 @@ data class TradeDraft(
 
     /** Whether there can be one more of these [copies]. */
     fun canAdd(copies: TradedCopies) = allows(copies.copy(quantity = copies.quantity + 1))
+
+    /** Whether the Friend uses in a Deck some of the [copies] asked for, counted with the other Printings of their Card. */
+    fun leavesDeckShort(copies: TradedCopies): Boolean {
+        val most = canGive[copies.card.number] ?: return false
+        return isProposed && copies.quantity > 0 && received.filter { it.card == copies.card }.sumOf { it.quantity } > most
+    }
 }
 
 /** A Trade in the history, as the player sees it. */

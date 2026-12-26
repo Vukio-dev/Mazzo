@@ -40,6 +40,7 @@ import com.vukio.mazzo.resources.already_asked
 import com.vukio.mazzo.resources.already_friends
 import com.vukio.mazzo.resources.ask_explained
 import com.vukio.mazzo.resources.ask_title
+import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_request
 import com.vukio.mazzo.resources.cards_you_still_need
@@ -69,8 +70,10 @@ import com.vukio.mazzo.resources.too_many_codes
 import com.vukio.mazzo.resources.trades
 import com.vukio.mazzo.resources.trades_need_friends
 import com.vukio.mazzo.resources.try_again
+import com.vukio.mazzo.resources.unblock
 import com.vukio.mazzo.resources.waiting_for_answer
 import com.vukio.mazzo.resources.wants_to_be_friend
+import com.vukio.mazzo.resources.you_blocked
 import com.vukio.mazzo.resources.your_code
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -100,6 +103,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     var answeredVersion by rememberSaveable { mutableStateOf(0) }
     var tradeAction by rememberSaveable { mutableStateOf(TradeAction.Accept) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    /** The id and the name, which Android can restore. */
+    var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     val news by mazzo.friendNews.collectAsState()
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
@@ -160,6 +165,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                         tradeAction = action
                     },
                     onDelete = { deleting = it.id },
+                    onBlock = { blocking = it.player to it.name },
                 )
                 return@Page
             }
@@ -174,7 +180,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
                             }
-                        }) {}
+                        }) { MoreMenu(listOf(stringResource(Res.string.block) to { blocking = from.player to from.name })) }
                     }
                 }
                 item(key = "friends") { MovingRow { SectionTitle(stringResource(Res.string.friends)) } }
@@ -241,6 +247,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
             }
         }
     }
+    blocking?.let { (id, name) -> BlockQuestion(mazzo, OtherPlayer(id, name), onClose = { blocking = null }) }
     // Outside the list, where the rows that a request adds could take it off the screen and close it.
     finding?.let { looked -> CodeDialog(mazzo, looked, isLink = false, onClose = { finding = null }, onSent = { code = "" }) }
 }
@@ -376,6 +383,7 @@ fun CodeDialog(mazzo: Mazzo, code: String, isLink: Boolean, onClose: () -> Unit,
         is CodeOwner.HasAsked -> stringResource(Res.string.accept_explained, owner.player.name)
         is CodeOwner.AlreadyFriend -> stringResource(Res.string.already_friends, owner.player.name)
         is CodeOwner.Asked -> stringResource(if (isSent) Res.string.request_sent else Res.string.already_asked, owner.player.name)
+        is CodeOwner.Blocked -> stringResource(Res.string.you_blocked, owner.player.name)
         CodeOwner.Self -> stringResource(if (isLink) Res.string.own_link else Res.string.own_code)
         FoundPlayer.Nobody -> stringResource(Res.string.nobody_with_code)
         FoundPlayer.TooManyTries -> stringResource(Res.string.too_many_codes)
@@ -403,6 +411,10 @@ fun CodeDialog(mazzo: Mazzo, code: String, isLink: Boolean, onClose: () -> Unit,
                     }
                     is CodeOwner.HasAsked -> DialogButton(stringResource(Res.string.accept), isEnabled = !isBusy) {
                         ask { if (mazzo.acceptRequest(owner.player)) onClose() else found = FoundPlayer.Unreachable }
+                    }
+                    is CodeOwner.Blocked -> DialogButton(stringResource(Res.string.unblock), isEnabled = !isBusy) {
+                        // Then it asks whether to send them a request.
+                        ask { found = if (mazzo.unblock(owner.player)) mazzo.findPlayer(code) else FoundPlayer.Unreachable }
                     }
                     // Until their Collection is on the phone there is nothing to see.
                     is CodeOwner.AlreadyFriend -> friendList.find { it.player == owner.player.player }?.let { friend ->
