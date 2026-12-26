@@ -12,16 +12,28 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** What the server says: the personal [code] of the player, their [friends], and the requests [received] and [sent] that have no answer yet. */
+/**
+ * What the server says: the personal [code] of the player, their [friends], the requests [received] and [sent] that have no
+ * answer yet, and those that the player [blocked].
+ */
 @Serializable
-data class Friends(val code: String, val friends: List<OtherPlayer>, val received: List<OtherPlayer>, val sent: List<OtherPlayer>)
+data class Friends(
+    val code: String,
+    val friends: List<OtherPlayer>,
+    val received: List<OtherPlayer>,
+    val sent: List<OtherPlayer>,
+    val blocked: List<OtherPlayer>,
+)
 
-/** A Friend, or someone with a request. The [player] is Mazzo's own id. */
+/** A Friend, or someone with a request, a Trade or Blocked. The [player] is Mazzo's own id. */
 @Serializable
 data class OtherPlayer(val player: String, val name: String)
 
 /** The Collection of the Friend with that [player]. */
 data class OpenFriend(val player: String) : Screen
+
+/** Those that the player blocked. */
+data object OpenBlocked : Screen
 
 /**
  * The [code] of a Friend link, which [isWaiting] until the player has signed in and has a name. The [opening] is only there
@@ -61,6 +73,11 @@ sealed interface CodeOwner : FoundPlayer {
     @Serializable
     @SerialName("received")
     data class HasAsked(val player: OtherPlayer) : CodeOwner
+
+    /** The player blocked them. If it was the other way round, nobody has the code. */
+    @Serializable
+    @SerialName("blocked")
+    data class Blocked(val player: OtherPlayer) : CodeOwner
 
     /** There is nothing between them yet. */
     @Serializable
