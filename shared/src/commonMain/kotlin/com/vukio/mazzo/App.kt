@@ -116,6 +116,7 @@ fun App(mazzo: Mazzo) {
 
     val messages = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { scope.launch { messages.showSnackbar(it, duration = SnackbarDuration.Long) } }
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
     // Derived, because the keyboard moves on every frame.
@@ -161,15 +162,13 @@ fun App(mazzo: Mazzo) {
                             when (screen) {
                                 Tab.Collection -> CollectionScreen(mazzo, padding)
                                 Tab.Decks -> DecksScreen(mazzo, padding)
-                                is OpenDeck -> DeckScreen(mazzo, screen.id, padding) { message ->
-                                    scope.launch { messages.showSnackbar(message, duration = SnackbarDuration.Long) }
-                                }
+                                is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
                                 OpenTournamentDecks -> TournamentDecksScreen(mazzo, padding)
                                 is OpenTournamentDeck -> TournamentDeckScreen(mazzo, screen, padding)
-                                Tab.Friends -> FriendsScreen(mazzo, padding)
+                                Tab.Friends -> FriendsScreen(mazzo, padding, showMessage)
                                 is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
                                 is OpenTrade -> TradeScreen(mazzo, padding)
-                                Tab.Profile -> ProfileScreen(mazzo, padding)
+                                Tab.Profile -> ProfileScreen(mazzo, padding, showMessage)
                                 else -> error("Nothing shows $screen")
                             }
                         }
@@ -179,6 +178,7 @@ fun App(mazzo: Mazzo) {
         }
         if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
         LargeCardDialog(mazzo)
+        WhatsNewDialog(mazzo)
         JoinDialog(mazzo)
         RejectionDialog(mazzo)
         ImportDialog(mazzo)

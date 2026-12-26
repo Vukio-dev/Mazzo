@@ -62,6 +62,7 @@ import com.vukio.mazzo.resources.sign_out_title
 import com.vukio.mazzo.resources.tray_will_be_lost
 import com.vukio.mazzo.resources.unofficial
 import com.vukio.mazzo.resources.unsynced_will_be_lost
+import com.vukio.mazzo.resources.whats_new
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -80,7 +81,7 @@ private object LastAtBottom : Arrangement.Vertical {
 }
 
 @Composable
-fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
+fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> Unit) {
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
     Page(stringResource(Res.string.profile), padding, LastAtBottom) {
@@ -95,7 +96,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                     if (syncState == SyncState.Expired) SignInButton(mazzo)
                     DisplayName(account, mazzo)
                     // Nobody finds a player without a name.
-                    if (account.name != null) CodeSettings(mazzo, syncState)
+                    if (account.name != null) CodeSettings(mazzo, syncState, onMessage)
                     if (mazzo.hasNotifications) {
                         CardRow(
                             stringResource(Res.string.notifications),
@@ -108,6 +109,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
             }
         }
+        item { CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew) {} }
         item {
             Text(
                 stringResource(Res.string.unofficial),
@@ -188,15 +190,15 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
 }
 
-/** The player's code, with buttons to share it and to replace it. */
+/** The player's code, with buttons to copy it, to share it and to replace it. */
 @Composable
-private fun CodeSettings(mazzo: Mazzo, syncState: SyncState?) {
+private fun CodeSettings(mazzo: Mazzo, syncState: SyncState?, onMessage: (String) -> Unit) {
     val friends by mazzo.friends.collectAsState()
     val actions = rememberFriendActions(mazzo)
     var isAsking by rememberSaveable { mutableStateOf(false) }
     RefreshFriends(actions, syncState)
     friends?.let {
-        PersonalCode(it.code)
+        PersonalCode(it.code, onMessage)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             RowButton(stringResource(Res.string.new_code)) { isAsking = true }
         }

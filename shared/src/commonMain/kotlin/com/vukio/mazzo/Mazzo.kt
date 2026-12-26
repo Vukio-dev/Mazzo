@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import okio.FileSystem
 import okio.Path
 import okio.SYSTEM
@@ -62,6 +63,8 @@ class Mazzo(
     /** Null on a phone or in a build without them. */
     private val notifications: Notifications?,
     private val clock: Clock = Clock.System,
+    /** What each version brings, newest first. The first one is this version. */
+    loadChangelog: suspend () -> List<VersionNews>,
     loadShippedCatalogue: suspend () -> Catalogue,
 ) {
     private val latestCatalogue = LatestCatalogue(database, scope, loadShippedCatalogue, downloadCatalogue, clock)
@@ -93,6 +96,44 @@ class Mazzo(
     fun closed() {
         activitiesInFront--
         sync.isInFront.value = activitiesInFront > 0
+        // shortcut: changing the theme or the language also recreates the activity, so it counts as a normal opening too.
+        if (activitiesInFront == 0) hasNormalOpening.value = true
+    }
+
+    private val changelog = MutableStateFlow(emptyList<VersionNews>())
+    private val isAskingWhatsNew = MutableStateFlow(false)
+
+    /** False from when something other than its icon opens Mazzo until it is no longer in front. */
+    private val hasNormalOpening = MutableStateFlow(true)
+
+    /** The versions to tell the player about, newest first: those missed since the last one seen, or all if they ask. */
+    val whatsNew: StateFlow<List<VersionNews>> = combine(
+        changelog, database.versions().seen(), isAskingWhatsNew, hasNormalOpening,
+    ) { changelog, seen, isAsking, hasNormalOpening ->
+        when {
+            isAsking -> changelog
+            seen == null || !hasNormalOpening -> emptyList()
+            else -> changelog.takeWhile { it.version != seen }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        scope.launch {
+            val all = loadChangelog()
+            database.versions().noteFirst(SeenVersion(all.first().version))
+            changelog.value = all
+        }
+    }
+
+    /** Shows what every version brought. */
+    fun showWhatsNew() {
+        isAskingWhatsNew.value = true
+    }
+
+    fun closeWhatsNew() {
+        isAskingWhatsNew.value = false
+        val newest = changelog.value.firstOrNull() ?: return
+        scope.launch { database.versions().see(SeenVersion(newest.version)) }
     }
 
     init {
@@ -457,7 +498,7 @@ class Mazzo(
     }
 
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
-    private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, String>>())
+    private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
     private val holdings =
         combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
@@ -615,7 +656,7 @@ class Mazzo(
 
     /** Takes one Copy of [card] out of a Deck. At 0 its row stays until the player leaves the screen. */
     fun takeFromDeck(deck: String, card: Card) {
-        takenFromDecks.update { it + (deck to card.number) }
+        takenFromDecks.update { it + (deck to card) }
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
     }
 
@@ -721,6 +762,8 @@ class Mazzo(
 
     /** Does what [opening] asks for, whether Mazzo was closed or open. Call it once for each time that something opens Mazzo. */
     fun handle(opening: Opening) {
+        hasNormalOpening.value = false
+        isAskingWhatsNew.value = false
         // They would cover what opens now, but the question of a link goes over them.
         if (opening !is Opening.FriendLink) {
             closeLarge()
@@ -1029,6 +1072,7 @@ internal fun openMazzo(
                 null
             }
         },
+        loadChangelog = { Json.decodeFromString(Res.readBytes("files/changelog.json").decodeToString()) },
     ) {
         parseCatalogue(Res.readBytes("files/catalogue.json").decodeToString())
     }

@@ -100,7 +100,7 @@ private fun BestResult(result: TournamentResult, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(bottom = 8.dp),
     ) {
-        LeaderArt(result.picture, Modifier.clip(RoundedCornerShape(12.dp)))
+        LeaderArt(result.picture, result.leader.name, Modifier.clip(RoundedCornerShape(12.dp)))
         Text(
             result.leader.name,
             Modifier.padding(top = 8.dp),
@@ -136,7 +136,7 @@ fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: Padd
         BackRow(mazzo::goBack, emptyList(), deck.name, list.played(), gridState.isTitleGone())
         LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
             fullWidth {
-                LeaderArt(deck.leader?.picture)
+                LeaderArt(deck.leader?.picture, deck.name)
                 PageTitle(deck.name)
             }
             fullWidth {

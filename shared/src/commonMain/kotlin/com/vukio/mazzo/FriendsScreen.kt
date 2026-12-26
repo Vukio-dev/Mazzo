@@ -44,6 +44,8 @@ import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_request
 import com.vukio.mazzo.resources.cards_you_still_need
 import com.vukio.mazzo.resources.close
+import com.vukio.mazzo.resources.code_copied
+import com.vukio.mazzo.resources.copy_code
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.find_player
 import com.vukio.mazzo.resources.friend_code
@@ -76,7 +78,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The player's Friends and requests, how to add more, and the Trades with them. Without an account, it explains what they are for. */
 @Composable
-fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
+fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> Unit) {
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
     val friends by mazzo.friends.collectAsState()
@@ -201,7 +203,9 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues) {
                 }
             }
             item(key = "add") {
-                MovingRow { AddFriend(all.code, code, onCode = { code = it }, isFinding = finding != null, onFind = { finding = code }) }
+                MovingRow {
+                    AddFriend(all.code, onMessage, code, onCode = { code = it }, isFinding = finding != null, onFind = { finding = code })
+                }
             }
         }
     }
@@ -286,22 +290,37 @@ fun FriendsProblem(actions: FriendActions, state: SyncState?) {
     }
 }
 
-/** The player's code, with a button to share it. */
+/** The player's code, with buttons to copy it alone and to share its link. */
 @Composable
-fun PersonalCode(code: String) {
+fun PersonalCode(code: String, onMessage: (String) -> Unit) {
+    val copy = rememberCopy()
     val share = rememberShare()
+    val copied = stringResource(Res.string.code_copied)
     val text = stringResource(Res.string.share_link_text, FRIEND_LINK_START + code)
-    CardRow(code, details = stringResource(Res.string.your_code)) {
-        RowButton(stringResource(Res.string.share_code)) { share(text) }
-    }
+    CardRow(code, details = stringResource(Res.string.your_code), below = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RowButton(stringResource(Res.string.copy_code)) {
+                copy(code)
+                onMessage(copied)
+            }
+            RowButton(stringResource(Res.string.share_code)) { share(text) }
+        }
+    }) {}
 }
 
 /** The player's own code and a field for another one, which [onFind] looks up. */
 @Composable
-private fun AddFriend(ownCode: String, code: String, onCode: (String) -> Unit, isFinding: Boolean, onFind: () -> Unit) {
+private fun AddFriend(
+    ownCode: String,
+    onMessage: (String) -> Unit,
+    code: String,
+    onCode: (String) -> Unit,
+    isFinding: Boolean,
+    onFind: () -> Unit,
+) {
     SectionTitle(stringResource(Res.string.add_friend))
     SecondaryText(stringResource(Res.string.add_friend_explained))
-    PersonalCode(ownCode)
+    PersonalCode(ownCode, onMessage)
     MazzoTextField(
         code,
         onText = onCode,

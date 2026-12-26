@@ -217,6 +217,89 @@ class CatalogueUpdateTest {
         assertEquals("OP01-016", mazzo.large.value?.previous?.id)
     }
 
+    @Test
+    fun aCardOfADeckThatLeavesTheCatalogueStaysAsAProblemUntilItComesBack() = updateTest { database ->
+        published = catalogue("2026-12-23", newCard)
+        val mazzo = open(database)
+        val deck = create(mazzo, "Shiki")
+        put(mazzo, deck, "OP01-001" to 1, "OP01-016" to 4, "OP99-001" to 2)
+        // Too few Copies for both.
+        put(mazzo, create(mazzo, "Another"), "OP99-001" to 4)
+        fun shown() = decks(mazzo).single { it.id == deck }
+
+        published = catalogue("2026-12-24")
+        now += 24.hours
+        mazzo.opened()
+
+        val row = shown().main.last()
+        assertEquals("OP99-001 x2, also in []", "${row.card.name} x${row.quantity}, also in ${row.alsoIn}")
+        assertEquals("6/50", shown().counter)
+        for (format in Format.entries) {
+            mazzo.changeFormat(deck, format)
+            assertEquals(listOf("OP99-001 Gone"), shown().problems.map { "${it.card?.number} ${it.reason}" }, "$format")
+            assertEquals(shown().problems, shown().main.last().problems, "$format")
+        }
+        // Nobody can get it.
+        assertEquals(5, shown().missing)
+        assertEquals(listOf("OP01-001", "OP01-016"), shown().toBuy.map { it.card.number })
+        assertEquals("1xOP01-001\n4xOP01-016\n2xOP99-001", shown().list)
+
+        published = catalogue("2026-12-25", newCard)
+        now += 24.hours
+        mazzo.opened()
+
+        assertEquals("Shiki x2", shown().main.last().let { "${it.card.name} x${it.quantity}" })
+        assertEquals(listOf("Colour"), shown().problems.map { "${it.reason}" })
+        assertEquals(7, shown().missing)
+    }
+
+    @Test
+    fun aCardThatLeftTheCatalogueCanBeTakenOutOfADeck() = updateTest { database ->
+        published = catalogue("2026-12-23", newCard)
+        val mazzo = open(database)
+        val deck = create(mazzo, "Shiki")
+        put(mazzo, deck, "OP01-016" to 1, "OP99-001" to 2)
+        published = catalogue("2026-12-24")
+        now += 24.hours
+        mazzo.opened()
+        fun main() = decks(mazzo).single().main.map { "${it.card.number} x${it.quantity}" }
+
+        repeat(2) { mazzo.takeFromDeck(deck, decks(mazzo).single().main.last().card) }
+
+        // Until the player leaves the screen, like any other.
+        assertEquals(listOf("OP01-016 x1", "OP99-001 x0"), main())
+        assertEquals(emptyList(), decks(mazzo).single().problems)
+        mazzo.putInDeck(deck, decks(mazzo).single().main.last().card)
+        assertEquals(listOf("OP01-016 x1", "OP99-001 x1"), main())
+        mazzo.takeFromDeck(deck, decks(mazzo).single().main.last().card)
+        mazzo.goBack()
+        assertEquals(listOf("OP01-016 x1"), main())
+    }
+
+    @Test
+    fun aLeaderThatLeftTheCatalogueStaysTheLeader() = updateTest { database ->
+        val newLeader = newCard.copy(first = newCard.first.replace("Character", "Leader"))
+        published = catalogue("2026-12-23", newLeader)
+        val mazzo = open(database)
+        // Its Copy has a stand-in, which does not know that it is a Leader.
+        own(mazzo, "OP99-001" to 1)
+        val deck = create(mazzo, "Shiki")
+        put(mazzo, deck, "OP99-001" to 1, "OP01-016" to 4)
+        published = catalogue("2026-12-24")
+        now += 24.hours
+        mazzo.opened()
+
+        val shown = decks(mazzo).single()
+        assertEquals("OP99-001, 4/50", "${shown.leader?.card?.number}, ${shown.counter}")
+        // Nothing about colours that nobody knows.
+        assertEquals(listOf("OP99-001 Gone"), shown.problems.map { "${it.card?.number} ${it.reason}" })
+
+        mazzo.takeFromDeck(deck, shown.leader!!.card)
+        assertEquals(null, decks(mazzo).single().leader)
+        put(mazzo, deck, "OP01-001" to 1)
+        assertEquals("OP01-001", decks(mazzo).single().leader?.card?.number)
+    }
+
     private fun updateTest(test: suspend TestScope.(MazzoDatabase) -> Unit) = runTest {
         val database = testDatabase()
         test(database)

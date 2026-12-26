@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -20,6 +21,8 @@ data class Card(
     private val trigger: String? = null,
     /** Such as Straw Hat Crew. */
     @SerialName("types") private val groups: List<String> = emptyList(),
+    /** Whether the Catalogue does not have it, so that only its [number] is known. */
+    @Transient val isGone: Boolean = false,
 ) {
     val set get() = number.substringBefore("-")
 
@@ -35,6 +38,17 @@ data class Card(
     /** [copies] against the Playset, such as `3/4`, or alone if the Card has none. */
     fun total(copies: Int) = if (playset == null) "$copies" else "$copies/$playset"
 }
+
+/** What stands in for a Card that the Catalogue does not have, whose Section only a Deck knows. */
+private fun goneCard(number: String, section: Section = Section.Main) = Card(
+    number,
+    name = number,
+    playset = null,
+    type = if (section == Section.Leader) "Leader" else "",
+    colours = emptyList(),
+    costOrLife = null,
+    isGone = true,
+)
 
 /** What tells a Printing from any other, even when the rest of its data changes. */
 data class PrintingId(val language: String, val id: String)
@@ -149,7 +163,7 @@ class Catalogue(
         }
         val unknownCards = standIns.map { it.cardNumber }.toSet() - cards.map { it.number }.toSet()
         return Catalogue(
-            cards + unknownCards.map { Card(it, name = it, playset = null, type = "", colours = emptyList(), costOrLife = null) },
+            cards + unknownCards.map { goneCard(it) },
             printings + standIns,
             published,
             rules,
@@ -157,6 +171,12 @@ class Catalogue(
     }
 
     private val cardsByNumber by lazy { cards.associateBy { it.number } }
+
+    private fun isGone(number: String) = cardsByNumber[number]?.isGone != false
+
+    /** The Card with this [number] in a [section] of a Deck, even if it is gone. */
+    private fun cardInDeck(number: String, section: Section) =
+        if (isGone(number)) goneCard(number, section) else cardsByNumber.getValue(number)
 
     /** Whether every one of these [numbers] is here. */
     fun hasCards(numbers: Set<String>) = cardsByNumber.keys.containsAll(numbers)
@@ -328,20 +348,21 @@ class Catalogue(
     internal fun decks(
         saved: List<SavedDeckWithCards>,
         holdings: Holdings,
-        kept: Set<Pair<String, String>>,
+        kept: Set<Pair<String, Card>>,
         now: Instant,
     ): List<Deck> =
         saved.map { open ->
             val (deck, deckCards) = open
             val sources = sources(open, holdings)
-            val keptCards = kept.filter { it.first == deck.id }.map { it.second } - deckCards.map { it.card }.toSet()
+            val inDeck = deckCards.map { it.card }.toSet()
+            val keptCards = kept.filter { it.first == deck.id }.map { cardInDeck(it.second.number, it.second.section) }
+                .distinct().filter { it.number !in inDeck }
             val quantities = quantities(deckCards)
             val problems = checker.problems(quantities, deck.format, now)
-            val rows = deckCards.mapNotNull { row ->
-                cardsByNumber[row.card]?.let { card ->
-                    deckCard(card, row.section, deck.id, saved, holdings, sources, problems.filter { it.card == card })
-                }
-            } + keptCards.mapNotNull { cardsByNumber[it] }.map { deckCard(it, it.section, deck.id, saved, holdings, sources, emptyList()) }
+            val rows = deckCards.map { row ->
+                val card = cardInDeck(row.card, row.section)
+                deckCard(card, row.section, deck.id, saved, holdings, sources, problems.filter { it.card == card })
+            } + keptCards.map { deckCard(it, it.section, deck.id, saved, holdings, sources, emptyList()) }
             Deck(
                 deck.id,
                 deck.name,
@@ -382,7 +403,8 @@ class Catalogue(
         decks(listOf(deck.toSave(id = "", cardsByNumber[deck.leader]?.name ?: deck.leader)), holdings, emptySet(), now).single()
 
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
-        val missing = deck.cards.associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }
+        val missing = deck.cards.filterNot { isGone(it.card) }
+            .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }
         return sources(missing, holdings.friends, deck.choices)
     }
 
@@ -393,9 +415,9 @@ class Catalogue(
             FriendCards(friend, ownedCards(ofFriend).associate { it.card.number to it.copiesByPrinting })
         })
 
-    /** By number. Without the Cards that this Catalogue does not know. */
+    /** By number. */
     private fun quantities(deckCards: List<SavedDeckCard>) =
-        deckCards.sortedBy { it.card }.mapNotNull { row -> cardsByNumber[row.card]?.let { it to row.quantity } }.toMap()
+        deckCards.sortedBy { it.card }.associate { cardInDeck(it.card, it.section) to it.quantity }
 
     /**
      * The Cards that [query] finds, as they are in [deck], which is one of the [saved]. Once it has a Leader, the
@@ -433,7 +455,7 @@ class Catalogue(
         val quantity = quantities.entries.find { it.key.id == deck }?.value ?: 0
         val owned = holdings.owned[card.number] ?: 0
         val others = quantities.filter { (other, needed) -> other.id != deck && needed > 0 }.keys.map { it.name }
-        val isShort = quantity > 0 && quantities.values.sum() > owned
+        val isShort = !card.isGone && quantity > 0 && quantities.values.sum() > owned
         val alsoIn = if (isShort) others else emptyList()
         val (asked, otherFriends) = (sources[card.number] ?: Sources()).let { it.asked to it.others }
         return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems, asked, otherFriends)

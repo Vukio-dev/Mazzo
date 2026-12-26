@@ -39,6 +39,9 @@ enum class Reason {
 
     /** Rotated out of Standard, or not in it yet. */
     Block,
+
+    /** Mazzo no longer has the Card, so it cannot say anything else about it. */
+    Gone,
 }
 
 /** Something that stops a Deck from being Legal. */
@@ -91,8 +94,9 @@ class DeckChecker(private val rules: Rules, private val blocks: Map<String, List
     }
 
     private fun problems(card: Card, quantity: Int, inDeck: Set<Card>, format: Format, day: String): List<DeckProblem> {
+        if (card.isGone) return listOf(DeckProblem(Reason.Gone, card))
         // A Leader takes the place of the one before.
-        val others = if (card.section == Section.Leader) inDeck.filter { it.section != Section.Leader } else inDeck
+        val others = inDeck.filter { !it.isGone && (card.section != Section.Leader || it.section != Section.Leader) }
         val leader = others.find { it.section == Section.Leader }
         fun List<CardsRule>.about(card: Card) = filter { it.from <= day && card.number in it.cards }
         return buildList {
