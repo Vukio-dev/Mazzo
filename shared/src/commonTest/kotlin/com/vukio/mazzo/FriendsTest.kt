@@ -129,6 +129,24 @@ class FriendsTest {
     }
 
     @Test
+    fun afterTooManyCodesOfNobodyItSaysSoUntilSomeTimePasses() = friendsTest { ana, luis ->
+        val code = luis.friends.value!!.code
+        repeat(20) { assertEquals(FoundPlayer.Nobody, ana.findPlayer("MZ-UUUUU")) }
+
+        assertEquals(FoundPlayer.TooManyTries, ana.findPlayer(code))
+        assertEquals(FoundPlayer.TooManyTries, ana.findPlayer("MZ-UUUUU"))
+        assertEquals(RequestResult.TooManyTries, ana.requestFriend(code))
+        assertEquals("", seen(ana))
+        // It is not taken for a session that expired, and no other player notices.
+        assertEquals(SyncState.Synced, ana.syncState.value)
+        assertEquals(CodeOwner.Stranger("Ana"), luis.findPlayer(ana.friends.value!!.code))
+
+        server.forgetFailedTries()
+        assertEquals(CodeOwner.Stranger("Luis"), ana.findPlayer(code))
+        assertEquals(RequestResult.Done, ana.requestFriend(code))
+    }
+
+    @Test
     fun withoutAConnectionEveryActionSaysSoAndChangesNothing() = friendsTest { ana, luis ->
         val code = luis.friends.value!!.code
         ana.requestFriend(code)

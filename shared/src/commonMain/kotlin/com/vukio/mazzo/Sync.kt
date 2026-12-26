@@ -113,10 +113,10 @@ interface Server {
     /** Everything about Friends fails with [SessionExpired] as [sync] does, and what changes something returns this too. */
     suspend fun friends(player: String): Friends
 
-    /** Who has that [code], or null if nobody does. */
+    /** Who has that [code], or null if nobody does. Fails with [TooManyTries] after too many that nobody has. */
     suspend fun findPlayer(player: String, code: String): CodeOwner?
 
-    /** Asks the other player with that [code], who becomes a Friend if they had asked too. Null if there is none. */
+    /** Asks the other player with that [code], who becomes a Friend if they had asked too. Null if there is none. Fails as [findPlayer] does. */
     suspend fun requestFriend(player: String, code: String): Friends?
 
     suspend fun acceptRequest(player: String, sender: String): Friends
@@ -187,6 +187,9 @@ sealed class PlayerNeeded(val state: SyncState, message: String) : Exception(mes
 class SessionExpired : PlayerNeeded(SyncState.Expired, "The session expired")
 
 class TermsNotAccepted : PlayerNeeded(SyncState.TermsMissing, "The player has to accept the terms of use")
+
+/** The server answers no code for a while, not even one that somebody has. */
+class TooManyTries : Exception("Too many failed tries of a code")
 
 enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
 
