@@ -12,6 +12,8 @@
     <string name="trade_proposed_text">Check the cards and answer</string>
     <string name="trade_recorded">%s recorded a Trade with you</string>
     <string name="trade_recorded_text">Check the cards, then accept or decline it</string>
+    <string name="trade_changed">%s changed a Trade</string>
+    <string name="trade_changed_text">Check what is different and answer</string>
     <string name="trade_accepted">%s accepted your Trade</string>
     <string name="trade_accepted_text">Both Collections are up to date</string>
     <string name="trade_declined">%s declined your Trade</string>

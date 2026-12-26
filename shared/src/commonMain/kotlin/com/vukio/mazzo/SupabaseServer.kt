@@ -116,6 +116,15 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun proposeTrade(player: String, trade: NewTrade): ProposeResult =
         rpc(player, "propose_trade_v2", buildJsonObject { put("new_trade", Json.encodeToJsonElement(trade)) }).decodeAs()
 
+    override suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>): ProposeResult {
+        val parameters = buildJsonObject {
+            put("trade", trade)
+            put("seen", version)
+            put("new_copies", Json.encodeToJsonElement(copies))
+        }
+        return rpc(player, "change_trade_v2", parameters).decodeAs()
+    }
+
     override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean): Boolean =
         act(player, "answer_trade_v2", trade, "accepting" to isAccepting, version)
 

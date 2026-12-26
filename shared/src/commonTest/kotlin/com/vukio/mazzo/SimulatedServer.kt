@@ -54,6 +54,9 @@ class SimulatedServer {
         /** Which version of its Copies it has. */
         var version = 1
 
+        /** Those of the version before, as the recorder sees them. */
+        var previous = emptyList<NewTradeCopies>()
+
         /** Whether [player] has the turn, or answered it. */
         fun isTurnOf(player: String) = turn == player
 
@@ -203,6 +206,9 @@ class SimulatedServer {
         }
 
         override suspend fun proposeTrade(player: String, trade: NewTrade) = act { propose(player, trade) }.also { whileAnsweringTrade() }
+
+        override suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>) =
+            act { change(player, trade, version, copies) }.also { whileAnsweringTrade() }
 
         override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean) =
             act { respond(player, trade, version, isAccepting) }.also { whileAnsweringTrade() }
@@ -363,7 +369,8 @@ class SimulatedServer {
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
                         DownloadedTrade(
                             id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies,
-                            trade.isProposed, trade.isTurnOf(player), isAgreed = false, trade.version, previous = emptyList(),
+                            trade.isProposed, trade.isTurnOf(player), isAgreed = false, trade.version,
+                            trade.previous.map { it.copy(isGiven = it.isGiven == isMine) },
                         )
                     },
                     removed.map { it.key },
@@ -388,21 +395,56 @@ class SimulatedServer {
             val proposer = player(player)
             if (trades[trade.id]?.recorder == player) return ProposeResult.Done
             if (!isFriend(player, trade.friend)) return ProposeResult.NotRelated
-            val pending = trades.values.filter {
-                it.recorder == player && it.friend == trade.friend && it.isProposed && it.state == TradeState.Pending && !it.isRemoved
-            }
+            val pending = proposals(player, trade.friend)
             if (pending.size >= 5) return ProposeResult.TooMany
-            val asked = trade.copies.filter { !it.isGiven }.associate { PrintingId(it.language, it.printing) to it.quantity }
-            val asksAlready = pending.any { other -> other.copies.any { !it.isGiven && PrintingId(it.language, it.printing) in asked } }
-            if (asksAlready) return ProposeResult.AlreadyAsked
-            val friend = players.getValue(trade.friend)
-            val canGive = asked.all { (printing, quantity) ->
-                (friend.owned[printing]?.first ?: 0) >= quantity && friend.kept[printing]?.first != true
-            }
-            if (!canGive) return ProposeResult.Unavailable
+            problemAsking(trade.friend, trade.copies.filter { !it.isGiven }, pending)?.let { return it }
             check(trade.copies.isNotEmpty() && trade.id !in trades) { "It has no Copies, or the id of a Trade of someone else" }
             proposer.version++
             store(player, trade, isProposed = true)
+            return ProposeResult.Done
+        }
+
+        private fun proposals(player: String, friend: String) = trades.values.filter {
+            it.recorder == player && it.friend == friend && it.isProposed && it.state == TradeState.Pending && !it.isRemoved
+        }
+
+        /** Why nobody can ask a [friend] for the Copies in [asked], with [others] pending, or null. */
+        private fun problemAsking(friend: String, asked: List<NewTradeCopies>, others: List<RecordedTrade>): ProposeResult? {
+            val quantities = asked.associate { PrintingId(it.language, it.printing) to it.quantity }
+            val asksAlready = others.any { other -> other.copies.any { !it.isGiven && PrintingId(it.language, it.printing) in quantities } }
+            if (asksAlready) return ProposeResult.AlreadyAsked
+            val giver = players.getValue(friend)
+            val canGive = quantities.all { (printing, quantity) ->
+                (giver.owned[printing]?.first ?: 0) >= quantity && giver.kept[printing]?.first != true
+            }
+            return if (canGive) null else ProposeResult.Unavailable
+        }
+
+        private fun change(player: String, id: String, version: Int, copies: List<NewTradeCopies>): ProposeResult {
+            player(player)
+            val trade = trades[id]?.takeIf { player in it.versions && !it.isRemoved } ?: return ProposeResult.Changed
+            val isRecorder = trade.recorder == player
+            val before = trade.copies.map { NewTradeCopies(it.isGiven, it.language, it.printing, it.quantity) }
+            val after = copies.map { it.copy(isGiven = it.isGiven == isRecorder) }
+            val isSame = before.toSet() == after.toSet()
+            if (trade.version == version + 1 && !trade.isTurnOf(player) && isSame) return ProposeResult.Done
+            if (trade.version != version || trade.state != TradeState.Pending || !trade.isTurnOf(player)) return ProposeResult.Changed
+            val other = trade.versions.keys.single { it != player }
+            if (!isFriend(player, other)) return ProposeResult.NotRelated
+            check(after.isNotEmpty() && !isSame) { "It has no Copies, or nothing different" }
+            if (trade.isProposed) {
+                val asked = copies.filter { new ->
+                    !new.isGiven && before.none {
+                        it.isGiven != isRecorder && it.language == new.language && it.printing == new.printing && it.quantity >= new.quantity
+                    }
+                }
+                problemAsking(other, asked, proposals(player, other) - trade)?.let { return it }
+            }
+            trade.previous = before
+            trade.copies = after.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) }
+            trade.version++
+            trade.turn = other
+            raiseVersions(trade)
             return ProposeResult.Done
         }
 

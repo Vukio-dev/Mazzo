@@ -489,18 +489,26 @@ class Mazzo(
             friends.find { it.player == entries.friend }?.let {
                 TradeDraft(
                     it, entries.isProposed,
-                    catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend),
+                    catalogue.traded(entries.of(isGiven = true), owned, entries.before(isGiven = true)),
+                    catalogue.traded(entries.of(isGiven = false), ofFriend, entries.before(isGiven = false)),
+                    entries.changing,
                 )
             }
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** What there is on one side of the Trade being filled in. A proposal cannot ask for what the Friend keeps. */
+    /**
+     * What there is on one side of the Trade being filled in. A proposal cannot ask for what the Friend keeps, except for what
+     * they had left themselves in the version before.
+     */
     private fun ofGiver(entries: TradeEntries, isGiven: Boolean): Flow<List<OwnedPrinting>> {
         if (isGiven) return database.copies().owned()
         val ofFriend = database.friends().ownedBy(entries.friend)
         if (!entries.isProposed) return ofFriend
-        return combine(ofFriend, database.friends().keptBy(entries.friend)) { owned, kept -> owned.filter { it.identity !in kept } }
+        val left = entries.before(isGiven = false).orEmpty()
+        return combine(ofFriend, database.friends().keptBy(entries.friend)) { owned, kept ->
+            owned.map { if (it.identity in kept) it.copy(quantity = minOf(it.quantity, left[it.identity] ?: 0)) else it }.filter { it.quantity > 0 }
+        }
     }
 
     /** Starts recording a Trade with [friend], or a proposal if [isProposed], who gives a Copy of [printing] if there is one. */
@@ -520,11 +528,18 @@ class Mazzo(
         navigate { it.startTrade(OpenTrade(player)) }
     }
 
+    /** Starts changing a [trade] where it is the player's turn. It takes the place of the one being filled in, if any. */
+    fun startChange(trade: Trade) {
+        if (!trade.waitsForPlayer) return
+        entries.value = TradeEntries(trade.friend, trade.isProposed, trade.quantities(), changing = trade)
+        navigate { it.startTrade(OpenTrade(trade.friend)) }
+    }
+
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
         combine(catalogue, ofGiver(entries, isGiven)) { catalogue, ofGiver ->
-            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed)
+            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
         }
     }.flowOn(Dispatchers.Default)
 
@@ -539,7 +554,8 @@ class Mazzo(
     fun recordTrade() {
         // It may lag behind the last tap, even with another Friend.
         val friend = tradeDraft.value?.friend ?: return
-        fun isReady(entries: TradeEntries?) = entries?.friend == friend.player && !entries.isProposed && entries.quantities.isNotEmpty()
+        fun isReady(entries: TradeEntries?) =
+            entries?.friend == friend.player && !entries.isProposed && entries.changing == null && entries.quantities.isNotEmpty()
         // Null on a second tap.
         val entries = entries.getAndUpdate { if (isReady(it)) null else it }?.takeIf(::isReady) ?: return
         _navigation.update { it.close(OpenTrade(entries.friend)) }
@@ -549,12 +565,15 @@ class Mazzo(
     }
 
     /**
-     * Sends the proposal being filled in, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
+     * Sends the proposal being filled in, or the change of any Trade, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
      * rotating the phone does not leave it open after sending it.
      */
     suspend fun proposeTrade(): ProposeResult = scope.async {
-        val sent = entries.value?.takeIf { it.isProposed && it.quantities.isNotEmpty() } ?: return@async ProposeResult.Failed
-        val result = sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
+        val sent = entries.value?.takeIf { (it.isProposed || it.changing != null) && it.quantities.isNotEmpty() }
+            ?: return@async ProposeResult.Failed
+        val result =
+            if (sent.changing != null) sync.change(sent.changing, sent.copies())
+            else sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
         // The player may have left it and be filling in another one.
         if (result == ProposeResult.Done && entries.compareAndSet(sent, null)) _navigation.update { it.close(OpenTrade(sent.friend)) }
         result

@@ -281,23 +281,26 @@ class Catalogue(
     }
 
     /** The Copies in [quantities], by number, given from a Collection with [ofGiver]. */
-    fun traded(quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>): List<TradedCopies> {
+    fun traded(quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>, before: Map<PrintingId, Int>? = null): List<TradedCopies> {
         val inCollection = ofGiver.associate { it.identity to it.quantity }
         return cardPrintings.filter { it.printing.identity in quantities }
-            .map { it.traded(quantities, inCollection) }
+            .map { it.traded(quantities, inCollection, before) }
             .sortedBy { it.card.number }
     }
 
-    private fun CardPrinting.traded(quantities: Map<PrintingId, Int>, inCollection: Map<PrintingId, Int>) =
-        TradedCopies(card, printing, quantities[printing.identity] ?: 0, inCollection[printing.identity] ?: 0)
+    private fun CardPrinting.traded(quantities: Map<PrintingId, Int>, inCollection: Map<PrintingId, Int>, before: Map<PrintingId, Int>?) =
+        TradedCopies(
+            card, printing, quantities[printing.identity] ?: 0, inCollection[printing.identity] ?: 0,
+            before?.let { it[printing.identity] ?: 0 },
+        )
 
     /**
      * What the owner of a Collection with [ofGiver] can give that matches [query], with the [quantities] so far. First what
      * they have, even if it is retired, and then the rest, because a Collection may lack Copies that its owner did have.
-     * Without a query or with [isOnlyOwned], only what they have.
+     * Without a query or with [isOnlyOwned], only what they have. The Trade being changed has those of [before], if any.
      */
     fun searchForTrade(
-        query: String, quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>, isOnlyOwned: Boolean,
+        query: String, quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>, isOnlyOwned: Boolean, before: Map<PrintingId, Int>?,
     ): List<TradedCopies> {
         val words = words(query)
         val inCollection = ofGiver.associate { it.identity to it.quantity }
@@ -305,22 +308,34 @@ class Catalogue(
             .filter { (card, printing) ->
                 (printing.identity in inCollection || (!isOnlyOwned && words.isNotEmpty() && !printing.isRetired)) && matches(card, words)
             }
-            .map { it.traded(quantities, inCollection) }
+            .map { it.traded(quantities, inCollection, before) }
             .sortedWith(compareBy({ it.inCollection == 0 }, { it.card.number }))
     }
 
     /** The [saved] Trades as the screens show them, where [friends] have the name of now. */
     fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>): List<Trade> {
         val byId = friends.associateBy { it.player }
-        return saved.map { (trade, copies) ->
+        return saved.map { (trade, copies, previous) ->
             val friend = byId[trade.friend]
+            // Once it is answered, what each one had asked for on the way says nothing.
+            val isCompared = trade.state == TradeState.Pending && previous.isNotEmpty()
+            fun before(isGiven: Boolean) = previous.filter { it.isGiven == isGiven }.associate { it.identity to it.quantity }
             fun side(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.let { side ->
-                traded(side.associate { it.identity to it.quantity }, side.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) })
+                traded(
+                    side.associate { it.identity to it.quantity },
+                    side.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) },
+                    if (isCompared) before(isGiven) else null,
+                )
+            }
+            fun noLonger(isGiven: Boolean): List<TradedCopies> {
+                if (!isCompared) return emptyList()
+                val now = copies.filter { it.isGiven == isGiven }.map { it.identity }.toSet()
+                return traded((before(isGiven) - now).mapValues { 0 }, emptyList(), before(isGiven))
             }
             Trade(
                 trade.id, trade.friend, friend?.name ?: trade.friendName, trade.date, trade.isMine, trade.isProposed, trade.version,
                 trade.isTurn, friendHasToUpdate = friend?.hasAcceptedTerms == false, trade.isSent,
-                trade.state, side(isGiven = true), side(isGiven = false), trade.undo,
+                trade.state, side(isGiven = true), side(isGiven = false), noLonger(isGiven = true), noLonger(isGiven = false), trade.undo,
                 canBeUndone = trade.state == TradeState.Accepted && (trade.undo == null || trade.undo == Undo.Declined) && friend != null,
             )
         }

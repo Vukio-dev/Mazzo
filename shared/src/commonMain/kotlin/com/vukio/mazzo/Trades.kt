@@ -15,18 +15,34 @@ data class TradedCopies(
     val quantity: Int,
     /** How many of the [quantity] or more the giver's Collection had, as far as this phone knows. */
     val inCollection: Int,
+    /** How many of them the version before had, or null if there is none to compare with. */
+    val before: Int? = null,
 ) {
     /** The receiver gets them all anyway. */
     val isShort = quantity > inCollection
 }
 
-/** A Trade while the player fills it in, to propose it or to record it. Seen by the player, so they are who gives what is [given]. */
-data class TradeDraft(val friend: Friend, val isProposed: Boolean, val given: List<TradedCopies>, val received: List<TradedCopies>) {
-    /** A proposal can only have Copies that their giver has. */
-    val canBeSent = (given + received).let { all -> all.isNotEmpty() && !(isProposed && all.any { it.isShort }) }
+/**
+ * A Trade while the player fills it in, to propose it, to record it or to change it. Seen by the player, so they are who gives
+ * what is [given].
+ */
+data class TradeDraft(
+    val friend: Friend,
+    val isProposed: Boolean,
+    val given: List<TradedCopies>,
+    val received: List<TradedCopies>,
+    /** The Trade that it changes, or null if it is another one. */
+    val changing: Trade? = null,
+) {
+    /** A change has to have something different. */
+    val canBeSent =
+        (given + received).let { all -> all.isNotEmpty() && all.all(::allows) } && quantities(given, received) != changing?.quantities()
+
+    /** Whether there can be as many of these [copies]. A proposal only has those that their giver has or the Friend had left. */
+    fun allows(copies: TradedCopies) = !isProposed || copies.quantity <= maxOf(copies.inCollection, copies.before ?: 0)
 
     /** Whether there can be one more of these [copies]. */
-    fun canAdd(copies: TradedCopies) = !isProposed || copies.quantity < copies.inCollection
+    fun canAdd(copies: TradedCopies) = allows(copies.copy(quantity = copies.quantity + 1))
 }
 
 /** A Trade in the history, as the player sees it. */
@@ -52,12 +68,15 @@ data class Trade(
     val state: TradeState,
     val given: List<TradedCopies>,
     val received: List<TradedCopies>,
+    /** The Printings of the version before that are not there any more, with none of them. Only while it is pending. */
+    val noLongerGiven: List<TradedCopies>,
+    val noLongerReceived: List<TradedCopies>,
     /** Null unless someone asked to undo it, or undid it. */
     val undo: Undo?,
     /** Whether the player can ask to undo it. Only with a Friend, and not while a request waits or once undone. */
     val canBeUndone: Boolean,
 ) {
-    /** Whether it is the player who has to accept or decline it. */
+    /** Whether it is the player who has to accept, change or decline it. */
     val waitsForPlayer = state == TradeState.Pending && isTurn
 
     /** Whether it waits for an answer of either of the two, also to undo it. */
@@ -75,6 +94,9 @@ data class Trade(
         TradeAction.AcceptUndo, TradeAction.DeclineUndo -> undo == Undo.AskedByFriend
     }
 
+    /** How many Copies of each Printing it has, by whether the player gives it. */
+    internal fun quantities() = quantities(given, received)
+
     /** Whether this and the [other] may be a single Trade that both players recorded or proposed, as of [now]. */
     fun mayBeTheSameAs(other: Trade, now: Long): Boolean =
         id != other.id && friend == other.friend && state != TradeState.Declined && undo != Undo.ByPlayer && undo != Undo.ByFriend &&
@@ -87,6 +109,9 @@ data class Trade(
     private fun List<TradedCopies>.sharesPrintingWith(other: List<TradedCopies>) =
         any { copies -> other.any { it.printing.identity == copies.printing.identity } }
 }
+
+private fun quantities(given: List<TradedCopies>, received: List<TradedCopies>): Map<Pair<Boolean, PrintingId>, Int> =
+    (given.map { true to it } + received.map { false to it }).associate { (isGiven, it) -> (isGiven to it.printing.identity) to it.quantity }
 
 /** Those that wait for an answer of either player, first the ones where it is the turn of this one. */
 fun List<Trade>.pending(): List<Trade> = filter { it.isPending }.sortedByDescending { it.needsPlayer }
@@ -109,7 +134,7 @@ enum class AnswerResult { Done, Changed, Failed }
  */
 enum class Undo { AskedByPlayer, AskedByFriend, Declined, ByPlayer, ByFriend }
 
-/** How sending a proposal went. The server says all but [Failed], which is when it did not answer. */
+/** How sending a proposal, or a change of a Trade, went. The server says all but [Failed], which is when it did not answer. */
 @Serializable
 enum class ProposeResult {
     Done,
@@ -125,6 +150,9 @@ enum class ProposeResult {
 
     /** The Friend lacks some of the Copies asked for, or keeps them. */
     Unavailable,
+
+    /** The Trade to change is not as the player saw it any more. */
+    Changed,
     Failed,
 }
 
@@ -135,6 +163,8 @@ internal data class TradeEntries(
     val quantities: Map<Pair<Boolean, PrintingId>, Int> = emptyMap(),
     /** Another one after each change, so that only the same proposal counts as a retry of one that may have arrived. */
     val id: String = Uuid.random().toString(),
+    /** The Trade that they change, as the player saw it, or null if it is another one. */
+    val changing: Trade? = null,
 ) {
     fun change(isGiven: Boolean, printing: Printing, change: Int): TradeEntries {
         val key = isGiven to printing.identity
@@ -144,9 +174,12 @@ internal data class TradeEntries(
 
     fun of(isGiven: Boolean) = quantities.filterKeys { it.first == isGiven }.mapKeys { it.key.second }
 
-    fun toNewTrade(now: Long) = NewTrade(
-        id, friend, now, quantities.map { (key, quantity) -> NewTradeCopies(key.first, key.second.language, key.second.id, quantity) },
-    )
+    /** What the version to change has, or null if there is none. */
+    fun before(isGiven: Boolean) = changing?.quantities()?.filterKeys { it.first == isGiven }?.mapKeys { it.key.second }
+
+    fun toNewTrade(now: Long) = NewTrade(id, friend, now, copies())
+
+    fun copies() = quantities.map { (key, quantity) -> NewTradeCopies(key.first, key.second.language, key.second.id, quantity) }
 }
 
 /** A Trade recorded or proposed on this phone as it travels to the server. */

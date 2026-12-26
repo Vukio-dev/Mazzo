@@ -78,6 +78,13 @@ interface Server {
     suspend fun proposeTrade(player: String, trade: NewTrade): ProposeResult
 
     /**
+     * Puts [copies] in the place of those of a [trade] where it is the player's turn, which passes the turn. It says
+     * [ProposeResult.Changed] if it did not wait any more or has another [version], unless it was changed so before. Fails as
+     * [sync] does, and never says [ProposeResult.Failed].
+     */
+    suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>): ProposeResult
+
+    /**
      * Accepts a [trade] that waits for the player, which changes both Collections, or declines it. False if it did not wait
      * any more or has another [version], unless it already had this answer. Fails as [sync] does.
      */
@@ -359,6 +366,11 @@ internal class Sync(
     /** Sends a proposal, and downloads it or what does not let it be. It needs a connection. */
     suspend fun propose(trade: NewTrade): ProposeResult = syncing.withLock {
         ask(ifFailed = ProposeResult.Failed) { player -> server.proposeTrade(player, trade).also { exchange() } }
+    }
+
+    /** Sends the [copies] that a [trade] has from now on, as [propose] does. */
+    suspend fun change(trade: Trade, copies: List<NewTradeCopies>): ProposeResult = syncing.withLock {
+        ask(ifFailed = ProposeResult.Failed) { player -> server.changeTrade(player, trade.id, trade.version, copies).also { exchange() } }
     }
 
     /** Does the [action] on a [trade], as the player saw it, and downloads what that changed. It needs a connection. */
