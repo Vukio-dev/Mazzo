@@ -1691,10 +1691,10 @@ class TermsTest(TradesCase):
             "end_friendship_v2": {"friend": self.luis.id},
             "replace_code_v2": {},
             "register_phone_v2": {"fid": f"phone of {self.ana.id}", "sign_in": "now"},
-            "remove_phone_v2": {"sign_in": "now"},
         }
-        # Those that need no terms: reading and accepting them, deleting the account, and the prices, which need no account.
-        exempt = {"missing_terms_v2", "accept_terms_v2", "delete_account_v2", "get_prices_v2"}
+        # Those that need no terms: reading and accepting them, forgetting a phone, deleting the account, and the prices, which
+        # need no account.
+        exempt = {"missing_terms_v2", "accept_terms_v2", "remove_phone_v2", "delete_account_v2", "get_prices_v2"}
         self.assertEqual(
             {*functions, *exempt},
             set(sql("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname like '%\\_v2'").split()),
@@ -1711,6 +1711,12 @@ class TermsTest(TradesCase):
         self.ana.accept_terms()
         self.assertEqual((code, version, "Ana"), (self.ana.code(), self.ana.sync()["version"], self.ana.sync()["name"]))
         self.assertEqual(["Luis"], self.ana.friends()["friends"])
+
+    def test_who_signs_out_without_accepting_leaves_no_phone_behind(self):
+        self.ana.register(f"phone of {self.ana.id}", "now")
+        sql(f"update public.players set terms_version = null, terms_accepted = null where id = '{self.ana.id}'")
+        self.assertEqual(204, self.ana.call("remove_phone_v2", sign_in="now")[0])
+        self.assertEqual("0", sql(f"select count(*) from public.phones where player = '{self.ana.id}'"))
 
     def test_a_player_without_them_can_delete_the_account(self):
         self.assertEqual(204, self.eva.call("delete_account_v2")[0])
