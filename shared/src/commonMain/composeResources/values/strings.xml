@@ -219,6 +219,7 @@
     <string name="request_trade_with_all">Request Trade with all</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>
+    <string name="whole_euros">€%1$d</string>
     <string name="price_from">from %1$s</string>
     <string name="no_price">No price</string>
     <string name="buy_total">About %1$s</string>
@@ -227,6 +228,17 @@
         <item quantity="other">%1$d cards without price</item>
     </plurals>
     <string name="about_prices">Cardmarket trend, shipping not included</string>
+    <!-- Copies: 312 · From €340 -->
+    <string name="copies_and_value">%1$s · %2$s</string>
+    <string name="value_from">From %1$s</string>
+    <string name="spares_value">Spares: %1$s</string>
+    <string name="explain_value">See where the figure comes from</string>
+    <string name="value_title">What your Copies sell for</string>
+    <string name="value_source">The average price of the sales on Cardmarket over 30 days, as of %1$s, for Copies in good condition.</string>
+    <string name="value_fees">Selling fees and shipping are not taken off.</string>
+    <string name="value_spares">Only the cheapest Copies beyond a Playset count, without those that you keep.</string>
+    <string name="value_estimated">Copies counted at the cheapest version of their card: %1$d</string>
+    <string name="value_unknown">Copies not counted, for lack of a figure: %1$d</string>
     <string name="your_code">Your code</string>
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Code copied</string>

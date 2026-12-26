@@ -219,6 +219,7 @@
     <string name="request_trade_with_all">Pedir Intercambio con todas</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
+    <string name="whole_euros">%1$d\u00A0€</string>
     <string name="price_from">desde %1$s</string>
     <string name="no_price">Sin precio</string>
     <string name="buy_total">Unos %1$s</string>
@@ -227,6 +228,17 @@
         <item quantity="other">%1$d cartas sin precio</item>
     </plurals>
     <string name="about_prices">Tendencia de Cardmarket, sin contar el envío</string>
+    <!-- Copias: 312 · Desde 340 € -->
+    <string name="copies_and_value">%1$s · %2$s</string>
+    <string name="value_from">Desde %1$s</string>
+    <string name="spares_value">De sobra: %1$s</string>
+    <string name="explain_value">Ver de dónde sale la cifra</string>
+    <string name="value_title">Por cuánto se venden tus Copias</string>
+    <string name="value_source">El precio medio de las ventas en Cardmarket en 30 días, a %1$s, para Copias en buen estado.</string>
+    <string name="value_fees">Sin descontar comisiones de venta ni envío.</string>
+    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que guardas.</string>
+    <string name="value_estimated">Copias contadas como la versión más barata de su carta: %1$d</string>
+    <string name="value_unknown">Copias sin contar, por falta de cifra: %1$d</string>
     <string name="your_code">Tu código</string>
     <string name="copy_code">Copiar código</string>
     <string name="code_copied">Código copiado</string>
