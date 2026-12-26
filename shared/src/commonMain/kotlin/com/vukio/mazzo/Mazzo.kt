@@ -95,6 +95,7 @@ class Mazzo(
         scope.launch { latestCatalogue.check(isOpening = true) }
         scope.launch { downloadNotices() }
         scope.launch { downloadTodaysValues() }
+        scope.launch { sync.downloadReportOutcomes() }
         registerOrRemovePhone()
     }
 
@@ -268,7 +269,8 @@ class Mazzo(
         val account = database.sync().readAccount() ?: return
         if (push["signIn"] != account.signIn) return
         val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
-        if (sync.isInFront.value) return sync()
+        // A sync brings no Report.
+        if (sync.isInFront.value && kind != PushKind.Report) return sync()
         if (notifications == null) return
         val name = push["name"].orEmpty()
         // One for each Trade, with its latest news, and otherwise for each kind and player. A server from before 1.1.0 sends no id.
@@ -408,7 +410,7 @@ class Mazzo(
     }
 
     private fun clearNotifications(areAboutTrades: Boolean) {
-        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades }.toSet())
+        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades && it != PushKind.Report }.toSet())
     }
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
@@ -461,6 +463,21 @@ class Mazzo(
 
     /** What blocking removed does not come back. */
     suspend fun unblock(other: OtherPlayer): Boolean = updateFriends { unblockPlayer(it, other.player) }
+
+    /**
+     * Tells the maintainer that the [other] player goes against the terms of use, with a [text] that some reasons need. It
+     * changes nothing between the two, and the other one is not told.
+     */
+    suspend fun report(other: OtherPlayer, reason: ReportReason, text: String): ReportResult =
+        scope.async { friendships.report(other.player, reason, text.trim()) }.await()
+
+    /** What came of the player's Reports, each time that Mazzo opens until [closeReportOutcomes]. */
+    val reportOutcomes: StateFlow<List<ReportOutcome>> = sync.reportOutcomes.asStateFlow()
+
+    /** The player has seen them, and no phone of theirs shows them again. */
+    fun closeReportOutcomes() {
+        scope.launch { sync.closeReportOutcomes() }
+    }
 
     /** Shows those that the player blocked. */
     fun openBlocked() = open(OpenBlocked)

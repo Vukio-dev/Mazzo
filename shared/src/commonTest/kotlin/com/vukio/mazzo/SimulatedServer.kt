@@ -41,6 +41,14 @@ class SimulatedServer {
     /** Who blocked whom. */
     private val blocks = mutableSetOf<Pair<String, String>>()
 
+    private class Report(val id: Long, var reporter: String?, val reported: String, val name: String, val reason: ReportReason, val text: String) {
+        /** Null until the maintainer reviews it. */
+        var tookAction: Boolean? = null
+        var isOutcomeSeen = false
+    }
+
+    private val reports = mutableListOf<Report>()
+
     private class RecordedTrade(
         val recorder: String,
         val friend: String,
@@ -138,6 +146,12 @@ class SimulatedServer {
     fun collection(player: String) = players[player]?.owned.orEmpty()
         .filterValues { (quantity) -> quantity > 0 }.map { (id, row) -> "${id.id} x${row.first}" }.sorted()
 
+    /** What the maintainer reads, as `ana reports Luis for Cheating: He never gave me the Nami.` */
+    fun reports() = reports.map { "${it.reporter} reports ${it.name} for ${it.reason}: ${it.text}" }
+
+    /** The maintainer reviews those that wait. */
+    fun closeReports(tookAction: Boolean) = reports.filter { it.tookAction == null }.forEach { it.tookAction = tookAction }
+
     /** The Decks in the account of [player], as `Zoro: OP01-016 x4`. */
     fun decks(player: String) = players[player]?.decks.orEmpty().values.mapNotNull { (content) -> content }
         .map { deck -> "${deck.name}: " + deck.cards.joinToString { "${it.card} x${it.quantity}" } }.sorted()
@@ -199,6 +213,8 @@ class SimulatedServer {
             players -= player
             requests.removeAll { player == it.first || player == it.second }
             blocks.removeAll { player == it.first || player == it.second }
+            reports.removeAll { it.reported == player }
+            reports.filter { it.reporter == player }.forEach { it.reporter = null }
             phones.values.removeAll { it.first == player }
             devices.filter { it.session == player }.forEach { it.expire() }
         }
@@ -317,6 +333,32 @@ class SimulatedServer {
             player(player)
             blocks -= player to other
             friendsOf(player)
+        }
+
+        override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String) = act {
+            player(player)
+            val sent = reports.filter { it.reporter == player }
+            when {
+                other !in players -> ReportResult.Done
+                sent.any { it.reported == other && it.tookAction == null } -> ReportResult.AlreadyReported
+                // Here no day ever passes.
+                sent.size >= 10 -> ReportResult.TooMany
+                else -> {
+                    check(other != player && text.length <= 500 && (reason != ReportReason.SomethingElse || text.isNotBlank()))
+                    reports += Report(reports.size + 1L, player, other, players.getValue(other).name.orEmpty(), reason, text)
+                    ReportResult.Done
+                }
+            }
+        }
+
+        override suspend fun reportOutcomes(player: String) = act {
+            player(player)
+            reports.filter { it.reporter == player && !it.isOutcomeSeen }.mapNotNull { report -> report.tookAction?.let { ReportOutcome(report.id, it) } }
+        }
+
+        override suspend fun seeReportOutcomes(player: String, ids: Set<Long>) = act {
+            player(player)
+            reports.filter { it.reporter == player && it.id in ids && it.tookAction != null }.forEach { it.isOutcomeSeen = true }
         }
 
         override suspend fun replaceCode(player: String) = answer {

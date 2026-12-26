@@ -174,6 +174,15 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun unblockPlayer(player: String, other: String): Friends =
         call(player, "unblock_player_v2", "other" to other).decodeAs()
 
+    override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String): ReportResult =
+        call(player, "report_player_v2", "other" to other, "reason" to reason.name, "explanation" to text).decodeAs()
+
+    override suspend fun reportOutcomes(player: String): List<ReportOutcome> = call(player, "get_report_outcomes_v2").decodeAs()
+
+    override suspend fun seeReportOutcomes(player: String, ids: Set<Long>) {
+        rpc(player, "see_report_outcomes_v2", buildJsonObject { put("ids", Json.encodeToJsonElement(ids)) })
+    }
+
     override suspend fun replaceCode(player: String): Friends = call(player, "replace_code_v2").decodeAs()
 
     override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {
