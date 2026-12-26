@@ -125,7 +125,7 @@
     <string name="import_deck">Import Deck</string>
     <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
     <string name="no_deck_here">There is no Deck here</string>
-    <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links from oplaytcg.com.</string>
+    <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links or codes from oplaytcg.com.</string>
     <string name="unreadable_link">Mazzo cannot read this link</string>
     <string name="unreadable_link_explained">Try copying it again.</string>
     <string name="unknown_cards">Mazzo does not know %1$s</string>

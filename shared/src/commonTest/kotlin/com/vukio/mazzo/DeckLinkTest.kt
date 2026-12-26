@@ -131,6 +131,30 @@ class DeckLinkTest {
         assertEquals(emptyList(), decks(mazzo))
     }
 
+    @Test
+    fun aBareCodeIsReadAsItsLink() = mazzoTest { mazzo ->
+        val code = "2gBAEJBDgzkAACBAgYgu"
+        val linked = ready(mazzo, "$PAGE?d=$code")
+        for (text in listOf(code, "  $code ", "\n$code\r\n", "\u00A0$code\t")) assertEquals(linked, ready(mazzo, text), text)
+    }
+
+    @Test
+    fun aBareCodeIsOnlyReadWholeAndUndamaged() = mazzoTest { mazzo ->
+        val code = "2gBAEJBDgzkAACBAgYgu"
+        for (text in listOf(
+            "Look: $code", "$code.", "$code $code", "d=$code", code.chunked(10).joinToString("\n"),
+            // Another version, a character too few, one too many and one changed.
+            "3" + code.drop(1), code.dropLast(1), code + "A", code.replace("JB", "JC"),
+            // The check character is right, but it says one Card more than it has, or one less.
+            coded("0" + "0000010" + NAMI), coded("0" + "0000001" + NAMI + NAMI),
+        )) {
+            mazzo.importDeck(text)
+            runCurrent()
+            assertEquals(DeckImport.NoDeck, mazzo.importing.value, text)
+        }
+        assertEquals("3/50", ready(mazzo, "$code\n3xOP01-040").counter)
+    }
+
     /** After a number in full, the Card before is of the same Set whichever one counts. */
     @Test
     fun aCardCanShareTheSetOfOneWithMoreThan4Copies() = mazzoTest { mazzo ->
