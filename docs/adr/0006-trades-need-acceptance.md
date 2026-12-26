@@ -1,5 +1,7 @@
 # Apply Trades only once the other Friend accepts
 
+Extended by [ADR 0007](0007-negotiate-inside-the-trade.md): a Trade can also be proposed before it happens, and changed until it is accepted.
+
 Either Friend can record a Trade, but it changes neither Collection until the other one accepts it. Then the server changes both at once. Undoing an accepted Trade needs acceptance too. This replaces [ADR 0004](0004-trades-without-confirmation.md): nobody should be able to change another player's Collection without permission, not even a Friend.
 
 ## Considered Options

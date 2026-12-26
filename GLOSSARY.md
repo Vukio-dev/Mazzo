@@ -76,13 +76,13 @@ _Avoid_: Group, clan, server
 Said of a Printing whose Copies its owner has marked, all of them together, as not to be given away. Nobody can ask for them, but they still count towards the Playset of their Card.
 _Avoid_: Locked, reserved (a Deck reserves nothing), favourite
 
-**Card request**:
-A player asking another one for some of their Copies. Accepting it changes no Collection: the players then meet and record a Trade.
-_Avoid_: Trade request, order, offer
-
 **Trade**:
-A handover of Copies between two Friends, in one or both directions, that has already happened in person. One of them records it, and both Collections reflect it once the other accepts.
-_Avoid_: Loan, sale, swap
+An exchange of Copies between two players, in one or both directions, handed over in person. Either one proposes it beforehand or records it afterwards, and each can change it in turn. Both Collections reflect it once the player whose turn it is accepts.
+_Avoid_: Loan, sale, swap, Card request, proposal, offer
+
+**Agreed**:
+Said of a Trade still to be accepted whose terms suit both players, who have yet to hand the Copies over. It changes no Collection.
+_Avoid_: Accepted (the Copies have changed hands), confirmed
 
 ### Decks
 
