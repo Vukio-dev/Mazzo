@@ -120,6 +120,7 @@ import com.vukio.mazzo.resources.share_list
 import com.vukio.mazzo.resources.show_not_legal
 import com.vukio.mazzo.resources.too_many_cards
 import com.vukio.mazzo.resources.updated_on
+import com.vukio.mazzo.resources.whole_euros
 import com.vukio.mazzo.resources.wrong_colour
 import com.vukio.mazzo.resources.you_have
 import kotlinx.coroutines.flow.first
@@ -522,6 +523,11 @@ fun SmallText(text: String) =
 /** As the language of the app writes them, such as `€0.40`. */
 @Composable
 private fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "${cents % 100}".padStart(2, '0'))
+
+/** For what is only an estimate: without cents from one euro on, such as `€340`. */
+@Composable
+fun roughEuros(cents: Long) =
+    if (cents < 100) euros(cents.toInt()) else stringResource(Res.string.whole_euros, (cents + 50) / 100)
 
 /** The ways to take [deck] out of Mazzo. */
 @Composable

@@ -199,6 +199,16 @@ class Player:
         status, body = self.call("remove_phone_v2", sign_in=sign_in)
         assert status == 204, body
 
+    def missing_terms(self):
+        """The version of the terms to accept, or None."""
+        status, body = self.call("missing_terms_v2")
+        assert status == 200, body
+        return body
+
+    def accept_terms(self, seen=1):
+        status, body = self.call("accept_terms_v2", seen=seen)
+        assert status == 204, body
+
     def friend_collections(self, **versions):
         """What the player downloads of each Friend, by name, having the `versions` by id."""
         status, body = self.call("get_friend_collections_v2", versions=versions)
@@ -217,13 +227,17 @@ def make_friends(one, other):
     other.call("request_friend_v2", typed_code=one.code())
 
 
-def new_player():
+def new_player(has_accepted=True):
+    """Without having accepted the terms, the server only knows what Google said."""
     email, password = f"{uuid.uuid4()}@example.com", str(uuid.uuid4())
     status, user = request("POST", "/auth/v1/signup", {
         "email": email, "password": password, "data": {"full_name": "Google Name", "avatar_url": "https://example.com/me.png"},
     })
     assert status == 200, user
-    return Player(user["access_token"], user["user"]["id"])
+    player = Player(user["access_token"], user["user"]["id"])
+    if has_accepted:
+        player.accept_terms()
+    return player
 
 
 class SyncTest(unittest.TestCase):
@@ -618,8 +632,8 @@ class FriendsTest(unittest.TestCase):
             tries = pool.map(lambda _: self.luis.call("find_code_owner_v2", typed_code=NOBODYS_CODE)[0], range(LIMIT_OF_TRIES + 10))
             self.assertEqual([200] * LIMIT_OF_TRIES + [429] * 10, sorted(tries))
 
-    def test_a_player_who_never_synced_can_try_a_code(self):
-        self.assertEqual((200, None), new_player().call("find_code_owner_v2", typed_code=NOBODYS_CODE))
+    def test_a_player_of_an_older_version_who_never_synced_can_try_a_code(self):
+        self.assertEqual((200, None), new_player(has_accepted=False).call("find_player", typed_code=NOBODYS_CODE))
 
     def wait(self, player, time):
         """As if that `time` had passed since the first failed try of the player."""
@@ -1671,6 +1685,138 @@ class Version10Test(TradesCase):
         self.assertTrue(self.ana.answer_undo(asked, True))
 
 
+def require_terms(version):
+    """What a migration does when the terms change in something that matters."""
+    sql(f"""create or replace function public.required_terms() returns integer
+        language sql immutable set search_path = '' as 'select {version}'""")
+
+
+class TermsTest(TradesCase):
+    """What the server does for a player who has not accepted the terms. Luis has."""
+
+    def setUp(self):
+        super().setUp()
+        self.eva = new_player(has_accepted=False)
+
+    def test_it_says_which_version_is_missing_until_it_is_accepted(self):
+        self.assertEqual(1, self.eva.missing_terms())
+        self.assertEqual("0", sql(f"select count(*) from public.players where id = '{self.eva.id}'"))
+
+        self.eva.accept_terms()
+
+        self.assertIsNone(self.eva.missing_terms())
+        self.eva.sync(change("OP01-016", 1))
+        self.assertEqual({"OP01-016": 1}, self.eva.collection())
+
+    def test_every_function_of_1_1_asks_for_them_and_stores_nothing(self):
+        waiting, asked = trade(self.ana, gives={"OP01-025": 1}), trade(self.luis, gives={"OP01-016": 1})
+        self.luis.sync(trades=[waiting])
+        self.apply(asked)
+        self.luis.ask_undo(asked)
+        code, version = self.ana.code(), self.ana.sync()["version"]
+        # As a player who had an account before the terms.
+        sql(f"update public.players set terms_version = null, terms_accepted = null where id = '{self.ana.id}'")
+        functions = {
+            "sync_account_v2": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": [], "new_marks": []},
+            "answer_trade_v2": {"trade": waiting["id"], "accepting": True},
+            "remove_trade_v2": {"trade": waiting["id"], "declined": False},
+            "request_undo_v2": {"trade": asked["id"]},
+            "withdraw_undo_v2": {"trade": asked["id"]},
+            "answer_undo_v2": {"trade": asked["id"], "accepting": True},
+            "change_name_v2": {"new_name": "Eva"},
+            "get_friends_v2": {},
+            "get_friend_collections_v2": {"versions": {}},
+            "find_code_owner_v2": {"typed_code": self.luis.code()},
+            "request_friend_v2": {"typed_code": self.luis.code()},
+            "accept_request_v2": {"sender": self.luis.id},
+            "decline_request_v2": {"sender": self.luis.id},
+            "cancel_request_v2": {"receiver": self.luis.id},
+            "end_friendship_v2": {"friend": self.luis.id},
+            "replace_code_v2": {},
+            "register_phone_v2": {"fid": f"phone of {self.ana.id}", "sign_in": "now"},
+            "remove_phone_v2": {"sign_in": "now"},
+        }
+        # Those that need no terms: reading and accepting them, deleting the account, and the prices, which need no account.
+        exempt = {"missing_terms_v2", "accept_terms_v2", "delete_account_v2", "get_prices_v2"}
+        self.assertEqual(
+            {*functions, *exempt},
+            set(sql("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname like '%\\_v2'").split()),
+        )
+
+        for function, parameters in functions.items():
+            for who, player in {"a new player": self.eva, "a player from before": self.ana}.items():
+                with self.subTest(function=function, who=who):
+                    status, answer = player.call(function, **parameters)
+                    self.assertEqual((428, "PT428"), (status, answer["code"]), answer)
+
+        self.assertEqual("0", sql(f"select count(*) from public.players where id = '{self.eva.id}'"))
+        self.assertEqual("0", sql(f"select count(*) from public.phones where player = '{self.ana.id}'"))
+        self.ana.accept_terms()
+        self.assertEqual((code, version, "Ana"), (self.ana.code(), self.ana.sync()["version"], self.ana.sync()["name"]))
+        self.assertEqual(["Luis"], self.ana.friends()["friends"])
+
+    def test_a_code_tried_without_them_does_not_count(self):
+        for function in ("find_code_owner_v2", "request_friend_v2"):
+            for _ in range(LIMIT_OF_TRIES + 1):
+                self.assertEqual(428, self.eva.call(function, typed_code=NOBODYS_CODE)[0])
+
+        self.eva.accept_terms()
+        self.assertEqual((200, {"type": "none", "name": "Luis"}), self.eva.call("find_code_owner_v2", typed_code=self.luis.code()))
+
+    def test_a_player_without_them_can_delete_the_account(self):
+        self.assertEqual(204, self.eva.call("delete_account_v2")[0])
+        self.assertEqual("0", sql(f"select count(*) from auth.users where id = '{self.eva.id}'"))
+
+    def test_a_new_required_version_asks_everyone_again(self):
+        self.addCleanup(require_terms, 1)
+        require_terms(2)
+        self.assertEqual((2, 2), (self.luis.missing_terms(), self.eva.missing_terms()))
+        self.assertEqual(428, self.luis.call("get_friends_v2")[0])
+
+        # The version that the phone showed is no longer the one to accept.
+        self.assertEqual(400, self.luis.call("accept_terms_v2", seen=1)[0])
+        self.assertEqual(2, self.luis.missing_terms())
+        self.luis.accept_terms(2)
+        self.assertEqual(["Ana"], self.luis.friends()["friends"])
+
+    def test_nobody_accepts_a_version_that_does_not_exist_yet(self):
+        for version in (2, None):
+            self.assertEqual(400, self.eva.call("accept_terms_v2", seen=version)[0])
+        self.assertEqual(1, self.eva.missing_terms())
+
+    def test_it_keeps_which_version_was_accepted_and_when_until_the_account_is_deleted(self):
+        accepted = f"select terms_version, terms_accepted from public.players where id = '{self.eva.id}'"
+        self.eva.accept_terms()
+        first = sql(accepted)
+        self.assertRegex(first, r"^1\|20\d\d-")
+
+        # The answer got lost.
+        self.eva.accept_terms()
+        self.assertEqual(first, sql(accepted))
+
+        self.eva.call("delete_account_v2")
+        self.assertEqual("", sql(accepted))
+
+    def test_the_versions_before_1_1_are_not_asked(self):
+        eva = self.eva
+        self.assertEqual([{"language": "en", "printing": "OP01-016", "quantity": 1}], eva.sync_1_0(change("OP01-016", 1))["owned"])
+        self.assertEqual(1, eva.missing_terms())
+        eva.old_sync(change("OP01-016", 1))
+        for function, parameters, expected in (
+            ("get_friends", {}, 200),
+            ("get_friend_collections", {"versions": {}}, 200),
+            ("find_code_owner", {"typed_code": self.luis.code()}, 200),
+            ("find_player", {"typed_code": self.luis.code()}, 200),
+            ("replace_code", {}, 200),
+            ("register_phone", {"fid": f"phone of {eva.id}", "sign_in": "now"}, 204),
+            ("remove_phone", {"sign_in": "now"}, 204),
+            ("delete_account", {}, 204),
+        ):
+            with self.subTest(function=function):
+                status, answer = eva.call(function, **parameters)
+                self.assertEqual(expected, status, answer)
+
+
 class PricesTest(unittest.TestCase):
     """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
 
@@ -2137,6 +2283,8 @@ class AccessTest(unittest.TestCase):
             "register_phone_v2": {"fid": "phone", "sign_in": "now"},
             "remove_phone_v2": {"sign_in": "now"},
             "delete_account_v2": {},
+            "missing_terms_v2": {},
+            "accept_terms_v2": {"seen": 1},
             # Those that the versions before 1.1.0 still use.
             "sync_account": {"new_changes": [change("OP01-016", 1)], "since": 0, "joining": False, "new_decks": [], "new_trades": []},
             "get_friends": {},
@@ -2193,6 +2341,8 @@ class AccessTest(unittest.TestCase):
                 "only_keys": {"rows": [], "keys": []},
                 "limit_tries": {"is_found": False},
                 "player_with_code": {"typed_code": self.ana.code()},
+                "required_terms": {},
+                "require_terms": {},
             }.items():
                 with self.subTest(function=function):
                     status, answer = player.call(function, **parameters)

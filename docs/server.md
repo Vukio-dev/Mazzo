@@ -9,6 +9,21 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 - **Codes**: every function that takes a code calls `limit_tries` before it answers. After 20 failed tries in an hour, a player gets HTTP 429 for any code until an hour after the first one. To let someone try again before that: `delete from public.failed_tries where player = '<id>';`
 - **Back up and restore**: see `backup.md`.
 
+## Terms of use
+
+Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
+
+`players.terms_version` and `players.terms_accepted` keep which version each player accepted last, and when.
+
+To ask everybody again, only when the terms change in something that matters, publish the new text and then a migration with the next number:
+
+```sql
+create or replace function public.required_terms() returns integer
+language sql immutable set search_path = '' as $$
+    select 2;
+$$;
+```
+
 ## Notices
 
 A Notice is a message for players, which shows as a card at the top of the first screen until it ends or they close it. To write one, insert a row in the table `notices`, in the **Table Editor** of the dashboard:

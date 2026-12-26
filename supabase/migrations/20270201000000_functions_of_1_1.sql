@@ -4,6 +4,59 @@
 --   which those versions show as having no connection.
 -- - The rest answer in the form that those versions read, whatever their `_v2` answers. They cannot read anything else.
 
+-- The terms of use.
+
+alter table public.players add column terms_version integer, add column terms_accepted timestamptz;
+
+-- The version of the terms that players have to accept. Another migration replaces it when they change in something that
+-- matters, which asks every player again.
+create function public.required_terms() returns integer
+language sql immutable set search_path = '' as $$
+    select 1;
+$$;
+
+-- The version of the terms that the caller has yet to accept, or null if there is none.
+create function public.missing_terms_v2() returns integer
+language sql stable security definer set search_path = '' as $$
+    select public.required_terms()
+    where not exists (select from public.players where id = auth.uid() and terms_version >= public.required_terms());
+$$;
+
+-- Accepts the version of the terms that the caller saw. It fails if another one is required by now. Repeating it is not an
+-- error, and keeps when it was first accepted.
+create function public.accept_terms_v2(seen integer) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+    if seen is distinct from public.required_terms() then
+        raise exception 'These are not the terms to accept';
+    end if;
+    insert into public.players (id, terms_version, terms_accepted) values (auth.uid(), seen, now())
+    on conflict (id) do update set terms_version = excluded.terms_version, terms_accepted = excluded.terms_accepted
+    where coalesce(players.terms_version, 0) < excluded.terms_version;
+end
+$$;
+
+-- Every function of 1.1.0 for a player starts with this, except the two above and the one that deletes the account. It fails
+-- with status 428 if the caller has terms to accept. The versions before 1.1.0 cannot show them, so the functions that they
+-- call are let through by name, although they use those of 1.1.0.
+create function public.require_terms() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+    if public.missing_terms_v2() is not null
+        and split_part(coalesce(current_setting('request.path', true), ''), '/', -1) <> all (array[
+            'sync_account', 'sync_collection', 'get_friends', 'get_friend_collections', 'find_code_owner', 'find_player',
+            'replace_code', 'register_phone', 'remove_phone', 'delete_account'
+        ])
+    then
+        raise exception using errcode = 'PT428', message = 'The player has to accept the terms of use';
+    end if;
+end
+$$;
+
+revoke execute on function public.required_terms, public.missing_terms_v2, public.accept_terms_v2, public.require_terms
+from public, anon, authenticated;
+grant execute on function public.missing_terms_v2, public.accept_terms_v2 to authenticated;
+
 -- The parts of `sync_account_v2`, each on its own so that it can change without the others.
 
 -- Whether a device that is not part of the account of `who` yet cannot join it, because both have Copies or Decks.
@@ -165,6 +218,7 @@ declare
     new_trade jsonb;
     rejected jsonb := '[]';
 begin
+    perform public.require_terms();
     insert into public.players (id) values (me) on conflict do nothing;
     -- Locked until the end, so that two devices never take the same version. Always in the same order, so that two Friends
     -- who record at once wait for each other instead of failing.
@@ -219,6 +273,7 @@ declare
     answered public.trades;
     moved public.trade_copies;
 begin
+    perform public.require_terms();
     -- In the same order as when syncing.
     perform from public.players
     where id in (select unnest(array[t.recorder, t.friend]) from public.trades as t where t.id = answer_trade_v2.trade and t.friend = auth.uid())
@@ -262,6 +317,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
     old_state text;
 begin
+    perform public.require_terms();
     -- In the same order as when syncing.
     perform from public.players
     where id in (select unnest(array[t.recorder, t.friend]) from public.trades as t where t.id = remove_trade_v2.trade and t.recorder = auth.uid())
@@ -283,6 +339,7 @@ declare
     me constant uuid := auth.uid();
     asked constant public.trades := public.lock_accepted_trade(request_undo_v2.trade);
 begin
+    perform public.require_terms();
     if asked.undone_by is not null or (asked.undo_asked_by = me and not asked.undo_declined) then
         return true;
     end if;
@@ -304,6 +361,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
     asked constant public.trades := public.lock_accepted_trade(withdraw_undo_v2.trade);
 begin
+    perform public.require_terms();
     if asked.id is null or asked.undone_by is not null or (asked.undo_asked_by = auth.uid() and asked.undo_declined) then
         return false;
     end if;
@@ -321,6 +379,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
     asked constant public.trades := public.lock_accepted_trade(answer_undo_v2.trade);
 begin
+    perform public.require_terms();
     if asked.undone_by is not null then
         return accepting;
     end if;
@@ -339,13 +398,88 @@ begin
 end
 $$;
 
--- These keep their bodies, which do not depend on their names, and who may call them.
+-- These keep who may call them.
 alter function public.change_name(text) rename to change_name_v2;
 alter function public.get_friends() rename to get_friends_v2;
 alter function public.get_friend_collections(jsonb) rename to get_friend_collections_v2;
 alter function public.find_code_owner(text) rename to find_code_owner_v2;
 alter function public.delete_account() rename to delete_account_v2;
 alter function public.get_prices(text[]) rename to get_prices_v2;
+
+-- The same as before, for those who accepted the terms.
+create or replace function public.change_name_v2(new_name text) returns void
+language sql security definer set search_path = '' as $$
+    select public.require_terms();
+    insert into public.players (id, name) values (auth.uid(), btrim(new_name))
+    on conflict (id) do update set name = excluded.name;
+$$;
+
+create or replace function public.get_friends_v2() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+    me constant uuid := auth.uid();
+begin
+    perform public.require_terms();
+    insert into public.players (id) values (me) on conflict do nothing;
+    return (
+        with others as (
+            select p.id, p.name, sent.sender is not null as is_sent, received.sender is not null as is_received
+            from public.players as p
+            left join public.friend_requests as sent on sent.sender = me and sent.receiver = p.id
+            left join public.friend_requests as received on received.sender = p.id and received.receiver = me
+            where sent.sender is not null or received.sender is not null
+        ), rows as (
+            select is_sent, is_received, lower(name) as position, id,
+                jsonb_build_object('player', id, 'name', coalesce(name, '')) as player
+            from others
+        )
+        select jsonb_build_object(
+            'code', (select code from public.players where id = me),
+            'friends', coalesce(jsonb_agg(player order by position, id) filter (where is_sent and is_received), '[]'),
+            'received', coalesce(jsonb_agg(player order by position, id) filter (where not is_sent), '[]'),
+            'sent', coalesce(jsonb_agg(player order by position, id) filter (where not is_received), '[]')
+        ) from rows
+    );
+end
+$$;
+
+create or replace function public.get_friend_collections_v2(versions jsonb) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select public.require_terms();
+    select coalesce(jsonb_agg(jsonb_build_object(
+        'player', p.id,
+        'name', coalesce(p.name, ''),
+        'version', p.version,
+        'owned', (
+            select coalesce(jsonb_agg(jsonb_build_object('language', o.language, 'printing', o.printing, 'quantity', o.quantity)), '[]')
+            from public.owned as o
+            where o.player = p.id and o.version > coalesce((versions ->> p.id::text)::bigint, 0)
+        )
+    )), '[]')
+    from public.friend_requests as sent
+    join public.friend_requests as received on received.sender = sent.receiver and received.receiver = sent.sender
+    join public.players as p on p.id = sent.receiver
+    where sent.sender = auth.uid();
+$$;
+
+create or replace function public.find_code_owner_v2(typed_code text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+    select public.require_terms();
+    with owner as (
+        select p.id, p.name, jsonb_build_object('player', p.id, 'name', p.name) as player,
+            exists (select from public.friend_requests where sender = auth.uid() and receiver = p.id) as is_sent,
+            exists (select from public.friend_requests where sender = p.id and receiver = auth.uid()) as is_received
+        from public.players as p
+        where p.code = public.written_code(typed_code) and (p.name is not null or p.id = auth.uid())
+    )
+    select case
+        when id = auth.uid() then jsonb_build_object('type', 'self')
+        when is_sent and is_received then jsonb_build_object('type', 'friend', 'player', player)
+        when is_sent then jsonb_build_object('type', 'sent', 'player', player)
+        when is_received then jsonb_build_object('type', 'received', 'player', player)
+        else jsonb_build_object('type', 'none', 'name', name)
+    end from owner;
+$$;
 
 drop function
     public.request_friend(text), public.accept_request(uuid), public.decline_request(uuid), public.cancel_request(uuid),
@@ -358,6 +492,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
     other constant uuid := (public.player_with_code(typed_code)).id;
 begin
+    perform public.require_terms();
     if other is null then
         return null;
     end if;
@@ -372,6 +507,7 @@ $$;
 
 create function public.accept_request_v2(sender uuid) returns jsonb
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     select public.lock_requests(accept_request_v2.sender);
     insert into public.friend_requests (sender, receiver)
     select r.receiver, r.sender from public.friend_requests as r
@@ -382,6 +518,7 @@ $$;
 
 create function public.decline_request_v2(sender uuid) returns jsonb
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     select public.lock_requests(decline_request_v2.sender);
     delete from public.friend_requests as r
     where r.sender = decline_request_v2.sender and r.receiver = auth.uid()
@@ -391,6 +528,7 @@ $$;
 
 create function public.cancel_request_v2(receiver uuid) returns jsonb
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     select public.lock_requests(cancel_request_v2.receiver);
     delete from public.friend_requests as r
     where r.sender = auth.uid() and r.receiver = cancel_request_v2.receiver
@@ -400,6 +538,7 @@ $$;
 
 create function public.replace_code_v2() returns jsonb
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     update public.players set code = public.new_code() where id = auth.uid();
     select public.get_friends_v2();
 $$;
@@ -417,6 +556,7 @@ $$;
 
 create function public.end_friendship_v2(friend uuid) returns jsonb
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     select public.lock_requests(end_friendship_v2.friend);
     -- In the same order as when syncing, so that no Trade is recorded or answered meanwhile.
     select from public.players where id in (auth.uid(), end_friendship_v2.friend) order by id for update;
@@ -430,6 +570,7 @@ $$;
 -- If another player was signed in on that phone, it is now the caller's.
 create function public.register_phone_v2(fid text, sign_in text) returns void
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     insert into public.players (id) values (auth.uid()) on conflict do nothing;
     insert into public.phones (fid, player, sign_in) values (register_phone_v2.fid, auth.uid(), register_phone_v2.sign_in)
     on conflict (fid) do update set player = excluded.player, sign_in = excluded.sign_in;
@@ -440,6 +581,7 @@ $$;
 -- backup has that of another one, but no session to call this with until it signs in and gets its own.
 create function public.remove_phone_v2(sign_in text) returns void
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     delete from public.phones where player = auth.uid() and phones.sign_in = remove_phone_v2.sign_in;
 $$;
 

@@ -114,6 +114,11 @@
     <string name="notifications">Notifications</string>
     <string name="notifications_explained">Turn them on or off in your phone's settings</string>
     <string name="whats_new">What's new</string>
+    <string name="terms_of_use">Terms of use</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="accept_terms">I am 16 or over and accept the terms of use</string>
+    <string name="terms_not_accepted">If you do not accept, sign out. Your cards and Decks stay on this phone, and Mazzo works without an account.</string>
+    <string name="delete_account_unjoined">Your account and everything in it are deleted for good. The cards and Decks on this phone stay. This cannot be undone.</string>
     <string name="unofficial">Mazzo is an unofficial fan-made project, not affiliated with or endorsed by Bandai. "One Piece Card Game" © Bandai Co., Ltd. "One Piece" © Eiichiro Oda / Shueisha, Toei Animation. Card pictures, texts and trademarks belong to their respective owners.</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
@@ -214,6 +219,7 @@
     <string name="request_trade_with_all">Request Trade with all</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>
+    <string name="whole_euros">€%1$d</string>
     <string name="price_from">from %1$s</string>
     <string name="no_price">No price</string>
     <string name="buy_total">About %1$s</string>
@@ -222,6 +228,17 @@
         <item quantity="other">%1$d cards without price</item>
     </plurals>
     <string name="about_prices">Cardmarket trend, shipping not included</string>
+    <!-- Copies: 312 · From €340 -->
+    <string name="copies_and_value">%1$s · %2$s</string>
+    <string name="value_from">From %1$s</string>
+    <string name="spares_value">Spares: %1$s</string>
+    <string name="explain_value">See where the figure comes from</string>
+    <string name="value_title">What your Copies sell for</string>
+    <string name="value_source">The average price of the sales on Cardmarket over 30 days, as of %1$s, for Copies in good condition.</string>
+    <string name="value_fees">Selling fees and shipping are not taken off.</string>
+    <string name="value_spares">Only the cheapest Copies beyond a Playset count, without those that you keep.</string>
+    <string name="value_estimated">Copies counted at the cheapest version of their card: %1$d</string>
+    <string name="value_unknown">Copies not counted, for lack of a figure: %1$d</string>
     <string name="your_code">Your code</string>
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Code copied</string>

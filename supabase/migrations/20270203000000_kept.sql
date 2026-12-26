@@ -55,6 +55,7 @@ declare
     new_trade jsonb;
     rejected jsonb := '[]';
 begin
+    perform public.require_terms();
     insert into public.players (id) values (me) on conflict do nothing;
     -- Locked until the end, so that two devices never take the same version. Always in the same order, so that two Friends
     -- who record at once wait for each other instead of failing.
@@ -101,6 +102,7 @@ $$;
 -- The same as before, with the marks that changed.
 create or replace function public.get_friend_collections_v2(versions jsonb) returns jsonb
 language sql stable security definer set search_path = '' as $$
+    select public.require_terms();
     select coalesce(jsonb_agg(jsonb_build_object(
         'player', p.id,
         'name', coalesce(p.name, ''),

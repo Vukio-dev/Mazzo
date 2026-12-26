@@ -39,6 +39,7 @@ import com.vukio.mazzo.resources.delete_account
 import com.vukio.mazzo.resources.delete_account_explained
 import com.vukio.mazzo.resources.delete_account_failed
 import com.vukio.mazzo.resources.delete_account_title
+import com.vukio.mazzo.resources.delete_account_unjoined
 import com.vukio.mazzo.resources.display_name
 import com.vukio.mazzo.resources.display_name_use
 import com.vukio.mazzo.resources.join_explained
@@ -110,6 +111,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
             }
         }
         item { CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew) {} }
+        item { LegalLinks() }
         item {
             Text(
                 stringResource(Res.string.unofficial),
@@ -127,8 +129,8 @@ fun SyncNotice(state: SyncState?, hasButton: Boolean = false) {
     val text = when (state) {
         SyncState.Unreachable -> Res.string.account_unreachable
         SyncState.Expired -> if (hasButton) Res.string.account_expired_here else Res.string.account_expired
-        // A dialog asks what to do when the account refuses.
-        SyncState.Refused, SyncState.Synced, null -> return
+        // A dialog asks what to do when the account refuses, or to accept the terms.
+        SyncState.Refused, SyncState.TermsMissing, SyncState.Synced, null -> return
     }
     SecondaryText(stringResource(text))
 }
@@ -218,7 +220,7 @@ private fun CodeSettings(mazzo: Mazzo, syncState: SyncState?, onMessage: (String
 }
 
 @Composable
-private fun SignOut(mazzo: Mazzo) {
+fun SignOut(mazzo: Mazzo) {
     val scope = rememberCoroutineScope()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf<Job?>(null) }
@@ -250,7 +252,8 @@ private fun SignOut(mazzo: Mazzo) {
 }
 
 @Composable
-private fun DeleteAccount(mazzo: Mazzo) {
+fun DeleteAccount(mazzo: Mazzo) {
+    val account by mazzo.account.collectAsState()
     val scope = rememberCoroutineScope()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
@@ -262,7 +265,9 @@ private fun DeleteAccount(mazzo: Mazzo) {
     if (!isAsking) return
     Question(
         title = stringResource(Res.string.delete_account_title),
-        text = stringResource(Res.string.delete_account_explained),
+        text = stringResource(
+            if (account?.stage == Stage.Joined) Res.string.delete_account_explained else Res.string.delete_account_unjoined,
+        ),
         // Once it starts, there is no way back.
         onCancel = { if (!isDeleting) isAsking = false },
     ) {

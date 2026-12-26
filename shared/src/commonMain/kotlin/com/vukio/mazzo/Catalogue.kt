@@ -91,6 +91,11 @@ data class OwnedCard(
     val printings = copiesByPrinting.count { it.quantity > 0 }
     val copies = copiesByPrinting.sumOf { it.quantity }
     val total = card.total(allCopies)
+
+    /** How many Spares are not Kept, so that they can be given away or sold. Only right when every Printing shows. */
+    val sparesToGive get() =
+        if (card.playset == null) 0
+        else minOf(allCopies - card.playset, copiesByPrinting.sumOf { if (it.isKept) 0 else it.quantity }).coerceAtLeast(0)
 }
 
 /** A Printing open at full width. */

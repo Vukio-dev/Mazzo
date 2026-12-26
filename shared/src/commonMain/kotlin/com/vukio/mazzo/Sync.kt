@@ -37,6 +37,15 @@ interface Server {
     /** Sends no more pushes to the phone that registered with [signIn]. Fails as [sync] does. */
     suspend fun removePhone(player: String, signIn: String)
 
+    /**
+     * The version of the terms of use that [player] has yet to accept, or null if there is none. Until they do, everything
+     * else for a player fails with [TermsNotAccepted] and stores nothing, except deleting the account. Fails as [sync] does.
+     */
+    suspend fun missingTerms(player: String): Int?
+
+    /** Accepts that [version] of the terms, unless another one is required by now. Fails as [sync] does. */
+    suspend fun acceptTerms(player: String, version: Int)
+
     /** Forgets the session on this phone. */
     suspend fun signOut()
 
@@ -160,7 +169,12 @@ data class DownloadedFriend(
     val player: String, val name: String, val version: Long, val owned: List<OwnedPrinting>, val kept: List<DownloadedMark>,
 )
 
-class SessionExpired : Exception("The session expired")
+/** The server does nothing for the player until they do something, as [state] says. */
+sealed class PlayerNeeded(val state: SyncState, message: String) : Exception(message)
+
+class SessionExpired : PlayerNeeded(SyncState.Expired, "The session expired")
+
+class TermsNotAccepted : PlayerNeeded(SyncState.TermsMissing, "The player has to accept the terms of use")
 
 /** The server answers no code for a while, not even one that somebody has. */
 class TooManyTries : Exception("Too many failed tries of a code")
@@ -168,10 +182,11 @@ class TooManyTries : Exception("Too many failed tries of a code")
 enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
 
 /** How the last sync went. [Refused] is when both this phone and the account had data, so the player has to choose. */
-enum class SyncState { Synced, Unreachable, Expired, Refused }
+enum class SyncState { Synced, Unreachable, Expired, Refused, TermsMissing }
 
-/** Whether nothing syncs until the player signs in again, or chooses what to keep to finish signing in. */
-internal val SyncState?.needsPlayer get() = this == SyncState.Expired || this == SyncState.Refused
+/** Whether nothing syncs until the player signs in again, accepts the terms, or chooses what to keep to finish signing in. */
+internal val SyncState?.needsPlayer get() =
+    this == SyncState.Expired || this == SyncState.Refused || this == SyncState.TermsMissing
 
 /** What there is in each place when the player has to choose what to keep. */
 data class JoinChoice(val phone: Amounts, val account: Amounts)
@@ -205,6 +220,20 @@ internal class Sync(
         if (state == SyncState.Refused) JoinChoice(Amounts(owned.sumOf { it.quantity }, decks.size), inAccount) else null
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** The player known to have accepted the terms that the server requires, which this asks once each time the app starts. */
+    private var acceptedBy: String? = null
+
+    private val missingTerms = MutableStateFlow<Int?>(null)
+
+    /** The version of the terms that the player has to accept, or null if there is none or no connection to ask. */
+    val termsToAccept = combine(state, missingTerms) { state, version -> version.takeIf { state == SyncState.TermsMissing } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Whether it is known, as far as it can be, that the player has no terms to accept. */
+    val hasNoTermsPending = combine(dao.account(), state) { account, state ->
+        account == null || state != null && state != SyncState.TermsMissing
+    }
+
     /** Another value after each change by the player. Null when none is pending. */
     private val pending = combine(dao.lastPending(), dao.pendingMarks(), dao.pendingDecks(), dao.unsentTrades()) { last, marks, decks, trades ->
         if (last == null && marks.isEmpty() && decks.isEmpty() && trades.isEmpty()) null else listOf(last, marks, decks, trades)
@@ -228,6 +257,12 @@ internal class Sync(
             }
         }
         scope.launch {
+            // Mazzo goes on working, and the terms wait for the next sync.
+            connection.filter { it == Connection.None }.collect {
+                state.update { if (it == SyncState.TermsMissing) SyncState.Unreachable else it }
+            }
+        }
+        scope.launch {
             pending.distinctUntilChanged().collectLatest { last ->
                 if (last == null) return@collectLatest
                 // So that several taps in a row travel together.
@@ -246,9 +281,12 @@ internal class Sync(
     private suspend fun exchange() {
         // Until the player chooses, so that nothing changes under the question.
         if (state.value == SyncState.Refused) return
-        val sent = dao.startSync() ?: return
-        val account = sent.account
+        val player = dao.readAccount()?.player ?: return
         state.value = try {
+            // Before reading what to send, which would already make this phone part of the account.
+            checkTerms(player)
+            val sent = dao.startSync() ?: return
+            val account = sent.account
             val download = server.sync(
                 account.player, sent.changes, sent.marks, sent.decks, sent.trades, account.version,
                 isJoining = account.stage == Stage.Joining,
@@ -268,12 +306,42 @@ internal class Sync(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SessionExpired) {
-            SyncState.Expired
+        } catch (e: PlayerNeeded) {
+            if (e is TermsNotAccepted) askForNewTerms()
+            e.state
         } catch (_: Exception) {
             // A paused or broken server too. The changes wait for the next sync.
             SyncState.Unreachable
         }
+    }
+
+    /** Fails with [TermsNotAccepted] if [player] has terms to accept, so that nothing of theirs leaves the phone before. */
+    private suspend fun checkTerms(player: String) {
+        if (acceptedBy == player) return
+        missingTerms.value = server.missingTerms(player)
+        if (missingTerms.value != null) throw TermsNotAccepted()
+        acceptedBy = player
+    }
+
+    /** The server refused a player who had accepted the terms, so there are new ones. The next sync brings which. */
+    private fun askForNewTerms() {
+        if (acceptedBy == null) return
+        acceptedBy = null
+        scope.launch { sync() }
+    }
+
+    /** Accepts [termsToAccept] and syncs. If it fails, that sync finds out why. */
+    suspend fun acceptTerms() = syncing.withLock {
+        val player = dao.readAccount()?.player ?: return@withLock
+        val version = termsToAccept.value ?: return@withLock
+        try {
+            server.acceptTerms(player, version)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Still missing, so nothing is sent below.
+        }
+        exchange()
     }
 
     /** Does the [action] on a [trade], and downloads what that changed. It needs a connection. */
@@ -303,8 +371,8 @@ internal class Sync(
             if (isDone) AnswerResult.Done else AnswerResult.Changed
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SessionExpired) {
-            expire(player)
+        } catch (e: PlayerNeeded) {
+            stop(player, e)
             AnswerResult.Failed
         } catch (_: Exception) {
             AnswerResult.Failed
@@ -336,40 +404,53 @@ internal class Sync(
     }
 
     /** Sends the pushes for the account to the [phone] from now on. */
-    suspend fun registerPhone(phone: String) = changePhone { server.registerPhone(it.player, phone, it.signIn) }
+    suspend fun registerPhone(phone: String) = ifAccepted { server.registerPhone(it.player, phone, it.signIn) }
 
     /** Sends no more pushes for the account to this phone. */
-    suspend fun removePhone() = changePhone { server.removePhone(it.player, it.signIn) }
+    suspend fun removePhone() = ifAccepted { server.removePhone(it.player, it.signIn) }
 
-    /** Never during a sign-in or a sign-out, so that the phone is never left to the account before. */
-    private suspend fun changePhone(change: suspend (Account) -> Unit) = syncing.withLock {
+    /** Whether there is an account whose player accepted the terms. False without a connection to know. */
+    suspend fun hasAcceptedTerms(): Boolean {
+        var hasAccepted = false
+        ifAccepted { hasAccepted = true }
+        return hasAccepted
+    }
+
+    /**
+     * Does the [action] for a player who accepted the terms. Never during a sign-in or a sign-out, so that the phone is never
+     * left to the account before.
+     */
+    private suspend fun ifAccepted(action: suspend (Account) -> Unit) = syncing.withLock {
         val account = dao.readAccount() ?: return@withLock
         try {
-            change(account)
+            checkTerms(account.player)
+            action(account)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SessionExpired) {
-            expire(account.player)
+        } catch (e: PlayerNeeded) {
+            stop(account.player, e)
         } catch (_: Exception) {
             // It tries again when the app opens.
         }
     }
 
-    /** Another call found that the session of [player] expired. */
-    fun expire(player: String) {
+    /** Another call found the [reason] why the server does nothing for [player]. */
+    fun stop(player: String, reason: PlayerNeeded) {
         if (account.value?.player != player) return
-        state.update { if (it == SyncState.Refused) it else SyncState.Expired }
+        state.update { if (it == SyncState.Refused) it else reason.state }
+        if (reason is TermsNotAccepted) askForNewTerms()
     }
 
-    /** Undoes a sign-in to an account that refused what is on the phone. */
+    /** Undoes a sign-in to an account that refused what is on the phone, or whose terms the player does not accept. */
     suspend fun cancelSignIn() = syncing.withLock {
         val account = dao.readAccount()
-        if (dao.leaveRefused()) leave(account)
+        if (dao.leaveUnjoined()) leave(account)
     }
 
     /** Ends the session of the [account] that is no longer on the phone, and its notifications. */
     private suspend fun leave(account: Account?) {
         state.value = null
+        acceptedBy = null
         if (account != null && notifications != null) {
             notifications.clear(PushKind.entries.toSet())
             try {
@@ -397,20 +478,23 @@ internal class Sync(
         }
     }
 
-    /** Deletes the account, and then the player's data from the phone. False if it failed, because it needs a connection. */
+    /**
+     * Deletes the account, and then the player's data from the phone, unless it never became part of the account. False if it
+     * failed, because it needs a connection.
+     */
     suspend fun deleteAccount(): Boolean = syncing.withLock {
         val account = dao.readAccount() ?: return false
         try {
             server.deleteAccount(account.player)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: SessionExpired) {
-            expire(account.player)
+        } catch (e: PlayerNeeded) {
+            stop(account.player, e)
             return false
         } catch (_: Exception) {
             return false
         }
-        dao.signOut()
+        if (!dao.leaveUnjoined()) dao.signOut()
         leave(account)
         true
     }
@@ -425,6 +509,9 @@ internal class Sync(
             true
         } catch (e: CancellationException) {
             throw e
+        } catch (e: PlayerNeeded) {
+            stop(player, e)
+            false
         } catch (_: Exception) {
             false
         }

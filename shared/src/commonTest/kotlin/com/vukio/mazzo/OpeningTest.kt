@@ -286,6 +286,10 @@ class OpeningTest {
         runCurrent()
         assertTrue(ana.friendLink.value!!.isWaiting)
 
+        ana.acceptTerms()
+        runCurrent()
+        assertTrue(ana.friendLink.value!!.isWaiting)
+
         ana.changeName("Ana")
         runCurrent()
         assertEquals("MZ-7K4QP", asked(ana))

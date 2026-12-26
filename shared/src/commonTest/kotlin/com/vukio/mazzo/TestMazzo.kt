@@ -37,11 +37,12 @@ fun TestScope.mazzo(
     pictures: KeptPictures = noPictures,
     notifications: Notifications? = null,
     downloadTournamentDecks: suspend () -> String? = { error("No connection") },
+    downloadValues: suspend () -> String = { error("No connection") },
     changelog: List<VersionNews> = listOf(VersionNews("1.1.0", es = "", en = "")),
     isFromGooglePlay: Boolean = false,
     download: suspend () -> String = { error("No connection") },
 ) = Mazzo(
-    database, backgroundScope, download, downloadTournamentDecks, server, connection, pictures, notifications, clock, isFromGooglePlay,
+    database, backgroundScope, download, downloadTournamentDecks, downloadValues, server, connection, pictures, notifications, clock, isFromGooglePlay,
     { changelog },
 ) { shipped }
 
@@ -53,6 +54,8 @@ suspend fun TestScope.signedIn(database: MazzoDatabase, name: String, server: Se
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun TestScope.signIn(mazzo: Mazzo, name: String): Mazzo {
     mazzo.signIn { GoogleToken(name.lowercase(), "") }
+    runCurrent()
+    mazzo.acceptTerms()
     runCurrent()
     mazzo.changeName(name)
     mazzo.refreshFriends()

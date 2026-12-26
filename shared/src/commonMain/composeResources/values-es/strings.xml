@@ -114,6 +114,11 @@
     <string name="notifications">Notificaciones</string>
     <string name="notifications_explained">Actívalas o desactívalas en los ajustes del teléfono</string>
     <string name="whats_new">Novedades</string>
+    <string name="terms_of_use">Términos de uso</string>
+    <string name="privacy_policy">Política de privacidad</string>
+    <string name="accept_terms">Tengo 16 años o más y acepto los términos de uso</string>
+    <string name="terms_not_accepted">Si no los aceptas, cierra sesión. Tus cartas y tus Mazos siguen en este teléfono, y Mazzo funciona sin cuenta.</string>
+    <string name="delete_account_unjoined">Tu cuenta y todo lo que hay en ella se borran para siempre. Las cartas y los Mazos de este teléfono se quedan. No se puede deshacer.</string>
     <string name="unofficial">Mazzo es un proyecto no oficial hecho por fans, sin afiliación con Bandai ni respaldo suyo. «One Piece Card Game» © Bandai Co., Ltd. «One Piece» © Eiichiro Oda / Shueisha, Toei Animation. Las imágenes, los textos y las marcas de las cartas pertenecen a sus respectivos dueños.</string>
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
@@ -214,6 +219,7 @@
     <string name="request_trade_with_all">Pedir Intercambio con todas</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
+    <string name="whole_euros">%1$d\u00A0€</string>
     <string name="price_from">desde %1$s</string>
     <string name="no_price">Sin precio</string>
     <string name="buy_total">Unos %1$s</string>
@@ -222,6 +228,17 @@
         <item quantity="other">%1$d cartas sin precio</item>
     </plurals>
     <string name="about_prices">Tendencia de Cardmarket, sin contar el envío</string>
+    <!-- Copias: 312 · Desde 340 € -->
+    <string name="copies_and_value">%1$s · %2$s</string>
+    <string name="value_from">Desde %1$s</string>
+    <string name="spares_value">De sobra: %1$s</string>
+    <string name="explain_value">Ver de dónde sale la cifra</string>
+    <string name="value_title">Por cuánto se venden tus Copias</string>
+    <string name="value_source">El precio medio de las ventas en Cardmarket en 30 días, a %1$s, para Copias en buen estado.</string>
+    <string name="value_fees">Sin descontar comisiones de venta ni envío.</string>
+    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que guardas.</string>
+    <string name="value_estimated">Copias contadas como la versión más barata de su carta: %1$d</string>
+    <string name="value_unknown">Copias sin contar, por falta de cifra: %1$d</string>
     <string name="your_code">Tu código</string>
     <string name="copy_code">Copiar código</string>
     <string name="code_copied">Código copiado</string>

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
@@ -76,10 +77,16 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         call(player, "remove_phone_v2", "sign_in" to signIn)
     }
 
+    override suspend fun missingTerms(player: String): Int? = call(player, "missing_terms_v2").orNull()?.decodeAs()
+
+    override suspend fun acceptTerms(player: String, version: Int) {
+        rpc(player, "accept_terms_v2", buildJsonObject { put("seen", version) })
+    }
+
     override suspend fun signOut() = connecting.await().auth.clearSession()
 
     override suspend fun changeName(player: String, name: String) {
-        clientOf(player).postgrest.rpc("change_name_v2", buildJsonObject { put("new_name", name) })
+        rpc(player, "change_name_v2", buildJsonObject { put("new_name", name) })
     }
 
     override suspend fun deleteAccount(player: String) {
@@ -103,7 +110,7 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
             put("since", since)
             put("joining", isJoining)
         }
-        return clientOf(player).postgrest.rpc("sync_account_v2", parameters).decodeAs()
+        return rpc(player, "sync_account_v2", parameters).decodeAs()
     }
 
     override suspend fun answerTrade(player: String, trade: String, isAccepting: Boolean): Boolean =
@@ -129,10 +136,10 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun friends(player: String): Friends = call(player, "get_friends_v2").decodeAs()
 
     override suspend fun findPlayer(player: String, code: String): CodeOwner? =
-        callWithCode(player, "find_code_owner_v2", code).orNull()?.decodeAs()
+        call(player, "find_code_owner_v2", "typed_code" to code).orNull()?.decodeAs()
 
     override suspend fun requestFriend(player: String, code: String): Friends? =
-        callWithCode(player, "request_friend_v2", code).orNull()?.decodeAs()
+        call(player, "request_friend_v2", "typed_code" to code).orNull()?.decodeAs()
 
     override suspend fun acceptRequest(player: String, sender: String): Friends =
         call(player, "accept_request_v2", "sender" to sender).decodeAs()
@@ -150,24 +157,30 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
 
     override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {
         val parameters = buildJsonObject { put("versions", Json.encodeToJsonElement(versions)) }
-        return clientOf(player).postgrest.rpc("get_friend_collections_v2", parameters).decodeAs()
+        return rpc(player, "get_friend_collections_v2", parameters).decodeAs()
     }
 
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
-        clientOf(player).postgrest.rpc(function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
-
-    private suspend fun callWithCode(player: String, function: String, code: String) = try {
-        call(player, function, "typed_code" to code)
-    } catch (e: RestException) {
-        throw if (e.statusCode == 429) TooManyTries() else e
-    }
+        rpc(player, function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
 
     private suspend fun act(player: String, function: String, trade: String, choice: Pair<String, Boolean>): Boolean {
         val parameters = buildJsonObject {
             put("trade", trade)
             put(choice.first, choice.second)
         }
-        return clientOf(player).postgrest.rpc(function, parameters).decodeAs()
+        return rpc(player, function, parameters).decodeAs()
+    }
+
+    private suspend fun rpc(player: String, function: String, parameters: JsonObject): PostgrestResult = try {
+        clientOf(player).postgrest.rpc(function, parameters)
+    } catch (e: RestException) {
+        throw when (e.statusCode) {
+            // What `require_terms` answers.
+            428 -> TermsNotAccepted()
+            // What `limit_tries` answers.
+            429 -> TooManyTries()
+            else -> e
+        }
     }
 
     private fun PostgrestResult.orNull() = takeIf { it.data != "null" }

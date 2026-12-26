@@ -331,6 +331,7 @@ class SyncTest {
         val device = server.device()
         val mazzo = mazzo(database, server = device)
         mazzo.signIn { GoogleToken("ana", "") }
+        mazzo.acceptTerms()
         server.isReachable = false
         own(mazzo, "OP01-016" to 1)
 
@@ -774,6 +775,8 @@ class SyncTest {
 
     private suspend fun TestScope.signIn(phone: Phone, player: String = "ana"): SignInResult {
         val result = phone.mazzo.signIn { GoogleToken(player, "") }
+        runCurrent()
+        phone.mazzo.acceptTerms()
         runCurrent()
         return result
     }

@@ -23,7 +23,7 @@ begin
     delete from public.failed_tries where player = me and since <= now() - interval '1 hour';
     if exists (select from public.failed_tries where player = me and tries >= 20) then
         -- PostgREST answers it as HTTP 429, which the versions before 1.1.0 show as having no connection.
-        raise sqlstate 'PT429' using message = 'Too many failed tries of a code';
+        raise exception using errcode = 'PT429', message = 'Too many failed tries of a code';
     end if;
     if not is_found then
         insert into public.players (id) values (me) on conflict do nothing;
@@ -52,6 +52,7 @@ alter function public.find_player(text) volatile;
 -- As before, except for the limit. `find_code_owner` calls it, so this limits both.
 create or replace function public.find_code_owner_v2(typed_code text) returns jsonb
 language sql security definer set search_path = '' as $$
+    select public.require_terms();
     select public.limit_tries(exists (
         select from public.players where code = public.written_code(typed_code) and (name is not null or id = auth.uid())
     ));

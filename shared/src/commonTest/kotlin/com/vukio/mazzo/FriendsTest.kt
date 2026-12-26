@@ -175,6 +175,8 @@ class FriendsTest {
         val device = server.device()
         val ana = mazzo(database, server = device)
         ana.signIn { GoogleToken("ana", "") }
+        runCurrent()
+        ana.acceptTerms()
 
         device.expire()
         assertFalse(ana.refreshFriends())
@@ -197,6 +199,7 @@ class FriendsTest {
 
         ana.signIn { GoogleToken("eva", "") }
         runCurrent()
+        ana.acceptTerms()
         assertEquals("", seen(ana))
     }
 
