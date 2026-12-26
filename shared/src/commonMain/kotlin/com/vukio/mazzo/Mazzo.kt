@@ -269,9 +269,13 @@ class Mazzo(
         if (push["signIn"] != account.signIn) return
         val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
         if (sync.isInFront.value) return sync()
-        notifications?.show(kind, push["name"].orEmpty())
+        if (notifications == null) return
+        val name = push["name"].orEmpty()
+        // One for each Trade, with its latest news, and otherwise for each kind and player. A server from before 1.1.0 sends no id.
+        val tag = push["id"]?.let { "trade $it" } ?: "$kind $name"
+        notifications.show(tag, kind, name, isRepeated = notifications.shown(tag) == kind)
         // A sign-out meanwhile may have cleared them just before. Waiting for its turn could take as long as a slow sync.
-        if (database.sync().readAccount()?.signIn != account.signIn) notifications?.clear(setOf(kind))
+        if (database.sync().readAccount()?.signIn != account.signIn) notifications.clear(setOf(kind))
     }
 
     /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
@@ -480,26 +484,37 @@ class Mazzo(
     val tradeDraft: StateFlow<TradeDraft?> = entries.flatMapLatest { entries ->
         if (entries == null) return@flatMapLatest flowOf(null)
         combine(
-            catalogue, database.friends().friends(), database.copies().owned(), database.friends().ownedBy(entries.friend),
+            catalogue, database.friends().friends(), ofGiver(entries, isGiven = true), ofGiver(entries, isGiven = false),
         ) { catalogue, friends, owned, ofFriend ->
             friends.find { it.player == entries.friend }?.let {
-                TradeDraft(it, catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend))
+                TradeDraft(
+                    it, entries.isProposed,
+                    catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend),
+                )
             }
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Starts recording a Trade with [friend], who gives a Copy of [printing] if there is one. */
-    fun startTrade(friend: Friend, printing: Printing? = null) {
-        startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })))
+    /** What there is on one side of the Trade being filled in. A proposal cannot ask for what the Friend keeps. */
+    private fun ofGiver(entries: TradeEntries, isGiven: Boolean): Flow<List<OwnedPrinting>> {
+        if (isGiven) return database.copies().owned()
+        val ofFriend = database.friends().ownedBy(entries.friend)
+        if (!entries.isProposed) return ofFriend
+        return combine(ofFriend, database.friends().keptBy(entries.friend)) { owned, kept -> owned.filter { it.identity !in kept } }
+    }
+
+    /** Starts recording a Trade with [friend], or a proposal if [isProposed], who gives a Copy of [printing] if there is one. */
+    fun startTrade(friend: Friend, printing: Printing? = null, isProposed: Boolean = false) {
+        startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })), isProposed)
     }
 
     /**
-     * What "Request Trade" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it. It
-     * takes the place of the one being filled in, if any.
+     * What "Request Trade" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it, or
+     * a proposal if [isProposed]. It takes the place of the one being filled in, if any.
      */
-    fun startTrade(asked: AskedCopies) {
+    fun startTrade(asked: AskedCopies, isProposed: Boolean = false) {
         val player = asked.friend.player
-        entries.value = asked.copies.fold(TradeEntries(player)) { all, (printing, quantity) ->
+        entries.value = asked.copies.fold(TradeEntries(player, isProposed)) { all, (printing, quantity) ->
             all.change(isGiven = false, printing, quantity)
         }
         navigate { it.startTrade(OpenTrade(player)) }
@@ -508,8 +523,9 @@ class Mazzo(
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
-        val ofGiver = if (isGiven) database.copies().owned() else database.friends().ownedBy(entries.friend)
-        combine(catalogue, ofGiver) { catalogue, ofGiver -> catalogue.searchForTrade(query, entries.of(isGiven), ofGiver) }
+        combine(catalogue, ofGiver(entries, isGiven)) { catalogue, ofGiver ->
+            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed)
+        }
     }.flowOn(Dispatchers.Default)
 
     /** Adds [change] Copies of [printing] to the Trade being filled in, or takes them away if negative. */
@@ -523,7 +539,7 @@ class Mazzo(
     fun recordTrade() {
         // It may lag behind the last tap, even with another Friend.
         val friend = tradeDraft.value?.friend ?: return
-        fun isReady(entries: TradeEntries?) = entries?.friend == friend.player && entries.quantities.isNotEmpty()
+        fun isReady(entries: TradeEntries?) = entries?.friend == friend.player && !entries.isProposed && entries.quantities.isNotEmpty()
         // Null on a second tap.
         val entries = entries.getAndUpdate { if (isReady(it)) null else it }?.takeIf(::isReady) ?: return
         _navigation.update { it.close(OpenTrade(entries.friend)) }
@@ -533,12 +549,30 @@ class Mazzo(
     }
 
     /**
+     * Sends the proposal being filled in, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
+     * rotating the phone does not leave it open after sending it.
+     */
+    suspend fun proposeTrade(): ProposeResult = scope.async {
+        val sent = entries.value?.takeIf { it.isProposed && it.quantities.isNotEmpty() } ?: return@async ProposeResult.Failed
+        val result = sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
+        // The player may have left it and be filling in another one.
+        if (result == ProposeResult.Done && entries.compareAndSet(sent, null)) _navigation.update { it.close(OpenTrade(sent.friend)) }
+        result
+    }.await()
+
+    /** The Trades that may be the same as [trade], which the player is about to accept. */
+    fun duplicatesOf(trade: Trade): List<Trade> {
+        val now = clock.now().toEpochMilliseconds()
+        return trades.value.orEmpty().filter { it.mayBeTheSameAs(trade, now) }
+    }
+
+    /**
      * Accepting a [trade], or to undo it, changes both Collections. So does asking to undo it if the Friend had asked too.
      * Nothing else changes any: after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
      * nobody does. An undone one goes only for the player who deletes it. Outside the caller's scope, so that rotating the
      * phone does not lose the answer.
      */
-    suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade.id, action) }.await()
+    suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade, action) }.await()
 
     /** Deletes a Trade that was not sent yet. If it did reach the server, a sync brings it back. */
     fun deleteTrade(trade: Trade) {

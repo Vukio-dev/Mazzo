@@ -35,6 +35,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.accept
+import com.vukio.mazzo.resources.accept_proposed_explained
 import com.vukio.mazzo.resources.accept_trade_explained
 import com.vukio.mazzo.resources.accept_trade_title
 import com.vukio.mazzo.resources.accept_undo_explained
@@ -63,12 +64,21 @@ import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.delete_undone_explained
 import com.vukio.mazzo.resources.done
+import com.vukio.mazzo.resources.friend_has_to_update
 import com.vukio.mazzo.resources.giver_has_fewer
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_trades
 import com.vukio.mazzo.resources.not_sent
+import com.vukio.mazzo.resources.only_can_be_given
 import com.vukio.mazzo.resources.pending_trades
+import com.vukio.mazzo.resources.propose_already_asked
+import com.vukio.mazzo.resources.propose_not_friends
+import com.vukio.mazzo.resources.propose_too_many
+import com.vukio.mazzo.resources.propose_unavailable
+import com.vukio.mazzo.resources.propose_trade
+import com.vukio.mazzo.resources.proposed_by
+import com.vukio.mazzo.resources.proposed_by_you
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
@@ -103,12 +113,16 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Fills in a Trade: what each one gives, and a search to put more in either side. */
+/** Fills in a Trade, to record it or to propose it: what each one gives, and a search to put more in either side. */
 @Composable
 fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
     val draft = mazzo.tradeDraft.collectAsState().value ?: return
     /** The side that the search is for, or null while it is closed. */
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val scope = rememberCoroutineScope()
+    var isSending by remember { mutableStateOf(false) }
+    /** Why the last try to send the proposal failed, or null. */
+    var problem by rememberSaveable { mutableStateOf<ProposeResult?>(null) }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = isAddingToGiven != null,
@@ -118,7 +132,7 @@ fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
     Column(Modifier.fillMaxSize().padding(padding)) {
         val side = isAddingToGiven
         if (side != null) {
-            TradeSearch(mazzo, isGiven = side, Modifier.weight(1f))
+            TradeSearch(mazzo, draft, isGiven = side, Modifier.weight(1f))
             MainButton(stringResource(Res.string.done), mainButtonPlace, isEnabled = true) { isAddingToGiven = null }
             return@Column
         }
@@ -132,18 +146,42 @@ fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
                     }
                 }
                 items(if (isGiven) draft.given else draft.received, key = { "$isGiven ${it.printing.key}" }) {
-                    DraftRow(it, isGiven, mazzo)
+                    DraftRow(it, isGiven, draft, mazzo)
                 }
             }
         }
-        MainButton(
-            stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = draft.canBeRecorded, onClick = mazzo::recordTrade,
-        )
+        if (!draft.isProposed) {
+            MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = draft.canBeSent, onClick = mazzo::recordTrade)
+            return@Column
+        }
+        problem?.let { ProposeProblem(it, draft.friend, mazzo) }
+        MainButton(stringResource(Res.string.propose_trade), mainButtonPlace, isEnabled = draft.canBeSent && !isSending) {
+            isSending = true
+            problem = null
+            scope.launch {
+                problem = mazzo.proposeTrade().takeIf { it != ProposeResult.Done }
+                isSending = false
+            }
+        }
     }
 }
 
 @Composable
-private fun TradeSearch(mazzo: Mazzo, isGiven: Boolean, modifier: Modifier) {
+private fun ProposeProblem(problem: ProposeResult, friend: Friend, mazzo: Mazzo) {
+    val syncState by mazzo.syncState.collectAsState()
+    val text = when (problem) {
+        ProposeResult.Done -> return
+        ProposeResult.NotRelated -> Res.string.propose_not_friends
+        ProposeResult.TooMany -> Res.string.propose_too_many
+        ProposeResult.AlreadyAsked -> Res.string.propose_already_asked
+        ProposeResult.Unavailable -> Res.string.propose_unavailable
+        ProposeResult.Failed -> if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.trade_needs_connection
+    }
+    Problem(stringResource(text, friend.name))
+}
+
+@Composable
+private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
     val results by produceState<List<TradedCopies>?>(null, query, isGiven) {
@@ -158,23 +196,24 @@ private fun TradeSearch(mazzo: Mazzo, isGiven: Boolean, modifier: Modifier) {
         })
         LazyColumn(Modifier.fillMaxSize(), listState) {
             if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
-            items(results.orEmpty(), key = { it.printing.key }) { DraftRow(it, isGiven, mazzo, isInSearch = true) }
+            items(results.orEmpty(), key = { it.printing.key }) { DraftRow(it, isGiven, draft, mazzo, isInSearch = true) }
         }
     }
 }
 
 /** Copies that can be changed, with a warning if the giver has fewer. */
 @Composable
-private fun DraftRow(copies: TradedCopies, isGiven: Boolean, mazzo: Mazzo, isInSearch: Boolean = false) {
+private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
     TradedRow(copies, mazzo, below = {
-        if (copies.isShort) StateText(MazzoIcons.Warning, stringResource(Res.string.giver_has_fewer, copies.inCollection))
+        val shortText = if (draft.isProposed) Res.string.only_can_be_given else Res.string.giver_has_fewer
+        if (copies.isShort) StateText(MazzoIcons.Warning, stringResource(shortText, copies.inCollection))
         else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
     }) {
         Stepper(
             "${copies.card.name}, ${copies.printing.id}",
             copies.quantity,
             onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { copies.quantity > 0 },
-            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) },
+            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { draft.canAdd(copies) },
         )
     }
 }
@@ -191,7 +230,10 @@ private fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () 
     )
 }
 
-/** The button to record a Trade, those that wait for an answer and then the rest, with the last one first in each part. */
+/**
+ * The button to record a Trade, those that wait for an answer and then the rest, with the last one first in each part. Those that
+ * wait for the player go before the others that wait.
+ */
 fun LazyListScope.tradeHistory(
     trades: List<Trade>?,
     mazzo: Mazzo,
@@ -204,8 +246,8 @@ fun LazyListScope.tradeHistory(
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
-    val (pending, history) = trades.orEmpty().partition { it.isPending }
-    tradeGroup(Res.string.pending_trades, pending, mazzo, onAct, onDelete)
+    val history = trades.orEmpty().filter { !it.isPending }
+    tradeGroup(Res.string.pending_trades, trades.orEmpty().pending(), mazzo, onAct, onDelete)
     tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete)
 }
 
@@ -229,7 +271,8 @@ private fun LazyListScope.tradeGroup(
                         RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.Decline) }
                     }
                 } else if (trade.state == TradeState.Pending) {
-                    StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for, trade.friendName))
+                    val text = if (trade.friendHasToUpdate) Res.string.friend_has_to_update else Res.string.trade_waits_for
+                    StateText(MazzoIcons.Info, stringResource(text, trade.friendName))
                     RowButton(stringResource(Res.string.cancel_trade)) { onAct(trade, TradeAction.Cancel) }
                 } else if (trade.state == TradeState.Declined) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.declined_by, trade.friendName))
@@ -255,15 +298,29 @@ private fun LazyListScope.tradeGroup(
                 if (trade.allows(TradeAction.DeleteUndone)) RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.DeleteUndone) }
                 if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
             }
-            HistorySide(stringResource(Res.string.you_gave), trade.given, mazzo)
-            HistorySide(stringResource(Res.string.you_got), trade.received, mazzo)
+            HistorySide(givenTitle(trade), trade.given, mazzo)
+            HistorySide(receivedTitle(trade), trade.received, mazzo)
         }
     }
 }
 
+/** Whether its cards changed hands, as far as Mazzo knows. */
+private val Trade.hasHappened get() = !isProposed || state == TradeState.Accepted
+
+@Composable
+private fun givenTitle(trade: Trade) = stringResource(if (trade.hasHappened) Res.string.you_gave else Res.string.you_give)
+
+@Composable
+private fun receivedTitle(trade: Trade) = stringResource(if (trade.hasHappened) Res.string.you_got else Res.string.you_receive)
+
 @Composable
 private fun dateAndRecorder(trade: Trade): String {
-    val by = if (trade.isMine) stringResource(Res.string.recorded_by_you) else stringResource(Res.string.recorded_by, trade.friendName)
+    val by = when {
+        trade.isProposed && trade.isMine -> stringResource(Res.string.proposed_by_you)
+        trade.isProposed -> stringResource(Res.string.proposed_by, trade.friendName)
+        trade.isMine -> stringResource(Res.string.recorded_by_you)
+        else -> stringResource(Res.string.recorded_by, trade.friendName)
+    }
     return "${dateText(trade.date, stringResource(Res.string.language))} · $by"
 }
 
@@ -321,7 +378,11 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
     if (trade == null) return
     val syncState by mazzo.syncState.collectAsState()
     val (title, explanation, answer) = when (action) {
-        TradeAction.Accept -> Triple(Res.string.accept_trade_title, Res.string.accept_trade_explained, Res.string.accept)
+        TradeAction.Accept -> Triple(
+            Res.string.accept_trade_title,
+            if (trade.isProposed) Res.string.accept_proposed_explained else Res.string.accept_trade_explained,
+            Res.string.accept,
+        )
         TradeAction.Decline -> Triple(Res.string.decline_trade_title, Res.string.decline_trade_explained, Res.string.decline)
         TradeAction.Cancel -> Triple(Res.string.cancel_trade_title, Res.string.cancel_trade_explained, Res.string.cancel_trade)
         TradeAction.Delete -> Triple(Res.string.delete_trade_title, Res.string.delete_declined_explained, Res.string.delete)
@@ -332,7 +393,7 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
         TradeAction.DeleteUndone -> Triple(Res.string.delete_trade_title, Res.string.delete_undone_explained, Res.string.delete)
     }
     val trades by mazzo.trades.collectAsState()
-    val duplicates = if (action == TradeAction.Accept) trades.orEmpty().filter { it.mayBeTheSameAs(trade) } else emptyList()
+    val duplicates = if (action == TradeAction.Accept) remember(trades, trade) { mazzo.duplicatesOf(trade) } else emptyList()
     Question(
         title = stringResource(title),
         onCancel = onClose,
@@ -400,8 +461,8 @@ fun RejectionDialog(mazzo: Mazzo) {
 
 @Composable
 private fun DialogSides(trade: Trade) {
-    DialogSide(stringResource(Res.string.you_gave), trade.given)
-    DialogSide(stringResource(Res.string.you_got), trade.received)
+    DialogSide(givenTitle(trade), trade.given)
+    DialogSide(receivedTitle(trade), trade.received)
 }
 
 @Composable

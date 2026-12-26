@@ -27,18 +27,27 @@ language sql stable security definer set search_path = '' as $$
                 'quantity', c.quantity, 'removed', c.removed
             ))
             from public.trade_copies as c where c.trade = t.id
+        ),
+        'isProposed', t.is_proposed,
+        'isTurn', public.has_turn(t, who),
+        'isAgreed', t.is_agreed,
+        'version', t.version,
+        'previous', (
+            select coalesce(jsonb_agg(value || jsonb_build_object('isGiven', (value ->> 'isGiven')::boolean = (t.recorder = who))), '[]')
+            from jsonb_array_elements(t.previous_copies)
         )
     )), '[]')
     from public.trades as t
-    where (t.recorder = who and t.recorder_version > since and t.state <> 'Removed' and not t.recorder_deleted)
-        or (t.friend = who and t.friend_version > since and t.state not in ('Declined', 'Removed') and not t.friend_deleted);
+    where ((t.recorder = who and t.recorder_version > since) or (t.friend = who and t.friend_version > since))
+        and t.state <> 'Removed' and not (t.state = 'Declined' and public.has_turn(t, who))
+        and not case when t.recorder = who then t.recorder_deleted else t.friend_deleted end;
 $$;
 
 create or replace function public.removed_since(who uuid, since bigint) returns jsonb
 language sql stable security definer set search_path = '' as $$
-    select coalesce(jsonb_agg(id), '[]') from public.trades
-    where (recorder = who and recorder_version > since and (state = 'Removed' or recorder_deleted))
-        or (friend = who and friend_version > since and (state in ('Declined', 'Removed') or friend_deleted));
+    select coalesce(jsonb_agg(t.id), '[]') from public.trades as t
+    where ((t.recorder = who and t.recorder_version > since) or (t.friend = who and t.friend_version > since))
+        and (t.state = 'Removed' or (t.state = 'Declined' and public.has_turn(t, who)) or case when t.recorder = who then t.recorder_deleted else t.friend_deleted end);
 $$;
 
 -- Deletes an undone Trade from the history of the caller, on all their phones. False if it was not undone. Repeating it is not

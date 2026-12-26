@@ -20,7 +20,7 @@ const env: Record<string, string> = {
 const gone = { error: { code: 404, status: "NOT_FOUND", details: [{ errorCode: "UNREGISTERED" }] } };
 
 /** Sends to `phones` and returns the answer, what Firebase got, the assertion that Google got and what was removed. */
-async function send(phones: string[], answers: Record<string, () => Response> = {}, secret = env.PUSH_SECRET, without = "") {
+async function send(phones: string[], answers: Record<string, () => Response> = {}, secret = env.PUSH_SECRET, without = "", about = {}) {
   const messages: unknown[] = [], removed: string[] = [], assertions: string[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
@@ -44,7 +44,7 @@ async function send(phones: string[], answers: Record<string, () => Response> = 
       new Request("https://example.supabase.co/functions/v1/push", {
         method: "POST",
         headers: { "x-push-secret": secret },
-        body: JSON.stringify({ kind: "RequestReceived", name: "Ana", phones: phones.map((fid) => ({ fid, signIn: `sign-in of ${fid}` })) }),
+        body: JSON.stringify({ kind: "RequestReceived", name: "Ana", ...about, phones: phones.map((fid) => ({ fid, signIn: `sign-in of ${fid}` })) }),
       }),
       (name) => name === without ? undefined : env[name],
     );
@@ -63,6 +63,13 @@ Deno.test("every phone gets the kind, the name and the value of its sign-in, and
     data: { kind: "RequestReceived", name: "Ana", signIn: `sign-in of ${fid}` },
     android: { priority: "HIGH" },
   })));
+});
+
+Deno.test("a push about a Trade brings its id", async () => {
+  const { messages } = await send(["one"], {}, env.PUSH_SECRET, "", { kind: "TradeProposed", id: "a Trade" });
+  assertEquals(messages, [
+    { fid: "one", data: { kind: "TradeProposed", name: "Ana", id: "a Trade", signIn: "sign-in of one" }, android: { priority: "HIGH" } },
+  ]);
 });
 
 Deno.test("only who knows the secret can send", async () => {

@@ -3,7 +3,8 @@
 import { Buffer } from "node:buffer";
 import { createHash, sign, timingSafeEqual } from "node:crypto";
 
-type Event = { kind: string; name: string; phones: { fid: string; signIn: string }[] };
+/** The `id` is that of the Trade, so that each one keeps a single notification. Without one, it is not sent. */
+type Event = { kind: string; name: string; id?: string; phones: { fid: string; signIn: string }[] };
 type ServiceAccount = { project_id: string; client_email: string; private_key: string };
 type Env = (name: string) => string | undefined;
 
@@ -12,7 +13,7 @@ export async function push(request: Request, env: Env): Promise<Response> {
   const secret = env("PUSH_SECRET");
   if (!secret || !isSame(request.headers.get("x-push-secret") ?? "", secret)) return new Response(null, { status: 401 });
 
-  const { kind, name, phones }: Event = await request.json();
+  const { kind, name, id, phones }: Event = await request.json();
   const account: ServiceAccount = JSON.parse(env("FIREBASE_SERVICE_ACCOUNT")!);
   const token = await accessToken(account);
   // One that fails does not stop the others, and nothing is retried.
@@ -21,7 +22,7 @@ export async function push(request: Request, env: Env): Promise<Response> {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       // Only data, so that the app decides what to show.
-      body: JSON.stringify({ message: { fid, data: { kind, name, signIn }, android: { priority: "HIGH" } } }),
+      body: JSON.stringify({ message: { fid, data: { kind, name, id, signIn }, android: { priority: "HIGH" } } }),
     });
     const text = await answer.text();
     if (answer.status === 404 && text.includes("UNREGISTERED")) await forget(fid, env);

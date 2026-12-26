@@ -2,9 +2,10 @@ package com.vukio.mazzo
 
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 
-/** Recording a Trade with the Friend with that [friend] id. It hides the bar. */
+/** Recording or proposing a Trade with the Friend with that [friend] id. It hides the bar. */
 data class OpenTrade(val friend: String) : Screen
 
 /** Copies of one Printing that move in a Trade. */
@@ -19,9 +20,13 @@ data class TradedCopies(
     val isShort = quantity > inCollection
 }
 
-/** A Trade while the player fills it in. Seen by the player, so they are who gives what is [given]. */
-data class TradeDraft(val friend: Friend, val given: List<TradedCopies>, val received: List<TradedCopies>) {
-    val canBeRecorded = given.isNotEmpty() || received.isNotEmpty()
+/** A Trade while the player fills it in, to propose it or to record it. Seen by the player, so they are who gives what is [given]. */
+data class TradeDraft(val friend: Friend, val isProposed: Boolean, val given: List<TradedCopies>, val received: List<TradedCopies>) {
+    /** A proposal can only have Copies that their giver has. */
+    val canBeSent = (given + received).let { all -> all.isNotEmpty() && !(isProposed && all.any { it.isShort }) }
+
+    /** Whether there can be one more of these [copies]. */
+    fun canAdd(copies: TradedCopies) = !isProposed || copies.quantity < copies.inCollection
 }
 
 /** A Trade in the history, as the player sees it. */
@@ -30,10 +35,18 @@ data class Trade(
     /** The id of the Friend, who may not be one any more. */
     val friend: String,
     val friendName: String,
-    /** When it was recorded, in milliseconds since 1970. */
+    /** When it was recorded, or when a proposed one was accepted or, until then, proposed. In milliseconds since 1970. */
     val date: Long,
-    /** Whether the player recorded it, and not the Friend. */
+    /** Whether the player recorded or proposed it, and not the Friend. */
     val isMine: Boolean,
+    /** Whether it was proposed before it happened, and not recorded afterwards. */
+    val isProposed: Boolean,
+    /** Which version of its Copies this is. An answer to another one does nothing. */
+    val version: Int,
+    /** Whether it is the player's turn while it is pending. Afterwards, whether they accepted or declined it. */
+    val isTurn: Boolean,
+    /** Whether the Friend cannot answer, because their version of Mazzo cannot. */
+    val friendHasToUpdate: Boolean,
     /** Until then the Friend knows nothing of it and the player can delete it. */
     val isSent: Boolean,
     val state: TradeState,
@@ -45,14 +58,17 @@ data class Trade(
     val canBeUndone: Boolean,
 ) {
     /** Whether it is the player who has to accept or decline it. */
-    val waitsForPlayer = state == TradeState.Pending && !isMine
+    val waitsForPlayer = state == TradeState.Pending && isTurn
 
     /** Whether it waits for an answer of either of the two, also to undo it. */
     val isPending = state == TradeState.Pending || undo == Undo.AskedByPlayer || undo == Undo.AskedByFriend
 
+    /** Whether it is the player who has to answer it or its undo. */
+    val needsPlayer = waitsForPlayer || undo == Undo.AskedByFriend
+
     fun allows(action: TradeAction) = isSent && when (action) {
         TradeAction.Accept, TradeAction.Decline -> waitsForPlayer
-        TradeAction.Cancel -> state == TradeState.Pending && isMine
+        TradeAction.Cancel -> state == TradeState.Pending && !isTurn
         TradeAction.Delete -> state == TradeState.Declined
         TradeAction.AskUndo -> canBeUndone
         TradeAction.WithdrawUndo -> undo == Undo.AskedByPlayer
@@ -60,20 +76,29 @@ data class Trade(
         TradeAction.DeleteUndone -> undo == Undo.ByPlayer || undo == Undo.ByFriend
     }
 
-    /** Whether this and the [other] may be a single Trade that was recorded twice. */
-    fun mayBeTheSameAs(other: Trade): Boolean =
+    /** Whether this and the [other] may be a single Trade that both players recorded or proposed, as of [now]. */
+    fun mayBeTheSameAs(other: Trade, now: Long): Boolean =
         id != other.id && friend == other.friend && state != TradeState.Declined && undo != Undo.ByPlayer && undo != Undo.ByFriend &&
-            (date - other.date).milliseconds.absoluteValue < 3.days &&
+            (dateAsOf(now) - other.dateAsOf(now)).milliseconds.absoluteValue < 3.days &&
             (given.sharesPrintingWith(other.given) || received.sharesPrintingWith(other.received))
+
+    /** A proposed one takes the date of the day when it is accepted, however old it is. */
+    private fun dateAsOf(now: Long) = if (isProposed && state == TradeState.Pending) now else date
 
     private fun List<TradedCopies>.sharesPrintingWith(other: List<TradedCopies>) =
         any { copies -> other.any { it.printing.identity == copies.printing.identity } }
 }
 
+/** Those that wait for an answer of either player, first the ones where it is the turn of this one. */
+fun List<Trade>.pending(): List<Trade> = filter { it.isPending }.sortedByDescending { it.needsPlayer }
+
 /** What the player can do with a Trade that both have, which needs a connection. */
 enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo, DeleteUndone }
 
-/** Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only its recorder's. */
+/**
+ * Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only of who did not
+ * decline it.
+ */
 enum class TradeState { Pending, Accepted, Declined }
 
 /** How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. */
@@ -85,18 +110,47 @@ enum class AnswerResult { Done, Changed, Failed }
  */
 enum class Undo { AskedByPlayer, AskedByFriend, Declined, ByPlayer, ByFriend }
 
+/** How sending a proposal went. The server says all but [Failed], which is when it did not answer. */
+@Serializable
+enum class ProposeResult {
+    Done,
+
+    /** They are not Friends any more. */
+    NotRelated,
+
+    /** 5 proposals of the player to the same Friend are pending. */
+    TooMany,
+
+    /** Another pending one already asks for one of the same Printings. */
+    AlreadyAsked,
+
+    /** The Friend lacks some of the Copies asked for, or keeps them. */
+    Unavailable,
+    Failed,
+}
+
 /** What the player has put in a Trade so far: how many Copies of each Printing, by whether they give it. */
-internal data class TradeEntries(val friend: String, val quantities: Map<Pair<Boolean, PrintingId>, Int> = emptyMap()) {
+internal data class TradeEntries(
+    val friend: String,
+    val isProposed: Boolean,
+    val quantities: Map<Pair<Boolean, PrintingId>, Int> = emptyMap(),
+    /** Another one after each change, so that only the same proposal counts as a retry of one that may have arrived. */
+    val id: String = Uuid.random().toString(),
+) {
     fun change(isGiven: Boolean, printing: Printing, change: Int): TradeEntries {
         val key = isGiven to printing.identity
         val quantity = (quantities[key] ?: 0) + change
-        return copy(quantities = if (quantity > 0) quantities + (key to quantity) else quantities - key)
+        return copy(quantities = if (quantity > 0) quantities + (key to quantity) else quantities - key, id = Uuid.random().toString())
     }
 
     fun of(isGiven: Boolean) = quantities.filterKeys { it.first == isGiven }.mapKeys { it.key.second }
+
+    fun toNewTrade(now: Long) = NewTrade(
+        id, friend, now, quantities.map { (key, quantity) -> NewTradeCopies(key.first, key.second.language, key.second.id, quantity) },
+    )
 }
 
-/** A Trade recorded on this phone as it travels to the server. */
+/** A Trade recorded or proposed on this phone as it travels to the server. */
 @Serializable
 data class NewTrade(val id: String, val friend: String, val date: Long, val copies: List<NewTradeCopies>)
 
@@ -114,6 +168,12 @@ data class DownloadedTrade(
     val undo: Undo?,
     val date: Long,
     val copies: List<DownloadedTradeCopies>,
+    val isProposed: Boolean,
+    val isTurn: Boolean,
+    val isAgreed: Boolean,
+    val version: Int,
+    /** The Copies of the version before, or none. */
+    val previous: List<NewTradeCopies>,
 )
 
 /** The giver only had as many as [removed], which is null until the Trade is accepted. */
