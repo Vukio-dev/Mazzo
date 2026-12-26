@@ -34,6 +34,12 @@ data class OwnedPrinting(val language: String, val printing: String, val quantit
     val identity get() = PrintingId(language, printing)
 }
 
+/** A Printing that the player keeps, with or without Copies. */
+@Entity(tableName = "kept", primaryKeys = ["language", "printing"])
+data class KeptPrinting(val language: String, val printing: String) {
+    val identity get() = PrintingId(language, printing)
+}
+
 /** Copies in the tray. [printing] and its [language] are empty until the player chooses a Printing of the [card]. */
 @Entity(tableName = "tray", primaryKeys = ["card", "language", "printing"])
 data class WaitingCopies(val card: String, val language: String, val printing: String, val quantity: Int) {
@@ -93,6 +99,13 @@ data class PendingChange(
 /** A change to a [deck], or its deletion, that the server may not have counted yet. Its [id] lets it count only once. */
 @Entity(tableName = "pending_decks")
 data class PendingDeck(@PrimaryKey val id: String, val deck: String)
+
+/** The last mark on a Printing, which the server may not have counted yet. Its [id] lets it count only once. */
+@Serializable
+@Entity(tableName = "pending_marks", primaryKeys = ["language", "printing"])
+data class PendingMark(val id: String, val language: String, val printing: String, val isKept: Boolean) {
+    val identity get() = PrintingId(language, printing)
+}
 
 /** A Deck as stored. Its [id] is the same on every phone. */
 @Entity(tableName = "decks")
@@ -155,9 +168,16 @@ data class Friend(
 @Entity(tableName = "friend_owned", primaryKeys = ["friend", "language", "printing"])
 data class FriendCopies(val friend: String, val language: String, val printing: String, val quantity: Int)
 
+/** A Printing that a [friend] keeps, with or without Copies. */
+@Entity(tableName = "friend_kept", primaryKeys = ["friend", "language", "printing"])
+data class FriendKept(val friend: String, val language: String, val printing: String) {
+    val identity get() = PrintingId(language, printing)
+}
+
 data class FriendWithCopies(
     @Embedded val friend: Friend,
     @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val copies: List<FriendCopies>,
+    @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val kept: List<FriendKept>,
 )
 
 /** A request between the player and another [player], as the server last said. */
@@ -208,7 +228,11 @@ data class SavedTradeWithCopies(
 
 /** What a sync sends. */
 data class Outgoing(
-    val account: Account, val changes: List<PendingChange>, val decks: List<DeckVersion>, val trades: List<NewTrade>,
+    val account: Account,
+    val changes: List<PendingChange>,
+    val marks: List<PendingMark>,
+    val decks: List<DeckVersion>,
+    val trades: List<NewTrade>,
 )
 
 @Dao
@@ -280,6 +304,51 @@ interface CopiesDao {
     suspend fun returnLastCopy(language: String, printing: String) {
         if (quantityOwned(language, printing) == null) changeOwned(language, printing, 1)
     }
+
+    @Query("SELECT language, printing AS id FROM kept")
+    fun kept(): Flow<List<PrintingId>>
+
+    /** Marks the [printings] as Kept, or no longer. Every mark by the player goes through here, so that it reaches their account. */
+    @Transaction
+    suspend fun keep(printings: Set<PrintingId>, isKept: Boolean) {
+        // Apart from an account, joining it sends every mark.
+        val isApart = (readAccount()?.stage ?: Stage.Apart) == Stage.Apart
+        for ((language, printing) in printings) {
+            setKept(KeptPrinting(language, printing), isKept)
+            if (!isApart) addPendingMark(PendingMark(Uuid.random().toString(), language, printing, isKept))
+        }
+    }
+
+    @Transaction
+    suspend fun setKept(printing: KeptPrinting, isKept: Boolean) = if (isKept) saveKept(printing) else deleteKept(printing)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveKept(printing: KeptPrinting)
+
+    @Delete
+    suspend fun deleteKept(printing: KeptPrinting)
+
+    @Query("SELECT * FROM kept")
+    suspend fun readKept(): List<KeptPrinting>
+
+    @Query("DELETE FROM kept")
+    suspend fun clearKept()
+
+    @Query("SELECT * FROM pending_marks")
+    fun pendingMarks(): Flow<List<PendingMark>>
+
+    @Query("SELECT * FROM pending_marks")
+    suspend fun readPendingMarks(): List<PendingMark>
+
+    /** In the place of the one before on that Printing, because the last one is enough. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addPendingMark(mark: PendingMark)
+
+    @Query("DELETE FROM pending_marks WHERE id = :id")
+    suspend fun deletePendingMark(id: String)
+
+    @Query("DELETE FROM pending_marks")
+    suspend fun clearPendingMarks()
 
     @Query("SELECT * FROM account")
     fun account(): Flow<Account?>
@@ -589,6 +658,9 @@ interface FriendsDao {
     @Query("SELECT language, printing, quantity FROM friend_owned WHERE friend = :friend")
     fun ownedBy(friend: String): Flow<List<OwnedPrinting>>
 
+    @Query("SELECT language, printing AS id FROM friend_kept WHERE friend = :friend")
+    fun keptBy(friend: String): Flow<List<PrintingId>>
+
     /** Every Printing that some Friend owns. */
     @Query("SELECT DISTINCT language, printing AS id FROM friend_owned")
     fun friendPrintings(): Flow<List<PrintingId>>
@@ -604,12 +676,16 @@ interface FriendsDao {
         (readFriends().map { it.player } - download.map { it.player }.toSet()).forEach {
             deleteFriend(it)
             deleteOwnedBy(it)
+            deleteKeptBy(it)
         }
-        download.forEach { (player, name, version, owned) ->
+        download.forEach { (player, name, version, owned, marks) ->
             saveFriend(Friend(player, name, version, now))
             val (some, none) = owned.map { FriendCopies(player, it.language, it.printing, it.quantity) }.partition { it.quantity > 0 }
             saveFriendCopies(some)
             deleteFriendCopies(none)
+            val (kept, others) = marks.partition { it.isKept }
+            saveFriendKept(kept.map { FriendKept(player, it.language, it.printing) })
+            deleteFriendKept(others.map { FriendKept(player, it.language, it.printing) })
         }
     }
 
@@ -627,6 +703,15 @@ interface FriendsDao {
 
     @Query("DELETE FROM friend_owned WHERE friend = :friend")
     suspend fun deleteOwnedBy(friend: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveFriendKept(kept: List<FriendKept>)
+
+    @Delete
+    suspend fun deleteFriendKept(kept: List<FriendKept>)
+
+    @Query("DELETE FROM friend_kept WHERE friend = :friend")
+    suspend fun deleteKeptBy(friend: String)
 }
 
 /** The history of Trades, with those not sent yet. */
@@ -799,6 +884,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         return Outgoing(
             account,
             readPending(),
+            readPendingMarks(),
             readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) },
             readTrades().filter { !it.trade.isSent && !it.trade.isRejected }.map { (trade, copies) ->
                 val moved = copies.map { NewTradeCopies(it.isGiven, it.language, it.printing, it.quantity) }
@@ -813,12 +899,14 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         val account = readAccount() ?: return
         if (download.refused) {
             deletePending(Long.MAX_VALUE)
+            clearPendingMarks()
             clearPendingDecks()
             saveAccount(account.copy(name = download.name, stage = Stage.Apart))
             return
         }
         markRejected(download.rejected)
         sent.changes.lastOrNull()?.let { deletePending(it.position) }
+        sent.marks.forEach { deletePendingMark(it.id) }
         sent.decks.forEach { deletePendingDeck(it.id) }
         // Those the player made in the meantime, which the server does not know.
         val pending = readPending().groupBy { it.identity }
@@ -826,6 +914,9 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
             val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
             setOwned(row.copy(quantity = quantity))
         }
+        // The mark on the phone will reach the server later, so it wins.
+        val changedMarks = readPendingMarks().map { it.identity }.toSet()
+        download.kept.filter { it.identity !in changedMarks }.forEach { setKept(KeptPrinting(it.language, it.printing), it.isKept) }
         val changedDecks = readPendingDecks().map { it.deck }.toSet()
         download.decks.forEach { (deck, content) ->
             // The one on the phone will reach the server later, so it wins, but never over a deletion.
@@ -872,6 +963,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         clearData()
         clearTray()
         deletePending(Long.MAX_VALUE)
+        clearPendingMarks()
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
         clearTrades()
@@ -883,6 +975,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     @Transaction
     suspend fun clearData() {
         clearOwned()
+        clearKept()
         clearDecks()
         clearDeckCards()
         clearDeckChoices()
@@ -891,6 +984,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
     @Transaction
     suspend fun addAllToPending() {
         readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
+        readKept().forEach { addPendingMark(PendingMark(Uuid.random().toString(), it.language, it.printing, isKept = true)) }
         readDecks().forEach { addPendingDeck(PendingDeck(Uuid.random().toString(), it.deck.id)) }
     }
 }
@@ -911,9 +1005,9 @@ private fun pending(language: String, printing: String, change: Int) =
         OwnedPrinting::class, WaitingCopies::class, DownloadedCatalogue::class, Account::class, PendingChange::class,
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
-        ClosedNotice::class, ClosedVersion::class,
+        ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
     ],
-    version = 18,
+    version = 19,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -922,7 +1016,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 12, to = 13, spec = AcceptTrades::class), AutoMigration(from = 13, to = 14, spec = ForgetTradeChanges::class),
         AutoMigration(from = 14, to = 15, spec = AddSignIn::class), AutoMigration(from = 15, to = 16, spec = NoteOldVersion::class),
         AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
-        AutoMigration(from = 17, to = 18),
+        AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

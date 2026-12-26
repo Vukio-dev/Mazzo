@@ -103,6 +103,7 @@ import org.jetbrains.compose.resources.stringResource
 fun App(mazzo: Mazzo) {
     setSingletonImageLoaderFactory { pictureLoader(it, mazzo) }
     val navigation by mazzo.navigation.collectAsState()
+    val chosenToKeep by mazzo.chosenToKeep.collectAsState()
     val tray by mazzo.tray.collectAsState()
     val news by mazzo.friendNews.collectAsState()
     // Keeps how far each screen was scrolled while another one is showing.
@@ -110,7 +111,7 @@ fun App(mazzo: Mazzo) {
 
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = navigation.canGoBack,
+        isBackEnabled = navigation.canGoBack || chosenToKeep != null,
         onBackCompleted = mazzo::goBack,
     )
 

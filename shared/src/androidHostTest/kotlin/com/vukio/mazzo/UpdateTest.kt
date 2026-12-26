@@ -438,6 +438,31 @@ class UpdateTest {
         }
     }
 
+    @Test
+    fun aPhoneWith1013GetsTheMarksOfAnotherPhoneAndOfAFriendWhoDidNotChange() = updateTest { server, luis ->
+        val other = testDatabase()
+        val another = signedIn(other, "Ana", server.device())
+        another.keep(setOf(PrintingId("en", "OP01-016")), isKept = true)
+        luis.keep(setOf(PrintingId("en", "OP01-025")), isKept = true)
+        runCurrent()
+        listOf(another, luis).forEach { it.sync() }
+        val file = phone(
+            version = 15,
+            "INSERT INTO account VALUES ('ana', 'Google ana', 'Ana', 1000, 'Joined', 0, 'her phone')",
+            "INSERT INTO friends VALUES ('luis', 'Luis', 1000, 0)", "INSERT INTO friend_owned VALUES ('luis', 'en', 'OP01-025', 2)",
+            owned("OP01-016", 3),
+        )
+
+        opened(file, server) { ana ->
+            ana.sync()
+            runCurrent()
+            for (collection in listOf(ana.collection.value!!, ana.friendCollection("luis").first())) {
+                assertTrue(collection.single().copiesByPrinting.single().isKept)
+            }
+        }
+        other.close()
+    }
+
     private val gave2AndGot1 =
         arrayOf(NewTradeCopies(isGiven = true, "en", "OP01-016", 2), NewTradeCopies(isGiven = false, "en", "OP01-025", 1))
 
@@ -466,7 +491,7 @@ class UpdateTest {
 
     private suspend fun SimulatedServer.record(id: String, by: String, with: String, vararg copies: NewTradeCopies) {
         val trade = NewTrade(id, with, date = 0, copies.toList())
-        device().also { it.resume(by) }.sync(by, emptyList(), emptyList(), listOf(trade), since = 0, isJoining = false)
+        device().also { it.resume(by) }.sync(by, emptyList(), emptyList(), emptyList(), listOf(trade), since = 0, isJoining = false)
     }
 
     private suspend fun SimulatedServer.accept(id: String, by: String) =
