@@ -47,7 +47,8 @@ create or replace function public.removed_since(who uuid, since bigint) returns 
 language sql stable security definer set search_path = '' as $$
     select coalesce(jsonb_agg(t.id), '[]') from public.trades as t
     where ((t.recorder = who and t.recorder_version > since) or (t.friend = who and t.friend_version > since))
-        and (t.state = 'Removed' or (t.state = 'Declined' and public.has_turn(t, who)) or case when t.recorder = who then t.recorder_deleted else t.friend_deleted end);
+        and (t.state = 'Removed' or (t.state = 'Declined' and public.has_turn(t, who))
+            or case when t.recorder = who then t.recorder_deleted else t.friend_deleted end);
 $$;
 
 -- Deletes an undone Trade from the history of the caller, on all their phones. False if it was not undone. Repeating it is not
