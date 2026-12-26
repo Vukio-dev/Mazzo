@@ -61,6 +61,7 @@ import com.vukio.mazzo.resources.delete
 import com.vukio.mazzo.resources.delete_declined_explained
 import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
+import com.vukio.mazzo.resources.delete_undone_explained
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.giver_has_fewer
 import com.vukio.mazzo.resources.language
@@ -251,6 +252,7 @@ private fun LazyListScope.tradeGroup(
                     Undo.ByPlayer -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
                     Undo.ByFriend -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by, trade.friendName))
                 }
+                if (trade.allows(TradeAction.DeleteUndone)) RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.DeleteUndone) }
                 if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
             }
             HistorySide(stringResource(Res.string.you_gave), trade.given, mazzo)
@@ -327,6 +329,7 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
         TradeAction.WithdrawUndo -> Triple(Res.string.withdraw_undo_title, Res.string.withdraw_undo_explained, Res.string.withdraw_undo)
         TradeAction.AcceptUndo -> Triple(Res.string.undo_trade_title, Res.string.accept_undo_explained, Res.string.accept)
         TradeAction.DeclineUndo -> Triple(Res.string.decline_undo_title, Res.string.decline_undo_explained, Res.string.decline)
+        TradeAction.DeleteUndone -> Triple(Res.string.delete_trade_title, Res.string.delete_undone_explained, Res.string.delete)
     }
     val trades by mazzo.trades.collectAsState()
     val duplicates = if (action == TradeAction.Accept) trades.orEmpty().filter { it.mayBeTheSameAs(trade) } else emptyList()

@@ -535,8 +535,8 @@ class Mazzo(
     /**
      * Accepting a [trade], or to undo it, changes both Collections. So does asking to undo it if the Friend had asked too.
      * Nothing else changes any: after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
-     * nobody does. Outside the caller's scope, so that rotating the phone does not lose
-     * the answer.
+     * nobody does. An undone one goes only for the player who deletes it. Outside the caller's scope, so that rotating the
+     * phone does not lose the answer.
      */
     suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade.id, action) }.await()
 

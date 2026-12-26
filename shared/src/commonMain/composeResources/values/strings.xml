@@ -321,6 +321,7 @@
     <string name="delete_trade_title">Delete this Trade?</string>
     <string name="delete_trade_explained">It has not been sent yet, so your Friend will never see it.</string>
     <string name="delete_declined_explained">%1$s declined it, so neither Collection changed. You will not see it any more.</string>
+    <string name="delete_undone_explained">Neither Collection changes. You will not see it any more, but it is not deleted from the history of %1$s.</string>
     <string name="undo_trade_title">Undo this Trade?</string>
     <string name="ask_undo">Ask to undo</string>
     <string name="ask_undo_explained">Nothing changes until %1$s accepts. Then what it changed is reversed in both Collections. An undo is final.</string>

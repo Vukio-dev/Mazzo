@@ -126,6 +126,9 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean =
         act(player, "answer_undo_v2", trade, "accepting" to isAccepting)
 
+    override suspend fun deleteUndoneTrade(player: String, trade: String): Boolean =
+        call(player, "delete_undone_trade_v2", "trade" to trade).decodeAs()
+
     override suspend fun prices(cards: Set<String>): Map<String, Int> {
         val parameters = buildJsonObject { put("cards", Json.encodeToJsonElement(cards)) }
         return anonymous.await().postgrest.rpc("get_prices_v2", parameters).decodeAs()

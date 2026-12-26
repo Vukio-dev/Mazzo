@@ -98,6 +98,12 @@ interface Server {
      */
     suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean
 
+    /**
+     * Deletes an undone [trade] from the history of the player, and not from that of the other one. False if it was not undone.
+     * Fails as [sync] does.
+     */
+    suspend fun deleteUndoneTrade(player: String, trade: String): Boolean
+
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
 
@@ -363,6 +369,7 @@ internal class Sync(
                 TradeAction.WithdrawUndo -> server.withdrawUndo(player, trade)
                 TradeAction.AcceptUndo -> server.answerUndo(player, trade, isAccepting = true)
                 TradeAction.DeclineUndo -> server.answerUndo(player, trade, isAccepting = false)
+                TradeAction.DeleteUndone -> server.deleteUndoneTrade(player, trade)
             }
             exchange()
             if (isDone) AnswerResult.Done else AnswerResult.Changed

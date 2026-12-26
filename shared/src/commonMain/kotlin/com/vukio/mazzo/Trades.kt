@@ -57,6 +57,7 @@ data class Trade(
         TradeAction.AskUndo -> canBeUndone
         TradeAction.WithdrawUndo -> undo == Undo.AskedByPlayer
         TradeAction.AcceptUndo, TradeAction.DeclineUndo -> undo == Undo.AskedByFriend
+        TradeAction.DeleteUndone -> undo == Undo.ByPlayer || undo == Undo.ByFriend
     }
 
     /** Whether this and the [other] may be a single Trade that was recorded twice. */
@@ -70,7 +71,7 @@ data class Trade(
 }
 
 /** What the player can do with a Trade that both have, which needs a connection. */
-enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo }
+enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo, DeleteUndone }
 
 /** Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only its recorder's. */
 enum class TradeState { Pending, Accepted, Declined }

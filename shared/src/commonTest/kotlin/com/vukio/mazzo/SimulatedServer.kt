@@ -43,13 +43,16 @@ class SimulatedServer {
         /** Gone for both. */
         var isRemoved = false
 
+        /** Who deleted it from their history once undone. */
+        val deletedBy = mutableSetOf<String>()
+
         fun undoSeenBy(player: String) = when {
             undoneBy != null -> if (undoneBy == player) Undo.ByPlayer else Undo.ByFriend
             undoAskedBy == player -> if (isUndoDeclined) Undo.Declined else Undo.AskedByPlayer
             else -> Undo.AskedByFriend.takeIf { undoAskedBy != null && !isUndoDeclined }
         }
 
-        fun isSeenBy(player: String) = !isRemoved && (player == recorder || state != TradeState.Declined)
+        fun isSeenBy(player: String) = !isRemoved && player !in deletedBy && (player == recorder || state != TradeState.Declined)
     }
 
     private val trades = mutableMapOf<String, RecordedTrade>()
@@ -190,6 +193,9 @@ class SimulatedServer {
 
         override suspend fun requestUndo(player: String, trade: String) =
             act { askUndo(player, trade) }.also { whileAnsweringTrade() }
+
+        override suspend fun deleteUndoneTrade(player: String, trade: String) =
+            act { deleteUndone(player, trade) }.also { whileAnsweringTrade() }
 
         override suspend fun withdrawUndo(player: String, trade: String) =
             act { stopAsking(player, trade) }.also { whileAnsweringTrade() }
@@ -414,6 +420,16 @@ class SimulatedServer {
             if (trade.undoAskedBy == null || trade.undoAskedBy == player) return false
             if (trade.isUndoDeclined) return !isAccepting
             if (isAccepting) undo(trade) else setUndoRequest(trade, trade.undoAskedBy, isDeclined = true)
+            return true
+        }
+
+        /** False if it was not undone, unless it is gone for both. */
+        private fun deleteUndone(player: String, id: String): Boolean {
+            val account = player(player)
+            val trade = trades[id]?.takeIf { player in it.versions } ?: return false
+            if (trade.isRemoved) return true
+            if (trade.undoneBy == null) return false
+            if (trade.deletedBy.add(player)) trade.versions += player to ++account.version
             return true
         }
 
