@@ -1416,6 +1416,63 @@ class PricesTest(unittest.TestCase):
         self.assertEqual((200, {"OP01-025": 1250}), Player().call("get_prices", cards=["OP01-016", "OP01-025"]))
 
 
+class NoticesTest(unittest.TestCase):
+    """What the maintainer writes in the dashboard, and the call of .github/workflows/announce.yml."""
+
+    def setUp(self):
+        sql("delete from public.notices; delete from public.latest_version;")
+
+    def write(self, values, columns="es, en, ends"):
+        return int(sql(f"insert into public.notices ({columns}) values ({values}) returning id"))
+
+    def announce(self, version):
+        return request(
+            "POST", "/rest/v1/latest_version", {"id": 0, "version": version}, key=STATUS["SERVICE_ROLE_KEY"],
+            prefer="resolution=merge-duplicates",
+        )[0]
+
+    def test_anyone_gets_the_live_notices_from_the_newest(self):
+        older = self.write("'Hola', 'Hello', now() + interval '1 day'")
+        self.write("'Ya no', 'Not any more', now() - interval '1 minute'")
+        newer = self.write(
+            "'Actualiza', 'Update', now() + interval '1 day', '1.9.0', true", "es, en, ends, highest_version, has_update",
+        )
+
+        for player in (Player(), new_player()):
+            status, answer = player.call("get_notices")
+            self.assertEqual(200, status)
+            self.assertEqual(
+                [
+                    {"id": newer, "es": "Actualiza", "en": "Update", "highestVersion": "1.9.0", "hasUpdate": True},
+                    {"id": older, "es": "Hola", "en": "Hello", "highestVersion": None, "hasUpdate": False},
+                ],
+                answer["notices"],
+            )
+
+    def test_a_notice_needs_both_texts_and_an_end(self):
+        for values in (
+            "null, 'Hello', now() + interval '1 day'", "'Hola', null, now() + interval '1 day'", "'Hola', ' ', now() + interval '1 day'",
+            "'Hola', 'Hello', null",
+        ):
+            with self.subTest(values=values), self.assertRaises(AssertionError):
+                self.write(values)
+
+    def test_a_version_has_three_numbers_and_the_button_needs_one(self):
+        for highest, has_update in (("'1.9'", "false"), ("'v1.9.0'", "false"), ("null", "true")):
+            with self.subTest(highest=highest), self.assertRaises(AssertionError):
+                self.write(f"'Hola', 'Hello', now(), {highest}, {has_update}", "es, en, ends, highest_version, has_update")
+
+    def test_the_latest_version_is_the_last_one_published(self):
+        self.assertEqual((200, {"notices": [], "latestVersion": None}), Player().call("get_notices"))
+
+        for version in ("1.1.0", "1.2.0"):
+            self.assertIn(self.announce(version), (200, 201))
+            self.assertEqual((200, {"notices": [], "latestVersion": version}), Player().call("get_notices"))
+
+        self.assertEqual(400, self.announce("nightly"))
+        self.assertEqual("1.2.0", Player().call("get_notices")[1]["latestVersion"])
+
+
 class PushTest(unittest.TestCase):
     """The requests that leave the database for the Edge Function, which a small server here takes the place of."""
 
@@ -1745,6 +1802,8 @@ class AccessTest(unittest.TestCase):
             "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
             "trade_copies": {"trade": str(uuid.uuid4()), "is_given": True, "language": "en", "printing": "OP01-016", "quantity": 1},
             "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
+            "notices": {"ends": "2126-12-23", "es": "Hola", "en": "Hello"},
+            "latest_version": {"id": 0, "version": "9.0.0"},
         }
         # Not even Ana: only the functions touch them.
         for who, player in {**self.others, "Ana": self.ana}.items():
