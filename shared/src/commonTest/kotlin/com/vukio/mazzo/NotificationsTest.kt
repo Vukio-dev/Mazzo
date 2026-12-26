@@ -334,13 +334,13 @@ class NotificationsTest {
         signIn(ana.mazzo, "Ana")
         val trade = OpenTrade("luis")
         ana.mazzo.selectTab(Tab.Friends)
-        ana.mazzo.showTrades(true)
+        ana.mazzo.showInFriends(FriendsPart.Trades)
         ana.mazzo.open(trade)
         ana.mazzo.startAdding()
 
         ana.mazzo.handle(Opening.Friends)
 
-        with(ana.mazzo.navigation.value) { assertEquals(listOf<Any>(Tab.Friends, false, false), listOf(screen, isShowingTrades, isAdding)) }
+        with(ana.mazzo.navigation.value) { assertEquals(listOf<Any>(Tab.Friends, FriendsPart.Friends, false), listOf(screen, friendsPart, isAdding)) }
         ana.mazzo.goBack()
         assertEquals(trade, ana.mazzo.navigation.value.screen)
     }
@@ -355,7 +355,7 @@ class NotificationsTest {
 
         ana.mazzo.handle(Opening.Trades)
 
-        with(ana.mazzo.navigation.value) { assertEquals(listOf<Any>(Tab.Friends, true, false), listOf(screen, isShowingTrades, isAdding)) }
+        with(ana.mazzo.navigation.value) { assertEquals(listOf<Any>(Tab.Friends, FriendsPart.Trades, false), listOf(screen, friendsPart, isAdding)) }
         ana.mazzo.goBack()
         assertEquals(trade, ana.mazzo.navigation.value.screen)
     }

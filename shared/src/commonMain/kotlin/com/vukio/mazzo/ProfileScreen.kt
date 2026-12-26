@@ -69,8 +69,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** The same limit as the server's. */
-private const val LONGEST_NAME = 40
+/** The same limit as the server's, also for the name of a Community. */
+internal const val LONGEST_NAME = 40
 
 val mainButtonPlace = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
 
@@ -267,11 +267,13 @@ fun DeleteAccount(mazzo: Mazzo) {
     }
     if (hasFailed) Problem(stringResource(Res.string.delete_account_failed))
     if (!isAsking) return
+    val communities by mazzo.communities.collectAsState()
+    val ownerChanges = communities?.communities.orEmpty().mapNotNull { ownerChange(it, account?.player) }
     Question(
         title = stringResource(Res.string.delete_account_title),
-        text = stringResource(
-            if (account?.stage == Stage.Joined) Res.string.delete_account_explained else Res.string.delete_account_unjoined,
-        ),
+        text = (listOf(
+            stringResource(if (account?.stage == Stage.Joined) Res.string.delete_account_explained else Res.string.delete_account_unjoined),
+        ) + ownerChanges).joinToString("\n\n"),
         // Once it starts, there is no way back.
         onCancel = { if (!isDeleting) isAsking = false },
     ) {

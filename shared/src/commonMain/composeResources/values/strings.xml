@@ -100,7 +100,7 @@
     <string name="other_account">This phone has the Collection of another account. Sign in with that one.</string>
     <string name="display_name">Display name</string>
     <string name="choose_display_name">Choose the name that Friends will see. They never see your email or photo.</string>
-    <string name="display_name_use">Friends see this name, never your email or photo</string>
+    <string name="display_name_use">Friends and members of your Communities see this name, never your email or photo</string>
     <string name="change">Change</string>
     <string name="save">Save</string>
     <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
@@ -125,7 +125,7 @@
     <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>
     <string name="delete_account">Delete account</string>
     <string name="delete_account_title">Delete your account?</string>
-    <string name="delete_account_explained">Your account and everything in it are deleted for good, also from this phone: cards, Decks, Friends and Trades. Your Friends keep their cards, but no longer see you or your Trades. This cannot be undone.</string>
+    <string name="delete_account_explained">Your account and everything in it are deleted for good, also from this phone: cards, Decks, Friends, Communities and Trades. Your Friends keep their cards, but no longer see you or your Trades. This cannot be undone.</string>
     <string name="delete_account_failed">Could not delete the account. Check your connection and try again.</string>
     <string name="unsynced_will_be_lost">This phone has cards, Decks or changes that have not reached your account. They will be lost.</string>
     <string name="tray_will_be_lost">Cards waiting in the tray, which will be lost: %1$d</string>
@@ -287,6 +287,38 @@
     <string name="you_blocked">You blocked %1$s. If you unblock them, you can send them a request.</string>
     <string name="blocked_players">Blocked players</string>
     <string name="nobody_blocked">You have not blocked anyone.</string>
+    <string name="communities">Communities</string>
+    <!-- What the others see, before joining or creating a Community. -->
+    <string name="community_notice">The members, also those who join later, will see your name, your Avatar and your Spares that are not Kept. If you are Friends, they see your whole Collection as always. You can leave whenever you want.</string>
+    <string name="no_communities">You are in no Community yet</string>
+    <string name="create_community">Create a Community</string>
+    <string name="create_community_explained">A private group whose members see what each other has to spare. You decide who gets in.</string>
+    <string name="community_name">Name of the Community</string>
+    <string name="join_community">Join a Community</string>
+    <string name="join_community_explained">Write the code that one of its members gave you.</string>
+    <string name="community_code">Code of the Community</string>
+    <string name="find_community">Find Community</string>
+    <plurals name="community_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="see_community">See Community</string>
+    <string name="members">Members</string>
+    <string name="wants_to_join">Wants to join %1$s</string>
+    <string name="ask_to_join">Ask to join</string>
+    <string name="asked_to_join">You asked to join. Its Owner has to accept you.</string>
+    <string name="already_member">You are already in this Community</string>
+    <string name="nobody_with_community_code">No Community has this code. It may have changed.</string>
+    <string name="too_many_communities">You can be in 10 Communities at most, counting those that you asked to join. Leave one or cancel a request first.</string>
+    <string name="community_full">The Community is full: it has 50 members. Nobody else can join until someone leaves.</string>
+    <string name="join_request_changed">This request is no longer waiting for you.</string>
+    <string name="communities_failed">Communities need a connection. Check yours and try again.</string>
+    <string name="share_community_text">Join %1$s in Mazzo with the code %2$s</string>
+    <string name="leave_community">Leave Community</string>
+    <string name="leave_community_title">Leave %1$s?</string>
+    <string name="leave_community_explained">You and its members will stop seeing each other there. To come back, you have to ask to join again.</string>
+    <string name="community_passes_on">%1$s will be the Owner of %2$s.</string>
+    <string name="community_ends">%1$s has no other members, so it will be deleted.</string>
     <string name="you_still_need">You still need</string>
     <!-- What a Friend has. -->
     <plurals name="cards_you_still_need">

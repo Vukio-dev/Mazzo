@@ -71,6 +71,35 @@ class SimulatedServer {
 
     private val trades = mutableMapOf<String, RecordedTrade>()
 
+    private class StoredCommunity(val name: String, val code: String) {
+        /** In the order in which they joined, with their roles. */
+        val members = linkedMapOf<String, CommunityRole>()
+
+        /** In the order in which they asked. */
+        val requests = linkedSetOf<String>()
+    }
+
+    private val communities = linkedMapOf<String, StoredCommunity>()
+
+    /** Lets as many players as needed into the Community with that [name] until it has [members]. */
+    fun fill(name: String, members: Int) {
+        val community = communities.values.single { it.name == name }
+        while (community.members.size < members) {
+            val id = "someone ${community.members.size}"
+            players[id] = Player(newCode()).also { it.name = "Someone" }
+            community.members[id] = CommunityRole.Member
+        }
+    }
+
+    /** The role of Owner passes to the next one, and the Community goes with its last member. */
+    private fun takeOut(id: String, player: String) {
+        val community = communities[id] ?: return
+        if (community.members.remove(player) == CommunityRole.Owner) {
+            community.members.keys.firstOrNull()?.let { community.members[it] = CommunityRole.Owner }
+        }
+        if (community.members.isEmpty()) communities -= id
+    }
+
     private var codes = 0
 
     private fun newCode() = "MZ-" + "${++codes}".padStart(5, '0')
@@ -181,6 +210,8 @@ class SimulatedServer {
                 trade.versions -= player
                 remove(trade)
             }
+            communities.keys.toList().forEach { takeOut(it, player) }
+            communities.values.forEach { it.requests -= player }
             players -= player
             requests.removeAll { player == it.first || player == it.second }
             blocks.removeAll { player == it.first || player == it.second }
@@ -314,6 +345,91 @@ class SimulatedServer {
             }
         }
 
+        override suspend fun communities(player: String) = answer {
+            player(player)
+            val (mine, others) = communities.entries.partition { player in it.value.members }
+            Communities(
+                mine.map { (id, community) ->
+                    val isRunning = community.isRunBy(player)
+                    Community(
+                        id, community.name, community.code,
+                        community.members.filterKeys { community.showsMember(it, player) }
+                            .map { (member, role) -> CommunityMember(member, players.getValue(member).name.orEmpty(), role) },
+                        community.requests.filter { isRunning && canSee(player, it) }.map { OtherPlayer(it, players.getValue(it).name.orEmpty()) },
+                    )
+                },
+                others.filter { player in it.value.requests }.map { (id, community) -> AskedCommunity(id, community.name) },
+            )
+        }
+
+        override suspend fun findCommunity(player: String, code: String) = answer {
+            communityWith(player, code)?.value?.let { community ->
+                val members = community.members.keys.count { community.showsMember(it, player) }
+                FoundCommunity(community.name, members, isMember = player in community.members, hasAsked = player in community.requests)
+            }
+        }
+
+        override suspend fun createCommunity(player: String, name: String) = act {
+            if (!hasRoomForCommunity(player)) return@act CommunityResult.TooMany
+            check(name.trim().length in 1..40) { "The name is empty or too long" }
+            val number = "${++codes}"
+            communities["community $number"] = StoredCommunity(name.trim(), "MC-" + number.padStart(8, '0'))
+                .also { it.members[player] = CommunityRole.Owner }
+            CommunityResult.Done
+        }
+
+        override suspend fun askToJoin(player: String, code: String) = act {
+            val community = communityWith(player, code)?.value ?: return@act null
+            val hasRoom = hasRoomForCommunity(player)
+            if (player in community.members || player in community.requests) return@act CommunityResult.Done
+            if (!hasRoom) return@act CommunityResult.TooMany
+            community.requests += player
+            CommunityResult.Done
+        }
+
+        override suspend fun cancelJoinRequest(player: String, community: String) = act {
+            player(player)
+            communities[community]?.requests?.remove(player)
+            Unit
+        }
+
+        override suspend fun answerJoinRequest(player: String, community: String, other: String, isAccepting: Boolean) = act {
+            player(player)
+            val asked = communities[community]
+            when {
+                asked == null || !asked.isRunBy(player) || !canSee(player, other) -> CommunityResult.Changed
+                other in asked.members -> if (isAccepting) CommunityResult.Done else CommunityResult.Changed
+                other !in asked.requests -> if (isAccepting) CommunityResult.Changed else CommunityResult.Done
+                isAccepting && asked.members.size >= 50 -> CommunityResult.Full
+                else -> {
+                    asked.requests -= other
+                    if (isAccepting) asked.members[other] = CommunityRole.Member
+                    CommunityResult.Done
+                }
+            }
+        }
+
+        override suspend fun leaveCommunity(player: String, community: String) = act {
+            player(player)
+            takeOut(community, player)
+        }
+
+        private fun StoredCommunity.isRunBy(player: String) = (members[player] ?: CommunityRole.Member) != CommunityRole.Member
+
+        private fun StoredCommunity.showsMember(member: String, player: String) = canSee(player, member) || isRunBy(player)
+
+        /** Like a Friend code, but longer. */
+        private fun communityWith(player: String, code: String): Map.Entry<String, StoredCommunity>? {
+            player(player)
+            return communities.entries.find { it.value.code == "MC-" + characters(code).takeLast(8) }
+                .also { limitTries(player, isFound = it != null) }
+        }
+
+        private fun hasRoomForCommunity(player: String): Boolean {
+            checkNotNull(player(player).name) { "A player needs a name to be in a Community" }
+            return communities.values.count { player in it.members || player in it.requests } < 10
+        }
+
         private fun canSee(player: String, other: String) = player to other !in blocks && other to player !in blocks
 
         private fun endWaitingTrades(player: String, other: String) {
@@ -323,9 +439,10 @@ class SimulatedServer {
         }
 
         /** The code is at the end of what the player types or pastes. */
-        private fun written(code: String) =
-            "MZ-" + code.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.uppercase()
-                .replace('O', '0').replace('I', '1').replace('L', '1').takeLast(5)
+        private fun written(code: String) = "MZ-" + characters(code).takeLast(5)
+
+        private fun characters(code: String) = code.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.uppercase()
+            .replace('O', '0').replace('I', '1').replace('L', '1')
 
         private fun find(player: String, code: String): String? {
             player(player)
