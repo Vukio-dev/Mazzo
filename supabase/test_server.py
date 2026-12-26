@@ -788,7 +788,53 @@ class FriendCollectionsTest(unittest.TestCase):
         make_friends(self.ana, self.luis)
         self.ana.sync(decks=[deck("Zoro", str(uuid.uuid4()))])
 
-        self.assertEqual({"player", "name", "version", "owned", "kept", "hasAcceptedTerms"}, set(self.luis.friend_collections()["Ana"]))
+        ana = self.luis.friend_collections()["Ana"]
+        self.assertEqual({"player", "name", "version", "owned", "kept", "hasAcceptedTerms", "inDecks"}, set(ana))
+        self.assertNotIn("Zoro", json.dumps(ana))
+        self.assertEqual([{"card", "canGive"}], [set(row) for row in ana["inDecks"]])
+
+    def in_decks(self, **versions):
+        """How many Copies of each Card Ana can give without leaving a Deck short, as Luis downloads it."""
+        rows = self.luis.friend_collections(**versions)["Ana"]["inDecks"]
+        return rows and {row["card"]: row["canGive"] for row in rows}
+
+    def test_the_deck_that_uses_the_most_says_how_many_copies_can_be_given(self):
+        make_friends(self.ana, self.luis)
+        self.assertEqual([], self.in_decks())
+
+        def using(copies, card="OP01-016", section="Main"):
+            return {"section": section, "card": card, "quantity": copies}
+
+        def save(id, *cards):
+            content = {"name": "Zoro", "format": "Standard", "cards": cards}
+            return self.ana.sync(decks=[{"id": str(uuid.uuid4()), "deck": id, "content": content}])
+
+        # 8 Copies, some of them Kept and in another language.
+        japanese = {**change("OP01-016", 2), "language": "ja"}
+        self.ana.sync(change("OP01-016_p1", 4), japanese, marks=[mark("OP01-016_p1", True)])
+        first, second = str(uuid.uuid4()), str(uuid.uuid4())
+        # A Card that she does not own does not travel.
+        save(first, using(4), using(1, "OP01-001", "Leader"))
+        self.assertEqual({"OP01-016": 4}, self.in_decks())
+        save(second, using(3), using(2, "OP01-025"))
+        self.assertEqual({"OP01-016": 4, "OP01-025": 0}, self.in_decks())
+
+        # Nor one whose Copies are gone.
+        self.ana.sync(change("OP01-025", -1))
+        self.assertEqual({"OP01-016": 4}, self.in_decks())
+        # They all travel when anything changes, and nothing does otherwise.
+        before = self.luis.friend_collections()["Ana"]["version"]
+        self.assertIsNone(self.in_decks(**{self.ana.id: before}))
+        self.ana.sync(decks=[deck(None, first)])
+        self.assertEqual({"OP01-016": 5}, self.in_decks(**{self.ana.id: before}))
+
+    def test_a_deck_that_the_app_did_not_write_stops_nobody(self):
+        make_friends(self.ana, self.luis)
+        wrong = [3, {}, {"card": "OP01-016"}, {"card": "OP01-016", "quantity": "a"}, {"card": "OP01-016", "quantity": 10**30}]
+        for cards, expected in ((7, []), ("a", []), (wrong, [{"card": "OP01-016", "canGive": 0}])):
+            content = {"name": "Zoro", "format": "Standard", "cards": cards}
+            self.ana.sync(decks=[{"id": str(uuid.uuid4()), "deck": str(uuid.uuid4()), "content": content}])
+            self.assertEqual(expected, self.luis.friend_collections()["Ana"]["inDecks"])
 
 
 def moved(*copies):
@@ -2984,6 +3030,7 @@ class AccessTest(unittest.TestCase):
                 "store_marks": {"new_marks": [mark("OP01-016", True)], "new_version": 9},
                 "owned_since": {"who": ana, "since": 0},
                 "kept_since": {"who": ana, "since": 0},
+                "in_decks": {"who": ana},
                 "decks_since": {"who": ana, "since": 0},
                 "trades_since": {"who": ana, "since": 0},
                 "removed_since": {"who": ana, "since": 0},

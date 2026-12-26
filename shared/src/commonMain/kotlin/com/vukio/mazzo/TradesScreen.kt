@@ -65,6 +65,7 @@ import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.friend_has_to_update
+import com.vukio.mazzo.resources.friend_uses_in_deck
 import com.vukio.mazzo.resources.giver_has_fewer
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
@@ -202,13 +203,16 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
     }
 }
 
-/** Copies that can be changed, with a warning if the giver has fewer. */
+/** Copies that can be changed, with a warning if the giver has fewer or the Friend uses them in a Deck. */
 @Composable
 private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
     TradedRow(copies, mazzo, below = {
         val shortText = if (draft.isProposed) Res.string.only_can_be_given else Res.string.giver_has_fewer
         if (copies.isShort) StateText(MazzoIcons.Warning, stringResource(shortText, copies.inCollection))
         else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
+        if (!isGiven && draft.leavesDeckShort(copies)) {
+            StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, draft.friend.name))
+        }
     }) {
         Stepper(
             "${copies.card.name}, ${copies.printing.id}",

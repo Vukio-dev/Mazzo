@@ -197,7 +197,13 @@ data class DownloadedFriend(
     val kept: List<DownloadedMark>,
     /** Whether they accepted the terms of use, without which they can answer no Trade. */
     val hasAcceptedTerms: Boolean,
+    /** Every Card that they own and use in a Deck, or null if nothing of theirs changed. */
+    val inDecks: List<DownloadedCardInDecks>?,
 )
+
+/** How many Copies of a [card] a Friend can give without leaving any of their Decks short. */
+@Serializable
+data class DownloadedCardInDecks(val card: String, val canGive: Int)
 
 /** The server does nothing for the player until they do something, as [state] says. */
 sealed class PlayerNeeded(val state: SyncState, message: String) : Exception(message)

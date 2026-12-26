@@ -350,9 +350,9 @@ class Mazzo(
     /** What the player looks for in the Friend's Collection that is open. */
     val friendBrowsing: StateFlow<Browsing> = _friendBrowsing.asStateFlow()
 
-    /** Opens the Collection of [friend], with nothing filtered, over whatever is open. */
-    fun openFriend(friend: Friend) {
-        _friendBrowsing.value = Browsing()
+    /** Opens the Collection of [friend] over whatever is open, with nothing filtered but [card], if any. */
+    fun openFriend(friend: Friend, card: Card? = null) {
+        _friendBrowsing.value = Browsing(text = card?.number.orEmpty())
         closeLarge()
         closeImport()
         val screen = OpenFriend(friend.player)
@@ -514,11 +514,13 @@ class Mazzo(
         if (entries == null) return@flatMapLatest flowOf(null)
         combine(
             catalogue, database.friends().friends(), ofGiver(entries, isGiven = true), ofGiver(entries, isGiven = false),
-        ) { catalogue, friends, owned, ofFriend ->
+            database.friends().inDecksOf(entries.friend),
+        ) { catalogue, friends, owned, ofFriend, inDecks ->
             friends.find { it.player == entries.friend }?.let {
                 TradeDraft(
                     it, entries.isProposed,
                     catalogue.traded(entries.of(isGiven = true), owned), catalogue.traded(entries.of(isGiven = false), ofFriend),
+                    inDecks.associate { it.card to it.canGive },
                 )
             }
         }
@@ -621,10 +623,25 @@ class Mazzo(
     /** The identities of the Printings corrected since the list last changed, with the quantity each one had. */
     private val corrected = MutableStateFlow(emptyMap<PrintingId, Int>())
 
+    /** What the Friends have, or nothing while the player does not ask for it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val shownOfFriends = _browsing.map { it.withFriends }.distinctUntilChanged().flatMapLatest { isShown ->
+        if (isShown) database.friends().friendsWithCopies().map(::copiesOfFriends) else flowOf(emptyMap())
+    }
+
+    init {
+        // Without Friends the filter is not there to be turned off.
+        scope.launch {
+            friendList.collect { friends -> if (friends.isEmpty()) _browsing.update { it.copy(withFriends = false) } }
+        }
+    }
+
     /** The player's Cards that match [browsing], or null until they are read from the phone. */
-    val collection: StateFlow<List<OwnedCard>?> =
-        combine(catalogue, database.copies().owned(), database.copies().kept(), corrected, _browsing, Catalogue::browse)
-            .stateIn(scope, SharingStarted.Eagerly, null)
+    val collection: StateFlow<List<OwnedCard>?> = combine(
+        catalogue, database.copies().owned(), database.copies().kept(), corrected, combine(_browsing, shownOfFriends, ::Pair),
+    ) { catalogue, owned, kept, corrected, (browsing, ofFriends) ->
+        catalogue.browse(owned, kept, corrected, browsing, ofFriends)
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Never stored on the phone, or null while none has arrived. */
     private val values = MutableStateFlow<Values?>(null)
@@ -651,8 +668,12 @@ class Mazzo(
         values?.takeIf { it.isRecent(now) }?.of(collection.orEmpty(), browsing)
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** Every Set in the Collection, whatever [browsing] says. */
-    val ownedSets: Flow<List<String>> = sets(database.copies().owned())
+    /** Every Set in the Collection, whatever [browsing] says, except that it can add those of the Friends. */
+    val ownedSets: Flow<List<String>> = sets(
+        combine(database.copies().owned(), shownOfFriends) { owned, ofFriends ->
+            owned + ofFriends.keys.map { OwnedPrinting(it.language, it.id, 0) }
+        },
+    )
 
     private fun sets(owned: Flow<List<OwnedPrinting>>) = combine(catalogue, owned) { catalogue, owned ->
         catalogue.ownedCards(owned).map { it.card.set }.distinct()
@@ -1021,7 +1042,7 @@ class Mazzo(
         if (browsing == before) return
         val isSameList = browsing.copy(order = before.order) == before
         val kept = collection.value.orEmpty()
-            .filter { card -> card.copiesByPrinting.any { it.quantity == 0 } }
+            .filter { card -> card.copiesByPrinting.any { it.quantity == 0 && !it.isOnlyOfFriends } }
             .flatMap { card -> card.copiesByPrinting.map { it.printing.identity } }.toSet()
         // Another order keeps the rows at 0, which only leave with another search or filter.
         corrected.update { all -> if (isSameList) all.filterKeys { it in kept } else emptyMap() }
