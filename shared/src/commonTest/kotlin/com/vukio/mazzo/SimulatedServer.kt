@@ -24,6 +24,15 @@ class SimulatedServer {
                 }
         }
 
+        fun spares(limits: Map<String, Int>) = owned.filterValues { it.first > 0 }.entries.groupBy { it.key.id.substringBefore('_') }
+            .flatMap { (card, all) ->
+                val limit = limits[card] ?: return@flatMap emptyList()
+                val free = all.filter { kept[it.key]?.first != true }
+                val offered = minOf(all.sumOf { it.value.first } - limit, free.sumOf { it.value.first })
+                if (offered <= 0) emptyList()
+                else free.map { (id, row) -> DownloadedSpares(id.language, id.id, offered, minOf(offered, row.first)) }
+            }
+
         /** Returns how many Copies it took away. */
         fun move(printing: PrintingId, change: Int): Int {
             val before = owned[printing]?.first ?: 0
@@ -150,6 +159,18 @@ class SimulatedServer {
 
     /** What happens before a sign-in is answered. */
     var whileSigningIn: suspend () -> Unit = {}
+
+    /** What the daily job stores, by the number of the Card. Whoever owns one that changes gets a new version. */
+    var copyLimits = mapOf("OP01-001" to 1, "OP01-016" to 4, "OP01-025" to 4, "OP02-024" to 4)
+        set(new) {
+            val changed = (field.keys + new.keys).filter { field[it] != new[it] }
+            field = new
+            players.values.filter { player -> player.owned.keys.any { it.id.substringBefore('_') in changed } }.forEach { it.version++ }
+        }
+
+    /** How many members' Spares the server sent, without those that had not changed. */
+    var sparesSent = 0
+        private set
 
     /** How many times a device synced. */
     var syncs = 0
@@ -435,6 +456,19 @@ class SimulatedServer {
                 },
                 others.filter { player in it.value.requests }.map { (id, community) -> AskedCommunity(id, community.name) },
             )
+        }
+
+        override suspend fun spares(player: String, versions: Map<String, Long>) = answer {
+            player(player)
+            val friends = friendsOf(player).friends.map { it.player }
+            communities.values.filter { player in it.members }.flatMap { it.members.keys }.distinct()
+                .filter { it != player && it !in friends && canSee(player, it) }
+                .map { id ->
+                    val member = players.getValue(id)
+                    val spares = member.spares(copyLimits).takeIf { member.version > (versions[id] ?: -1) }
+                    if (spares != null) sparesSent++
+                    DownloadedMember(id, member.version, spares)
+                }
         }
 
         override suspend fun findCommunity(player: String, code: String) = answer {

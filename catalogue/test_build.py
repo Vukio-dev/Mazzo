@@ -88,6 +88,7 @@ class BuildTest(unittest.TestCase):
         self.settings = {"isOn": True, "excluded": []}
         self.unreleased = None
         self.published = self.folder / "catalogue.json"
+        self.limits = self.folder / "limits.json"
         # By file name, as the workflow downloads them. None if it could not.
         self.pages = {}
 
@@ -123,13 +124,15 @@ class BuildTest(unittest.TestCase):
         for name, page in self.pages.items():
             (pages / name).write_bytes(page if isinstance(page, bytes) else page.encode())
         self.published.unlink(missing_ok=True)
+        self.limits.unlink(missing_ok=True)
         self.result = subprocess.run(
-            [sys.executable, HERE / "build.py", source, corrections, previous_file, settings, pages, self.published]
+            [sys.executable, HERE / "build.py", source, corrections, previous_file, settings, pages, self.published, self.limits]
             + ([given] if self.unreleased is not None else []),
             capture_output=True,
             text=True,
         )
         self.assertEqual(self.result.returncode == 0, self.published.exists(), self.result.stderr)
+        self.assertEqual(self.published.exists(), self.limits.exists())
         return json.loads(self.published.read_text()) if self.published.exists() else None
 
     def test_publishes_each_card_once_with_all_its_printings(self):
@@ -270,6 +273,8 @@ class BuildTest(unittest.TestCase):
             {card["number"]: card["copyLimit"] for card in catalogue["cards"]},
             {"OP01-001": 1, "OP01-016": 4, "OP01-075": None},
         )
+        # What the server gets, where a Card without a limit offers no Spares.
+        self.assertEqual(json.loads(self.limits.read_text()), {"limits": {"OP01-001": 1, "OP01-016": 4}})
 
     def test_a_correction_for_an_unknown_card_publishes_nothing(self):
         self.corrections["copyLimits"]["OP01-999"] = None

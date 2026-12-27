@@ -176,6 +176,7 @@ fun App(mazzo: Mazzo) {
                                 is OpenTrade -> TradeScreen(mazzo, screen.friend, padding)
                                 Tab.Profile -> ProfileScreen(mazzo, padding, showMessage)
                                 is OpenCommunity -> CommunityScreen(mazzo, screen.id, padding, showMessage)
+                                is OpenMember -> MemberScreen(mazzo, screen.player, padding)
                                 OpenBlocked -> BlockedScreen(mazzo, padding)
                                 else -> error("Nothing shows $screen")
                             }

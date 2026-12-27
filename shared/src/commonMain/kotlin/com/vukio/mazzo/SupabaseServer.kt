@@ -203,6 +203,11 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
 
     override suspend fun communities(player: String): Communities = call(player, "get_communities_v2").decodeAs()
 
+    override suspend fun spares(player: String, versions: Map<String, Long>): List<DownloadedMember> {
+        val parameters = buildJsonObject { put("versions", Json.encodeToJsonElement(versions)) }
+        return rpc(player, "get_spares_v2", parameters).decodeAs()
+    }
+
     override suspend fun findCommunity(player: String, code: String): FoundCommunity? =
         call(player, "find_community_v2", "typed_code" to code).orNull()?.decodeAs()
 
