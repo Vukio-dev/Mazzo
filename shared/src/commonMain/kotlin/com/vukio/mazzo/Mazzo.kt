@@ -599,8 +599,14 @@ class Mazzo(
     }
 
     /**
+     * Which Copies in a [trade] that waits for the player their giver lacks, or keeps since after its version was written. To ask
+     * before accepting it or saying "Sounds good".
+     */
+    suspend fun checkTrade(trade: Trade): TradeCheck = scope.async { sync.check(trade) }.await()
+
+    /**
      * Accepting a [trade], or to undo it, changes both Collections. So does asking to undo it if the Friend had asked too.
-     * Nothing else changes any: after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
+     * Nothing else changes any: "Sounds good" only makes a Trade Agreed, after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
      * nobody does. Outside the caller's scope, so that rotating the phone does not lose
      * the answer.
      */

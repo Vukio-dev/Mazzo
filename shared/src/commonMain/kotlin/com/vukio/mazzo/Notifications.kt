@@ -33,8 +33,12 @@ enum class PushKind(val isAboutTrades: Boolean = false) {
     TradeProposed(isAboutTrades = true),
     TradeRecorded(isAboutTrades = true),
     TradeChanged(isAboutTrades = true),
+    TradeAgreed(isAboutTrades = true),
     TradeAccepted(isAboutTrades = true),
     TradeDeclined(isAboutTrades = true),
+
+    /** Only if it was Agreed. */
+    TradeCancelled(isAboutTrades = true),
     UndoRequested(isAboutTrades = true),
     UndoAccepted(isAboutTrades = true),
 }

@@ -85,6 +85,18 @@ interface Server {
     suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>): ProposeResult
 
     /**
+     * What is wrong by now with the Copies in a [trade] that waits for the player, or null if it does not wait any more or has another
+     * [version]. Fails as [sync] does.
+     */
+    suspend fun checkTrade(player: String, trade: String, version: Int): List<DownloadedProblem>?
+
+    /**
+     * Makes a proposed [trade] that waits for the player Agreed, and it goes on waiting for them. False if it did not wait any more or
+     * has another [version], unless it was Agreed before. Fails as [sync] does.
+     */
+    suspend fun agreeTrade(player: String, trade: String, version: Int): Boolean
+
+    /**
      * Accepts a [trade] that waits for the player, which changes both Collections, or declines it. False if it did not wait
      * any more or has another [version], unless it already had this answer. Fails as [sync] does.
      */
@@ -388,20 +400,44 @@ internal class Sync(
         ask(ifFailed = ProposeResult.Failed) { player -> server.changeTrade(player, trade.id, trade.version, copies).also { exchange() } }
     }
 
+    /** Asks what is wrong by now with the Copies in a [trade] that waits for the player, as they saw it. It needs a connection. */
+    suspend fun check(trade: Trade): TradeCheck = syncing.withLock {
+        if (!sendPending()) return TradeCheck(AnswerResult.Failed)
+        ask(ifFailed = TradeCheck(AnswerResult.Failed)) { player ->
+            val found = server.checkTrade(player, trade.id, trade.version)
+            if (found == null) {
+                exchange()
+                return@ask TradeCheck(AnswerResult.Changed)
+            }
+            TradeCheck(AnswerResult.Done, found.mapNotNull { problem ->
+                (if (problem.isGiven) trade.given else trade.received)
+                    .find { it.printing.identity == PrintingId(problem.language, problem.printing) }
+                    ?.let { CopiesProblem(it, problem.isGiven, problem.lacksCopies, problem.isKept) }
+            })
+        }
+    }
+
+    /** Syncs until the account has all that is on the phone. False if it could not. */
+    private suspend fun sendPending(): Boolean {
+        do {
+            exchange()
+            if (state.value != SyncState.Synced) return false
+            // The player may have changed something while the rest was on its way.
+        } while (pending.first() != null)
+        return true
+    }
+
     /** Does the [action] on a [trade], as the player saw it, and downloads what that changed. It needs a connection. */
     suspend fun act(trade: Trade, action: TradeAction): AnswerResult = syncing.withLock {
         // Asking to undo may accept too.
         if (action == TradeAction.Accept || action == TradeAction.AcceptUndo || action == TradeAction.AskUndo) {
             // Otherwise a Copy added just before would arrive after the giver had stopped at 0, and count twice.
-            do {
-                exchange()
-                if (state.value != SyncState.Synced) return AnswerResult.Failed
-                // The player may have changed something while the rest was on its way.
-            } while (pending.first() != null)
+            if (!sendPending()) return AnswerResult.Failed
         }
         ask(ifFailed = AnswerResult.Failed) { player ->
             val isDone = when (action) {
                 TradeAction.Accept -> server.answerTrade(player, trade.id, trade.version, isAccepting = true)
+                TradeAction.Agree -> server.agreeTrade(player, trade.id, trade.version)
                 TradeAction.Decline -> server.answerTrade(player, trade.id, trade.version, isAccepting = false)
                 TradeAction.Cancel -> server.removeTrade(player, trade.id, trade.version, isDeclined = false)
                 TradeAction.Delete -> server.removeTrade(player, trade.id, trade.version, isDeclined = true)
