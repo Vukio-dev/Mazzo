@@ -444,6 +444,10 @@ class Mazzo(
     suspend fun requestFriend(code: String): RequestResult =
         scope.async { friendships.request { requestFriend(it, friendCodeIn(code)) } }.await()
 
+    /** Asks a [member] of a Community of the player without their code. It is [RequestResult.Nobody] if they share none any more. */
+    suspend fun requestFriend(member: OtherPlayer): RequestResult =
+        scope.async { friendships.request { requestMember(it, member.player) } }.await()
+
     suspend fun acceptRequest(from: OtherPlayer): Boolean = updateFriends { acceptRequest(it, from.player) }
 
     /** The other player is not told. */
@@ -600,50 +604,80 @@ class Mazzo(
     val rejection: StateFlow<Trade?> =
         savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    private fun savedTrades(which: (SavedTrade) -> Boolean) =
-        combine(catalogue, database.trades().trades(), database.friends().friends()) { catalogue, trades, friends ->
-            catalogue.trades(trades.filter { which(it.trade) }, friends)
+    private fun savedTrades(which: (SavedTrade) -> Boolean) = combine(
+        catalogue, database.trades().trades(), database.friends().friends(), members, communities,
+    ) { catalogue, trades, friends, members, communities ->
+        val shared = members.mapValues { (player) -> communities?.communities.orEmpty().filter { it.roleOf(player) != null }.map { it.name } }
+        catalogue.trades(trades.filter { which(it.trade) }, friends, shared)
+    }
+
+    /**
+     * How many pending Trades of the player go if they are no longer in [community]: those with its members who are not Friends and
+     * share no other one with the player.
+     */
+    fun tradesLostWithout(community: Community): Flow<Int> = combine(trades, communities, friendList) { trades, communities, friends ->
+        val others = communities?.communities.orEmpty().filter { it.id != community.id }
+        trades.orEmpty().count { trade ->
+            trade.state == TradeState.Pending && community.roleOf(trade.friend) != null &&
+                friends.none { it.player == trade.friend } && others.none { it.roleOf(trade.friend) != null }
         }
+    }
 
     // shortcut: forgotten when the app closes or the player goes back. Store it if that bothers anyone.
     private val entries = MutableStateFlow<TradeEntries?>(null)
 
-    /** The Trade that the player is filling in, or null. Only while its Friend is one. */
+    /** The Trade that the player is filling in, or null. Only while its Friend is one, or a member still shares a Community. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val tradeDraft: StateFlow<TradeDraft?> = entries.flatMapLatest { entries ->
         if (entries == null) return@flatMapLatest flowOf(null)
         combine(
-            catalogue, database.friends().friends(), ofGiver(entries, isGiven = true), ofGiver(entries, isGiven = false),
+            catalogue, traderOf(entries), ofGiver(entries, isGiven = true), ofGiver(entries, isGiven = false),
             database.friends().inDecksOf(entries.friend),
-        ) { catalogue, friends, owned, ofFriend, inDecks ->
-            friends.find { it.player == entries.friend }?.let {
+        ) { catalogue, trader, owned, ofFriend, inDecks ->
+            trader?.let { (friend, offered) ->
                 TradeDraft(
-                    it, entries.isProposed,
+                    friend, entries.isProposed,
                     catalogue.traded(entries.of(isGiven = true), owned, entries.before(isGiven = true)),
                     catalogue.traded(entries.of(isGiven = false), ofFriend, entries.before(isGiven = false)),
-                    inDecks.associate { it.card to it.canGive }, entries.changing,
+                    inDecks.associate { it.card to it.canGive }, offered, entries.changing,
                 )
             }
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Who the Trade in [entries] is with and, for a member, how many Copies of each Card they offer. Null if they are neither. */
+    private fun traderOf(entries: TradeEntries): Flow<Pair<OtherPlayer, Map<String, Int>?>?> =
+        combine(friendList, members, communities) { friends, members, communities ->
+            friends.find { it.player == entries.friend }?.let { return@combine OtherPlayer(it.player, it.name) to null }
+            val spares = members[entries.friend]?.spares ?: return@combine null
+            val member = communities?.communities.orEmpty().flatMap { it.members }.find { it.player == entries.friend } ?: return@combine null
+            OtherPlayer(member.player, member.name) to spares.associate { it.card to it.offered }
+        }
+
     /**
      * What there is on one side of the Trade being filled in. A proposal cannot ask for what the Friend keeps, except for what
-     * they had left themselves in the version before.
+     * they had left themselves in the version before, and of a member there is only what they offer.
      */
     private fun ofGiver(entries: TradeEntries, isGiven: Boolean): Flow<List<OwnedPrinting>> {
         if (isGiven) return database.copies().owned()
         val ofFriend = database.friends().ownedBy(entries.friend)
         if (!entries.isProposed) return ofFriend
         val left = entries.before(isGiven = false).orEmpty()
-        return combine(ofFriend, database.friends().keptBy(entries.friend)) { owned, kept ->
-            owned.map { if (it.identity in kept) it.copy(quantity = minOf(it.quantity, left[it.identity] ?: 0)) else it }.filter { it.quantity > 0 }
+        return combine(ofFriend, database.friends().keptBy(entries.friend), sparesOf(entries.friend)) { owned, kept, spares ->
+            // Nobody has both.
+            owned.map { if (it.identity in kept) it.copy(quantity = minOf(it.quantity, left[it.identity] ?: 0)) else it }.filter { it.quantity > 0 } +
+                spares.map { OwnedPrinting(it.language, it.printing, it.most) }
         }
     }
 
     /** Starts recording a Trade with [friend], or a proposal if [isProposed], who gives a Copy of [printing] if there is one. */
-    fun startTrade(friend: Friend, printing: Printing? = null, isProposed: Boolean = false) {
-        val empty = TradeEntries(friend.player, isProposed)
+    fun startTrade(friend: Friend, printing: Printing? = null, isProposed: Boolean = false) = startTrade(friend.player, printing, isProposed)
+
+    /** Starts a proposal to a [member] of a Community, who gives a Copy of [printing] if there is one. */
+    fun startTrade(member: OtherPlayer, printing: Printing? = null) = startTrade(member.player, printing, isProposed = true)
+
+    private fun startTrade(player: String, printing: Printing?, isProposed: Boolean) {
+        val empty = TradeEntries(player, isProposed)
         startTrade(if (printing == null) empty else empty.change(isGiven = false, printing, 1))
     }
 
@@ -1121,7 +1155,8 @@ class Mazzo(
         }
         closeGone(communities.map { all -> all?.communities.orEmpty().map { OpenCommunity(it.id) } })
         closeGone(members.map { all -> all.keys.map(::OpenMember) })
-        closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
+        closeGone(friendList.map { all -> all.map { OpenFriend(it.player) } })
+        closeGone(combine(friendList, members) { friends, members -> (friends.map { it.player } + members.keys).map(::OpenTrade) })
     }
 
     private fun closeGone(screens: Flow<List<Screen>>) {

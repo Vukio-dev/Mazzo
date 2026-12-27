@@ -103,6 +103,7 @@ import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
 import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.send_change
+import com.vukio.mazzo.resources.shared_communities
 import com.vukio.mazzo.resources.sounds_good
 import com.vukio.mazzo.resources.trade_agreed
 import com.vukio.mazzo.resources.trade_changed_explained
@@ -123,6 +124,7 @@ import com.vukio.mazzo.resources.undo_trade_title
 import com.vukio.mazzo.resources.undo_waits_for
 import com.vukio.mazzo.resources.undone_by
 import com.vukio.mazzo.resources.undone_by_you
+import com.vukio.mazzo.resources.up_to
 import com.vukio.mazzo.resources.which_friend
 import com.vukio.mazzo.resources.withdraw_undo
 import com.vukio.mazzo.resources.withdraw_undo_changed
@@ -195,7 +197,7 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
 }
 
 @Composable
-private fun ProposeProblem(problem: ProposeResult, friend: Friend, mazzo: Mazzo) {
+private fun ProposeProblem(problem: ProposeResult, friend: OtherPlayer, mazzo: Mazzo) {
     val syncState by mazzo.syncState.collectAsState()
     val text = when (problem) {
         ProposeResult.Done -> return
@@ -235,12 +237,14 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
 private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
     TradedRow(copies, mazzo, below = {
         val shortText = when {
-            !draft.allows(copies) -> stringResource(Res.string.only_can_be_given, draft.most(copies))
+            !draft.allows(copies, isGiven) -> stringResource(Res.string.only_can_be_given, draft.most(copies, isGiven))
             draft.changing != null -> stringResource(Res.string.giver_has_only, copies.inCollection)
             else -> stringResource(Res.string.giver_has_fewer, copies.inCollection)
         }
-        if (copies.isShort) StateText(MazzoIcons.Warning, shortText)
-        else if (isInSearch) SmallText(stringResource(Res.string.copies, copies.inCollection))
+        if (draft.isShort(copies, isGiven)) StateText(MazzoIcons.Warning, shortText)
+        else if (isInSearch) {
+            SmallText(stringResource(if (draft.isWithMember && !isGiven) Res.string.up_to else Res.string.copies, copies.inCollection))
+        }
         if (!isGiven && draft.leavesDeckShort(copies)) {
             StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, draft.friend.name))
         }
@@ -249,7 +253,7 @@ private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, 
             "${copies.card.name}, ${copies.printing.id}",
             copies.quantity,
             onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { copies.quantity > 0 },
-            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { draft.canAdd(copies) },
+            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { draft.canAdd(copies, isGiven) },
         )
     }
 }
@@ -321,6 +325,7 @@ private fun LazyListScope.tradeGroup(
             ) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(dateAndRecorder(trade))
+                if (trade.communities.isNotEmpty()) SmallText(stringResource(Res.string.shared_communities, trade.communities.joinToString()))
                 if (trade.isAgreed) StateText(MazzoIcons.Info, stringResource(Res.string.trade_agreed))
                 if (!trade.isSent) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))
@@ -356,6 +361,8 @@ private fun LazyListScope.tradeGroup(
                             RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.DeclineUndo) }
                         }
                     }
+                    // The buttons that are not there say enough.
+                    Undo.Ended -> {}
                     Undo.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.undo_declined_by, trade.friendName))
                     Undo.ByPlayer -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
                     Undo.ByFriend -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by, trade.friendName))

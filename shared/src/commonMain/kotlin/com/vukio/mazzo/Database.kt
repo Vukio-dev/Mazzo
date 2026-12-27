@@ -973,7 +973,7 @@ interface TradesDao : CopiesDao, FriendsDao {
      * accept it.
      */
     @Transaction
-    suspend fun record(friend: Friend, given: Map<PrintingId, Int>, received: Map<PrintingId, Int>, now: Long) {
+    suspend fun record(friend: OtherPlayer, given: Map<PrintingId, Int>, received: Map<PrintingId, Int>, now: Long) {
         // It may have ended while the player filled in the Trade.
         if (readFriends().none { it.player == friend.player }) return
         val trade = SavedTrade(Uuid.random().toString(), friend.player, friend.name, isMine = true, now, isSent = false, TradeState.Pending)
@@ -1027,7 +1027,7 @@ interface TradesDao : CopiesDao, FriendsDao {
             Undo.AskedByFriend, Undo.Declined, Undo.ByPlayer -> true
             Undo.AskedByPlayer, Undo.ByFriend -> false
             // A new version passes the turn, and agreeing to it does not.
-            null -> if (trade.state == TradeState.Pending) trade.isTurn != trade.isAgreed else hasOlderNews
+            null, Undo.Ended -> if (trade.state == TradeState.Pending) trade.isTurn != trade.isAgreed else hasOlderNews
         }
         saveTrade(
             SavedTrade(
