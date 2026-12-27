@@ -436,7 +436,7 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     fullWidth(movingKey = "ask ${friend.player}") {
         val share = rememberShare()
         Column {
-            SectionTitle(friend.name, MaterialTheme.colorScheme.secondary) { Avatar(friend.player) }
+            SectionTitle(shownName(friend.name), MaterialTheme.colorScheme.secondary) { Avatar(friend.player) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,11 +451,11 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     }
     fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
         val card = asked.row.card
-        val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, friend.name) else null
+        val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, shownName(friend.name)) else null
         MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning, proposal = asked.copies.proposal) {
             RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
             asked.others.forEach { other ->
-                RowButton(stringResource(Res.string.ask_friend, other.name)) { mazzo.switchFriend(deck, asked, other) }
+                RowButton(stringResource(Res.string.ask_friend, shownName(other.name))) { mazzo.switchFriend(deck, asked, other) }
             }
         }
     }
@@ -492,7 +492,7 @@ private fun LazyGridScope.shoppingList(
             if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { onGotIt(row.card) }
             // Those that the player preferred not to ask.
             row.otherFriends.forEach { friend ->
-                RowButton(stringResource(Res.string.ask_friend, friend.name)) { mazzo.askAgain(deck.id, row.card, friend) }
+                RowButton(stringResource(Res.string.ask_friend, shownName(friend.name))) { mazzo.askAgain(deck.id, row.card, friend) }
             }
         }
     }
@@ -678,7 +678,7 @@ fun CardStates(row: DeckCard) {
         if (row.card.isGone) return@States
         StateText(if (row.owned > 0) MazzoIcons.Check else MazzoIcons.Close, stringResource(Res.string.you_have, row.owned))
         row.asked.forEach {
-            StateText(MazzoIcons.Friends, stringResource(Res.string.friend_copies, it.friend.name, it.quantity), MaterialTheme.colorScheme.secondary)
+            StateText(MazzoIcons.Friends, stringResource(Res.string.friend_copies, shownName(it.friend.name), it.quantity), MaterialTheme.colorScheme.secondary)
         }
         if (row.toBuy > 0) StateText(MazzoIcons.Buy, stringResource(Res.string.buy_copies, row.toBuy), MaterialTheme.colorScheme.tertiary)
         if (row.alsoIn.isNotEmpty()) StateText(MazzoIcons.Decks, stringResource(Res.string.also_in, row.alsoIn.joinToString(", ")))

@@ -60,6 +60,7 @@ import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
 import com.vukio.mazzo.resources.own_code
 import com.vukio.mazzo.resources.own_link
+import com.vukio.mazzo.resources.player_without_name
 import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.request_sent
 import com.vukio.mazzo.resources.requests_received
@@ -110,15 +111,16 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     val news by mazzo.friendNews.collectAsState()
-    val hasName = account?.name != null
-    if (hasName) RefreshFriends(actions, syncState)
-    if (hasName && mazzo.hasNotifications && !syncState.needsPlayer) {
+    val canHaveFriends = account?.canHaveFriends == true
+    val isSuspended = account?.suspension != null
+    if (canHaveFriends) RefreshFriends(actions, syncState)
+    if (canHaveFriends && mazzo.hasNotifications && !syncState.needsPlayer) {
         AskForNotifications(onAllowed = mazzo::registerOrRemovePhone)
     }
 
     // Again if something arrives while the player is looking, and when they come back, for the notifications shown meanwhile.
-    LifecycleStartEffect(hasName, part, news, friends) {
-        if (hasName) {
+    LifecycleStartEffect(canHaveFriends, part, news, friends) {
+        if (canHaveFriends) {
             if (isShowingTrades) mazzo.seeTrades()
             // Until then the requests are not on the screen.
             else if (part == FriendsPart.Friends && friends != null) mazzo.seeRequests()
@@ -126,11 +128,12 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
         onStopOrDispose {}
     }
 
-    val refresh: suspend () -> Unit = if (part == FriendsPart.Friends) actions::refresh else mazzo::sync
-    Refreshable(isEnabled = hasName, refresh, Modifier.padding(top = padding.calculateTopPadding())) {
+    // A sync also brings whether they are still Suspended.
+    val refresh: suspend () -> Unit = if (part == FriendsPart.Friends && !isSuspended) actions::refresh else mazzo::sync
+    Refreshable(isEnabled = canHaveFriends || isSuspended, refresh, Modifier.padding(top = padding.calculateTopPadding())) {
         Page(stringResource(Res.string.friends), padding.withoutTop()) {
             val player = account
-            if (link?.isWaiting == true) {
+            if (link?.isWaiting == true && !isSuspended) {
                 val needsOnlyName = player != null && player.name == null && syncState != SyncState.Expired
                 item { SecondaryText(stringResource(if (needsOnlyName) Res.string.link_needs_name else Res.string.link_needs_sign_in)) }
             }
@@ -146,6 +149,10 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     SyncNotice(syncState, hasButton = true)
                     SignInButton(mazzo)
                 }
+            }
+            player.suspension?.let { reason ->
+                item { SuspendedNotice(reason) }
+                return@Page
             }
             if (player.name == null) {
                 item { DisplayName(player, mazzo) }
@@ -186,7 +193,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 item(key = "received") { MovingRow { SectionTitle(stringResource(Res.string.requests_received)) } }
                 items(all.received, key = { "received ${it.player}" }) { from ->
                     MovingRow {
-                        CardRow(from.name, stringResource(Res.string.wants_to_be_friend), avatar = { Avatar(from.player) }, below = {
+                        CardRow(shownName(from.name), stringResource(Res.string.wants_to_be_friend), avatar = { Avatar(from.player) }, below = {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
@@ -209,7 +216,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
             items(friendList, key = { "friend ${it.player}" }) { friend ->
                 MovingRow {
                     CardRow(
-                        friend.name,
+                        shownName(friend.name),
                         details = needed[friend.player]?.let { pluralStringResource(Res.plurals.cards_you_still_need, it, it) },
                         avatar = { Avatar(friend.player) },
                         onClickLabel = stringResource(Res.string.see_collection),
@@ -217,14 +224,14 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     ) {}
                 }
             }
-            items(new, key = { "new ${it.player}" }) { MovingRow { CardRow(it.name, details = null, avatar = { Avatar(it.player) }) {} } }
+            items(new, key = { "new ${it.player}" }) { MovingRow { CardRow(shownName(it.name), details = null, avatar = { Avatar(it.player) }) {} } }
             // The rest needs a connection.
             if (all == null) return@Page
             if (all.sent.isNotEmpty()) {
                 item(key = "sent") { MovingRow { SectionTitle(stringResource(Res.string.requests_sent)) } }
                 items(all.sent, key = { "sent ${it.player}" }) { to ->
                     MovingRow {
-                        CardRow(to.name, stringResource(Res.string.waiting_for_answer), avatar = { Avatar(to.player) }) {
+                        CardRow(shownName(to.name), stringResource(Res.string.waiting_for_answer), avatar = { Avatar(to.player) }) {
                             RowButton(stringResource(Res.string.cancel_request)) { actions.run { mazzo.cancelRequest(to) } }
                         }
                     }
@@ -255,8 +262,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     }
     friends?.received?.find { it.player == accepting }?.let { from ->
         Question(
-            title = stringResource(Res.string.accept_title, from.name),
-            text = stringResource(Res.string.accept_explained, from.name),
+            title = stringResource(Res.string.accept_title, shownName(from.name)),
+            text = stringResource(Res.string.accept_explained, shownName(from.name)),
             onCancel = { accepting = null },
         ) {
             DialogButton(stringResource(Res.string.accept)) {
@@ -270,6 +277,10 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     // Outside the list, where the rows that a request adds could take it off the screen and close it.
     finding?.let { looked -> CodeDialog(mazzo, looked, isLink = false, onClose = { finding = null }, onSent = { code = "" }) }
 }
+
+/** The [name] of a player, or that they have none, because it was removed or the account is gone. */
+@Composable
+fun shownName(name: String): String = name.ifEmpty { stringResource(Res.string.player_without_name) }
 
 /** Runs what needs a connection and remembers whether the last one failed. */
 class FriendActions(private val mazzo: Mazzo, private val scope: CoroutineScope) {
@@ -398,16 +409,16 @@ fun CodeDialog(mazzo: Mazzo, code: String, isLink: Boolean, onClose: () -> Unit,
 
     val owner = found ?: return
     val question = when (owner) {
-        is CodeOwner.Stranger -> stringResource(Res.string.ask_title, owner.name)
-        is CodeOwner.HasAsked -> stringResource(Res.string.accept_title, owner.player.name)
+        is CodeOwner.Stranger -> stringResource(Res.string.ask_title, shownName(owner.name))
+        is CodeOwner.HasAsked -> stringResource(Res.string.accept_title, shownName(owner.player.name))
         else -> null
     }
     val text = when (owner) {
         is CodeOwner.Stranger -> stringResource(Res.string.ask_explained)
-        is CodeOwner.HasAsked -> stringResource(Res.string.accept_explained, owner.player.name)
-        is CodeOwner.AlreadyFriend -> stringResource(Res.string.already_friends, owner.player.name)
-        is CodeOwner.Asked -> stringResource(if (isSent) Res.string.request_sent else Res.string.already_asked, owner.player.name)
-        is CodeOwner.Blocked -> stringResource(Res.string.you_blocked, owner.player.name)
+        is CodeOwner.HasAsked -> stringResource(Res.string.accept_explained, shownName(owner.player.name))
+        is CodeOwner.AlreadyFriend -> stringResource(Res.string.already_friends, shownName(owner.player.name))
+        is CodeOwner.Asked -> stringResource(if (isSent) Res.string.request_sent else Res.string.already_asked, shownName(owner.player.name))
+        is CodeOwner.Blocked -> stringResource(Res.string.you_blocked, shownName(owner.player.name))
         CodeOwner.Self -> stringResource(if (isLink) Res.string.own_link else Res.string.own_code)
         FoundPlayer.Nobody -> stringResource(Res.string.nobody_with_code)
         FoundPlayer.TooManyTries -> stringResource(Res.string.too_many_codes)

@@ -213,7 +213,7 @@ private fun Cards(
                     stringResource(Res.string.report) to { isReporting = true },
                     stringResource(Res.string.block) to { isBlocking = true },
                 ),
-                friend.name,
+                shownName(friend.name),
                 updated,
                 gridState.isTitleGone(),
             )
@@ -336,7 +336,7 @@ private fun Cards(
     }
     if (isEnding && friend != null) {
         Question(
-            title = stringResource(Res.string.end_friendship_title, friend.name),
+            title = stringResource(Res.string.end_friendship_title, shownName(friend.name)),
             text = stringResource(Res.string.end_friendship_explained),
             onCancel = { isEnding = false },
         ) {
@@ -500,7 +500,7 @@ private fun OwnedCardRow(
             val friends = row.friends
             if (friends.isNotEmpty()) {
                 val named = friends.take(NAMED_FRIENDS)
-                    .map { (friend, copies) -> stringResource(Res.string.friend_copies, friend.name, copies) }.joinToString(" · ")
+                    .map { (friend, copies) -> stringResource(Res.string.friend_copies, shownName(friend.name), copies) }.joinToString(" · ")
                 val others = friends.size - NAMED_FRIENDS
                 FriendsText(if (others > 0) "$named ${stringResource(Res.string.and_more, others)}" else named)
             }
@@ -567,26 +567,26 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
 @Composable
 private fun FriendWithPrinting(card: Card, printing: Printing, copies: CopiesOfFriend, mazzo: Mazzo) {
     val friend = copies.friend
-    val proposing = stringResource(Res.string.propose_trade_to, friend.name)
+    val proposing = stringResource(Res.string.propose_trade_to, shownName(friend.name))
     // With large text, the number and the button go below the name.
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Row(
             Modifier.clickable(
-                onClickLabel = stringResource(Res.string.open_collection_of, friend.name),
+                onClickLabel = stringResource(Res.string.open_collection_of, shownName(friend.name)),
                 role = Role.Button,
             ) { mazzo.openFriend(friend, card) }.heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(friend.player, 32.dp)
-            Text(friend.name, textDecoration = TextDecoration.Underline)
+            Text(shownName(friend.name), textDecoration = TextDecoration.Underline)
         }
         Row(
             Modifier.heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val quantity = stringResource(Res.string.friend_copies, friend.name, copies.quantity)
+            val quantity = stringResource(Res.string.friend_copies, shownName(friend.name), copies.quantity)
             RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantity }, MaterialTheme.colorScheme.secondary)
             if (copies.isKept) {
                 SmallText(stringResource(Res.string.kept))

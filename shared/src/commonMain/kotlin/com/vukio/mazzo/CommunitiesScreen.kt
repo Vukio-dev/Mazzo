@@ -86,7 +86,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
         CommunityProblem(actions.result, syncState)
         for (community in communities.communities) {
             for (from in community.requests) {
-                CardRow(from.name, stringResource(Res.string.wants_to_join, community.name), avatar = { Avatar(from.player) }, below = {
+                CardRow(shownName(from.name), stringResource(Res.string.wants_to_join, community.name), avatar = { Avatar(from.player) }, below = {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((answer, isAccepting) in listOf(Res.string.accept to true, Res.string.decline to false)) {
                             RowButton(
@@ -164,7 +164,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     SectionTitle(stringResource(Res.string.members))
                 }
                 items(community.members, key = { it.player }) { member ->
-                    MovingRow { CardRow(member.name, details = null, avatar = { Avatar(member.player) }) {} }
+                    MovingRow { CardRow(shownName(member.name), details = null, avatar = { Avatar(member.player) }) {} }
                 }
             }
         }
@@ -279,7 +279,7 @@ private fun LeaveQuestion(mazzo: Mazzo, community: Community, onClose: () -> Uni
 fun ownerChange(community: Community, player: String?): String? {
     if (community.roleOf(player) != CommunityRole.Owner) return null
     val next = community.nextOwner ?: return stringResource(Res.string.community_ends, community.name)
-    return stringResource(Res.string.community_passes_on, next.name, community.name)
+    return stringResource(Res.string.community_passes_on, shownName(next.name), community.name)
 }
 
 @Composable

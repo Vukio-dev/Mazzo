@@ -355,6 +355,7 @@ class Mazzo(
         _friendBrowsing.value = Browsing(text = card?.number.orEmpty())
         closeLarge()
         closeImport()
+        if (askForName()) return
         val screen = OpenFriend(friend.player)
         navigate { now -> now.copy(isAdding = false, isNamingDeck = false).let { if (it.screen == screen) it else it.open(screen) } }
     }
@@ -432,7 +433,7 @@ class Mazzo(
         combine(openedLink, database.sync().account(), sync.account, sync.state) { link, saved, account, state ->
             // While the app opens, the account may not have been read yet.
             if (link?.code == null || saved?.player != account?.player) return@combine null
-            FriendLink(link.code, isWaiting = account?.name == null || state.needsPlayer, link)
+            FriendLink(link.code, isWaiting = account?.canHaveFriends != true || state.needsPlayer, link)
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The player has answered what the link asks, or does not want to. */
@@ -589,6 +590,7 @@ class Mazzo(
 
     /** It takes the place of the one being filled in, if any. */
     private fun startTrade(new: TradeEntries) {
+        if (askForName()) return
         entries.value = new
         navigate { it.startTrade(OpenTrade(new.friend)) }
     }
@@ -1027,8 +1029,20 @@ class Mazzo(
                 navigate { it.openFriendsOverTrade(FriendsPart.Friends) }
             }
         }
-        closeGone(communities.map { all -> all?.communities.orEmpty().map { OpenCommunity(it.id) } })
-        closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
+        closeGone(
+            combine(friendList, communities, account) { friends, communities, account ->
+                if (account?.canHaveFriends != true) return@combine emptyList()
+                friends.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } +
+                    communities?.communities.orEmpty().map { OpenCommunity(it.id) }
+            },
+        )
+    }
+
+    /** Goes to where a player whose name was removed chooses another, which they need for anything with a Friend. False if they have one. */
+    private fun askForName(): Boolean {
+        if (account.value?.isNameRemoved != true) return false
+        navigate { it.openFriends(FriendsPart.Friends) }
+        return true
     }
 
     private fun closeGone(screens: Flow<List<Screen>>) {

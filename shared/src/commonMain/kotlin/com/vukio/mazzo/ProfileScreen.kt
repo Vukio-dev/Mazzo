@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +48,7 @@ import com.vukio.mazzo.resources.join_explained
 import com.vukio.mazzo.resources.join_title
 import com.vukio.mazzo.resources.keep_only_account
 import com.vukio.mazzo.resources.name_not_saved
+import com.vukio.mazzo.resources.name_removed
 import com.vukio.mazzo.resources.new_code
 import com.vukio.mazzo.resources.new_code_explained
 import com.vukio.mazzo.resources.new_code_title
@@ -61,6 +63,9 @@ import com.vukio.mazzo.resources.sign_in_with_google
 import com.vukio.mazzo.resources.sign_out
 import com.vukio.mazzo.resources.sign_out_explained
 import com.vukio.mazzo.resources.sign_out_title
+import com.vukio.mazzo.resources.suspended
+import com.vukio.mazzo.resources.suspended_appeal
+import com.vukio.mazzo.resources.suspended_reason
 import com.vukio.mazzo.resources.tray_will_be_lost
 import com.vukio.mazzo.resources.unofficial
 import com.vukio.mazzo.resources.unsynced_will_be_lost
@@ -96,9 +101,10 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 else -> {
                     SyncNotice(syncState, hasButton = true)
                     if (syncState == SyncState.Expired) SignInButton(mazzo)
+                    account.suspension?.let { SuspendedNotice(it) }
                     DisplayName(account, mazzo)
-                    // Nobody finds a player without a name.
-                    if (account.name != null) {
+                    // Nobody finds a player without a name, or Suspended.
+                    if (account.canHaveFriends) {
                         CodeSettings(mazzo, syncState, onMessage)
                         CardRow(stringResource(Res.string.blocked_players), details = null, onClick = mazzo::openBlocked) {}
                     }
@@ -160,12 +166,30 @@ fun SignInButton(mazzo: Mazzo) {
     }
 }
 
+/** Tells a Suspended player the [reason], what it changes and what they can do. */
+@Composable
+fun SuspendedNotice(reason: String) {
+    // So that the player can copy the address.
+    SelectionContainer {
+        Column {
+            Problem(stringResource(Res.string.suspended))
+            SecondaryText(stringResource(Res.string.suspended_reason, reason))
+            SecondaryText(stringResource(Res.string.suspended_appeal))
+        }
+    }
+}
+
 /** The name that other players see, with a button to change it. Until there is one, it asks for it. */
 @Composable
 fun DisplayName(account: Account, mazzo: Mazzo) {
     var isChanging by rememberSaveable { mutableStateOf(false) }
     val name = account.name
-    SecondaryText(stringResource(if (name == null) Res.string.choose_display_name else Res.string.display_name_use))
+    val explanation = when {
+        name != null -> Res.string.display_name_use
+        account.isNameRemoved -> Res.string.name_removed
+        else -> Res.string.choose_display_name
+    }
+    SecondaryText(stringResource(explanation))
     if (name != null && !isChanging) {
         CardRow(name, details = stringResource(Res.string.display_name), avatar = { Avatar(account.player, 64.dp, isMoving = true) }) {
             RowButton(stringResource(Res.string.change)) { isChanging = true }

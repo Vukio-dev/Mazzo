@@ -217,6 +217,10 @@ data class SignedIn(val player: String, val googleName: String?)
 data class Download(
     val refused: Boolean,
     val name: String?,
+    /** Whether the maintainer removed the name and the player has not chosen another. */
+    val isNameRemoved: Boolean,
+    /** Why the player is Suspended, or null. */
+    val suspension: String?,
     val version: Long,
     val owned: List<OwnedPrinting>,
     val kept: List<DownloadedMark>,
