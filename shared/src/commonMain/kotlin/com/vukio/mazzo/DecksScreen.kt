@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -88,6 +89,7 @@ import com.vukio.mazzo.resources.new_deck
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_decks
 import com.vukio.mazzo.resources.not_in_standard
+import com.vukio.mazzo.resources.not_released_yet
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.only_not_legal
 import com.vukio.mazzo.resources.open_in_oplaytcg
@@ -461,6 +463,7 @@ fun reason(problem: DeckProblem) = when (problem.reason) {
     Reason.Restricted -> stringResource(Res.string.restricted)
     Reason.BannedPair -> stringResource(Res.string.banned_pair, problem.with?.let { "${it.name} (${it.number})" }.orEmpty())
     Reason.Block -> stringResource(Res.string.not_in_standard)
+    Reason.Unreleased -> stringResource(Res.string.not_released_yet)
     Reason.Gone -> stringResource(Res.string.card_gone)
 }
 
@@ -480,6 +483,7 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
             // The name of one that is gone is its number.
             details = row.card.number.takeIf { !row.card.isGone },
             picture = row.picture,
+            avatar = { UnreleasedInRow(row, mazzo) },
             onEnlarge = mazzo::enlarge,
             below = { CardStates(row) },
         ) {
@@ -493,14 +497,23 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
         }
     }
 
+/** In place of the picture that an Unreleased card lacks. Nothing for any other Card. */
+@Composable
+fun UnreleasedInRow(row: DeckCard, mazzo: Mazzo) {
+    if (row.picture == null && row.card.isUnreleased) UnreleasedPicture(row.card, Modifier.width(56.dp)) { mazzo.enlarge(row.card) }
+}
+
 /** A Card as its picture, with its quantity below. */
 @Composable
 private fun GridCard(row: DeckCard, mazzo: Mazzo) {
     val quantityLabel = stringResource(Res.string.copies, row.quantity)
     Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        row.picture?.let { picture ->
-            CardPicture(picture, Modifier.fillMaxWidth(), onClick = { mazzo.enlarge(picture.printing) })
-        } ?: Text(row.card.name, fontWeight = FontWeight.Medium)
+        val picture = row.picture
+        when {
+            picture != null -> CardPicture(picture, Modifier.fillMaxWidth(), onClick = { mazzo.enlarge(picture.printing) })
+            row.card.isUnreleased -> UnreleasedPicture(row.card, Modifier.fillMaxWidth()) { mazzo.enlarge(row.card) }
+            else -> Text(row.card.name, fontWeight = FontWeight.Medium)
+        }
         RowNumber("${row.quantity}", Modifier.semantics { contentDescription = quantityLabel })
         CardStates(row)
     }

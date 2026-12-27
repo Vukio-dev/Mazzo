@@ -792,8 +792,9 @@ class Mazzo(
             .stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
-     * The Cards that match [query], as in [search], with what each one has in [deck] as it changes. Once the Deck has a
-     * Leader, the other Leaders and those that would not be Legal in it are there only [withIllegal].
+     * The Cards that match [query], as in [search] and then the Unreleased ones, with what each one has in [deck] as it
+     * changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
+     * Unreleased, are there only [withIllegal].
      */
     fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
@@ -1056,6 +1057,14 @@ class Mazzo(
             printing?.let { catalogue.large(it, owned) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** By its number. */
+    private val enlargedUnreleased = MutableStateFlow<String?>(null)
+
+    /** The Unreleased card open at full width, or null. */
+    val largeUnreleased: StateFlow<Card?> =
+        combine(catalogue, enlargedUnreleased) { catalogue, number -> number?.let(catalogue::unreleased) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
     private val _justEmptied = MutableStateFlow<EmptiedTray?>(null)
 
     /** The last tray added or discarded, while it can still be undone. */
@@ -1149,8 +1158,14 @@ class Mazzo(
         enlarged.value = printing
     }
 
+    /** Opens the data of an Unreleased [card], which has no Printing. */
+    fun enlarge(card: Card) {
+        enlargedUnreleased.value = card.number
+    }
+
     fun closeLarge() {
         enlarged.value = null
+        enlargedUnreleased.value = null
     }
 
     fun browse(browsing: Browsing) {
