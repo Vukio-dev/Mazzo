@@ -6,6 +6,9 @@ interface Screen
 /** A tab of the bar, which is also its own first screen. */
 enum class Tab : Screen { Collection, Decks, Friends, Profile }
 
+/** The parts of the first screen of Friends. */
+enum class FriendsPart { Friends, Trades, Communities }
+
 /** Where the player is, and where they were in every other tab. */
 data class Navigation(
     val tab: Tab = Tab.Collection,
@@ -13,8 +16,7 @@ data class Navigation(
     val isAdding: Boolean = false,
     /** Whether the name of a new Deck is being asked, over the screen. The add screen hides it. */
     val isNamingDeck: Boolean = false,
-    /** Which of its two parts Friends shows. */
-    val isShowingTrades: Boolean = false,
+    val friendsPart: FriendsPart = FriendsPart.Friends,
     private val opened: Map<Tab, List<Screen>> = emptyMap(),
 ) {
     val screen: Screen get() = opened[tab]?.lastOrNull() ?: tab
@@ -30,17 +32,17 @@ data class Navigation(
         if (tapped == tab) copy(opened = opened + (tab to opened[tab].orEmpty().dropLastWhile { it != tab })) else copy(tab = tapped)
 
     /** Unlike [select], it never goes to another screen that was open there. */
-    internal fun openFriends(isShowingTrades: Boolean) =
-        copy(tab = Tab.Friends, isShowingTrades = isShowingTrades, opened = opened - Tab.Friends)
+    internal fun openFriends(part: FriendsPart) =
+        copy(tab = Tab.Friends, friendsPart = part, opened = opened - Tab.Friends)
 
     /** Goes to one part of the first screen of Friends. Unlike [openFriends], a Trade being filled in there stays behind it. */
-    internal fun openFriendsOverTrade(isShowingTrades: Boolean): Navigation {
+    internal fun openFriendsOverTrade(part: FriendsPart): Navigation {
         val behind = opened[Tab.Friends].orEmpty().dropLastWhile { it !is OpenTrade }
         return copy(
             tab = Tab.Friends,
             isAdding = false,
             isNamingDeck = false,
-            isShowingTrades = isShowingTrades,
+            friendsPart = part,
             opened = opened + (Tab.Friends to if (behind.isEmpty()) behind else behind + Tab.Friends),
         )
     }

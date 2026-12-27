@@ -41,6 +41,14 @@ class SimulatedServer {
     /** Who blocked whom. */
     private val blocks = mutableSetOf<Pair<String, String>>()
 
+    private class Report(val id: Long, var reporter: String?, val reported: String, val name: String, val reason: ReportReason, val text: String) {
+        /** Null until the maintainer reviews it. */
+        var tookAction: Boolean? = null
+        var isOutcomeSeen = false
+    }
+
+    private val reports = mutableListOf<Report>()
+
     private class RecordedTrade(
         val recorder: String,
         val friend: String,
@@ -59,6 +67,9 @@ class SimulatedServer {
 
         /** Gone for both. */
         var isRemoved = false
+
+        /** Who deleted it from their history once undone. */
+        val deletedBy = mutableSetOf<String>()
 
         /** The player whose move it is or, once it was answered, who answered. */
         var turn = friend
@@ -84,10 +95,39 @@ class SimulatedServer {
             else -> Undo.AskedByFriend.takeIf { undoAskedBy != null && !isUndoDeclined }
         }
 
-        fun isSeenBy(player: String) = !isRemoved && (state != TradeState.Declined || !isTurnOf(player))
+        fun isSeenBy(player: String) = !isRemoved && player !in deletedBy && (state != TradeState.Declined || !isTurnOf(player))
     }
 
     private val trades = mutableMapOf<String, RecordedTrade>()
+
+    private class StoredCommunity(val name: String, val code: String) {
+        /** In the order in which they joined, with their roles. */
+        val members = linkedMapOf<String, CommunityRole>()
+
+        /** In the order in which they asked. */
+        val requests = linkedSetOf<String>()
+    }
+
+    private val communities = linkedMapOf<String, StoredCommunity>()
+
+    /** Lets as many players as needed into the Community with that [name] until it has [members]. */
+    fun fill(name: String, members: Int) {
+        val community = communities.values.single { it.name == name }
+        while (community.members.size < members) {
+            val id = "someone ${community.members.size}"
+            players[id] = Player(newCode()).also { it.name = "Someone" }
+            community.members[id] = CommunityRole.Member
+        }
+    }
+
+    /** The role of Owner passes to the next one, and the Community goes with its last member. */
+    private fun takeOut(id: String, player: String) {
+        val community = communities[id] ?: return
+        if (community.members.remove(player) == CommunityRole.Owner) {
+            community.members.keys.firstOrNull()?.let { community.members[it] = CommunityRole.Owner }
+        }
+        if (community.members.isEmpty()) communities -= id
+    }
 
     private var codes = 0
 
@@ -140,6 +180,12 @@ class SimulatedServer {
     /** The Copies in the account of [player], as `OP01-016 x2`. */
     fun collection(player: String) = players[player]?.owned.orEmpty()
         .filterValues { (quantity) -> quantity > 0 }.map { (id, row) -> "${id.id} x${row.first}" }.sorted()
+
+    /** What the maintainer reads, as `ana reports Luis for Cheating: He never gave me the Nami.` */
+    fun reports() = reports.map { "${it.reporter} reports ${it.name} for ${it.reason}: ${it.text}" }
+
+    /** The maintainer reviews those that wait. */
+    fun closeReports(tookAction: Boolean) = reports.filter { it.tookAction == null }.forEach { it.tookAction = tookAction }
 
     /** The Decks in the account of [player], as `Zoro: OP01-016 x4`. */
     fun decks(player: String) = players[player]?.decks.orEmpty().values.mapNotNull { (content) -> content }
@@ -199,9 +245,13 @@ class SimulatedServer {
                 trade.versions -= player
                 remove(trade)
             }
+            communities.keys.toList().forEach { takeOut(it, player) }
+            communities.values.forEach { it.requests -= player }
             players -= player
             requests.removeAll { player == it.first || player == it.second }
             blocks.removeAll { player == it.first || player == it.second }
+            reports.removeAll { it.reported == player }
+            reports.filter { it.reporter == player }.forEach { it.reporter = null }
             phones.values.removeAll { it.first == player }
             devices.filter { it.session == player }.forEach { it.expire() }
         }
@@ -242,6 +292,9 @@ class SimulatedServer {
 
         override suspend fun requestUndo(player: String, trade: String) =
             act { askUndo(player, trade) }.also { whileAnsweringTrade() }
+
+        override suspend fun deleteUndoneTrade(player: String, trade: String) =
+            act { deleteUndone(player, trade) }.also { whileAnsweringTrade() }
 
         override suspend fun withdrawUndo(player: String, trade: String) =
             act { stopAsking(player, trade) }.also { whileAnsweringTrade() }
@@ -324,6 +377,32 @@ class SimulatedServer {
             friendsOf(player)
         }
 
+        override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String) = act {
+            player(player)
+            val sent = reports.filter { it.reporter == player }
+            when {
+                other !in players -> ReportResult.Done
+                sent.any { it.reported == other && it.tookAction == null } -> ReportResult.AlreadyReported
+                // Here no day ever passes.
+                sent.size >= 10 -> ReportResult.TooMany
+                else -> {
+                    check(other != player && text.length <= 500 && (reason != ReportReason.SomethingElse || text.isNotBlank()))
+                    reports += Report(reports.size + 1L, player, other, players.getValue(other).name.orEmpty(), reason, text)
+                    ReportResult.Done
+                }
+            }
+        }
+
+        override suspend fun reportOutcomes(player: String) = act {
+            player(player)
+            reports.filter { it.reporter == player && !it.isOutcomeSeen }.mapNotNull { report -> report.tookAction?.let { ReportOutcome(report.id, it) } }
+        }
+
+        override suspend fun seeReportOutcomes(player: String, ids: Set<Long>) = act {
+            player(player)
+            reports.filter { it.reporter == player && it.id in ids && it.tookAction != null }.forEach { it.isOutcomeSeen = true }
+        }
+
         override suspend fun replaceCode(player: String) = answer {
             player(player).code = newCode()
             friendsOf(player)
@@ -340,6 +419,91 @@ class SimulatedServer {
             }
         }
 
+        override suspend fun communities(player: String) = answer {
+            player(player)
+            val (mine, others) = communities.entries.partition { player in it.value.members }
+            Communities(
+                mine.map { (id, community) ->
+                    val isRunning = community.isRunBy(player)
+                    Community(
+                        id, community.name, community.code,
+                        community.members.filterKeys { community.showsMember(it, player) }
+                            .map { (member, role) -> CommunityMember(member, players.getValue(member).name.orEmpty(), role) },
+                        community.requests.filter { isRunning && canSee(player, it) }.map { OtherPlayer(it, players.getValue(it).name.orEmpty()) },
+                    )
+                },
+                others.filter { player in it.value.requests }.map { (id, community) -> AskedCommunity(id, community.name) },
+            )
+        }
+
+        override suspend fun findCommunity(player: String, code: String) = answer {
+            communityWith(player, code)?.value?.let { community ->
+                val members = community.members.keys.count { community.showsMember(it, player) }
+                FoundCommunity(community.name, members, isMember = player in community.members, hasAsked = player in community.requests)
+            }
+        }
+
+        override suspend fun createCommunity(player: String, name: String) = act {
+            if (!hasRoomForCommunity(player)) return@act CommunityResult.TooMany
+            check(name.trim().length in 1..40) { "The name is empty or too long" }
+            val number = "${++codes}"
+            communities["community $number"] = StoredCommunity(name.trim(), "MC-" + number.padStart(8, '0'))
+                .also { it.members[player] = CommunityRole.Owner }
+            CommunityResult.Done
+        }
+
+        override suspend fun askToJoin(player: String, code: String) = act {
+            val community = communityWith(player, code)?.value ?: return@act null
+            val hasRoom = hasRoomForCommunity(player)
+            if (player in community.members || player in community.requests) return@act CommunityResult.Done
+            if (!hasRoom) return@act CommunityResult.TooMany
+            community.requests += player
+            CommunityResult.Done
+        }
+
+        override suspend fun cancelJoinRequest(player: String, community: String) = act {
+            player(player)
+            communities[community]?.requests?.remove(player)
+            Unit
+        }
+
+        override suspend fun answerJoinRequest(player: String, community: String, other: String, isAccepting: Boolean) = act {
+            player(player)
+            val asked = communities[community]
+            when {
+                asked == null || !asked.isRunBy(player) || !canSee(player, other) -> CommunityResult.Changed
+                other in asked.members -> if (isAccepting) CommunityResult.Done else CommunityResult.Changed
+                other !in asked.requests -> if (isAccepting) CommunityResult.Changed else CommunityResult.Done
+                isAccepting && asked.members.size >= 50 -> CommunityResult.Full
+                else -> {
+                    asked.requests -= other
+                    if (isAccepting) asked.members[other] = CommunityRole.Member
+                    CommunityResult.Done
+                }
+            }
+        }
+
+        override suspend fun leaveCommunity(player: String, community: String) = act {
+            player(player)
+            takeOut(community, player)
+        }
+
+        private fun StoredCommunity.isRunBy(player: String) = (members[player] ?: CommunityRole.Member) != CommunityRole.Member
+
+        private fun StoredCommunity.showsMember(member: String, player: String) = canSee(player, member) || isRunBy(player)
+
+        /** Like a Friend code, but longer. */
+        private fun communityWith(player: String, code: String): Map.Entry<String, StoredCommunity>? {
+            player(player)
+            return communities.entries.find { it.value.code == "MC-" + characters(code).takeLast(8) }
+                .also { limitTries(player, isFound = it != null) }
+        }
+
+        private fun hasRoomForCommunity(player: String): Boolean {
+            checkNotNull(player(player).name) { "A player needs a name to be in a Community" }
+            return communities.values.count { player in it.members || player in it.requests } < 10
+        }
+
         private fun canSee(player: String, other: String) = player to other !in blocks && other to player !in blocks
 
         private fun endWaitingTrades(player: String, other: String) {
@@ -349,9 +513,10 @@ class SimulatedServer {
         }
 
         /** The code is at the end of what the player types or pastes. */
-        private fun written(code: String) =
-            "MZ-" + code.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.uppercase()
-                .replace('O', '0').replace('I', '1').replace('L', '1').takeLast(5)
+        private fun written(code: String) = "MZ-" + characters(code).takeLast(5)
+
+        private fun characters(code: String) = code.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }.uppercase()
+            .replace('O', '0').replace('I', '1').replace('L', '1')
 
         private fun find(player: String, code: String): String? {
             player(player)
@@ -611,6 +776,16 @@ class SimulatedServer {
             if (trade.undoAskedBy == null || trade.undoAskedBy == player) return false
             if (trade.isUndoDeclined) return !isAccepting
             if (isAccepting) undo(trade) else setUndoRequest(trade, trade.undoAskedBy, isDeclined = true)
+            return true
+        }
+
+        /** False if it was not undone, unless it is gone for both. */
+        private fun deleteUndone(player: String, id: String): Boolean {
+            val account = player(player)
+            val trade = trades[id]?.takeIf { player in it.versions } ?: return false
+            if (trade.isRemoved) return true
+            if (trade.undoneBy == null) return false
+            if (trade.deletedBy.add(player)) trade.versions += player to ++account.version
             return true
         }
 

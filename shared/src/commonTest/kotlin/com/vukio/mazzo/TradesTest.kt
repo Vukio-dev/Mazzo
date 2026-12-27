@@ -633,13 +633,49 @@ class TradesTest {
             assertEquals(listOf("OP01-016 x3"), collection(ana))
             assertEquals(listOf("OP01-025 x2"), collection(luis))
             // An undo is final.
-            for (phone in listOf(ana, luis)) assertEquals(emptyList(), actions(phone))
+            for (phone in listOf(ana, luis)) assertEquals(listOf(TradeAction.DeleteUndone), actions(phone))
         }
         val copies = "gave OP01-016 x4 of 3, got OP01-025 x1"
         assertEquals(
             listOf("Luis 2028-01-27 by me, undone by them: $copies", "Luis 2026-12-23 by me, undone by me: $copies"), history(ana),
         )
         assertEquals(listOf(Undo.ByPlayer, Undo.ByFriend), luis.trades.value!!.map { it.undo })
+    }
+
+    @Test
+    fun anUndoneTradeIsDeletedFromEveryPhoneOfThatPlayerOnly() = tradeTest { ana, luis ->
+        val database = testDatabase()
+        giveOne(ana)
+        accept(ana, luis)
+        undo(ana, luis)
+        val other = signedIn(database, "Luis", server.device(), clock)
+        syncAll(other)
+        val (hers, his) = history(ana) to history(luis)
+        assertEquals(his, history(other))
+        val trade = luis.trades.value!!.single()
+
+        server.isReachable = false
+        assertEquals(AnswerResult.Failed, luis.act(trade, TradeAction.DeleteUndone))
+        assertEquals(his, history(luis))
+        server.isReachable = true
+
+        // It works, but he does not know.
+        server.whileAnsweringTrade = { error("The connection was lost") }
+        assertEquals(AnswerResult.Failed, luis.act(trade, TradeAction.DeleteUndone))
+        server.whileAnsweringTrade = {}
+        assertEquals(AnswerResult.Done, luis.act(trade, TradeAction.DeleteUndone))
+        syncAll(ana, other)
+
+        for (phone in listOf(luis, other)) assertEquals(emptyList(), history(phone))
+        assertEquals(hers, history(ana))
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        assertEquals(listOf("OP01-025 x2"), collection(luis))
+
+        // Also once they are no longer Friends.
+        ana.endFriendship(ana.friendList.value.single())
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.DeleteUndone))
+        assertEquals(emptyList(), history(ana))
+        database.close()
     }
 
     @Test

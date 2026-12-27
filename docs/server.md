@@ -11,7 +11,9 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 ## Who sees whom
 
-`can_see(other)` says whether the caller and another player may see each other, which a block by either of them prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do.
+`can_see(other)` says whether the caller and another player may see each other, which a block by either of them prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
+
+In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says who that is. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)` and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
 
 ## Terms of use
 
@@ -27,6 +29,29 @@ language sql immutable set search_path = '' as $$
     select 2;
 $$;
 ```
+
+## Reports
+
+A Report is what a player tells the maintainer about another one. It changes nothing between the two, and only the dashboard can read it or close it. The terms of use promise a review within 7 days.
+
+1. Read those that wait, in the **SQL Editor**: `select id, created, name, reason, explanation, reported from public.reports where reviewed is null order by id;`
+
+   `name` is the one that the reported player had at that moment, and `reported` is their id. `reporter` is who sent it, or null if they deleted their account.
+2. Act if it goes against the terms.
+3. Close it with its `id`, and whether you took action: `select public.close_report(12, true);`
+
+The next time that the reporter opens Mazzo, they see once "We reviewed your report and took action" or "We reviewed your report and found nothing against the terms". Closing cannot be undone.
+
+- A player can have one Report about the same person waiting for its review, and send 10 in 24 hours.
+- A Report is deleted a year after its review, by `supabase/daily.sql`, which `.github/workflows/backup.yml` runs every day. It is also deleted with the account of the reported player.
+
+To get a notification for each one on your phone, which names nobody, say which account is yours. The notifications of the project have to be on, as explained below, and Mazzo signed in on that phone:
+
+```sql
+select vault.create_secret((select id::text from auth.users where email = '<your email>'), 'maintainer');
+```
+
+To change it, or to stop them: `delete from vault.secrets where name = 'maintainer';`
 
 ## Notices
 
@@ -62,6 +87,8 @@ To turn them on in a project, publish the migrations and the function, and then:
    ```
 
    To change one later: `select vault.update_secret((select id from vault.secrets where name = 'push_secret'), '<new value>');`
+
+Those about Reports also need to know who the maintainer is: see above.
 
 Without those two values the database sends nothing, and everything else works. This also turns the notifications off: `delete from vault.secrets where name = 'push_url';`
 

@@ -187,6 +187,46 @@ data class FriendWithCopies(
     @Relation(parentColumns = ["player"], entityColumns = ["friend"]) val inDecks: List<FriendCardInDecks>,
 )
 
+/** A Community of the player, or one that they asked to join, as last downloaded. */
+@Entity(tableName = "communities")
+data class SavedCommunity(
+    @PrimaryKey val id: String,
+    val name: String,
+    /** Null until they accept the player. */
+    val code: String?,
+)
+
+/** Someone in a [community] of the player, or who asks them to join it. */
+@Entity(tableName = "community_players", primaryKeys = ["community", "player"])
+data class SavedCommunityPlayer(
+    val community: String,
+    val player: String,
+    val name: String,
+    /** Null if they are not in it yet. */
+    val role: CommunityRole?,
+    /** The order in which the server gives them. */
+    val position: Int,
+)
+
+data class SavedCommunityWithPlayers(
+    @Embedded val community: SavedCommunity,
+    @Relation(parentColumns = ["id"], entityColumns = ["community"]) val players: List<SavedCommunityPlayer>,
+) {
+    /** Those who wait for the player's answer. */
+    val requests get() = players.filter { it.role == null }.sortedBy { it.position }.map { OtherPlayer(it.player, it.name) }
+
+    /** Null if the player is not in it yet. */
+    fun toCommunity(): Community? {
+        val members = players.sortedBy { it.position }.mapNotNull { row -> row.role?.let { CommunityMember(row.player, row.name, it) } }
+        return community.code?.let { Community(community.id, community.name, it, members, requests) }
+    }
+}
+
+fun List<SavedCommunityWithPlayers>.toCommunities() = Communities(
+    mapNotNull { it.toCommunity() },
+    map { it.community }.filter { it.code == null }.map { AskedCommunity(it.id, it.name) },
+)
+
 /** A request between the player and another [player], as the server last said. */
 @Entity(tableName = "requests")
 data class SavedRequest(
@@ -749,6 +789,42 @@ interface FriendsDao {
     suspend fun deleteInDecksOf(friend: String)
 }
 
+@Dao
+interface CommunitiesDao {
+    @Transaction
+    @Query("SELECT * FROM communities ORDER BY name COLLATE NOCASE, id")
+    fun communities(): Flow<List<SavedCommunityWithPlayers>>
+
+    /** Leaves only what the server answered. */
+    @Transaction
+    suspend fun saveCommunities(download: Communities) {
+        clearCommunities()
+        clearCommunityPlayers()
+        addCommunities(
+            download.communities.map { SavedCommunity(it.id, it.name, it.code) } +
+                download.asked.map { SavedCommunity(it.id, it.name, code = null) },
+        )
+        addCommunityPlayers(
+            download.communities.flatMap { (id, _, _, members, requests) ->
+                members.mapIndexed { position, it -> SavedCommunityPlayer(id, it.player, it.name, it.role, position) } +
+                    requests.mapIndexed { position, it -> SavedCommunityPlayer(id, it.player, it.name, role = null, position) }
+            },
+        )
+    }
+
+    @Insert
+    suspend fun addCommunities(communities: List<SavedCommunity>)
+
+    @Insert
+    suspend fun addCommunityPlayers(players: List<SavedCommunityPlayer>)
+
+    @Query("DELETE FROM communities")
+    suspend fun clearCommunities()
+
+    @Query("DELETE FROM community_players")
+    suspend fun clearCommunityPlayers()
+}
+
 /** The history of Trades, with those not sent yet. */
 @Dao
 interface TradesDao : CopiesDao, FriendsDao {
@@ -885,7 +961,7 @@ interface TradesDao : CopiesDao, FriendsDao {
 
 /** What concerns the Copies, the Decks, the Friends and the Trades at once, because they sync and leave together. */
 @Dao
-interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
+interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
     @Query("SELECT * FROM requests")
     fun requests(): Flow<List<SavedRequest>>
 
@@ -1019,6 +1095,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao {
         clearPendingMarks()
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
+        saveCommunities(Communities())
         clearTrades()
         clearTradeCopies()
         clearPreviousTradeCopies()
@@ -1060,9 +1137,9 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedDeck::class, SavedDeckCard::class, SavedDeckChoice::class, PendingDeck::class, Friend::class,
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
-        PreviousTradeCopies::class, FriendCardInDecks::class,
+        PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
     ],
-    version = 21,
+    version = 22,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1073,7 +1150,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 16, to = 17, spec = DownloadAgain::class),
         AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19),
         AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
-        AutoMigration(from = 20, to = 21),
+        AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -1083,6 +1160,7 @@ abstract class MazzoDatabase : RoomDatabase() {
     abstract fun decks(): DecksDao
     abstract fun friends(): FriendsDao
     abstract fun trades(): TradesDao
+    abstract fun communities(): CommunitiesDao
     abstract fun sync(): SyncDao
     abstract fun versions(): VersionsDao
 }

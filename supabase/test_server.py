@@ -102,6 +102,7 @@ def sql(text):
 LIMIT_OF_TRIES = 20
 # No code has a U.
 NOBODYS_CODE = "MZ-UUUUU"
+NO_COMMUNITYS_CODE = "MC-UUUUUUUU"
 
 
 class Player:
@@ -195,6 +196,10 @@ class Player:
     def answer_undo(self, sent, accepting):
         return self.undo("answer_undo_v2", sent, accepting=accepting)
 
+    def delete_undone(self, sent):
+        """Whether the Trade is gone from their history."""
+        return self.undo("delete_undone_trade_v2", sent)
+
     def trades(self):
         return self.sync()["trades"]
 
@@ -226,6 +231,45 @@ class Player:
     def blocked(self):
         """The names of those that the player blocked."""
         return [row["name"] for row in self.call("get_friends_v2")[1]["blocked"]]
+
+    def ok(self, function, **parameters):
+        """The answer of a function that has to work."""
+        status, body = self.call(function, **parameters)
+        assert status in (200, 204), body
+        return body
+
+    def communities(self):
+        """Those that the player is in, by name."""
+        return {community["name"]: community for community in self.ok("get_communities_v2")["communities"]}
+
+    def create_community(self, name):
+        """The new Community, as its Owner sees it."""
+        assert self.ok("create_community_v2", new_name=name) == "Done"
+        return self.communities()[name]
+
+    def find_community(self, community):
+        return self.ok("find_community_v2", typed_code=community["code"])
+
+    def ask_to_join(self, community):
+        return self.ok("ask_to_join_v2", typed_code=community["code"])
+
+    def answer_join(self, community, other, accepting=True):
+        return self.ok("answer_join_request_v2", community=community["id"], other=other.id, accepting=accepting)
+
+    def leave(self, community):
+        self.ok("leave_community_v2", community=community["id"])
+
+    def report(self, other, reason="OffensiveName", explanation=""):
+        """How it went."""
+        status, body = self.call("report_player_v2", other=other.id, reason=reason, explanation=explanation)
+        assert status == 200, body
+        return body
+
+    def report_outcomes(self):
+        """What the player has yet to see of the Reports that were reviewed."""
+        status, body = self.call("get_report_outcomes_v2")
+        assert status == 200, body
+        return body
 
     def register(self, fid, sign_in="now"):
         """Lets the phone with that id get this player's notifications."""
@@ -263,6 +307,12 @@ def named_player(name):
 def make_friends(one, other):
     one.call("request_friend_v2", typed_code=other.code())
     other.call("request_friend_v2", typed_code=one.code())
+
+
+def join(owner, community, *players):
+    """Each of the `players` asks and is accepted, in that order."""
+    for player in players:
+        assert (player.ask_to_join(community), owner.answer_join(community, player)) == ("Done", "Done")
 
 
 def new_player(has_accepted=True):
@@ -1912,6 +1962,57 @@ class UndoTest(TradesCase):
         self.assert_undo("ByPlayer", "ByFriend")
         self.assert_reversed()
 
+    def test_deleting_an_undone_trade_removes_it_only_for_who_deletes_it(self):
+        self.undo(self.sent)
+        for deleting, other in ((self.ana, self.luis), (self.luis, None)):
+            with self.subTest(recorder=deleting is self.ana):
+                since = deleting.sync()["version"]
+                kept = other and other.sync()
+
+                self.assertTrue(deleting.delete_undone(self.sent))
+
+                # Any phone of that player, also one that downloads everything, and one with 1.0.x.
+                for answer in (deleting.sync(since=since), deleting.sync(), deleting.sync_1_0(since=since)):
+                    self.assertEqual(([], [self.sent["id"]]), (answer["trades"], answer["removed"]))
+                self.assertEqual([], deleting.sync(since=since)["owned"])
+                if other:
+                    self.assertEqual(kept, other.sync())
+                # Its confirmation may have been lost.
+                self.assertTrue(deleting.delete_undone(self.sent))
+        self.assert_reversed()
+
+    def test_both_can_delete_an_undone_trade_at_the_same_time(self):
+        for _ in range(5):
+            self.setUp()
+            self.undo(self.sent)
+            with ThreadPoolExecutor(8) as pool:
+                answers = list(pool.map(lambda who: who.delete_undone(self.sent), [self.ana, self.luis] * 4))
+
+            self.assertEqual([True] * 8, answers)
+            self.assertEqual(([], []), (self.ana.trades(), self.luis.trades()))
+
+    def test_only_an_undone_trade_of_the_player_can_be_deleted(self):
+        waiting, declined, asked, refused = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(4))
+        self.record(waiting, declined, asked, refused)
+        self.luis.decline(declined)
+        for one in (asked, refused):
+            self.luis.accept(one)
+            self.ana.ask_undo(one)
+        self.luis.answer_undo(refused, False)
+        before = self.ana.sync(), self.luis.sync()
+
+        for sent in (self.sent, waiting, declined, asked, refused, {"id": str(uuid.uuid4())}):
+            for who in (self.ana, self.luis):
+                self.assertFalse(who.delete_undone(sent))
+
+        self.undo(self.sent)
+        undone = self.ana.sync(), self.luis.sync()
+        eve = named_player("Eve")
+        make_friends(eve, self.ana)
+        self.assertFalse(eve.delete_undone(self.sent))
+        self.assertEqual(before[0]["version"] + 2, undone[0]["version"])
+        self.assertEqual(undone, (self.ana.sync(), self.luis.sync()))
+
     def test_no_request_is_left_when_the_friendship_ends_at_the_same_time(self):
         for _ in range(5):
             self.setUp()
@@ -2096,6 +2197,407 @@ class BlockTest(TradesCase):
             self.assertEqual("0", sql(f"select count(*) from public.blocks where player in ({ids}) or blocked in ({ids})"))
         # What was left of it is not on the list either.
         self.assertEqual([], self.ana.blocked())
+
+
+class CommunitiesTest(unittest.TestCase):
+    """Ana is the Owner of a Community, and Luis and Eva have a name and are in none."""
+
+    def setUp(self):
+        self.ana, self.luis, self.eva = (named_player(name) for name in ("Ana", "Luis", "Eva"))
+        self.shop = self.ana.create_community("Shop")
+
+    def members(self, player):
+        return [(member["name"], member["role"]) for member in player.communities()["Shop"]["members"]]
+
+    def asked(self, player):
+        return [community["name"] for community in player.ok("get_communities_v2")["asked"]]
+
+    def fill(self, members):
+        """Adds players until the Community has that many `members`, without an account that could be used."""
+        sql(f"""
+            with added as (
+                insert into auth.users (id) select gen_random_uuid() from generate_series(1, {members} - (
+                    select count(*) from public.community_members where community = '{self.shop["id"]}'
+                )) returning id
+            ), players as (insert into public.players (id, name) select id, 'Someone' from added returning id)
+            select count(*) from players;
+            insert into public.community_members (community, player)
+            select '{self.shop["id"]}', id from public.players where name = 'Someone'
+                and not exists (select from public.community_members where player = id);
+        """)
+
+    def test_whoever_creates_it_is_its_owner(self):
+        self.assertRegex(self.shop["code"], "^MC-[0-9A-HJKMNP-TV-Z]{8}$")
+        self.assertEqual(
+            {"id": self.shop["id"], "name": "Shop", "code": self.shop["code"], "requests": [],
+             "members": [{"player": self.ana.id, "name": "Ana", "role": "Owner"}]},
+            self.shop,
+        )
+
+    def test_two_can_have_the_same_name_and_never_the_same_code(self):
+        self.luis.create_community("Shop")
+        self.assertNotEqual(self.shop["code"], self.luis.communities()["Shop"]["code"])
+
+    def test_a_name_has_between_1_and_40_characters(self):
+        self.assertEqual("Done", self.ana.ok("create_community_v2", new_name=f" {'a' * 40} "))
+        self.assertIn("a" * 40, self.ana.communities())
+        for name in ("", "  ", "a" * 41):
+            with self.subTest(name=name):
+                self.assertEqual(400, self.ana.call("create_community_v2", new_name=name)[0])
+
+    def test_a_player_without_a_name_can_neither_create_nor_join(self):
+        nameless = new_player()
+        self.assertEqual(400, nameless.call("create_community_v2", new_name="Club")[0])
+        self.assertEqual(400, nameless.call("ask_to_join_v2", typed_code=self.shop["code"])[0])
+        self.assertEqual({"communities": [], "asked": []}, nameless.ok("get_communities_v2"))
+
+    def test_before_joining_a_code_gives_only_the_name_the_number_and_whether_the_player_is_in_or_asked(self):
+        code = self.shop["code"]
+        seen = {"name": "Shop", "members": 1, "isMember": False, "hasAsked": False}
+        for typed in (code, code.lower(), code[3:], f"Join Shop in Mazzo with the code {code}", code.replace("0", "o").replace("1", "l")):
+            with self.subTest(typed=typed):
+                self.assertEqual(seen, self.luis.ok("find_community_v2", typed_code=typed))
+
+        self.luis.ask_to_join(self.shop)
+        self.assertEqual({**seen, "hasAsked": True}, self.luis.find_community(self.shop))
+        self.assertEqual({"communities": [], "asked": [{"id": self.shop["id"], "name": "Shop"}]}, self.luis.ok("get_communities_v2"))
+
+        self.ana.answer_join(self.shop, self.luis)
+        self.assertEqual({**seen, "members": 2, "isMember": True}, self.luis.find_community(self.shop))
+
+    def test_a_code_of_no_community_shares_the_count_of_failed_tries(self):
+        tries = (
+            ("find_community_v2", NO_COMMUNITYS_CODE), ("ask_to_join_v2", NO_COMMUNITYS_CODE), ("find_code_owner_v2", NOBODYS_CODE),
+            # The code of a player is of no Community.
+            ("find_community_v2", self.ana.code()),
+        )
+        for number in range(LIMIT_OF_TRIES):
+            function, code = tries[number % len(tries)]
+            # A code that some Community has never counts.
+            self.assertEqual("Shop", self.luis.find_community(self.shop)["name"])
+            self.assertEqual((200, None), self.luis.call(function, typed_code=code))
+
+        for function in ("find_community_v2", "ask_to_join_v2"):
+            self.assertEqual(429, self.luis.call(function, typed_code=self.shop["code"])[0])
+        self.assertEqual(429, self.luis.call("find_code_owner_v2", typed_code=self.ana.code())[0])
+        self.assertEqual([], self.asked(self.luis))
+
+    def test_accepting_a_request_lets_them_in_and_all_members_see_one_another(self):
+        self.assertEqual("Done", self.luis.ask_to_join(self.shop))
+        # Asking again is not an error.
+        self.assertEqual("Done", self.luis.ask_to_join(self.shop))
+        self.assertEqual([{"player": self.luis.id, "name": "Luis"}], self.ana.communities()["Shop"]["requests"])
+        self.assertEqual([("Ana", "Owner")], self.members(self.ana))
+
+        # The second one is a retry.
+        for _ in range(2):
+            self.assertEqual("Done", self.ana.answer_join(self.shop, self.luis))
+
+        for player in (self.ana, self.luis):
+            self.assertEqual([("Ana", "Owner"), ("Luis", "Member")], self.members(player))
+        self.assertEqual([], self.ana.communities()["Shop"]["requests"])
+        self.assertEqual([], self.asked(self.luis))
+        # Asking to join where they already are changes nothing.
+        self.assertEqual("Done", self.luis.ask_to_join(self.shop))
+        self.assertEqual([], self.ana.communities()["Shop"]["requests"])
+
+    def test_a_declined_or_cancelled_request_disappears_and_can_be_sent_again(self):
+        self.luis.ask_to_join(self.shop)
+        self.assertEqual("Done", self.ana.answer_join(self.shop, self.luis, accepting=False))
+        self.assertEqual([], self.asked(self.luis))
+        self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
+
+        self.assertEqual("Done", self.luis.ask_to_join(self.shop))
+        self.luis.ok("cancel_join_request_v2", community=self.shop["id"])
+        self.assertEqual([], self.ana.communities()["Shop"]["requests"])
+        self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
+        self.assertEqual([("Ana", "Owner")], self.members(self.ana))
+
+    def test_only_its_owner_sees_and_answers_requests(self):
+        join(self.ana, self.shop, self.luis)
+        self.eva.ask_to_join(self.shop)
+
+        self.assertEqual([], self.luis.communities()["Shop"]["requests"])
+        for player in (self.luis, self.eva):
+            for accepting in (True, False):
+                self.assertEqual("Changed", player.answer_join(self.shop, self.eva, accepting))
+        # Nobody gets in without asking.
+        self.assertEqual("Changed", self.ana.answer_join(self.shop, new_player()))
+        self.assertEqual(["Eva"], [request["name"] for request in self.ana.communities()["Shop"]["requests"]])
+
+    def test_a_full_community_accepts_nobody_until_someone_leaves(self):
+        join(self.ana, self.shop, self.luis)
+        self.fill(50)
+        self.assertEqual("Done", self.eva.ask_to_join(self.shop))
+
+        self.assertEqual("Full", self.ana.answer_join(self.shop, self.eva))
+        self.assertEqual(["Shop"], self.asked(self.eva))
+
+        self.luis.leave(self.shop)
+        self.assertEqual("Done", self.ana.answer_join(self.shop, self.eva))
+        self.assertEqual(50, self.eva.find_community(self.shop)["members"])
+
+    def test_two_acceptances_at_the_same_time_do_not_pass_the_limit(self):
+        self.fill(49)
+        for player in (self.luis, self.eva):
+            player.ask_to_join(self.shop)
+
+        with ThreadPoolExecutor(2) as pool:
+            answers = pool.map(lambda player: self.ana.answer_join(self.shop, player), (self.luis, self.eva))
+            self.assertEqual(["Done", "Full"], sorted(answers))
+        self.assertEqual(50, len(self.members(self.ana)))
+
+    def test_a_player_has_at_most_10_with_those_that_they_asked_to_join(self):
+        for number in range(8):
+            self.luis.create_community(f"Club {number}")
+        self.luis.ask_to_join(self.shop)
+        other = self.eva.create_community("Other")
+        third = self.eva.create_community("Third")
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(["Done", "TooMany"], sorted(pool.map(self.luis.ask_to_join, (other, third))))
+        self.assertEqual("TooMany", self.luis.ok("create_community_v2", new_name="One more"))
+        # Being accepted takes the place of the request.
+        self.assertEqual("Done", self.ana.answer_join(self.shop, self.luis))
+        self.assertEqual("TooMany", self.luis.ok("create_community_v2", new_name="One more"))
+
+        self.luis.leave(self.shop)
+        self.assertEqual("Done", self.luis.ok("create_community_v2", new_name="One more"))
+
+    def test_whoever_leaves_sees_nothing_more_and_can_ask_again(self):
+        join(self.ana, self.shop, self.luis)
+
+        # The second one is a retry.
+        for _ in range(2):
+            self.luis.leave(self.shop)
+
+        self.assertEqual({}, self.luis.communities())
+        self.assertEqual([("Ana", "Owner")], self.members(self.ana))
+        self.assertEqual("Done", self.luis.ask_to_join(self.shop))
+
+    def test_when_the_owner_leaves_it_passes_to_whoever_joined_first(self):
+        # Neither by name nor by when they asked.
+        self.eva.ask_to_join(self.shop)
+        join(self.ana, self.shop, self.luis, self.eva)
+
+        self.ana.leave(self.shop)
+
+        self.assertEqual([("Luis", "Owner"), ("Eva", "Member")], self.members(self.eva))
+        # And they can answer from now on.
+        join(self.luis, self.shop, self.ana)
+        self.assertEqual([("Luis", "Owner"), ("Eva", "Member"), ("Ana", "Member")], self.members(self.ana))
+
+    def test_when_the_last_member_leaves_it_goes_with_its_requests(self):
+        self.luis.ask_to_join(self.shop)
+
+        self.ana.leave(self.shop)
+
+        self.assertEqual([], self.asked(self.luis))
+        self.assertIsNone(self.luis.find_community(self.shop))
+
+    def test_deleting_the_account_passes_it_on_and_deletes_memberships_and_requests(self):
+        join(self.ana, self.shop, self.luis)
+        alone, club = self.ana.create_community("Alone"), self.eva.create_community("Club")
+        self.ana.ask_to_join(club)
+
+        self.ana.ok("delete_account_v2")
+
+        self.assertEqual([("Luis", "Owner")], self.members(self.luis))
+        self.assertIsNone(self.luis.find_community(alone))
+        self.assertEqual([], self.eva.communities()["Club"]["requests"])
+        for table in ("community_members", "join_requests"):
+            self.assertEqual("0", sql(f"select count(*) from public.{table} where player = '{self.ana.id}'"))
+
+    def test_members_who_go_at_the_same_time_leave_an_owner_or_nothing(self):
+        for _ in range(5):
+            players = [named_player(name) for name in ("One", "Two", "Three")]
+            community = players[0].create_community("Brief")
+            join(players[0], community, *players[1:])
+            # One deletes the account, another one leaves, and the third one does either.
+            goes = [lambda: players[0].ok("delete_account_v2"), lambda: players[1].leave(community)]
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda go: go(), goes))
+            self.assertEqual(["Owner"], [member["role"] for member in players[2].communities()["Brief"]["members"]])
+
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda go: go(), [lambda: players[2].leave(community), lambda: players[1].ask_to_join(community)]))
+            self.assertEqual("0", sql(f"select count(*) from public.communities where id = '{community['id']}'"))
+
+    def test_a_request_accepted_while_its_player_deletes_the_account_leaves_nothing(self):
+        for _ in range(5):
+            leaving = named_player("Leo")
+            leaving.ask_to_join(self.shop)
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda go: go(), [
+                    lambda: leaving.ok("delete_account_v2"), lambda: self.ana.answer_join(self.shop, leaving),
+                ]))
+            self.assertEqual([("Ana", "Owner")], self.members(self.ana))
+
+    def test_a_member_receives_nothing_else_of_the_others(self):
+        join(self.ana, self.shop, self.luis)
+        self.ana.sync(change("OP01-016", 6), marks=[mark("OP01-016", True)], decks=[deck("Zoro", str(uuid.uuid4()))])
+        email = sql(f"select email from auth.users where id = '{self.ana.id}'")
+
+        answer = self.luis.ok("get_communities_v2")
+
+        # The exact form: whatever is added here has to be something that every member may see.
+        self.assertEqual({"communities", "asked"}, set(answer))
+        self.assertEqual({"id", "name", "code", "members", "requests"}, set(answer["communities"][0]))
+        self.assertEqual({"player": self.ana.id, "name": "Ana", "role": "Owner"}, answer["communities"][0]["members"][0])
+        for secret in (email, self.ana.code(), "OP01-016", "Zoro"):
+            self.assertNotIn(secret, json.dumps(answer))
+        self.assertEqual({}, self.luis.friend_collections())
+
+    def test_blocked_members_do_not_see_each_other_and_the_owner_still_sees_them(self):
+        join(self.ana, self.shop, self.luis, self.eva)
+        self.luis.block(self.eva)
+        self.eva.block(self.ana)
+
+        self.assertEqual(["Ana", "Luis"], [name for name, _ in self.members(self.luis)])
+        self.assertEqual(["Eva"], [name for name, _ in self.members(self.eva)])
+        self.assertEqual(["Ana", "Luis", "Eva"], [name for name, _ in self.members(self.ana)])
+        self.assertEqual([3, 2, 1], [player.find_community(self.shop)["members"] for player in (self.ana, self.luis, self.eva)])
+
+    def test_the_request_of_a_blocked_player_reaches_nobody_who_blocked_them(self):
+        self.ana.block(self.luis)
+        self.assertEqual("Done", self.luis.ask_to_join(self.shop))
+
+        self.assertEqual([], self.ana.communities()["Shop"]["requests"])
+        self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
+
+class ReportTest(TradesCase):
+    """Ana reports Luis, her Friend, and the maintainer reviews it."""
+
+    def reports(self, what="reason, name, explanation"):
+        """Those that Ana sent, as the maintainer reads them."""
+        return sql(f"select {what} from public.reports where reporter = '{self.ana.id}' order by id").splitlines()
+
+    def close(self, took_action, reported=None):
+        reported = reported or self.luis
+        sql(f"select public.close_report(id, {took_action}) from public.reports where reported = '{reported.id}' and reviewed is null")
+
+    def test_the_maintainer_gets_the_reason_the_text_and_the_name_of_that_moment(self):
+        self.assertEqual("Done", self.ana.report(self.luis, "Cheating", "  He never gave me the Nami.\n"))
+        self.luis.call("change_name_v2", new_name="Leo")
+
+        self.assertEqual(["Cheating|Luis|He never gave me the Nami."], self.reports())
+
+    def test_it_takes_five_reasons_and_only_something_else_needs_a_text(self):
+        reasons = "OffensiveName", "Impersonation", "Harassment", "Cheating"
+        for reason in reasons:
+            self.assertEqual("Done", self.ana.report(named_player("Eva"), reason))
+        for reason, explanation in (("SomethingElse", ""), ("SomethingElse", " \n"), ("Rudeness", "x"), (None, "x"), ("Cheating", "x" * 501)):
+            with self.subTest(reason=reason):
+                self.assertEqual(400, self.ana.call("report_player_v2", other=self.luis.id, reason=reason, explanation=explanation)[0])
+        self.assertEqual("Done", self.ana.report(self.luis, "SomethingElse", "ñ" * 500))
+
+        self.assertEqual([*reasons, "SomethingElse"], self.reports("reason"))
+
+    def test_there_is_one_unreviewed_report_about_the_same_player(self):
+        eva = named_player("Eva")
+        with ThreadPoolExecutor(4) as pool:
+            answers = list(pool.map(lambda _: self.ana.report(self.luis), range(4)))
+        self.assertEqual(["AlreadyReported"] * 3 + ["Done"], sorted(answers))
+        self.assertEqual(1, len(self.reports()))
+
+        # Those of others and about others are apart.
+        self.assertEqual(("Done", "Done"), (eva.report(self.luis), self.ana.report(eva)))
+        self.close(True)
+        self.assertEqual("Done", self.ana.report(self.luis))
+
+    def test_a_player_sends_ten_a_day_reviewed_or_not(self):
+        others = [named_player("Eva") for _ in range(10)]
+        for other in others:
+            self.assertEqual("Done", self.ana.report(other))
+        self.close(False, others[0])
+
+        self.assertEqual("TooMany", self.ana.report(self.luis))
+        self.assertEqual("AlreadyReported", self.ana.report(others[1]))
+        self.assertEqual("Done", self.luis.report(self.ana))
+
+        sql(f"update public.reports set created = created - interval '1 day' where reporter = '{self.ana.id}' and reported = '{others[1].id}'")
+        self.assertEqual("Done", self.ana.report(self.luis))
+
+    def test_it_changes_nothing_between_them_and_the_other_one_is_not_told(self):
+        waiting = trade(self.luis, gives={"OP01-016": 1})
+        self.record(waiting)
+
+        def seen_by(player):
+            return player.sync(), player.call("get_friends_v2"), player.friend_collections(), player.report_outcomes()
+
+        before = seen_by(self.ana), seen_by(self.luis)
+        self.ana.report(self.luis)
+        self.assertEqual(before, (seen_by(self.ana), seen_by(self.luis)))
+        self.close(True)
+        self.assertEqual(before[1], seen_by(self.luis))
+
+    def test_whoever_blocked_or_was_blocked_can_report(self):
+        self.ana.block(self.luis)
+
+        self.assertEqual(("Done", "Done"), (self.ana.report(self.luis), self.luis.report(self.ana)))
+
+    def test_nobody_reports_themselves_and_one_about_someone_who_is_gone_is_not_kept(self):
+        self.assertEqual(400, self.ana.call("report_player_v2", other=self.ana.id, reason="Cheating", explanation="")[0])
+        eva = named_player("Eva")
+        eva.call("delete_account_v2")
+
+        self.assertEqual("Done", self.ana.report(eva))
+        self.assertEqual([], self.reports())
+
+    def test_the_reporter_sees_the_outcome_once(self):
+        eva = named_player("Eva")
+        self.ana.report(self.luis)
+        self.ana.report(eva)
+        self.assertEqual([], self.ana.report_outcomes())
+
+        self.close(True)
+        self.close(False, eva)
+
+        outcomes = self.ana.report_outcomes()
+        self.assertEqual([True, False], [row["tookAction"] for row in outcomes])
+        # Nothing says whom it was about.
+        self.assertEqual({"id", "tookAction"}, set(outcomes[0]))
+        # Until the player closes it, and nobody closes it for them.
+        ids = [row["id"] for row in outcomes]
+        self.assertEqual(204, self.luis.call("see_report_outcomes_v2", ids=ids)[0])
+        self.assertEqual(outcomes, self.ana.report_outcomes())
+        self.assertEqual(204, self.ana.call("see_report_outcomes_v2", ids=ids[:1])[0])
+        self.assertEqual(outcomes[1:], self.ana.report_outcomes())
+
+    def test_closing_one_that_is_not_waiting_fails(self):
+        self.ana.report(self.luis)
+        self.close(True)
+
+        for report in (self.reports("id")[0], "0"):
+            with self.assertRaisesRegex(AssertionError, "No Report"):
+                sql(f"select public.close_report({report}, false)")
+        self.assertEqual(["t"], self.reports("took_action"))
+
+    def test_without_the_reporter_it_stays_and_without_the_reported_player_it_goes(self):
+        eva = named_player("Eva")
+        eva.report(self.luis, "Harassment")
+        self.ana.report(eva)
+
+        eva.call("delete_account_v2")
+
+        self.assertEqual([], self.reports())
+        self.assertEqual("Harassment|", sql(f"select reason, reporter from public.reports where reported = '{self.luis.id}'"))
+
+    def test_the_daily_job_deletes_it_a_year_after_its_review(self):
+        daily = (Path(__file__).parent / "daily.sql").read_text()
+        old, recent, waiting = (named_player("Eva") for _ in range(3))
+        for other in (old, recent, waiting):
+            self.ana.report(other)
+        for other, days in ((old, 367), (recent, 364)):
+            self.close(True, other)
+            sql(f"update public.reports set reviewed = now() - interval '{days} days' where reported = '{other.id}'")
+        sql(f"update public.reports set created = now() - interval '3 years' where reported = '{waiting.id}'")
+
+        # It runs before the table exists too.
+        sql(f"alter table public.reports rename to later; {daily}; alter table public.later rename to reports;")
+        self.assertEqual(3, len(self.reports()))
+        sql(daily)
+        self.assertEqual([recent.id, waiting.id], self.reports("reported"))
 
 
 class DeleteAccountTest(TradesCase):
@@ -2476,6 +2978,7 @@ class TermsTest(TradesCase):
             "request_undo_v2": {"trade": asked["id"]},
             "withdraw_undo_v2": {"trade": asked["id"]},
             "answer_undo_v2": {"trade": asked["id"], "accepting": True},
+            "delete_undone_trade_v2": {"trade": asked["id"]},
             "change_name_v2": {"new_name": "Eva"},
             "get_friends_v2": {},
             "get_friend_collections_v2": {"versions": {}},
@@ -2487,7 +2990,17 @@ class TermsTest(TradesCase):
             "end_friendship_v2": {"friend": self.luis.id},
             "block_player_v2": {"other": self.luis.id},
             "unblock_player_v2": {"other": self.luis.id},
+            "report_player_v2": {"other": self.luis.id, "reason": "Cheating", "explanation": ""},
+            "get_report_outcomes_v2": {},
+            "see_report_outcomes_v2": {"ids": []},
             "replace_code_v2": {},
+            "get_communities_v2": {},
+            "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
+            "create_community_v2": {"new_name": "Shop"},
+            "ask_to_join_v2": {"typed_code": NO_COMMUNITYS_CODE},
+            "cancel_join_request_v2": {"community": str(uuid.uuid4())},
+            "answer_join_request_v2": {"community": str(uuid.uuid4()), "other": self.luis.id, "accepting": True},
+            "leave_community_v2": {"community": str(uuid.uuid4())},
             "register_phone_v2": {"fid": f"phone of {self.ana.id}", "sign_in": "now"},
         }
         # Those that need no terms: reading and accepting them, forgetting a phone, deleting the account, and the prices, which
@@ -2729,10 +3242,11 @@ class PushTest(unittest.TestCase):
         for secret, body in pushes:
             self.assertEqual("only the database knows it", secret)
             # Google gets nothing else, such as an id or a code.
-            self.assertEqual({"kind", "name", "phones"} | (set() if body["kind"].startswith("Request") else {"id"}), set(body))
+            about = {"Report": set(), "RequestReceived": {"name"}, "RequestAccepted": {"name"}}.get(body["kind"], {"name", "id"})
+            self.assertEqual({"kind", "phones"} | about, set(body))
             for phone in body["phones"]:
                 self.assertEqual({"fid", "signIn"}, set(phone))
-        return [(body["kind"], body["name"], {phone["fid"]: phone["signIn"] for phone in body["phones"]}) for _, body in pushes]
+        return [(body["kind"], body.get("name"), {phone["fid"]: phone["signIn"] for phone in body["phones"]}) for _, body in pushes]
 
     def ask(self, sender, receiver):
         self.assertEqual(200, sender.call("request_friend_v2", typed_code=receiver.code())[0])
@@ -3067,6 +3581,34 @@ class PushTest(unittest.TestCase):
 
         self.assertEqual([("Accepted", "AskedByFriend")], [(row["state"], row["undo"]) for row in self.luis.trades()])
 
+    def set_maintainer(self, account):
+        sql("delete from vault.secrets where name = 'maintainer';"
+            + (f"select vault.create_secret('{account}', 'maintainer');" if account else ""))
+
+    def test_a_report_notifies_only_the_maintainer_and_names_nobody(self):
+        maintainer = named_player("Dani")
+        maintainer.register("the maintainer's phone")
+        self.addCleanup(self.set_maintainer, None)
+        self.set_maintainer(maintainer.id)
+        # Which has nothing to do with it.
+        self.ana.block(maintainer)
+
+        for _ in range(2):
+            self.ana.report(self.luis, "Harassment", "He insults me")
+        self.assertEqual([("Report", None, {"the maintainer's phone": "now"})], self.sent())
+
+        sql(f"select public.close_report(id, true) from public.reports where reporter = '{self.ana.id}'")
+        sql(f"insert into public.reports (reported, name, reason) values ('{self.luis.id}', 'Luis', 'Cheating')")
+        self.assertEqual([], self.sent())
+
+    def test_a_report_arrives_without_a_maintainer_to_notify(self):
+        self.addCleanup(self.set_maintainer, None)
+        for account in (None, "nobody", str(uuid.uuid4())):
+            with self.subTest(account=account):
+                self.set_maintainer(account)
+                self.assertEqual("Done", named_player("Eva").report(self.luis))
+        self.assertEqual([], self.sent())
+
     def test_a_phone_goes_with_its_account(self):
         sql(f"delete from auth.users where id = '{self.luis.id}'")
 
@@ -3104,6 +3646,11 @@ class AccessTest(unittest.TestCase):
             "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
             "trade_copies": {"trade": str(uuid.uuid4()), "is_given": True, "language": "en", "printing": "OP01-016", "quantity": 1},
             "blocks": {"player": self.ana.id, "blocked": self.others["another player"].id},
+            "communities": {"id": str(uuid.uuid4()), "name": "Shop"},
+            "community_members": {"community": str(uuid.uuid4()), "player": self.ana.id},
+            "join_requests": {"community": str(uuid.uuid4()), "player": self.ana.id},
+
+            "reports": {"reported": self.ana.id, "name": "Ana", "reason": "Cheating"},
             "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
             "failed_tries": {"player": self.ana.id, "tries": 0},
             "notices": {"ends": "2126-12-23", "es": "Hola", "en": "Hello"},
@@ -3135,6 +3682,7 @@ class AccessTest(unittest.TestCase):
             "request_undo_v2": {"trade": str(uuid.uuid4())},
             "withdraw_undo_v2": {"trade": str(uuid.uuid4())},
             "answer_undo_v2": {"trade": str(uuid.uuid4()), "accepting": True},
+            "delete_undone_trade_v2": {"trade": str(uuid.uuid4())},
             "change_name_v2": {"new_name": "Eve"},
             "get_friends_v2": {},
             "get_friend_collections_v2": {"versions": {}},
@@ -3147,7 +3695,17 @@ class AccessTest(unittest.TestCase):
             "end_friendship_v2": {"friend": self.ana.id},
             "block_player_v2": {"other": self.ana.id},
             "unblock_player_v2": {"other": self.ana.id},
+            "report_player_v2": {"other": self.ana.id, "reason": "Cheating", "explanation": ""},
+            "get_report_outcomes_v2": {},
+            "see_report_outcomes_v2": {"ids": []},
             "replace_code_v2": {},
+            "get_communities_v2": {},
+            "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
+            "create_community_v2": {"new_name": "Shop"},
+            "ask_to_join_v2": {"typed_code": NO_COMMUNITYS_CODE},
+            "cancel_join_request_v2": {"community": str(uuid.uuid4())},
+            "answer_join_request_v2": {"community": str(uuid.uuid4()), "other": self.ana.id, "accepting": True},
+            "leave_community_v2": {"community": str(uuid.uuid4())},
             "register_phone_v2": {"fid": "phone", "sign_in": "now"},
             "remove_phone_v2": {"sign_in": "now"},
             "delete_account_v2": {},
@@ -3174,6 +3732,7 @@ class AccessTest(unittest.TestCase):
     def test_nobody_can_send_a_notification_directly(self):
         for player in self.others.values():
             self.assertIn(player.call("notify_player", receiver=self.ana.id, kind="RequestReceived", extra={})[0], (401, 403))
+            self.assertIn(player.call("send_push", receiver=self.ana.id, body={"kind": "Report"})[0], (401, 403))
 
     def test_nobody_can_change_the_state_of_a_trade_directly(self):
         for player in self.others.values():
@@ -3210,6 +3769,15 @@ class AccessTest(unittest.TestCase):
                 "removed_since": {"who": ana, "since": 0},
                 "end_waiting_trades": {"other": ana},
                 "can_see": {"other": ana},
+                "new_community_code": {},
+                "community_with_code": {"typed_code": NO_COMMUNITYS_CODE},
+                "has_room_for_community": {},
+                "runs_community": {"community": str(uuid.uuid4())},
+                "sees_member": {"community": str(uuid.uuid4()), "other": ana},
+                "next_owner": {"community": str(uuid.uuid4())},
+                "take_out": {"community": str(uuid.uuid4()), "who": ana},
+
+                "close_report": {"report": 1, "took_action": True},
                 "only_keys": {"rows": [], "keys": []},
                 "limit_tries": {"is_found": False},
                 "player_with_code": {"typed_code": self.ana.code()},

@@ -27,8 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Tab as TopTab
+import androidx.compose.material3.TabIndicatorScope
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -281,7 +283,12 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                         }
                         SecondaryText(rule)
                     }
-                    if (!isSearching) TwoTabs(stringResource(Res.string.build), stringResource(Res.string.get), isGetting, onTab = { isGetting = it })
+                    if (!isSearching) {
+                        TopTabs(
+                            listOf(stringResource(Res.string.build), stringResource(Res.string.get)), if (isGetting) 1 else 0,
+                            onTab = { isGetting = it == 1 },
+                        )
+                    }
                     if (isGetting) return@Column
                     SearchField(
                         query,
@@ -361,32 +368,33 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     }
 }
 
+/** Tabs with these [names] at the top of a screen, each with a badge if it has [news]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TwoTabs(
-    first: String,
-    second: String,
-    isSecond: Boolean,
-    onTab: (isSecond: Boolean) -> Unit,
-    firstNews: Int = 0,
-    secondNews: Int = 0,
-) {
-    SecondaryTabRow(
-        selectedTabIndex = if (isSecond) 1 else 0,
-        Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+fun TopTabs(names: List<String>, selected: Int, onTab: (Int) -> Unit, news: List<Int> = names.map { 0 }) {
+    val modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+    val indicator: @Composable TabIndicatorScope.() -> Unit = {
         // The main colour hardly shows on the light page.
-        indicator = {
-            TabRowDefaults.SecondaryIndicator(
-                Modifier.tabIndicatorOffset(if (isSecond) 1 else 0),
-                color = MaterialTheme.colorScheme.onSurface,
+        TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(selected), color = MaterialTheme.colorScheme.onSurface)
+    }
+    val tabs = @Composable {
+        names.forEachIndexed { index, name ->
+            TopTab(
+                index == selected,
+                onClick = { onTab(index) },
+                text = { TabText(name, news[index], index == selected) },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        },
-    ) {
-        val unselected = MaterialTheme.colorScheme.onSurfaceVariant
-        TopTab(!isSecond, onClick = { onTab(false) }, text = { TabText(first, firstNews, !isSecond) }, unselectedContentColor = unselected)
-        TopTab(isSecond, onClick = { onTab(true) }, text = { TabText(second, secondNews, isSecond) }, unselectedContentColor = unselected)
+        }
+    }
+    val (background, content) = Color.Transparent to MaterialTheme.colorScheme.onSurface
+    if (names.size == 2) {
+        SecondaryTabRow(selected, modifier, background, content, indicator, tabs = tabs)
+    } else {
+        // More do not fit side by side in a narrow screen or with large text.
+        SecondaryScrollableTabRow(
+            selected, modifier, containerColor = background, contentColor = content, edgePadding = 0.dp, indicator = indicator, tabs = tabs,
+        )
     }
 }
 

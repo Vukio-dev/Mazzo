@@ -112,6 +112,7 @@ data class Trade(
         TradeAction.AskUndo -> canBeUndone
         TradeAction.WithdrawUndo -> undo == Undo.AskedByPlayer
         TradeAction.AcceptUndo, TradeAction.DeclineUndo -> undo == Undo.AskedByFriend
+        TradeAction.DeleteUndone -> undo == Undo.ByPlayer || undo == Undo.ByFriend
     }
 
     /** How many Copies of each Printing it has, by whether the player gives it. */
@@ -138,7 +139,7 @@ enum class PendingGroup { PlayersTurn, Agreed, FriendsTurn }
 
 /** What the player can do with a Trade that both have, which needs a connection. To [Agree] is to say "Sounds good". */
 enum class TradeAction {
-    Accept, Agree, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo;
+    Accept, Agree, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo, DeleteUndone;
 
     /** Whether the player has to know first what [Mazzo.checkTrade] finds. */
     val needsCheck get() = this == Accept || this == Agree

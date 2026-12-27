@@ -149,6 +149,9 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean =
         act(player, "answer_undo_v2", trade, "accepting" to isAccepting)
 
+    override suspend fun deleteUndoneTrade(player: String, trade: String): Boolean =
+        call(player, "delete_undone_trade_v2", "trade" to trade).decodeAs()
+
     override suspend fun prices(cards: Set<String>): Map<String, Int> {
         val parameters = buildJsonObject { put("cards", Json.encodeToJsonElement(cards)) }
         return anonymous.await().postgrest.rpc("get_prices_v2", parameters).decodeAs()
@@ -182,11 +185,48 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun unblockPlayer(player: String, other: String): Friends =
         call(player, "unblock_player_v2", "other" to other).decodeAs()
 
+    override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String): ReportResult =
+        call(player, "report_player_v2", "other" to other, "reason" to reason.name, "explanation" to text).decodeAs()
+
+    override suspend fun reportOutcomes(player: String): List<ReportOutcome> = call(player, "get_report_outcomes_v2").decodeAs()
+
+    override suspend fun seeReportOutcomes(player: String, ids: Set<Long>) {
+        rpc(player, "see_report_outcomes_v2", buildJsonObject { put("ids", Json.encodeToJsonElement(ids)) })
+    }
+
     override suspend fun replaceCode(player: String): Friends = call(player, "replace_code_v2").decodeAs()
 
     override suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend> {
         val parameters = buildJsonObject { put("versions", Json.encodeToJsonElement(versions)) }
         return rpc(player, "get_friend_collections_v2", parameters).decodeAs()
+    }
+
+    override suspend fun communities(player: String): Communities = call(player, "get_communities_v2").decodeAs()
+
+    override suspend fun findCommunity(player: String, code: String): FoundCommunity? =
+        call(player, "find_community_v2", "typed_code" to code).orNull()?.decodeAs()
+
+    override suspend fun createCommunity(player: String, name: String): CommunityResult =
+        call(player, "create_community_v2", "new_name" to name).decodeAs()
+
+    override suspend fun askToJoin(player: String, code: String): CommunityResult? =
+        call(player, "ask_to_join_v2", "typed_code" to code).orNull()?.decodeAs()
+
+    override suspend fun cancelJoinRequest(player: String, community: String) {
+        call(player, "cancel_join_request_v2", "community" to community)
+    }
+
+    override suspend fun answerJoinRequest(player: String, community: String, other: String, isAccepting: Boolean): CommunityResult {
+        val parameters = buildJsonObject {
+            put("community", community)
+            put("other", other)
+            put("accepting", isAccepting)
+        }
+        return rpc(player, "answer_join_request_v2", parameters).decodeAs()
+    }
+
+    override suspend fun leaveCommunity(player: String, community: String) {
+        call(player, "leave_community_v2", "community" to community)
     }
 
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =

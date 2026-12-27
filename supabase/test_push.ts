@@ -72,6 +72,11 @@ Deno.test("a push about a Trade brings its id", async () => {
   ]);
 });
 
+Deno.test("a push about a Report names nobody", async () => {
+  const { messages } = await send(["one"], {}, env.PUSH_SECRET, "", { kind: "Report", name: undefined });
+  assertEquals(messages, [{ fid: "one", data: { kind: "Report", signIn: "sign-in of one" }, android: { priority: "HIGH" } }]);
+});
+
 Deno.test("only who knows the secret can send", async () => {
   for (const [secret, without] of [["", ""], ["another", ""], ["", "PUSH_SECRET"]]) {
     const { status, messages, assertions } = await send(["one"], {}, secret, without);

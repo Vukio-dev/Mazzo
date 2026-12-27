@@ -95,6 +95,7 @@ class Mazzo(
         scope.launch { latestCatalogue.check(isOpening = true) }
         scope.launch { downloadNotices() }
         scope.launch { downloadTodaysValues() }
+        scope.launch { sync.downloadReportOutcomes() }
         registerOrRemovePhone()
     }
 
@@ -268,7 +269,8 @@ class Mazzo(
         val account = database.sync().readAccount() ?: return
         if (push["signIn"] != account.signIn) return
         val kind = PushKind.entries.find { it.name == push["kind"] } ?: return
-        if (sync.isInFront.value) return sync()
+        // A sync brings no Report.
+        if (sync.isInFront.value && kind != PushKind.Report) return sync()
         if (notifications == null) return
         val name = push["name"].orEmpty()
         // One for each Trade, with its latest news, and otherwise for each kind and player. A server from before 1.1.0 sends no id.
@@ -384,7 +386,8 @@ class Mazzo(
     /** What to tell the player about their Friends, also without a connection. */
     val friendNews: StateFlow<FriendNews> = combine(
         database.sync().requests(), database.trades().tradesToCount(), database.trades().unseenTrades(),
-    ) { requests, trades, newTrades ->
+        database.communities().communities(),
+    ) { requests, trades, newTrades, communities ->
         val unseen = requests.filter { it.isUnseen }
         FriendNews(
             requests = requests.count { it.state == RequestState.Received },
@@ -392,6 +395,7 @@ class Mazzo(
             accepted = unseen.count { it.state == RequestState.Accepted },
             trades = trades,
             newTrades = newTrades,
+            joinRequests = communities.sumOf { it.requests.size },
         )
     }.stateIn(scope, SharingStarted.Eagerly, FriendNews())
 
@@ -408,7 +412,7 @@ class Mazzo(
     }
 
     private fun clearNotifications(areAboutTrades: Boolean) {
-        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades }.toSet())
+        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades && it != PushKind.Report }.toSet())
     }
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
@@ -462,6 +466,21 @@ class Mazzo(
     /** What blocking removed does not come back. */
     suspend fun unblock(other: OtherPlayer): Boolean = updateFriends { unblockPlayer(it, other.player) }
 
+    /**
+     * Tells the maintainer that the [other] player goes against the terms of use, with a [text] that some reasons need. It
+     * changes nothing between the two, and the other one is not told.
+     */
+    suspend fun report(other: OtherPlayer, reason: ReportReason, text: String): ReportResult =
+        scope.async { friendships.report(other.player, reason, text.trim()) }.await()
+
+    /** What came of the player's Reports, each time that Mazzo opens until [closeReportOutcomes]. */
+    val reportOutcomes: StateFlow<List<ReportOutcome>> = sync.reportOutcomes.asStateFlow()
+
+    /** The player has seen them, and no phone of theirs shows them again. */
+    fun closeReportOutcomes() {
+        scope.launch { sync.closeReportOutcomes() }
+    }
+
     /** Shows those that the player blocked. */
     fun openBlocked() = open(OpenBlocked)
 
@@ -471,6 +490,39 @@ class Mazzo(
     /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
     private suspend fun updateFriends(ask: suspend Server.(player: String) -> Friends) =
         scope.async { friendships.update(ask) }.await()
+
+    /** Those of the player and those that they asked to join, as last downloaded, or null until they are read from the phone. */
+    val communities: StateFlow<Communities?> =
+        database.communities().communities().map { it.toCommunities() }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The Community with that [code], which the player may have written loosely. */
+    suspend fun findCommunity(code: String): CommunitySearch = friendships.findCommunity(code)
+
+    // All of these need a connection, and then sync.
+
+    suspend fun createCommunity(name: String) = changeCommunities { createCommunity(it, name.trim()) }
+
+    /** Whoever runs the Community with that [code] has to accept, and until then nobody there sees more than the name and the Avatar. */
+    suspend fun askToJoin(code: String) = changeCommunities { askToJoin(it, code) ?: CommunityResult.Nobody }
+
+    suspend fun cancelJoinRequest(community: AskedCommunity) = changeCommunities {
+        cancelJoinRequest(it, community.id)
+        CommunityResult.Done
+    }
+
+    /** Declining is not told to the [other] player, who can ask again. */
+    suspend fun answerJoinRequest(community: Community, other: OtherPlayer, isAccepting: Boolean) =
+        changeCommunities { answerJoinRequest(it, community.id, other.player, isAccepting) }
+
+    /** If the player is its Owner, it passes to [Community.nextOwner]. Without any other member, it is deleted. */
+    suspend fun leaveCommunity(community: Community) = changeCommunities {
+        leaveCommunity(it, community.id)
+        CommunityResult.Done
+    }
+
+    /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
+    private suspend fun changeCommunities(action: suspend Server.(player: String) -> CommunityResult) =
+        scope.async { sync.changeCommunities(action) }.await()
 
     /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -606,9 +658,9 @@ class Mazzo(
 
     /**
      * Accepting a [trade], or to undo it, changes both Collections. So does asking to undo it if the Friend had asked too.
-     * Nothing else changes any: "Sounds good" only makes a Trade Agreed, after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
-     * nobody does. Outside the caller's scope, so that rotating the phone does not lose
-     * the answer.
+     * Nothing else changes any: "Sounds good" only makes a Trade Agreed, after declining one, only the Friend still sees it, and
+     * after cancelling or deleting it, nobody does. An undone one goes only for the player who deletes it. Outside the caller's
+     * scope, so that rotating the phone does not lose the answer.
      */
     suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade, action) }.await()
 
@@ -965,9 +1017,10 @@ class Mazzo(
                 if (link?.isWaiting != true) return@collect
                 closeLarge()
                 closeImport()
-                navigate { it.openFriendsOverTrade(isShowingTrades = false) }
+                navigate { it.openFriendsOverTrade(FriendsPart.Friends) }
             }
         }
+        closeGone(communities.map { all -> all?.communities.orEmpty().map { OpenCommunity(it.id) } })
         closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
     }
 
@@ -995,8 +1048,8 @@ class Mazzo(
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
-            Opening.Friends -> navigate { it.openFriendsOverTrade(isShowingTrades = false) }
-            Opening.Trades -> navigate { it.openFriendsOverTrade(isShowingTrades = true) }
+            Opening.Friends -> navigate { it.openFriendsOverTrade(FriendsPart.Friends) }
+            Opening.Trades -> navigate { it.openFriendsOverTrade(FriendsPart.Trades) }
             is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
             is Opening.SharedDeck -> {
                 stopNamingDeck()
@@ -1011,11 +1064,11 @@ class Mazzo(
     /** Goes to the part of Friends that has what is new. With news in both, the badge of Trades says the rest. */
     fun openFriends() {
         val news = friendNews.value
-        navigate { it.openFriends(isShowingTrades = news.newRequests + news.accepted == 0) }
+        navigate { it.openFriends(if (news.newRequests + news.accepted == 0) FriendsPart.Trades else FriendsPart.Friends) }
     }
 
-    /** Moves to the Trades in Friends, or back to the Friends and requests. */
-    fun showTrades(isShowing: Boolean) = navigate { it.copy(isShowingTrades = isShowing) }
+    /** Moves to that [part] of Friends. */
+    fun showInFriends(part: FriendsPart) = navigate { it.copy(friendsPart = part) }
 
     /** Opens [screen] inside the current tab. */
     fun open(screen: Screen) = navigate { it.open(screen) }

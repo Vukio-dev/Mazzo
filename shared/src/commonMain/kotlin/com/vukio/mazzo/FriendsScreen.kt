@@ -46,6 +46,7 @@ import com.vukio.mazzo.resources.cancel_request
 import com.vukio.mazzo.resources.cards_you_still_need
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.code_copied
+import com.vukio.mazzo.resources.communities
 import com.vukio.mazzo.resources.copy_code
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.find_player
@@ -59,6 +60,7 @@ import com.vukio.mazzo.resources.no_friends
 import com.vukio.mazzo.resources.nobody_with_code
 import com.vukio.mazzo.resources.own_code
 import com.vukio.mazzo.resources.own_link
+import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.request_sent
 import com.vukio.mazzo.resources.requests_received
 import com.vukio.mazzo.resources.requests_sent
@@ -80,7 +82,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The player's Friends and requests, how to add more, and the Trades with them. Without an account, it explains what they are for. */
+/** The player's Friends and requests, how to add more, the Trades with them, and the Communities. Without an account, it explains what they are for. */
 @Composable
 fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> Unit) {
     val account by mazzo.account.collectAsState()
@@ -96,7 +98,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     var finding by key(account?.player) { rememberSaveable { mutableStateOf<String?>(null) } }
     val link by mazzo.friendLink.collectAsState()
     val trades by mazzo.trades.collectAsState()
-    val isShowingTrades = mazzo.navigation.collectAsState().value.isShowingTrades
+    val part = mazzo.navigation.collectAsState().value.friendsPart
+    val isShowingTrades = part == FriendsPart.Trades
     var isChoosingFriend by rememberSaveable { mutableStateOf(false) }
     var answering by rememberSaveable { mutableStateOf<String?>(null) }
     /** The version that the player answers, so that the question goes away if another one takes its place. */
@@ -105,6 +108,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     /** The id and the name, which Android can restore. */
     var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     val news by mazzo.friendNews.collectAsState()
     val hasName = account?.name != null
     if (hasName) RefreshFriends(actions, syncState)
@@ -113,16 +117,16 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     }
 
     // Again if something arrives while the player is looking, and when they come back, for the notifications shown meanwhile.
-    LifecycleStartEffect(hasName, isShowingTrades, news, friends) {
+    LifecycleStartEffect(hasName, part, news, friends) {
         if (hasName) {
             if (isShowingTrades) mazzo.seeTrades()
             // Until then the requests are not on the screen.
-            else if (friends != null) mazzo.seeRequests()
+            else if (part == FriendsPart.Friends && friends != null) mazzo.seeRequests()
         }
         onStopOrDispose {}
     }
 
-    val refresh: suspend () -> Unit = if (isShowingTrades) mazzo::sync else actions::refresh
+    val refresh: suspend () -> Unit = if (part == FriendsPart.Friends) actions::refresh else mazzo::sync
     Refreshable(isEnabled = hasName, refresh, Modifier.padding(top = padding.calculateTopPadding())) {
         Page(stringResource(Res.string.friends), padding.withoutTop()) {
             val player = account
@@ -148,10 +152,16 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 return@Page
             }
             item {
-                TwoTabs(
-                    stringResource(Res.string.friends), stringResource(Res.string.trades), isShowingTrades, onTab = mazzo::showTrades,
-                    firstNews = news.requests, secondNews = news.trades,
+                TopTabs(
+                    listOf(Res.string.friends, Res.string.trades, Res.string.communities).map { stringResource(it) }, part.ordinal,
+                    onTab = { mazzo.showInFriends(FriendsPart.entries[it]) },
+                    news = listOf(news.requests, news.trades, news.joinRequests),
                 )
+            }
+            if (part == FriendsPart.Communities) {
+                // Neither its dialogs nor what is written there are for another account.
+                item(key = "communities ${player.player}") { CommunitiesPart(mazzo) }
+                return@Page
             }
             if (isShowingTrades) {
                 // An expired session is above.
@@ -166,6 +176,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     },
                     onDelete = { deleting = it.id },
                     onBlock = { blocking = it.player to it.name },
+                    onReport = { reporting = it.player to it.name },
                 )
                 return@Page
             }
@@ -180,7 +191,14 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
                             }
-                        }) { MoreMenu(listOf(stringResource(Res.string.block) to { blocking = from.player to from.name })) }
+                        }) {
+                            MoreMenu(
+                                listOf(
+                                    stringResource(Res.string.report) to { reporting = from.player to from.name },
+                                    stringResource(Res.string.block) to { blocking = from.player to from.name },
+                                ),
+                            )
+                        }
                     }
                 }
                 item(key = "friends") { MovingRow { SectionTitle(stringResource(Res.string.friends)) } }
@@ -248,6 +266,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
         }
     }
     blocking?.let { (id, name) -> BlockQuestion(mazzo, OtherPlayer(id, name), onClose = { blocking = null }) }
+    reporting?.let { (id, name) -> ReportDialog(mazzo, OtherPlayer(id, name), onClose = { reporting = null }) }
     // Outside the list, where the rows that a request adds could take it off the screen and close it.
     finding?.let { looked -> CodeDialog(mazzo, looked, isLink = false, onClose = { finding = null }, onSent = { code = "" }) }
 }
@@ -304,12 +323,17 @@ fun FriendsProblem(actions: FriendActions, state: SyncState?) {
 
 /** The player's code, with buttons to copy it alone and to share its link. */
 @Composable
-fun PersonalCode(code: String, onMessage: (String) -> Unit) {
+fun PersonalCode(code: String, onMessage: (String) -> Unit) = CodeRow(
+    code, details = stringResource(Res.string.your_code), stringResource(Res.string.share_link_text, FRIEND_LINK_START + code), onMessage,
+)
+
+/** A [code], with buttons to copy it alone and to share the [text] that has it. */
+@Composable
+fun CodeRow(code: String, details: String, text: String, onMessage: (String) -> Unit) {
     val copy = rememberCopy()
     val share = rememberShare()
     val copied = stringResource(Res.string.code_copied)
-    val text = stringResource(Res.string.share_link_text, FRIEND_LINK_START + code)
-    CardRow(code, details = stringResource(Res.string.your_code), below = {
+    CardRow(code, details, below = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RowButton(stringResource(Res.string.copy_code)) {
                 copy(code)

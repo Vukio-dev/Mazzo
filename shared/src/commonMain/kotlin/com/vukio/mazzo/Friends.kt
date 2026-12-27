@@ -98,9 +98,11 @@ data class FriendNews(
     val trades: Int = 0,
     /** Those where a Friend did something that the player has not seen. */
     val newTrades: Int = 0,
+    /** Requests to join a Community that the player can answer. */
+    val joinRequests: Int = 0,
 ) {
     /** What the badge of the tab says. */
-    val badge = requests + trades
+    val badge = requests + trades + joinRequests
 
     /** Whether there is anything that the player has not seen. */
     val hasUnseen = newRequests + accepted + newTrades > 0
@@ -141,9 +143,17 @@ internal class Friendships(
         }
     }
 
+    suspend fun report(other: String, reason: ReportReason, text: String): ReportResult =
+        ask(ifFailed = ReportResult.Failed, ifTooMany = ReportResult.Failed) { player -> reportPlayer(player, other, reason, text) }
+
     suspend fun find(code: String): FoundPlayer = ask(ifFailed = FoundPlayer.Unreachable, ifTooMany = FoundPlayer.TooManyTries) { player ->
         findPlayer(player, code) ?: FoundPlayer.Nobody
     }
+
+    suspend fun findCommunity(code: String): CommunitySearch =
+        ask(ifFailed = CommunitySearch.Unreachable, ifTooMany = CommunitySearch.TooManyTries) { player ->
+            findCommunity(player, code) ?: CommunitySearch.Nobody
+        }
 
     private suspend fun <T> ask(ifFailed: T, ifTooMany: T, action: suspend Server.(player: String) -> T): T {
         val player = account.value?.player ?: return ifFailed

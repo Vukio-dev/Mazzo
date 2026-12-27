@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-/** The accounts, Collections, Decks, Friends, Trades, prices and Notices. Without an answer, every call fails. */
+/** The accounts, Collections, Decks, Friends, Communities, Trades, prices and Notices. Without an answer, every call fails. */
 interface Server {
     suspend fun signIn(token: GoogleToken): SignedIn
 
@@ -123,6 +123,12 @@ interface Server {
      */
     suspend fun answerUndo(player: String, trade: String, isAccepting: Boolean): Boolean
 
+    /**
+     * Deletes an undone [trade] from the history of the player, and not from that of the other one. False if it was not undone.
+     * Fails as [sync] does.
+     */
+    suspend fun deleteUndoneTrade(player: String, trade: String): Boolean
+
     /** What each of the [cards] costs, in cents of euro, by number and without those that have no price. Needs no account. */
     suspend fun prices(cards: Set<String>): Map<String, Int>
 
@@ -156,6 +162,15 @@ interface Server {
     /** Restores nothing of what blocking removed. */
     suspend fun unblockPlayer(player: String, other: String): Friends
 
+    /** Tells the maintainer that the [other] player goes against the terms of use. Never says [ReportResult.Failed]. */
+    suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String): ReportResult
+
+    /** What came of the Reports of [player], without those seen. Fails as [sync] does. */
+    suspend fun reportOutcomes(player: String): List<ReportOutcome>
+
+    /** The [player] has seen those outcomes. Fails as [sync] does. */
+    suspend fun seeReportOutcomes(player: String, ids: Set<Long>)
+
     /** Gives the player another code. The one before stops working. */
     suspend fun replaceCode(player: String): Friends
 
@@ -164,6 +179,32 @@ interface Server {
      * downloaded of each Friend, by id. Those that are not there come whole.
      */
     suspend fun friendCollections(player: String, versions: Map<String, Long>): List<DownloadedFriend>
+
+    /** Of the other members and of those who ask to join there is only the id, the name and the role. Fails as [sync] does. */
+    suspend fun communities(player: String): Communities
+
+    /** The Community with that [code], or null if there is none. Fails as [findPlayer] does. */
+    suspend fun findCommunity(player: String, code: String): FoundCommunity?
+
+    /** Makes the player its Owner. [CommunityResult.Done] or [CommunityResult.TooMany]. Fails as [sync] does. */
+    suspend fun createCommunity(player: String, name: String): CommunityResult
+
+    /**
+     * Asks to join the Community with that [code]. As [createCommunity], and null if there is none. Doing it again, or being in
+     * it already, is not an error. Fails as [findPlayer] does.
+     */
+    suspend fun askToJoin(player: String, code: String): CommunityResult?
+
+    suspend fun cancelJoinRequest(player: String, community: String)
+
+    /**
+     * Lets the [other] player in, or not. [CommunityResult.Full] if nobody else fits, or [CommunityResult.Changed] if there is no
+     * such request for the player to answer, unless it already had this answer. Fails as [sync] does.
+     */
+    suspend fun answerJoinRequest(player: String, community: String, other: String, isAccepting: Boolean): CommunityResult
+
+    /** The role of Owner passes to whoever joined first, and the Community goes with its last member. Fails as [sync] does. */
+    suspend fun leaveCommunity(player: String, community: String)
 }
 
 /** What Google gives to prove who the player is, with the [nonce] that it was asked for. */
@@ -239,7 +280,7 @@ data class JoinChoice(val phone: Amounts, val account: Amounts)
 
 data class Amounts(val copies: Int, val decks: Int)
 
-/** Keeps the Collection, the Decks and the Trades on this phone and those in the account the same, and brings the Friends' Collections. */
+/** Keeps the Collection, the Decks and the Trades on this phone and those in the account the same, and brings the Friends' Collections and the Communities. */
 internal class Sync(
     database: MazzoDatabase,
     private val scope: CoroutineScope,
@@ -347,6 +388,7 @@ internal class Sync(
                 SyncState.Refused
             } else {
                 dao.saveFriends(server.friendCollections(account.player, dao.friendVersions()), clock.now().toEpochMilliseconds())
+                dao.saveCommunities(server.communities(account.player))
                 onSynced()
                 SyncState.Synced
             }
@@ -393,6 +435,17 @@ internal class Sync(
     /** Sends a proposal, and downloads it or what does not let it be. It needs a connection. */
     suspend fun propose(trade: NewTrade): ProposeResult = syncing.withLock {
         ask(ifFailed = ProposeResult.Failed) { player -> server.proposeTrade(player, trade).also { exchange() } }
+    }
+
+    /** Does the [action] in a Community, and downloads what that changed. It needs a connection. */
+    suspend fun changeCommunities(action: suspend Server.(player: String) -> CommunityResult): CommunityResult = syncing.withLock {
+        ask(ifFailed = CommunityResult.Failed) { player ->
+            try {
+                server.action(player).also { exchange() }
+            } catch (_: TooManyTries) {
+                CommunityResult.TooManyTries
+            }
+        }
     }
 
     /** Sends the [copies] that a [trade] has from now on, as [propose] does. */
@@ -445,6 +498,7 @@ internal class Sync(
                 TradeAction.WithdrawUndo -> server.withdrawUndo(player, trade.id)
                 TradeAction.AcceptUndo -> server.answerUndo(player, trade.id, isAccepting = true)
                 TradeAction.DeclineUndo -> server.answerUndo(player, trade.id, isAccepting = false)
+                TradeAction.DeleteUndone -> server.deleteUndoneTrade(player, trade.id)
             }
             exchange()
             if (isDone) AnswerResult.Done else AnswerResult.Changed
@@ -521,6 +575,23 @@ internal class Sync(
         }
     }
 
+    /** Those that the player has not seen, as Mazzo found them when it last opened. */
+    val reportOutcomes = MutableStateFlow(emptyList<ReportOutcome>())
+
+    // shortcut: closed without a connection, an outcome shows again if the app closes before the next one. Store it if that matters.
+    private var seenOutcomes = emptySet<Long>()
+
+    suspend fun downloadReportOutcomes() = ifAccepted {
+        if (seenOutcomes.isNotEmpty()) server.seeReportOutcomes(it.player, seenOutcomes)
+        reportOutcomes.value = server.reportOutcomes(it.player)
+    }
+
+    suspend fun closeReportOutcomes() {
+        seenOutcomes = seenOutcomes + reportOutcomes.value.map { it.id }
+        reportOutcomes.value = emptyList()
+        ifAccepted { server.seeReportOutcomes(it.player, seenOutcomes) }
+    }
+
     /** Another call found the [reason] why the server does nothing for [player]. */
     fun stop(player: String, reason: PlayerNeeded) {
         if (account.value?.player != player) return
@@ -538,6 +609,7 @@ internal class Sync(
     private suspend fun leave(account: Account?) {
         state.value = null
         acceptedBy = null
+        reportOutcomes.value = emptyList()
         if (account != null && notifications != null) {
             notifications.clear(PushKind.entries.toSet())
             try {

@@ -279,7 +279,7 @@ class FriendNewsTest {
     @Test
     fun theStripLeadsToThePartOfFriendsWithTheNews() = newsTest { ana, luis ->
         becomeFriends(ana, luis)
-        ana.showTrades(true)
+        ana.showInFriends(FriendsPart.Trades)
         ana.selectTab(Tab.Friends)
         ana.openFriend(ana.friendList.value.single())
         ana.selectTab(Tab.Collection)
@@ -287,12 +287,12 @@ class FriendNewsTest {
         ana.openFriends()
 
         assertEquals(Tab.Friends, ana.navigation.value.screen)
-        assertFalse(ana.navigation.value.isShowingTrades)
+        assertEquals(FriendsPart.Friends, ana.navigation.value.friendsPart)
 
         giveOne(ana)
         open(luis)
         luis.openFriends()
-        assertTrue(luis.navigation.value.isShowingTrades)
+        assertEquals(FriendsPart.Trades, luis.navigation.value.friendsPart)
     }
 
     /** Ana has 5 Copies of OP01-016 and Luis none. */
