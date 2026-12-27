@@ -373,10 +373,10 @@ private fun TabText(text: String, news: Int, isSelected: Boolean) {
     }
 }
 
-/** The cost as [about] writes it, and how many Cards it leaves out. */
+/** The cost as [about] writes it with its [cents], and how many Cards it leaves out. */
 @Composable
-fun costText(total: BuyTotal, about: StringResource): String {
-    val cost = stringResource(about, euros(total.cents))
+fun costText(total: BuyTotal, about: StringResource, cents: String = euros(total.cents)): String {
+    val cost = stringResource(about, cents)
     val unpriced = total.cardsWithoutPrice
     return if (unpriced == 0) cost else "$cost · ${pluralStringResource(Res.plurals.cards_without_price, unpriced, unpriced)}"
 }

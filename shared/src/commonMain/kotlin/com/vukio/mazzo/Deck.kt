@@ -101,6 +101,9 @@ data class Deck(
     val parts: List<Screen> get() =
         toAsk.map { OpenAsked(id, it.friend.player) } + listOfNotNull(OpenBuy(id).takeIf { toBuy.isNotEmpty() })
 
+    /** Every one that can be open while the Deck is as it is. */
+    internal val screens get() = parts + OpenDeck(id) + listOfNotNull(OpenBoosters(id).takeIf { toBuy.isNotEmpty() })
+
     /** [toBuy] in an [order], with these [prices] by number. Without any, [BuyOrder.Price] is the same as [BuyOrder.Number]. */
     fun toBuy(order: BuyOrder, prices: Map<String, Int?>): List<DeckCard> {
         val byNumber = compareBy<DeckCard, String>(opFirst) { it.card.number }

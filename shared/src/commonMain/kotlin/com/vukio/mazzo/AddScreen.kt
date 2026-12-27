@@ -437,22 +437,25 @@ private fun PrintingRow(
 }
 
 /** Empty while the Catalogue does not know the Printing. */
-val Printing.details get() = if (rarity.isEmpty()) productName else "${rarity.replace(wordStart, " ")} · $productName"
+val Printing.details get() = if (rarity.isEmpty()) productName else "$rarityName · $productName"
 val Printing.idAndDetails get() = if (details.isEmpty()) id else "$id · $details"
+
+val Printing.rarityName get() = rarity.replace(wordStart, " ")
 
 /** The source writes `SuperRare`. */
 private val wordStart = Regex("(?<=[a-z])(?=[A-Z])")
 
 /** `Romance Dawn [OP-01]` where the source writes `BOOSTER PACK -ROMANCE DAWN- [OP-01]`. Any other text stays as it is. */
-val Printing.productName: String
-    get() {
-        val (name, code) = namedProduct.matchEntire(product)?.destructured ?: return product
-        val calm = name.replace(capitals) {
-            val word = it.value.lowercase()
-            if (word in smallWords && it.range.first > 0) word else word.replaceFirstChar(Char::uppercase)
-        }
-        return "$calm $code"
+val Printing.productName get() = productName(product)
+
+fun productName(product: String): String {
+    val (name, code) = namedProduct.matchEntire(product)?.destructured ?: return product
+    val calm = name.replace(capitals) {
+        val word = it.value.lowercase()
+        if (word in smallWords && it.range.first > 0) word else word.replaceFirstChar(Char::uppercase)
     }
+    return "$calm $code"
+}
 
 private val namedProduct = Regex(".+? -(.+)- (\\[.+])")
 private val capitals = Regex("[A-Z][A-Z’']+")

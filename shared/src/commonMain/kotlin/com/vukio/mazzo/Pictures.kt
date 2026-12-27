@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -178,6 +179,21 @@ private fun Placeholder(cardPrinting: CardPrinting, modifier: Modifier) {
         PlaceholderText(card.colours.map { colourName(it) }.joinToString(" · "))
         // The card number and, after it, what tells its Printings apart.
         PlaceholderText(printing.id)
+    }
+}
+
+/** What stands for the picture of a [product]. The row that has it says the same. */
+@Composable
+fun ProductLabel(product: ProductToBuy) {
+    Column(
+        Modifier
+            .size(72.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .padding(6.dp)
+            .clearAndSetSemantics {},
+    ) {
+        PlaceholderText(product.code, weight = FontWeight.Bold)
+        PlaceholderText(product.name, Modifier.weight(1f), maxLines = 4)
     }
 }
 
