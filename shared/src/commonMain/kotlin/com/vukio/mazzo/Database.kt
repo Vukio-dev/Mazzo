@@ -201,7 +201,13 @@ data class SavedCommunity(
     val name: String,
     /** Null until they accept the player. */
     val code: String?,
+    /** Whether the player left or deleted it on this phone, until the server says how that went. */
+    @ColumnInfo(defaultValue = "0") val isLeaving: Boolean = false,
 )
+
+/** What the player has not seen yet of a [community]: the [role] that they were given, or null if they are no longer in it. */
+@Entity(tableName = "community_news")
+data class CommunityNews(@PrimaryKey val community: String, val name: String, val role: CommunityRole?)
 
 /** Someone in a [community] of the player, or who asks them to join it. */
 @Entity(tableName = "community_players", primaryKeys = ["community", "player"])
@@ -802,9 +808,22 @@ interface CommunitiesDao {
     @Query("SELECT * FROM communities ORDER BY name COLLATE NOCASE, id")
     fun communities(): Flow<List<SavedCommunityWithPlayers>>
 
-    /** Leaves only what the server answered. */
+    /** Leaves only what the server answered, and notes what [player] has to know of what changed. */
     @Transaction
-    suspend fun saveCommunities(download: Communities) {
+    suspend fun saveCommunities(player: String, download: Communities) {
+        val now = download.communities.associateBy { it.id }
+        val news = readCommunities().mapNotNull { (saved, players) ->
+            val role = now[saved.id]?.roleOf(player)
+            val isTold = when (role) {
+                null -> saved.code != null && !saved.isLeaving
+                CommunityRole.Member -> false
+                else -> role != players.find { it.player == player }?.role
+            }
+            if (isTold) CommunityNews(saved.id, now[saved.id]?.name ?: saved.name, role) else null
+        }
+        // What was not seen in time and is no longer so is not told.
+        deleteNews(readNews().filter { now[it.community]?.roleOf(player) != it.role })
+        addNews(news)
         clearCommunities()
         clearCommunityPlayers()
         addCommunities(
@@ -818,6 +837,36 @@ interface CommunitiesDao {
             },
         )
     }
+
+    /** Without telling the player anything. */
+    @Transaction
+    suspend fun forgetCommunities() {
+        clearCommunities()
+        clearCommunityPlayers()
+        clearNews()
+    }
+
+    @Query("UPDATE communities SET isLeaving = 1 WHERE id = :community")
+    suspend fun markLeaving(community: String)
+
+    @Query("SELECT * FROM community_news ORDER BY name COLLATE NOCASE, community")
+    fun news(): Flow<List<CommunityNews>>
+
+    @Query("SELECT * FROM community_news")
+    suspend fun readNews(): List<CommunityNews>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addNews(news: List<CommunityNews>)
+
+    @Delete
+    suspend fun deleteNews(news: List<CommunityNews>)
+
+    @Query("DELETE FROM community_news")
+    suspend fun clearNews()
+
+    @Transaction
+    @Query("SELECT * FROM communities")
+    suspend fun readCommunities(): List<SavedCommunityWithPlayers>
 
     @Insert
     suspend fun addCommunities(communities: List<SavedCommunity>)
@@ -1105,7 +1154,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         clearPendingMarks()
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
-        saveCommunities(Communities())
+        forgetCommunities()
         clearTrades()
         clearTradeCopies()
         clearPreviousTradeCopies()
@@ -1148,8 +1197,9 @@ private fun pending(language: String, printing: String, change: Int) =
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
+        CommunityNews::class,
     ],
-    version = 23,
+    version = 24,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1161,7 +1211,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19),
         AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
         AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
-        AutoMigration(from = 22, to = 23),
+        AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

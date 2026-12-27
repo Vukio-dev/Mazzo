@@ -426,7 +426,7 @@ create or replace function public.next_owner(community uuid) returns uuid
 language sql stable security definer set search_path = '' as $$
     select m.player from public.community_members as m
     where m.community = next_owner.community and m.role <> 'Owner'
-    order by public.is_suspended(m.player), m.position limit 1;
+    order by public.is_suspended(m.player), m.role = 'Admin' desc, m.position limit 1;
 $$;
 
 create or replace function public.get_communities_v2() returns jsonb
@@ -477,6 +477,19 @@ create or replace function public.leave_community_v2(community uuid) returns voi
 language sql security definer set search_path = '' as $$
     select public.require_terms();
     select public.take_out(leave_community_v2.community, auth.uid()) where not public.is_suspended(auth.uid());
+$$;
+
+create or replace function public.delete_community_v2(community uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+    perform public.require_terms();
+    perform from public.communities as c where c.id = delete_community_v2.community for update;
+    if not public.is_owner_of(community, auth.uid()) or public.is_suspended(auth.uid()) then
+        return 'Changed';
+    end if;
+    delete from public.communities as c where c.id = delete_community_v2.community;
+    return 'Done';
+end
 $$;
 
 -- Makes the phones of `who`, and of everybody with a Trade with them, download those Trades again.

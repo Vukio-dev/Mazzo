@@ -34,7 +34,6 @@ import androidx.compose.material3.TabIndicatorScope
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,18 +55,13 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
-import com.vukio.mazzo.resources.about_prices
 import com.vukio.mazzo.resources.almost_build
 import com.vukio.mazzo.resources.also_in
-import com.vukio.mazzo.resources.ask_friend
 import com.vukio.mazzo.resources.banned
 import com.vukio.mazzo.resources.banned_pair
 import com.vukio.mazzo.resources.build
 import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_copies
-import com.vukio.mazzo.resources.buy_instead
-import com.vukio.mazzo.resources.buy_on_cardmarket
-import com.vukio.mazzo.resources.buy_total
 import com.vukio.mazzo.resources.card_gone
 import com.vukio.mazzo.resources.cards_without_price
 import com.vukio.mazzo.resources.copies
@@ -84,10 +78,8 @@ import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.export
 import com.vukio.mazzo.resources.friend_copies
-import com.vukio.mazzo.resources.friend_uses_in_deck
 import com.vukio.mazzo.resources.from_day
 import com.vukio.mazzo.resources.get
-import com.vukio.mazzo.resources.got_it
 import com.vukio.mazzo.resources.hide_not_legal
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.list_copied
@@ -95,7 +87,6 @@ import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.new_deck
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_decks
-import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_in_standard
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.only_not_legal
@@ -105,15 +96,9 @@ import com.vukio.mazzo.resources.over_copy_limit
 import com.vukio.mazzo.resources.own_deck_rule
 import com.vukio.mazzo.resources.paste_deck
 import com.vukio.mazzo.resources.play_in
-import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.problems_title
 import com.vukio.mazzo.resources.rename
-import com.vukio.mazzo.resources.proposal_agreed
-import com.vukio.mazzo.resources.proposal_declined
-import com.vukio.mazzo.resources.proposal_proposed
-import com.vukio.mazzo.resources.propose_to_all
-import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.restricted
 import com.vukio.mazzo.resources.rule_changes
 import com.vukio.mazzo.resources.rule_changes_soon
@@ -122,10 +107,8 @@ import com.vukio.mazzo.resources.search_to_add
 import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.see_problems
-import com.vukio.mazzo.resources.share_list
 import com.vukio.mazzo.resources.show_not_legal
 import com.vukio.mazzo.resources.too_many_cards
-import com.vukio.mazzo.resources.updated_on
 import com.vukio.mazzo.resources.whole_euros
 import com.vukio.mazzo.resources.wrong_colour
 import com.vukio.mazzo.resources.you_have
@@ -212,13 +195,11 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     val deck = decks?.find { it.id == id } ?: return
     var query by rememberSaveable { mutableStateOf("") }
     var isGetting by rememberSaveable { mutableStateOf(false) }
-    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var isGrid by rememberSaveable { mutableStateOf(false) }
     var isRenaming by rememberSaveable { mutableStateOf(false) }
     var isDeleting by rememberSaveable { mutableStateOf(false) }
     var isExporting by rememberSaveable { mutableStateOf(false) }
     var isShowingProblems by rememberSaveable { mutableStateOf(false) }
-    var isBuying by rememberSaveable { mutableStateOf(false) }
     var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val isSearching = query.isNotBlank()
@@ -232,10 +213,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
             value = it
         } else value = null
     }
-    // Only while the shopping list is open.
-    val prices by produceState(emptyMap<String, Int?>(), id, isGetting) {
-        if (isGetting) mazzo.buyPrices(id).collect { value = it } else value = emptyMap()
-    }
+    val buying = rememberBuying(mazzo, id, isOpen = isGetting)
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = isSearching,
@@ -321,7 +299,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                 }
             }
             if (isGetting) {
-                missingCards(deck, prices, mazzo, onCardmarket = { isBuying = true }, onGotIt = { choosing = it.number })
+                missingCards(deck, buying, mazzo)
             } else if (isSearching) {
                 if (results?.isEmpty() == true) {
                     fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
@@ -334,23 +312,9 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
             }
         }
     }
-    val chosenRow = deck.toBuy.find { it.card.number == choosing }
-    // A sync may bring the Copies meanwhile. Otherwise the sheet would open again by itself if they are missing later.
-    LaunchedEffect(chosenRow == null) { if (chosenRow == null) choosing = null }
-    chosenRow?.let { row ->
-        PrintingPicker(
-            row.card,
-            row.printings,
-            row.toBuy,
-            onEnlarge = mazzo::enlarge,
-            onChoose = mazzo::addBought,
-            onNotSure = { copies: Int -> mazzo.addBought(row.printings.first(), copies) }.takeIf { row.printings.size > 1 },
-            onClose = { choosing = null },
-        )
-    }
+    BuyingSheets(deck, buying, mazzo)
     if (isExporting) ExportSheet(deck, onMessage, onClose = { isExporting = false })
     if (isShowingProblems) ProblemsSheet(deck, onClose = { isShowingProblems = false })
-    if (isBuying) CardmarketDialog(deck, onClose = { isBuying = false })
     if (isRenaming) {
         NameDialog(
             Res.string.rename,
@@ -409,134 +373,6 @@ private fun TabText(text: String, news: Int, isSelected: Boolean) {
     }
 }
 
-/** Every Missing card: first what to ask each Friend for, and then what to buy with, if there are any [prices], what it costs. */
-private fun LazyGridScope.missingCards(
-    deck: Deck,
-    prices: Map<String, Int?>,
-    mazzo: Mazzo,
-    onCardmarket: () -> Unit,
-    onGotIt: (Card) -> Unit,
-) {
-    if (deck.missing == 0) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
-    val proposals = deck.proposals
-    if (proposals.size > 1) {
-        fullWidth(movingKey = "propose to all") {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                RowButton(stringResource(Res.string.propose_to_all)) { mazzo.proposeTrades(proposals) }
-            }
-        }
-    }
-    deck.toAsk.forEach { askedCards(deck.id, it, mazzo) }
-    if (deck.toBuy.isNotEmpty()) shoppingList(deck, prices, mazzo, onCardmarket, onGotIt)
-}
-
-/** What to ask a Friend for, who may not have it any more if their Collection was downloaded long ago. */
-private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Mazzo) {
-    val friend = toAsk.friend
-    fullWidth(movingKey = "ask ${friend.player}") {
-        val share = rememberShare()
-        Column {
-            SectionTitle(shownName(friend.name), MaterialTheme.colorScheme.secondary) { Avatar(friend.player) }
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Gone once everything is in a pending proposal, as the Cards say.
-                    toAsk.proposal?.let { proposal ->
-                        RowButton(stringResource(Res.string.propose_trade)) { mazzo.proposeTrades(listOf(proposal)) }
-                    }
-                    RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }
-                }
-            }
-        }
-    }
-    fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
-        val card = asked.row.card
-        val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, shownName(friend.name)) else null
-        MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning, proposal = asked.copies.proposal) {
-            RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
-            asked.others.forEach { other ->
-                RowButton(stringResource(Res.string.ask_friend, shownName(other.name))) { mazzo.switchFriend(deck, asked, other) }
-            }
-        }
-    }
-}
-
-private fun LazyGridScope.shoppingList(
-    deck: Deck,
-    prices: Map<String, Int?>,
-    mazzo: Mazzo,
-    onCardmarket: () -> Unit,
-    onGotIt: (Card) -> Unit,
-) {
-    val total = deck.buyTotal(prices)
-    fullWidth(movingKey = "buy") {
-        val share = rememberShare()
-        Column {
-            SectionTitle(stringResource(Res.string.buy), MaterialTheme.colorScheme.tertiary)
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                if (total != null) TotalText(total)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RowButton(stringResource(Res.string.buy_on_cardmarket), onCardmarket)
-                    RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
-                }
-            }
-        }
-    }
-    // Its own key, so that no row flies here from the Deck when the player moves from Build to Get.
-    fullWidthItems(deck.toBuy, key = { "buy ${it.card.number}" }, isMoving = true) { row ->
-        val number = row.card.number
-        val price = if (total == null || number !in prices) null
-        else prices[number]?.let { stringResource(Res.string.price_from, euros(it)) } ?: stringResource(Res.string.no_price)
-        MissingCard(row, row.toBuy, mazzo, price) {
-            // Without Printings, all are retired and none can be added.
-            if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { onGotIt(row.card) }
-            // Those that the player preferred not to ask.
-            row.otherFriends.forEach { friend ->
-                RowButton(stringResource(Res.string.ask_friend, shownName(friend.name))) { mazzo.askAgain(deck.id, row.card, friend) }
-            }
-        }
-    }
-}
-
-/** Some [copies] of a Missing card, that all come from the same place. */
-@Composable
-private fun MissingCard(
-    row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, warning: String? = null, proposal: ProposalState? = null,
-    buttons: @Composable () -> Unit,
-) {
-    val quantityLabel = stringResource(Res.string.copies, copies)
-    CardRow(
-        name = row.card.name,
-        details = row.card.number,
-        picture = row.picture,
-        onEnlarge = mazzo::enlarge,
-        below = {
-            if (price != null) SmallText(price)
-            row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
-            if (warning != null) StateText(MazzoIcons.Warning, warning)
-            when (proposal) {
-                null -> {}
-                ProposalState.Proposed -> StateText(MazzoIcons.Info, stringResource(Res.string.proposal_proposed))
-                ProposalState.Agreed -> StateText(MazzoIcons.Check, stringResource(Res.string.proposal_agreed))
-                ProposalState.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.proposal_declined))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-        },
-    ) {
-        RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
-    }
-}
-
-@Composable
-private fun TotalText(total: BuyTotal) {
-    Text(
-        costText(total, Res.string.buy_total),
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Medium,
-    )
-    SmallText(stringResource(Res.string.about_prices))
-}
-
 /** The cost as [about] writes it, and how many Cards it leaves out. */
 @Composable
 fun costText(total: BuyTotal, about: StringResource): String {
@@ -552,7 +388,7 @@ fun SmallText(text: String) =
 // shortcut: no thousands separator. Add one if lists of €1,000 or more turn out to be common.
 /** As the language of the app writes them, such as `€0.40`. */
 @Composable
-private fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "${cents % 100}".padStart(2, '0'))
+fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "${cents % 100}".padStart(2, '0'))
 
 /** For what is only an estimate: without cents from one euro on, such as `€340`. */
 @Composable
@@ -617,7 +453,7 @@ private fun ProblemRow(problem: DeckProblem, icon: MazzoIcon, text: String) {
 }
 
 @Composable
-private fun reason(problem: DeckProblem) = when (problem.reason) {
+fun reason(problem: DeckProblem) = when (problem.reason) {
     Reason.TooManyCards -> stringResource(Res.string.too_many_cards, Section.Main.size)
     Reason.Colour -> stringResource(Res.string.wrong_colour)
     Reason.CopyLimit -> stringResource(Res.string.over_copy_limit, problem.card?.playset ?: 0)

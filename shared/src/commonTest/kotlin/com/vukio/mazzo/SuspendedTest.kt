@@ -115,10 +115,13 @@ class SuspendedTest {
         assertEquals(listOf(listOf("Ana")), members(ana))
         assertEquals(emptyList(), members(luis))
         assertFalse(luis.navigation.value.isOpen(OpenCommunity(shop.id)))
+        // They are still in it.
+        assertEquals(emptyList(), luis.communityNews.value)
 
         server.suspend("luis", null)
         syncAll(ana, luis)
         for (phone in listOf(ana, luis)) assertEquals(both, members(phone))
+        assertEquals(emptyList(), luis.communityNews.value)
     }
 
     @Test

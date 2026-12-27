@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 23,
-    "identityHash": "837f70cce21e1f9e50d3bf4a72f885cf",
+    "identityHash": "1f32e3927ad6d60d4bc71759d82b90a3",
     "entities": [
       {
         "tableName": "owned",
@@ -104,7 +104,7 @@
       },
       {
         "tableName": "account",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`player` TEXT NOT NULL, `googleName` TEXT, `name` TEXT, `version` INTEGER NOT NULL, `stage` TEXT NOT NULL, `row` INTEGER NOT NULL, `signIn` TEXT NOT NULL DEFAULT '', `isNameRemoved` INTEGER NOT NULL DEFAULT 0, `suspension` TEXT, PRIMARY KEY(`row`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`player` TEXT NOT NULL, `googleName` TEXT, `name` TEXT, `version` INTEGER NOT NULL, `stage` TEXT NOT NULL, `row` INTEGER NOT NULL, `signIn` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`row`))",
         "fields": [
           {
             "fieldPath": "player",
@@ -146,18 +146,6 @@
             "affinity": "TEXT",
             "notNull": true,
             "defaultValue": "''"
-          },
-          {
-            "fieldPath": "isNameRemoved",
-            "columnName": "isNameRemoved",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
-          },
-          {
-            "fieldPath": "suspension",
-            "columnName": "suspension",
-            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -852,7 +840,7 @@
       },
       {
         "tableName": "communities",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `code` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `code` TEXT, `isLeaving` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -870,6 +858,13 @@
             "fieldPath": "code",
             "columnName": "code",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isLeaving",
+            "columnName": "isLeaving",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -920,11 +915,40 @@
             "player"
           ]
         }
+      },
+      {
+        "tableName": "community_news",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`community` TEXT NOT NULL, `name` TEXT NOT NULL, `role` TEXT, PRIMARY KEY(`community`))",
+        "fields": [
+          {
+            "fieldPath": "community",
+            "columnName": "community",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "community"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '837f70cce21e1f9e50d3bf4a72f885cf')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1f32e3927ad6d60d4bc71759d82b90a3')"
     ]
   }
 }

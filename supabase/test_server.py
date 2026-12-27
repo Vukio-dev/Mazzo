@@ -259,6 +259,21 @@ class Player:
     def leave(self, community):
         self.ok("leave_community_v2", community=community["id"])
 
+    def expel(self, community, other):
+        return self.ok("expel_member_v2", community=community["id"], other=other.id)
+
+    def set_admin(self, community, other, is_admin=True):
+        return self.ok("set_admin_v2", community=community["id"], other=other.id, is_admin=is_admin)
+
+    def rename(self, community, name):
+        return self.ok("rename_community_v2", community=community["id"], new_name=name)
+
+    def replace_community_code(self, community):
+        return self.ok("replace_community_code_v2", community=community["id"])
+
+    def delete_community(self, community):
+        return self.ok("delete_community_v2", community=community["id"])
+
     def report(self, other, reason="OffensiveName", explanation=""):
         """How it went."""
         status, body = self.call("report_player_v2", other=other.id, reason=reason, explanation=explanation)
@@ -2325,7 +2340,7 @@ class CommunitiesTest(unittest.TestCase):
         self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
         self.assertEqual([("Ana", "Owner")], self.members(self.ana))
 
-    def test_only_its_owner_sees_and_answers_requests(self):
+    def test_who_does_not_run_it_neither_sees_nor_answers_requests(self):
         join(self.ana, self.shop, self.luis)
         self.eva.ask_to_join(self.shop)
 
@@ -2476,6 +2491,178 @@ class CommunitiesTest(unittest.TestCase):
 
         self.assertEqual([], self.ana.communities()["Shop"]["requests"])
         self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
+
+
+class RunCommunityTest(unittest.TestCase):
+    """Ana is the Owner of a Community, Luis and Eva are Admins, Leo and Mar are members, and Sol is in none."""
+
+    def setUp(self):
+        self.ana, self.luis, self.eva, self.leo, self.mar, self.sol = (
+            named_player(name) for name in ("Ana", "Luis", "Eva", "Leo", "Mar", "Sol")
+        )
+        self.shop = self.ana.create_community("Shop")
+        # The Admins joined last.
+        join(self.ana, self.shop, self.leo, self.mar, self.luis, self.eva)
+        for admin in (self.luis, self.eva):
+            self.assertEqual("Done", self.ana.set_admin(self.shop, admin))
+
+    def roles(self, player=None):
+        """The members in the order in which they joined, as `Ana Owner, Leo, Luis Admin`."""
+        members = (player or self.ana).ok("get_communities_v2")["communities"][0]["members"]
+        return ", ".join(f"{member['name']} {member['role']}".removesuffix(" Member") for member in members)
+
+    def test_every_member_sees_who_has_each_role(self):
+        for player in (self.ana, self.luis, self.leo):
+            self.assertEqual("Ana Owner, Leo, Mar, Luis Admin, Eva Admin", self.roles(player))
+
+    def test_every_member_sees_the_others_shares_the_code_and_leaves(self):
+        for player in (self.leo, self.luis, self.ana):
+            self.assertEqual(self.shop["code"], player.communities()["Shop"]["code"])
+            player.leave(self.shop)
+            self.assertEqual({}, player.communities())
+        self.assertEqual("Mar, Eva Owner", self.roles(self.eva))
+
+    def test_the_owner_and_the_admins_answer_requests(self):
+        for player in (self.ana, self.luis):
+            with self.subTest(player=player):
+                self.sol.ask_to_join(self.shop)
+                self.assertEqual(["Sol"], [request["name"] for request in player.communities()["Shop"]["requests"]])
+                self.assertEqual("Done", player.answer_join(self.shop, self.sol, accepting=False))
+                self.sol.ask_to_join(self.shop)
+                self.assertEqual("Done", player.answer_join(self.shop, self.sol))
+                self.sol.leave(self.shop)
+
+    def test_the_first_one_to_answer_a_request_decides(self):
+        for _ in range(5):
+            self.sol.ask_to_join(self.shop)
+            with ThreadPoolExecutor(2) as pool:
+                accepted, declined = pool.map(lambda go: go(), [
+                    lambda: self.ana.answer_join(self.shop, self.sol), lambda: self.luis.answer_join(self.shop, self.sol, accepting=False),
+                ])
+            self.assertEqual(["Changed", "Done"], sorted((accepted, declined)))
+            self.assertEqual(accepted == "Done", "Shop" in self.sol.communities())
+            self.sol.leave(self.shop)
+
+    def test_the_owner_and_the_admins_expel_who_can_then_ask_again(self):
+        for player, expelled in ((self.ana, self.leo), (self.luis, self.mar)):
+            # The second one is a retry.
+            for _ in range(2):
+                self.assertEqual("Done", player.expel(self.shop, expelled))
+            self.assertEqual({"communities": [], "asked": []}, expelled.ok("get_communities_v2"))
+        self.assertEqual("Ana Owner, Luis Admin, Eva Admin", self.roles())
+
+        self.assertEqual("Done", self.leo.ask_to_join(self.shop))
+        self.assertEqual("Done", self.luis.answer_join(self.shop, self.leo))
+        self.assertEqual("Ana Owner, Luis Admin, Eva Admin, Leo", self.roles())
+
+    def test_an_admin_expelled_comes_back_as_a_member(self):
+        self.assertEqual("Done", self.luis.expel(self.shop, self.eva))
+        self.assertEqual("Changed", self.eva.expel(self.shop, self.leo))
+
+        join(self.luis, self.shop, self.eva)
+        self.assertEqual("Ana Owner, Leo, Mar, Luis Admin, Eva", self.roles())
+
+    def test_the_owner_and_the_admins_expel_a_member_they_cannot_otherwise_see(self):
+        self.leo.block(self.luis)
+        self.luis.block(self.mar)
+        for other in (self.leo, self.mar):
+            self.assertEqual("Done", self.luis.expel(self.shop, other))
+
+    def test_the_owner_and_the_admins_make_and_remove_admins(self):
+        for player, other in ((self.ana, self.leo), (self.luis, self.mar)):
+            for _ in range(2):
+                self.assertEqual("Done", player.set_admin(self.shop, other))
+        self.assertEqual("Ana Owner, Leo Admin, Mar Admin, Luis Admin, Eva Admin", self.roles())
+
+        for player, other in ((self.ana, self.leo), (self.luis, self.eva)):
+            for _ in range(2):
+                self.assertEqual("Done", player.set_admin(self.shop, other, False))
+        self.assertEqual("Ana Owner, Leo, Mar Admin, Luis Admin, Eva", self.roles())
+        self.assertEqual("Changed", self.eva.rename(self.shop, "Eva's"))
+
+        # Only a member can have the role.
+        self.assertEqual("Changed", self.ana.set_admin(self.shop, self.sol))
+
+    def test_the_owner_and_the_admins_rename_it(self):
+        for player, name in ((self.ana, "Club"), (self.luis, "a" * 40)):
+            self.assertEqual("Done", player.rename(self.shop, f" {name} "))
+            self.assertEqual([name], list(self.leo.communities()))
+        for name in ("", "  ", "a" * 41):
+            with self.subTest(name=name):
+                self.assertEqual(400, self.ana.call("rename_community_v2", community=self.shop["id"], new_name=name)[0])
+
+    def test_the_owner_and_the_admins_replace_its_code_which_stops_the_old_one(self):
+        old = self.shop
+        for player in (self.ana, self.luis):
+            self.assertEqual("Done", player.replace_community_code(self.shop))
+            new = self.leo.communities()["Shop"]
+            self.assertRegex(new["code"], "^MC-[0-9A-HJKMNP-TV-Z]{8}$")
+            self.assertIsNone(self.sol.find_community(old))
+            self.assertIsNone(self.sol.ask_to_join(old))
+            self.assertEqual("Shop", self.sol.find_community(new)["name"])
+            old = new
+
+    def test_only_the_owner_deletes_it_for_everybody(self):
+        self.sol.ask_to_join(self.shop)
+
+        self.assertEqual("Done", self.ana.delete_community(self.shop))
+
+        for player in (self.ana, self.luis, self.leo, self.sol):
+            self.assertEqual({"communities": [], "asked": []}, player.ok("get_communities_v2"))
+        self.assertIsNone(self.sol.find_community(self.shop))
+
+    def test_nobody_else_can_run_it(self):
+        self.sol.ask_to_join(self.shop)
+        before = self.ana.ok("get_communities_v2")
+        for who, player in {"a member": self.leo, "who asked to join": self.sol, "another player": named_player("Pau")}.items():
+            for what, action in {
+                "accept": lambda: player.answer_join(self.shop, self.sol),
+                "decline": lambda: player.answer_join(self.shop, self.sol, accepting=False),
+                "expel": lambda: player.expel(self.shop, self.mar),
+                "expel an Admin": lambda: player.expel(self.shop, self.luis),
+                "make an Admin": lambda: player.set_admin(self.shop, self.mar),
+                "become an Admin": lambda: player.set_admin(self.shop, player),
+                "remove an Admin": lambda: player.set_admin(self.shop, self.luis, False),
+                "rename": lambda: player.rename(self.shop, "Club"),
+                "replace the code": lambda: player.replace_community_code(self.shop),
+                "delete": lambda: player.delete_community(self.shop),
+            }.items():
+                with self.subTest(who=who, what=what):
+                    self.assertEqual("Changed", action())
+        self.assertEqual("Changed", self.luis.delete_community(self.shop))
+        self.assertEqual(before, self.ana.ok("get_communities_v2"))
+
+    def test_nobody_expels_the_owner_or_takes_the_role_away(self):
+        for player in (self.luis, self.ana):
+            self.assertEqual("Changed", player.expel(self.shop, self.ana))
+            for is_admin in (True, False):
+                self.assertEqual("Changed", player.set_admin(self.shop, self.ana, is_admin))
+        self.assertEqual("Ana Owner, Leo, Mar, Luis Admin, Eva Admin", self.roles())
+
+    def test_the_admin_who_joined_first_takes_over_and_without_admins_the_member_who_did(self):
+        self.ana.leave(self.shop)
+        self.assertEqual("Leo, Mar, Luis Owner, Eva Admin", self.roles(self.leo))
+
+        self.luis.ok("delete_account_v2")
+        self.assertEqual("Leo, Mar, Eva Owner", self.roles(self.leo))
+
+        self.eva.leave(self.shop)
+        self.assertEqual("Leo Owner, Mar", self.roles(self.leo))
+
+    def test_who_becomes_the_owner_while_being_expelled_leaves_one_owner(self):
+        for _ in range(5):
+            players = [named_player(name) for name in ("One", "Two", "Three")]
+            community = players[0].create_community("Brief")
+            join(players[0], community, *players[1:])
+            for admin in players[1:]:
+                players[0].set_admin(community, admin)
+            with ThreadPoolExecutor(2) as pool:
+                list(pool.map(lambda go: go(), [
+                    lambda: players[0].leave(community), lambda: players[2].expel(community, players[1]),
+                ]))
+            members = players[2].communities()["Brief"]["members"]
+            self.assertEqual(1, [member["role"] for member in members].count("Owner"))
+
 
 class ReportTest(TradesCase):
     """Ana reports Luis, her Friend, and the maintainer reviews it."""
@@ -2815,6 +3002,7 @@ class SuspendedTest(TradesCase):
         shop, club = self.ana.create_community("Shop"), self.luis.create_community("Club")
         join(self.ana, shop, self.luis, eva)
         join(self.luis, club, self.ana)
+        self.assertEqual("Done", self.ana.set_admin(shop, self.luis))
         school = eva.create_community("School")
         self.luis.ask_to_join(school)
         leo.ask_to_join(club)
@@ -2834,13 +3022,15 @@ class SuspendedTest(TradesCase):
         self.assertIsNone(self.luis.ask_to_join(school))
         self.assertEqual("Changed", self.luis.answer_join(club, leo))
         self.assertEqual(400, self.luis.call("create_community_v2", new_name="Mine")[0])
+        for answer in (self.luis.rename(club, "Mine"), self.luis.set_admin(club, self.ana), self.luis.delete_community(club)):
+            self.assertEqual("Changed", answer)
         self.luis.leave(shop)
         self.luis.call("cancel_join_request_v2", community=school["id"])
 
         lift(self.luis)
         self.assertEqual(before, [player.ok("get_communities_v2") for player in everyone])
 
-        # Luis joined before Eva, and the role of the Owner never falls on him.
+        # Luis is an Admin and joined before Eva, but the role of the Owner never falls on him.
         suspend(self.luis)
         self.ana.leave(shop)
         self.assertEqual("Owner", eva.communities()["Shop"]["members"][0]["role"])
@@ -3319,6 +3509,11 @@ class TermsTest(TradesCase):
             "cancel_join_request_v2": {"community": str(uuid.uuid4())},
             "answer_join_request_v2": {"community": str(uuid.uuid4()), "other": self.luis.id, "accepting": True},
             "leave_community_v2": {"community": str(uuid.uuid4())},
+            "expel_member_v2": {"community": str(uuid.uuid4()), "other": self.luis.id},
+            "set_admin_v2": {"community": str(uuid.uuid4()), "other": self.luis.id, "is_admin": True},
+            "rename_community_v2": {"community": str(uuid.uuid4()), "new_name": "Club"},
+            "replace_community_code_v2": {"community": str(uuid.uuid4())},
+            "delete_community_v2": {"community": str(uuid.uuid4())},
             "register_phone_v2": {"fid": f"phone of {self.ana.id}", "sign_in": "now"},
         }
         # Those that need no terms: reading and accepting them, forgetting a phone, deleting the account, and the prices, which
@@ -4056,6 +4251,11 @@ class AccessTest(unittest.TestCase):
             "cancel_join_request_v2": {"community": str(uuid.uuid4())},
             "answer_join_request_v2": {"community": str(uuid.uuid4()), "other": self.ana.id, "accepting": True},
             "leave_community_v2": {"community": str(uuid.uuid4())},
+            "expel_member_v2": {"community": str(uuid.uuid4()), "other": self.ana.id},
+            "set_admin_v2": {"community": str(uuid.uuid4()), "other": self.ana.id, "is_admin": True},
+            "rename_community_v2": {"community": str(uuid.uuid4()), "new_name": "Club"},
+            "replace_community_code_v2": {"community": str(uuid.uuid4())},
+            "delete_community_v2": {"community": str(uuid.uuid4())},
             "register_phone_v2": {"fid": "phone", "sign_in": "now"},
             "remove_phone_v2": {"sign_in": "now"},
             "delete_account_v2": {},
@@ -4128,6 +4328,7 @@ class AccessTest(unittest.TestCase):
                 "runs_community": {"community": str(uuid.uuid4())},
                 "sees_member": {"community": str(uuid.uuid4()), "other": ana},
                 "next_owner": {"community": str(uuid.uuid4())},
+                "is_owner_of": {"community": str(uuid.uuid4()), "who": ana},
                 "take_out": {"community": str(uuid.uuid4()), "who": ana},
                 "close_report": {"report": 1, "took_action": True},
                 "remove_name": {"player": ana},

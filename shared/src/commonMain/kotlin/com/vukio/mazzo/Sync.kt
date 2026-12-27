@@ -203,8 +203,28 @@ interface Server {
      */
     suspend fun answerJoinRequest(player: String, community: String, other: String, isAccepting: Boolean): CommunityResult
 
-    /** The role of Owner passes to whoever joined first, and the Community goes with its last member. Fails as [sync] does. */
+    /**
+     * The role of Owner passes to the Admin who joined first or else to the member who did, and the Community goes with its last
+     * member. Fails as [sync] does.
+     */
     suspend fun leaveCommunity(player: String, community: String)
+
+    // What only the Owner and the Admins can do. [CommunityResult.Done], also if it was so already, or [CommunityResult.Changed]
+    // if the player may not do it, or no longer. They fail as [sync] does.
+
+    /** Never the Owner. */
+    suspend fun expelMember(player: String, community: String, other: String): CommunityResult
+
+    /** Makes the [other] member an Admin, or no longer one. Never the Owner. */
+    suspend fun setAdmin(player: String, community: String, other: String, isAdmin: Boolean): CommunityResult
+
+    suspend fun renameCommunity(player: String, community: String, name: String): CommunityResult
+
+    /** The code before stops working. */
+    suspend fun replaceCommunityCode(player: String, community: String): CommunityResult
+
+    /** Only for its Owner. */
+    suspend fun deleteCommunity(player: String, community: String): CommunityResult
 }
 
 /** What Google gives to prove who the player is, with the [nonce] that it was asked for. */
@@ -392,7 +412,9 @@ internal class Sync(
                 SyncState.Refused
             } else {
                 dao.saveFriends(server.friendCollections(account.player, dao.friendVersions()), clock.now().toEpochMilliseconds())
-                dao.saveCommunities(server.communities(account.player))
+                // They are hidden from a Suspended player, who is still in them.
+                if (download.suspension != null) dao.forgetCommunities()
+                else dao.saveCommunities(account.player, server.communities(account.player))
                 onSynced()
                 SyncState.Synced
             }
@@ -441,9 +463,13 @@ internal class Sync(
         ask(ifFailed = ProposeResult.Failed) { player -> server.proposeTrade(player, trade).also { exchange() } }
     }
 
-    /** Does the [action] in a Community, and downloads what that changed. It needs a connection. */
-    suspend fun changeCommunities(action: suspend Server.(player: String) -> CommunityResult): CommunityResult = syncing.withLock {
+    /** Does the [action] in a Community, [leaving] one or none, and downloads what that changed. It needs a connection. */
+    suspend fun changeCommunities(
+        leaving: Community? = null, action: suspend Server.(player: String) -> CommunityResult,
+    ): CommunityResult = syncing.withLock {
         ask(ifFailed = CommunityResult.Failed) { player ->
+            // Before, because the answer may be lost.
+            if (leaving != null) dao.markLeaving(leaving.id)
             try {
                 server.action(player).also { exchange() }
             } catch (_: TooManyTries) {
