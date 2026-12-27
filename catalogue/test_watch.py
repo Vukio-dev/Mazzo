@@ -46,7 +46,7 @@ class WatchTest(unittest.TestCase):
                 (pages / name).write_text(content)
         catalogue = self.folder / "catalogue.json"
         catalogue.write_text(json.dumps({
-            "cards": [{key: c[key] for key in ("number", "name", "effect")} for c in self.cards],
+            "cards": [{key: c[key] for key in ("number", "name", "effect", "unreleased") if key in c} for c in self.cards],
             "printings": [{"card": c["number"], "block": block} for c in self.cards for block in c["blocks"]],
         }))
         seen, now_seen, issue = (self.folder / name for name in ("seen.json", "now-seen.json", "issue.md"))
@@ -69,6 +69,16 @@ class WatchTest(unittest.TestCase):
         self.assertIsNone(self.run_job())
         self.assertIsNone(self.run_job())
         self.assertEqual(self.result.returncode, 0)
+
+    def test_a_card_is_new_once_it_is_official(self):
+        self.run_job()
+        text = "Under the rules of this game, any number."
+        self.cards.append({**card("EB06-012", text, []), "unreleased": True})
+        self.assertIsNone(self.run_job())
+
+        self.cards[-1] = card("EB06-012", text)
+
+        self.assertIn("EB06-012", self.run_job())
 
     def test_a_changed_page_opens_one_issue_with_the_change_and_its_link(self):
         links = {
