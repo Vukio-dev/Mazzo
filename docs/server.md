@@ -15,6 +15,19 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says who that is. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)` and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
 
+## Spares
+
+`get_spares_v2` is the only thing that tells a member of a Community what another one has: how many Copies of each Card they offer, and the most of each Printing. `spares_of(who)` works it out here, because a phone that received the Collection or the Kept marks could show them.
+
+It needs the Playset of each Card, which the table `copy_limits` has. The **Catalogue** workflow stores it every day once the variable `STORE_COPY_LIMITS` is `true`. Until then nobody offers Spares, and neither does a Card that is not there. To turn it on, after publishing the migrations:
+
+```sh
+gh variable set STORE_COPY_LIMITS --body true
+gh workflow run catalogue.yml
+```
+
+A new limit reaches the phones by itself: `store_copy_limits` raises the version of whoever owns the Card.
+
 ## Terms of use
 
 Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms, to forget a phone and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.

@@ -247,6 +247,12 @@ class Player:
     def leave(self, community):
         self.ok("leave_community_v2", community=community["id"])
 
+    def spares(self, **versions):
+        """The raw answer with what the other members offer, by the id of each one, having the `versions` by id."""
+        answer = self.ok("get_spares_v2", versions=versions)
+        assert len(answer) == len({row["player"] for row in answer}), answer
+        return {row["player"]: row for row in answer}
+
     def report(self, other, reason="OffensiveName", explanation=""):
         """How it went."""
         status, body = self.call("report_player_v2", other=other.id, reason=reason, explanation=explanation)
@@ -301,6 +307,12 @@ def join(owner, community, *players):
     """Each of the `players` asks and is accepted, in that order."""
     for player in players:
         assert (player.ask_to_join(community), owner.answer_join(community, player)) == ("Done", "Done")
+
+
+def store_copy_limits(**limits):
+    """As the daily job of the Catalogue."""
+    status, body = request("POST", "/rest/v1/rpc/store_copy_limits", {"limits": limits}, key=STATUS["SERVICE_ROLE_KEY"])
+    assert status == 204, body
 
 
 def new_player(has_accepted=True):
@@ -2328,6 +2340,159 @@ class CommunitiesTest(unittest.TestCase):
         self.assertEqual([], self.ana.communities()["Shop"]["requests"])
         self.assertEqual("Changed", self.ana.answer_join(self.shop, self.luis))
 
+class SparesTest(unittest.TestCase):
+    """Ana sees what Luis offers in the Community that they share. Eva is in none."""
+
+    LIMITS = {"OP01-001": 1, "OP01-016": 4, "OP01-025": 4}
+
+    def setUp(self):
+        store_copy_limits(**self.LIMITS)
+        self.ana, self.luis, self.eva = (named_player(name) for name in ("Ana", "Luis", "Eva"))
+        self.shop = self.ana.create_community("Shop")
+        join(self.ana, self.shop, self.luis)
+
+    def offered(self, player, by):
+        """How many Copies of its Card and at most how many of it `by` offers to `player`, by Printing."""
+        return {row["printing"]: (row["offered"], row["most"]) for row in player.spares()[by.id]["spares"]}
+
+    def test_a_member_offers_what_exceeds_the_playset_and_never_a_kept_copy(self):
+        for owned, marked, offered in (
+            ({"OP01-016": 4, "OP01-016_p1": 2}, ["OP01-016_p1"], {"OP01-016": (2, 2)}),
+            ({"OP01-016": 1, "OP01-016_p1": 5}, ["OP01-016_p1"], {"OP01-016": (1, 1)}),
+            ({"OP01-016": 3, "OP01-016_p1": 3}, [], {"OP01-016": (2, 2), "OP01-016_p1": (2, 2)}),
+            ({"OP01-016": 9, "OP01-016_p1": 1}, [], {"OP01-016": (6, 6), "OP01-016_p1": (6, 1)}),
+            ({"OP01-016": 4}, [], {}),
+            ({"OP01-016": 7}, ["OP01-016"], {}),
+            # Each Card counts apart, and the Playset of a Leader is 1.
+            ({"OP01-001": 2, "OP01-016": 3, "OP01-025": 5}, [], {"OP01-001": (1, 1), "OP01-025": (1, 1)}),
+            # Without a Playset, unknown to the Catalogue, and malformed.
+            ({"OP01-075": 9, "OP99-001": 9, "_": 9}, [], {}),
+        ):
+            with self.subTest(owned=owned, marked=marked):
+                member = named_player("Leo")
+                join(self.ana, self.shop, member)
+                member.sync(*(change(*row) for row in owned.items()), marks=[mark(printing, True) for printing in marked])
+
+                self.assertEqual(offered, self.offered(self.ana, member))
+
+                self.ana.block(member)
+
+    def test_a_mark_counts_only_in_its_language_and_the_playset_in_all_of_them(self):
+        self.luis.sync(change("OP01-016", 3), {**change("OP01-016", 3), "language": "ja"}, marks=[mark("OP01-016", True)])
+
+        self.assertEqual(
+            [{"language": "ja", "printing": "OP01-016", "offered": 2, "most": 2}], self.ana.spares()[self.luis.id]["spares"],
+        )
+
+    def test_a_member_never_receives_the_collection_the_marks_the_decks_the_email_or_the_friend_code(self):
+        self.luis.sync(
+            change("OP01-016", 77), change("OP01-016_p1", 88), change("OP01-025", 3), marks=[mark("OP01-016_p1", True)],
+            decks=[deck("Zoro", str(uuid.uuid4()))],
+        )
+        version = self.luis.sync()["version"]
+
+        answer = self.ana.ok("get_spares_v2", versions={})
+
+        # The exact form: whatever is added here has to be something that every member may see.
+        self.assertEqual(
+            [{"player": self.luis.id, "version": version, "spares": [{"language": "en", "printing": "OP01-016", "offered": 77, "most": 77}]}],
+            answer,
+        )
+        email = sql(f"select email from auth.users where id = '{self.luis.id}'")
+        everything = json.dumps([answer, self.ana.ok("get_communities_v2"), self.ana.ok("get_friend_collections_v2", versions={})])
+        for secret in (email, self.luis.code(), "OP01-016_p1", "88", "165", "161", "OP01-025", "Zoro", "ept"):
+            self.assertNotIn(secret, everything.replace(self.luis.id, "").replace(self.ana.id, "").replace(self.shop["id"], ""))
+
+    def test_how_many_are_owned_does_not_show_when_kept_copies_make_up_the_playset(self):
+        # The Playset and 96 more are Kept, which nobody can tell from these 2 alone.
+        self.luis.sync(change("OP01-016", 2), change("OP01-016_p1", 100), marks=[mark("OP01-016_p1", True)])
+
+        self.assertEqual({"OP01-016": (2, 2)}, self.offered(self.ana, self.luis))
+
+    def test_they_show_only_between_members_and_go_at_once(self):
+        for player in (self.ana, self.luis, self.eva):
+            player.sync(change("OP01-016", 5))
+        self.eva.ask_to_join(self.shop)
+
+        # Asking shows them to nobody, nor lets her see any.
+        self.assertEqual({self.luis.id}, set(self.ana.spares()))
+        self.assertEqual({}, self.eva.spares())
+
+        self.ana.answer_join(self.shop, self.eva)
+        self.assertEqual({"OP01-016": (1, 1)}, self.offered(self.luis, self.eva))
+        self.assertEqual({self.ana.id, self.luis.id}, set(self.eva.spares()))
+
+        self.eva.leave(self.shop)
+        self.assertEqual({self.luis.id}, set(self.ana.spares()))
+        self.assertEqual({}, self.eva.spares())
+
+        self.assertEqual(204, self.luis.call("delete_account_v2")[0])
+        self.assertEqual({}, self.ana.spares())
+
+    def test_whoever_shares_two_communities_comes_once(self):
+        club = self.luis.create_community("Club")
+        join(self.luis, club, self.ana)
+        self.luis.sync(change("OP01-016", 5))
+
+        self.assertEqual({self.luis.id}, set(self.ana.spares()))
+        self.ana.leave(self.shop)
+        self.assertEqual({"OP01-016": (1, 1)}, self.offered(self.ana, self.luis))
+
+    def test_a_friend_comes_without_spares_until_the_friendship_ends(self):
+        self.luis.sync(change("OP01-016", 5))
+        make_friends(self.ana, self.luis)
+        self.assertEqual({}, self.ana.spares())
+
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
+
+        self.assertEqual({"OP01-016": (1, 1)}, self.offered(self.ana, self.luis))
+
+    def test_neither_of_two_who_blocked_one_another_gets_spares_not_even_the_owner(self):
+        for player in (self.ana, self.luis):
+            player.sync(change("OP01-016", 5))
+        self.luis.block(self.ana)
+
+        self.assertEqual(["Ana", "Luis"], [member["name"] for member in self.ana.communities()["Shop"]["members"]])
+        self.assertEqual({}, self.ana.spares())
+        self.assertEqual({}, self.luis.spares())
+
+    def test_spares_come_only_if_something_changed_since_the_version_of_the_phone(self):
+        self.luis.sync(change("OP01-016", 5))
+        version = self.ana.spares()[self.luis.id]["version"]
+
+        same = {"player": self.luis.id, "version": version, "spares": None}
+        self.assertEqual({self.luis.id: same}, self.ana.spares(**{self.luis.id: version}))
+
+        self.luis.sync(marks=[mark("OP01-016", True)])
+        after = self.ana.spares(**{self.luis.id: version})[self.luis.id]
+        self.assertGreater(after["version"], version)
+        self.assertEqual([], after["spares"])
+
+    def test_a_new_copy_limit_reaches_the_phones_that_had_the_spares_and_the_same_one_changes_nothing(self):
+        self.luis.sync(change("OP01-016", 5), change("OP02-001", 6))
+        version = self.ana.spares()[self.luis.id]["version"]
+
+        store_copy_limits(**self.LIMITS)
+        self.assertIsNone(self.ana.spares(**{self.luis.id: version})[self.luis.id]["spares"])
+
+        # One arrives, another one changes and another one goes.
+        for limits, offered in (
+            ({**self.LIMITS, "OP02-001": 4}, {"OP01-016": (1, 1), "OP02-001": (2, 2)}),
+            ({**self.LIMITS, "OP01-016": 3, "OP02-001": 4}, {"OP01-016": (2, 2), "OP02-001": (2, 2)}),
+            ({"OP02-001": 4}, {"OP02-001": (2, 2)}),
+        ):
+            with self.subTest(limits=limits):
+                store_copy_limits(**limits)
+                answer = self.ana.spares(**{self.luis.id: version})[self.luis.id]
+                self.assertEqual(offered, {row["printing"]: (row["offered"], row["most"]) for row in answer["spares"]})
+                version = answer["version"]
+
+    def test_no_limits_at_all_are_a_mistake(self):
+        self.luis.sync(change("OP01-016", 5))
+        self.assertEqual(400, request("POST", "/rest/v1/rpc/store_copy_limits", {"limits": {}}, key=STATUS["SERVICE_ROLE_KEY"])[0])
+        self.assertEqual({"OP01-016": (1, 1)}, self.offered(self.ana, self.luis))
+
+
 class ReportTest(TradesCase):
     """Ana reports Luis, her Friend, and the maintainer reviews it."""
 
@@ -2856,6 +3021,7 @@ class TermsTest(TradesCase):
             "see_report_outcomes_v2": {"ids": []},
             "replace_code_v2": {},
             "get_communities_v2": {},
+            "get_spares_v2": {"versions": {}},
             "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
             "create_community_v2": {"new_name": "Shop"},
             "ask_to_join_v2": {"typed_code": NO_COMMUNITYS_CODE},
@@ -3480,6 +3646,7 @@ class AccessTest(unittest.TestCase):
             "communities": {"id": str(uuid.uuid4()), "name": "Shop"},
             "community_members": {"community": str(uuid.uuid4()), "player": self.ana.id},
             "join_requests": {"community": str(uuid.uuid4()), "player": self.ana.id},
+            "copy_limits": {"card": "OP01-016", "copy_limit": 1},
 
             "reports": {"reported": self.ana.id, "name": "Ana", "reason": "Cheating"},
             "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
@@ -3529,6 +3696,7 @@ class AccessTest(unittest.TestCase):
             "see_report_outcomes_v2": {"ids": []},
             "replace_code_v2": {},
             "get_communities_v2": {},
+            "get_spares_v2": {"versions": {}},
             "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
             "create_community_v2": {"new_name": "Shop"},
             "ask_to_join_v2": {"typed_code": NO_COMMUNITYS_CODE},
@@ -3605,6 +3773,8 @@ class AccessTest(unittest.TestCase):
                 "sees_member": {"community": str(uuid.uuid4()), "other": ana},
                 "next_owner": {"community": str(uuid.uuid4())},
                 "take_out": {"community": str(uuid.uuid4()), "who": ana},
+                "spares_of": {"who": ana},
+                "store_copy_limits": {"limits": {"OP01-016": 1}},
 
                 "close_report": {"report": 1, "took_action": True},
                 "only_keys": {"rows": [], "keys": []},
