@@ -183,6 +183,13 @@ interface Server {
     /** Of the other members and of those who ask to join there is only the id, the name and the role. Fails as [sync] does. */
     suspend fun communities(player: String): Communities
 
+    /**
+     * What each of the other members of the player's Communities offers, unless nothing of theirs changed after the version in
+     * [versions], which has the last one downloaded of each, by id. Without the Friends, whose Collections the player has, and
+     * those who may not see one another. Fails as [sync] does.
+     */
+    suspend fun spares(player: String, versions: Map<String, Long>): List<DownloadedMember>
+
     /** The Community with that [code], or null if there is none. Fails as [findPlayer] does. */
     suspend fun findCommunity(player: String, code: String): FoundCommunity?
 
@@ -279,6 +286,14 @@ data class DownloadedFriend(
 /** How many Copies of a [card] a Friend can give without leaving any of their Decks short. */
 @Serializable
 data class DownloadedCardInDecks(val card: String, val canGive: Int)
+
+/** A member of a Community of the player and what they offer up to [version], or null if nothing of theirs changed. */
+@Serializable
+data class DownloadedMember(val player: String, val version: Long, val spares: List<DownloadedSpares>?)
+
+/** How many Copies of its Card a member [offered] in total, of any Printing, and the [most] that can be of this one. */
+@Serializable
+data class DownloadedSpares(val language: String, val printing: String, val offered: Int, val most: Int)
 
 /** The server does nothing for the player until they do something, as [state] says. */
 sealed class PlayerNeeded(val state: SyncState, message: String) : Exception(message)
@@ -412,9 +427,15 @@ internal class Sync(
                 SyncState.Refused
             } else {
                 dao.saveFriends(server.friendCollections(account.player, dao.friendVersions()), clock.now().toEpochMilliseconds())
-                // They are hidden from a Suspended player, who is still in them.
-                if (download.suspension != null) dao.forgetCommunities()
-                else dao.saveCommunities(account.player, server.communities(account.player))
+                if (download.suspension != null) {
+                    // They are hidden from a Suspended player, who is still in them.
+                    dao.forgetCommunities()
+                } else {
+                    val communities = server.communities(account.player)
+                    val members = if (communities.communities.isEmpty()) emptyList() else server.spares(account.player, dao.memberVersions())
+                    dao.saveCommunities(account.player, communities)
+                    dao.saveSpares(members, clock.now().toEpochMilliseconds())
+                }
                 onSynced()
                 SyncState.Synced
             }

@@ -82,8 +82,11 @@ import com.vukio.mazzo.resources.replace_community_code
 import com.vukio.mazzo.resources.replace_community_code_explained
 import com.vukio.mazzo.resources.replace_community_code_title
 import com.vukio.mazzo.resources.save
+import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.see_community
+import com.vukio.mazzo.resources.see_spares
 import com.vukio.mazzo.resources.share_community_text
+import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.too_many_codes
 import com.vukio.mazzo.resources.too_many_communities
 import com.vukio.mazzo.resources.try_again
@@ -170,13 +173,15 @@ fun CommunitiesPart(mazzo: Mazzo) {
 /** What the player can do in a Community that needs a question first. The last ones are about a member. */
 private enum class CommunityAction { Leave, Delete, ReplaceCode, Rename, MakeAdmin, RemoveAdmin, Expel }
 
-/** A Community of the player: its code, its members and, for its Owner and its Admins, how to run it. */
+/** A Community of the player: its code, its members with how many Spares each one offers and, for its Owner and its Admins, how to run it. */
 @Composable
 fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (String) -> Unit) {
     val communities by mazzo.communities.collectAsState()
     val community = communities?.communities?.find { it.id == id } ?: return
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
+    val sparesOffered by mazzo.sparesOffered.collectAsState(emptyMap())
+    val friends by mazzo.friendList.collectAsState()
     var asking by rememberSaveable { mutableStateOf<CommunityAction?>(null) }
     /** The member that it is about, by id. */
     var about by rememberSaveable { mutableStateOf<String?>(null) }
@@ -203,7 +208,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     CodeRow(
                         community.code,
                         details = stringResource(Res.string.community_code),
-                        text = stringResource(Res.string.share_community_text, community.name, community.code),
+                        text = stringResource(Res.string.share_community_text, community.name, COMMUNITY_LINK_START + community.code),
                         onMessage,
                     )
                     SectionTitle(stringResource(Res.string.members))
@@ -214,8 +219,20 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                         CommunityRole.Admin -> Res.string.admin
                         CommunityRole.Member -> null
                     }
+                    // Nobody knows what whoever blocked the player offers, or the other way round.
+                    val spares = sparesOffered[member.player]
                     MovingRow {
-                        CardRow(shownName(member.name), details = memberRole?.let { stringResource(it) }, avatar = { Avatar(member.player) }) {
+                        CardRow(
+                            shownName(member.name),
+                            details = listOfNotNull(
+                                memberRole?.let { stringResource(it) }, spares?.let { pluralStringResource(Res.plurals.spares_offered, it, it) },
+                            ).joinToString(" · ").ifEmpty { null },
+                            avatar = { Avatar(member.player) },
+                            onClickLabel = stringResource(
+                                if (friends.any { it.player == member.player }) Res.string.see_collection else Res.string.see_spares,
+                            ),
+                            onClick = { mazzo.openMember(member) }.takeIf { spares != null && member.player != account?.player },
+                        ) {
                             if (isRunning && member.role != CommunityRole.Owner && member.player != account?.player) {
                                 val change =
                                     if (member.role == CommunityRole.Admin) Res.string.remove_admin to CommunityAction.RemoveAdmin

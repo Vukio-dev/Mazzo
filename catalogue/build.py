@@ -1,11 +1,11 @@
-"""Builds the Catalogue file from the English data of punk-records (github.com/buhbbl/punk-records).
+"""Builds the Catalogue file, and that of the copy limits for the server, from the English data of punk-records (github.com/buhbbl/punk-records).
 
 On any problem it exits with an error and writes nothing, so the published file stays as it was.
 
 The Unreleased cards, if there is a file with them, are a list of Cards with the fields of the Catalogue, except for its
 game, copyLimit and unreleased. unreleased.json has the switch that takes them all out and the numbers to exclude.
 
-Usage: build.py <punk-records/english> <corrections.json> <previous.json> <unreleased.json> <products> <output.json> [<unreleased cards.json>]
+Usage: build.py <punk-records/english> <corrections.json> <previous.json> <unreleased.json> <products> <output.json> <limits.json> [<unreleased cards.json>]
 
 <products> is a folder with the pages of Bandai's product list. If any is missing or cannot be read, the last good
 products stay and everything else is published.
@@ -222,7 +222,7 @@ def build(source, corrections, previous, unreleased, listed):
 
 
 if __name__ == "__main__":
-    source, corrections, previous, settings, pages, output, *given = map(Path, sys.argv[1:])
+    source, corrections, previous, settings, pages, output, limits, *given = map(Path, sys.argv[1:])
     settings = json.loads(settings.read_text())
     given = json.loads(given[0].read_text()) if given and settings["isOn"] else []
     catalogue = build(
@@ -234,3 +234,5 @@ if __name__ == "__main__":
         read_products(pages),
     )
     output.write_text(json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")))
+    # Without those that a Deck may contain without limit, which have no Playset and so no Spares.
+    limits.write_text(json.dumps({"limits": {c["number"]: c["copyLimit"] for c in catalogue["cards"] if c["copyLimit"] is not None}}))

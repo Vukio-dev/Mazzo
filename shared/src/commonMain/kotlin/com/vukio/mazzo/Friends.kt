@@ -36,10 +36,12 @@ data class OpenFriend(val player: String) : Screen
 data object OpenBlocked : Screen
 
 /**
- * The [code] of a Friend link, which [isWaiting] until the player has signed in and has a name. The [opening] is only there
- * so that the same link opened twice is two, and the second one asks again.
+ * The [code] of a Friend link or a Community link, which [isWaiting] until the player has signed in and has a name. The
+ * [opening] is only there so that the same link opened twice is two, and the second one asks again.
  */
-data class FriendLink(val code: String, val isWaiting: Boolean, private val opening: Opening.FriendLink)
+data class OpenedLink(val code: String, val isWaiting: Boolean, private val opening: Opening.Link) {
+    val isOfCommunity = code.startsWith("MC-")
+}
 
 /** Whose a code is. */
 sealed interface FoundPlayer {

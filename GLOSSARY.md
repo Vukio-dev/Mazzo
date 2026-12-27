@@ -80,6 +80,10 @@ _Avoid_: Photo, picture (what a Printing has), icon
 A private group of players that others join by asking, once its Owner or an Admin accepts them. Its members see each other's Spares that are not Kept, and never the whole Collection unless they are also Friends.
 _Avoid_: Group, clan, server
 
+**Community link**:
+A web link that carries the code of a Community, which its members share. Opening it offers to ask to join, and never sends a request by itself.
+_Avoid_: Invitation, invite link
+
 **Owner**:
 The one member of a Community who can delete it and whom nobody can expel. It is whoever created it, until they leave and it passes to another member.
 _Avoid_: Creator, leader (a One Piece Card), owner of a Copy (written in lower case)

@@ -141,13 +141,13 @@ class SuspendedTest {
         server.suspend("luis", "Insults")
         syncAll(luis)
 
-        luis.handle(Opening.FriendLink(FRIEND_LINK_START + ana.friends.value!!.code))
+        luis.handle(Opening.Link(FRIEND_LINK_START + ana.friends.value!!.code))
         runCurrent()
-        assertTrue(luis.friendLink.value!!.isWaiting)
+        assertTrue(luis.link.value!!.isWaiting)
 
         server.suspend("luis", null)
         syncAll(luis)
-        assertFalse(luis.friendLink.value!!.isWaiting)
+        assertFalse(luis.link.value!!.isWaiting)
     }
 
     @Test

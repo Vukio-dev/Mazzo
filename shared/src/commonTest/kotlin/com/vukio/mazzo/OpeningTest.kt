@@ -150,7 +150,7 @@ class OpeningTest {
         assertEquals(OpenTrade(luis.player), ana.navigation.value.screen)
 
         // What "See Collection" does if they are Friends already.
-        ana.closeFriendLink()
+        ana.closeLink()
         ana.openFriend(luis)
         assertEquals(OpenFriend(luis.player), ana.navigation.value.screen)
         ana.goBack()
@@ -187,15 +187,70 @@ class OpeningTest {
         assertEquals(OpenFriend(luis.player), ana.navigation.value.screen)
     }
 
+    @Test
+    fun aCommunityLinkAsksOverATradeWithoutLosingItOrSendingAnything() = runTest {
+        val server = SimulatedServer()
+        val databases = List(2) { testDatabase() }
+        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device()) }
+        ana.requestFriend(luis.friends.value!!.code)
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.sync()
+        own(ana, "OP01-016" to 1)
+        luis.createCommunity("Shop")
+        runCurrent()
+        val code = luis.communities.value!!.communities.single().code
+        val friend = ana.friendList.value.single()
+        ana.selectTab(Tab.Friends)
+        ana.startTrade(friend)
+        fillIn(ana)
+
+        ana.handle(communityLink(code))
+        runCurrent()
+
+        assertEquals(code, asked(ana))
+        assertTrue(ana.link.value!!.isOfCommunity)
+        assertEquals(FoundCommunity("Shop", members = 1, isMember = false, hasAsked = false), ana.findCommunity(code))
+        ana.closeLink()
+        ana.sync()
+        runCurrent()
+        assertEquals(Communities(), ana.communities.value)
+        assertNull(ana.link.value)
+        assertEquals(OpenTrade(friend.player), ana.navigation.value.screen)
+        assertEquals(1, given(ana))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun aCommunityLinkWaitsInCommunitiesForAnAccountAndAName() = mazzoTest { ana ->
+        ana.startAdding()
+        ana.handle(communityLink("MC-7K4QP2AB"))
+        runCurrent()
+        assertTrue(ana.link.value!!.isWaiting)
+        assertEquals(Tab.Friends, ana.navigation.value.screen)
+        assertEquals(FriendsPart.Communities, ana.navigation.value.friendsPart)
+        assertFalse(ana.navigation.value.isAdding)
+
+        ana.signIn { GoogleToken("ana", "") }
+        ana.acceptTerms()
+        runCurrent()
+        assertTrue(ana.link.value!!.isWaiting)
+
+        ana.changeName("Ana")
+        runCurrent()
+        assertEquals("MC-7K4QP2AB", asked(ana))
+    }
+
     /** Some apps add them to the links that they show. */
     @Test
-    fun theQueryAndTheFragmentOfAFriendLinkAreIgnored() = tradeTest { ana, _ ->
+    fun theQueryAndTheFragmentOfALinkAreIgnored() = tradeTest { ana, _ ->
         for (added in listOf("?fbclid=IwAR0-x_y", "#top", "?a=1&b=/2#top", "?")) {
-            ana.handle(link("MZ-7K4QP$added"))
-            runCurrent()
-            assertEquals("MZ-7K4QP", asked(ana), added)
-            ana.closeFriendLink()
-            runCurrent()
+            for ((link, code) in listOf(link("MZ-7K4QP$added") to "MZ-7K4QP", communityLink("MC-7K4QP2AB$added") to "MC-7K4QP2AB")) {
+                ana.handle(link)
+                runCurrent()
+                assertEquals(code, asked(ana), added)
+                ana.closeLink()
+                runCurrent()
+            }
         }
     }
 
@@ -216,10 +271,23 @@ class OpeningTest {
             "https://mazzo.vukio.dev/add/MZ-7K4QPP?a=1",
             "https://mazzo.vukio.dev/add/?code=MZ-7K4QP",
             "https://example.com/?to=https://mazzo.vukio.dev/add/MZ-7K4QP",
+            "http://mazzo.vukio.dev/join/MC-7K4QP2AB",
+            "https://mazzo.vukio.dev.example.com/join/MC-7K4QP2AB",
+            "https://mazzo.vukio.dev/join/",
+            "https://mazzo.vukio.dev/join/MC-7K4QP2A",
+            "https://mazzo.vukio.dev/join/MC-7K4QP2ABC",
+            "https://mazzo.vukio.dev/join/MC-7K4QP2AU",
+            "https://mazzo.vukio.dev/join/mc-7k4qp2ab",
+            "https://mazzo.vukio.dev/join/MC-7K4QP2AB/more",
+            "https://mazzo.vukio.dev/join/?code=MC-7K4QP2AB",
+            "https://example.com/?to=https://mazzo.vukio.dev/join/MC-7K4QP2AB",
+            // The code of one at the address of the other.
+            "https://mazzo.vukio.dev/join/MZ-7K4QP",
+            "https://mazzo.vukio.dev/add/MC-7K4QP2AB",
         )) {
-            ana.handle(Opening.FriendLink(address))
+            ana.handle(Opening.Link(address))
             runCurrent()
-            assertNull(ana.friendLink.value, address)
+            assertNull(ana.link.value, address)
         }
     }
 
@@ -231,9 +299,9 @@ class OpeningTest {
         val ana = signedIn(database, "Ana", phone)
         ana.handle(link("MZ-7K4QP"))
         runCurrent()
-        ana.closeFriendLink()
+        ana.closeLink()
         runCurrent()
-        assertNull(ana.friendLink.value)
+        assertNull(ana.link.value)
 
         // The same one, tapped again.
         ana.handle(link("MZ-7K4QP"))
@@ -242,7 +310,7 @@ class OpeningTest {
 
         val reopened = mazzo(database, server = phone)
         runCurrent()
-        assertNull(reopened.friendLink.value)
+        assertNull(reopened.link.value)
         database.close()
     }
 
@@ -268,7 +336,7 @@ class OpeningTest {
         ana.startAdding()
         ana.handle(link("MZ-7K4QP"))
         runCurrent()
-        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.link.value!!.isWaiting)
         assertEquals(Tab.Friends, ana.navigation.value.screen)
         assertFalse(ana.navigation.value.isAdding)
 
@@ -280,15 +348,15 @@ class OpeningTest {
 
         ana.signIn { null }
         runCurrent()
-        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.link.value!!.isWaiting)
 
         ana.signIn { GoogleToken("ana", "") }
         runCurrent()
-        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.link.value!!.isWaiting)
 
         ana.acceptTerms()
         runCurrent()
-        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.link.value!!.isWaiting)
 
         ana.changeName("Ana")
         runCurrent()
@@ -319,7 +387,7 @@ class OpeningTest {
         // What the question does first, which finds out.
         assertEquals(FoundPlayer.Unreachable, ana.findPlayer(code))
         runCurrent()
-        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.link.value!!.isWaiting)
         assertEquals(Tab.Friends, ana.navigation.value.screen)
 
         // Neither the same link nor the tab take away the Trade behind.
@@ -361,7 +429,7 @@ class OpeningTest {
         other.signIn { GoogleToken("ana", "") }
         runCurrent()
         assertEquals(SyncState.Refused, other.syncState.value)
-        assertTrue(other.friendLink.value!!.isWaiting)
+        assertTrue(other.link.value!!.isWaiting)
 
         other.addToAccount()
         runCurrent()
@@ -375,21 +443,23 @@ class OpeningTest {
         runCurrent()
         ana.handle(Opening.AddCards)
         runCurrent()
-        assertNull(ana.friendLink.value)
+        assertNull(ana.link.value)
 
         ana.signOut()
         ana.handle(link("MZ-7K4QP"))
         runCurrent()
         ana.handle(Opening.AddCards)
         runCurrent()
-        assertTrue(ana.friendLink.value!!.isWaiting)
+        assertTrue(ana.link.value!!.isWaiting)
         assertTrue(ana.navigation.value.isAdding)
     }
 
-    private fun link(code: String) = Opening.FriendLink("https://mazzo.vukio.dev/add/$code")
+    private fun link(code: String) = Opening.Link("https://mazzo.vukio.dev/add/$code")
+
+    private fun communityLink(code: String) = Opening.Link("https://mazzo.vukio.dev/join/$code")
 
     /** The code that Mazzo is asking about, over the screen. */
-    private fun asked(mazzo: Mazzo) = mazzo.friendLink.value?.takeIf { !it.isWaiting }?.code
+    private fun asked(mazzo: Mazzo) = mazzo.link.value?.takeIf { !it.isWaiting }?.code
 
     private fun TestScope.fillIn(mazzo: Mazzo) {
         runCurrent()

@@ -97,7 +97,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     // With key, because as an input the account, which is read after the screen opens, would clear what Android restores.
     var code by key(account?.player) { rememberSaveable { mutableStateOf("") } }
     var finding by key(account?.player) { rememberSaveable { mutableStateOf<String?>(null) } }
-    val link by mazzo.friendLink.collectAsState()
+    val link by mazzo.link.collectAsState()
     val trades by mazzo.trades.collectAsState()
     val part = mazzo.navigation.collectAsState().value.friendsPart
     val isShowingTrades = part == FriendsPart.Trades
@@ -377,12 +377,16 @@ private fun AddFriend(
     MainButton(stringResource(Res.string.find_player), mainButtonPlace, isEnabled = code.isNotBlank() && !isFinding, onClick = onFind)
 }
 
-/** Asks what to do with the Friend link that the player opened, over any screen, once they have signed in and have a name. */
+/** Asks what to do with the link that the player opened, over any screen, once they have signed in and have a name. */
 @Composable
-fun FriendLinkDialog(mazzo: Mazzo) {
-    val link = mazzo.friendLink.collectAsState().value ?: return
+fun LinkDialog(mazzo: Mazzo) {
+    val link = mazzo.link.collectAsState().value ?: return
     // With key, so that an answer to one link never closes the next one.
-    if (!link.isWaiting) key(link) { CodeDialog(mazzo, link.code, isLink = true, onClose = mazzo::closeFriendLink) }
+    if (link.isWaiting) return
+    key(link) {
+        if (link.isOfCommunity) JoinCommunityDialog(mazzo, link.code, onClose = mazzo::closeLink)
+        else CodeDialog(mazzo, link.code, isLink = true, onClose = mazzo::closeLink)
+    }
 }
 
 /**
