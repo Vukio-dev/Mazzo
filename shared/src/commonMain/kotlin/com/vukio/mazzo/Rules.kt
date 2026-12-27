@@ -40,6 +40,9 @@ enum class Reason {
     /** Rotated out of Standard, or not in it yet. */
     Block,
 
+    /** An Unreleased card, about which no block says anything. */
+    Unreleased,
+
     /** Mazzo no longer has the Card, so it cannot say anything else about it. */
     Gone,
 }
@@ -106,7 +109,8 @@ class DeckChecker(private val rules: Rules, private val blocks: Map<String, List
             if (quantity > 1 && rules.restricted.about(card).isNotEmpty()) add(DeckProblem(Reason.Restricted, card))
             val partners = rules.bannedPairs.about(card).flatMap { it.cards }.toSet() - card.number
             others.filter { it.number in partners }.forEach { add(DeckProblem(Reason.BannedPair, card, with = it)) }
-            if (format == Format.Standard && !isInStandard(card, day)) add(DeckProblem(Reason.Block, card))
+            if (card.isUnreleased) add(DeckProblem(Reason.Unreleased, card))
+            else if (format == Format.Standard && !isInStandard(card, day)) add(DeckProblem(Reason.Block, card))
         }
     }
 

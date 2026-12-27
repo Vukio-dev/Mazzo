@@ -200,6 +200,13 @@
     <string name="banned_pair">Banned together with %1$s</string>
     <string name="not_in_standard">Its block is not in Standard</string>
     <string name="card_gone">Mazzo no longer has this card</string>
+    <string name="not_released_yet">Not released yet</string>
+    <string name="unreleased">Unreleased</string>
+    <string name="unofficial_text">Unofficial text, it may have errors</string>
+    <string name="card_cost">Cost: %1$d</string>
+    <string name="card_life">Life: %1$d</string>
+    <string name="card_power">Power: %1$d</string>
+    <string name="card_counter">Counter: %1$d</string>
     <string name="build">Build</string>
     <string name="get">Get</string>
     <string name="buy">Buy</string>
