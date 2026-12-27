@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
             OPEN_FRIENDS -> Opening.Friends
             OPEN_TRADES -> Opening.Trades
             OPEN_COMMUNITIES -> Opening.Communities
-            Intent.ACTION_VIEW -> Opening.FriendLink(intent.dataString ?: return)
+            Intent.ACTION_VIEW -> Opening.Link(intent.dataString ?: return)
             // Never the image or file that may come with the text.
             Intent.ACTION_SEND -> Opening.SharedDeck(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty())
             else -> return

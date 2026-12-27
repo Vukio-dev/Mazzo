@@ -43,14 +43,35 @@ jobs:
                 --json '{"id": "catalogue", "name": "catalogue", "public": true}' "$STORAGE/bucket"
             fi
           fi
+      - name: Download Bandai's product list
+        # Without some of its pages, the last good data of their products stays.
+        continue-on-error: true
+        run: |
+          mkdir products
+          for category in boosters decks; do
+            last=1
+            for ((page = 1; page <= last && page <= 20; page++)); do
+              file="products/$category-$page.html"
+              curl -sSL --fail --retry 3 --max-time 60 -o "$file" \
+                "https://en.onepiece-cardgame.com/products/?subcategory=$category&page=$page" || { rm -f "$file"; break; }
+              last=$(grep -oP 'class="pageMax">\K\d+' "$file" | head -n 1)
+              sleep 2
+            done
+          done
       - name: Build the new one
         run: >
           python3 catalogue/build.py
-          punk-records/english catalogue/corrections.json previous.json catalogue/unreleased.json catalogue.json
+          punk-records/english catalogue/corrections.json previous.json catalogue/unreleased.json products catalogue.json limits.json
       - name: Publish it
         run: |
           curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
             -H "x-upsert: true" --json @catalogue.json "$STORAGE/object/catalogue/catalogue.json"
+      # Last, so that it cannot stop the Catalogue. Off until the server has the function: see docs/server.md.
+      - name: Store the copy limits for the Spares
+        if: ${{ vars.STORE_COPY_LIMITS == 'true' }}
+        run: >
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" --json @limits.json
+          "${{ vars.SUPABASE_URL }}/rest/v1/rpc/store_copy_limits"
 
   watch:
     name: Tell the maintainer when rules may have changed

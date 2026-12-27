@@ -167,6 +167,7 @@ fun App(mazzo: Mazzo) {
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
                                 is OpenAsked -> AskedScreen(mazzo, screen, padding)
                                 is OpenBuy -> BuyScreen(mazzo, screen.deck, padding)
+                                is OpenBoosters -> BoostersScreen(mazzo, screen.deck, padding)
                                 is OpenUnreleased -> UnreleasedScreen(mazzo, screen.deck, padding)
                                 OpenTournamentDecks -> TournamentDecksScreen(mazzo, padding)
                                 is OpenTournamentDeck -> TournamentDeckScreen(mazzo, screen, padding)
@@ -175,6 +176,7 @@ fun App(mazzo: Mazzo) {
                                 is OpenTrade -> TradeScreen(mazzo, screen.friend, padding)
                                 Tab.Profile -> ProfileScreen(mazzo, padding, showMessage)
                                 is OpenCommunity -> CommunityScreen(mazzo, screen.id, padding, showMessage)
+                                is OpenMember -> MemberScreen(mazzo, screen.player, padding)
                                 OpenBlocked -> BlockedScreen(mazzo, padding)
                                 else -> error("Nothing shows $screen")
                             }
@@ -197,7 +199,7 @@ fun App(mazzo: Mazzo) {
             ReportOutcomeDialog(mazzo)
             CommunityNewsDialog(mazzo)
             ImportDialog(mazzo)
-            FriendLinkDialog(mazzo)
+            LinkDialog(mazzo)
         }
         LifecycleStartEffect(mazzo) {
             mazzo.opened()

@@ -212,6 +212,28 @@
     <string name="buy">Buy</string>
     <string name="share_list">Share list</string>
     <string name="buy_on_cardmarket">Buy on Cardmarket</string>
+    <string name="which_boosters">Which boosters?</string>
+    <string name="boosters_are_luck">Boosters are down to luck. If you only want these cards, buying them one by one is usually cheaper.</string>
+    <string name="starter_decks">Starter decks</string>
+    <string name="boosters">Boosters</string>
+    <!-- Only the last number changes the words: "Can contain 6 of your 9 cards". -->
+    <plurals name="can_contain">
+        <item quantity="one">Can contain the only card you have left to buy</item>
+        <item quantity="other">Can contain %1$d of your %2$d cards</item>
+    </plurals>
+    <!-- Can contain 6 of your 9 cards, 2 of them Super Rare or rarer -->
+    <string name="of_them_rare">%1$s, %2$d of them Super Rare or rarer</string>
+    <plurals name="brings_at_least_one">
+        <item quantity="one">Brings at least one Copy of the only card you have left to buy</item>
+        <item quantity="other">Brings at least one of %1$d of your %2$d cards</item>
+    </plurals>
+    <string name="one_by_one">One by one: about %1$s</string>
+    <string name="see_all">See all</string>
+    <string name="see_cards">See cards</string>
+    <string name="hide_cards">Hide cards</string>
+    <string name="in_no_product">Not in any booster or starter deck</string>
+    <string name="buy_one_by_one">Buy these one by one.</string>
+    <string name="only_special_in">Only as a special version in %1$s</string>
     <string name="copy_and_open_cardmarket">Copy list and open Cardmarket</string>
     <!-- The steps quote the labels of Cardmarket in English. -->
     <string name="cardmarket_step_create">Create a list and open it.</string>
@@ -328,6 +350,14 @@
         <item quantity="other">%1$d members</item>
     </plurals>
     <string name="see_community">See Community</string>
+    <!-- Without those that are Kept. -->
+    <plurals name="spares_offered">
+        <item quantity="one">Offers %1$d Spare</item>
+        <item quantity="other">Offers %1$d Spares</item>
+    </plurals>
+    <string name="see_spares">See Spares</string>
+    <!-- How many of the Copies that a member offers can be of this version. -->
+    <string name="up_to">Up to %1$d</string>
     <string name="members">Members</string>
     <string name="wants_to_join">Wants to join %1$s</string>
     <string name="ask_to_join">Ask to join</string>
@@ -338,7 +368,7 @@
     <string name="community_full">The Community is full: it has 50 members. Nobody else can join until someone leaves.</string>
     <string name="community_changed">This Community changed meanwhile, so nothing was done.</string>
     <string name="communities_failed">Communities need a connection. Check yours and try again.</string>
-    <string name="share_community_text">Join %1$s in Mazzo with the code %2$s</string>
+    <string name="share_community_text">Join %1$s in Mazzo: %2$s</string>
     <string name="leave_community">Leave Community</string>
     <string name="leave_community_title">Leave %1$s?</string>
     <string name="leave_community_explained">You and its members will stop seeing each other there. To come back, you have to ask to join again.</string>
