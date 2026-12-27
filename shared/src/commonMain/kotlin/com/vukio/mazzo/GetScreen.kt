@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,7 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.about_prices
+import com.vukio.mazzo.resources.add_other_cards
 import com.vukio.mazzo.resources.ask_friend
+import com.vukio.mazzo.resources.ask_someone_else
 import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_instead
 import com.vukio.mazzo.resources.buy_on_cardmarket
@@ -43,16 +47,20 @@ import com.vukio.mazzo.resources.by_number
 import com.vukio.mazzo.resources.by_price
 import com.vukio.mazzo.resources.cards_agreed
 import com.vukio.mazzo.resources.cards_count
+import com.vukio.mazzo.resources.cards_offered
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.decks
 import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.friend_uses_in_deck
 import com.vukio.mazzo.resources.got_it
 import com.vukio.mazzo.resources.language
+import com.vukio.mazzo.resources.members_offer
 import com.vukio.mazzo.resources.missing
+import com.vukio.mazzo.resources.more_of_your_cards
 import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_released_yet
 import com.vukio.mazzo.resources.nothing_missing
+import com.vukio.mazzo.resources.offers_copies
 import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.proposal_agreed
@@ -61,9 +69,11 @@ import com.vukio.mazzo.resources.proposal_proposed
 import com.vukio.mazzo.resources.propose_to_all
 import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.share_list
+import com.vukio.mazzo.resources.shared_communities
 import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.updated_on
 import com.vukio.mazzo.resources.which_boosters
+import com.vukio.mazzo.resources.whom_to_ask
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -75,7 +85,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
     if (parts.size == 1) {
         deck.toAsk.forEach { toAsk ->
             fullWidth { SectionTitle(shownName(toAsk.friend.name), MaterialTheme.colorScheme.secondary) { Avatar(toAsk.friend.player) } }
-            askedCards(deck.id, toAsk, mazzo)
+            askedCards(deck, toAsk, mazzo)
         }
         if (deck.toBuy.isNotEmpty()) {
             fullWidth { SectionTitle(stringResource(Res.string.buy), MaterialTheme.colorScheme.tertiary) }
@@ -91,7 +101,10 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
         val agreed = toAsk.agreed
         PartRow(
             shownName(toAsk.friend.name),
-            if (agreed == 0) null else pluralStringResource(Res.plurals.cards_agreed, agreed, agreed),
+            listOfNotNull(
+                (toAsk.friend as? Member)?.communities?.joinToString(),
+                if (agreed == 0) null else pluralStringResource(Res.plurals.cards_agreed, agreed, agreed),
+            ),
             toAsk.cards.map { it.row },
             toAsk.copies,
             avatar = { Avatar(toAsk.friend.player) },
@@ -101,7 +114,10 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
         fullWidth(movingKey = "part buy") {
             PartRow(
                 stringResource(Res.string.buy),
-                deck.buyTotal(buying.prices)?.let { costText(it, Res.string.buy_total) },
+                listOfNotNull(
+                    deck.buyTotal(buying.prices)?.let { costText(it, Res.string.buy_total) },
+                    deck.offeredToBuy.let { if (it == 0) null else pluralStringResource(Res.plurals.cards_offered, it, it) },
+                ),
                 deck.toBuy(BuyOrder.Price, buying.prices),
                 deck.copiesToBuy,
                 avatar = {
@@ -120,7 +136,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
         fullWidth(movingKey = "part unreleased") {
             PartRow(
                 stringResource(Res.string.not_released_yet),
-                say = null,
+                say = emptyList(),
                 deck.unreleased,
                 deck.copiesUnreleased,
                 avatar = {
@@ -148,12 +164,12 @@ private const val SMALL_PICTURES = 5
 /** The line of a part: its [name], how many [cards] and [copies] it has, and what else there is to [say] about it. */
 @Composable
 private fun PartRow(
-    name: String, say: String?, cards: List<DeckCard>, copies: Int, avatar: @Composable () -> Unit, onOpen: () -> Unit,
+    name: String, say: List<String>, cards: List<DeckCard>, copies: Int, avatar: @Composable () -> Unit, onOpen: () -> Unit,
 ) {
     val quantityLabel = stringResource(Res.string.copies, copies)
     CardRow(
         name,
-        listOfNotNull(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size), say).joinToString(" · "),
+        (listOf(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size)) + say).joinToString(" · "),
         avatar = avatar,
         onClick = onOpen,
         below = {
@@ -179,13 +195,13 @@ private fun PartRow(
     }
 }
 
-/** What a Deck asks a Friend for, on its own page. */
+/** What a Deck asks a Friend or a member for, on its own page. */
 @Composable
 fun AskedScreen(mazzo: Mazzo, screen: OpenAsked, padding: PaddingValues) {
     val decks by mazzo.decks.collectAsState()
     val deck = decks?.find { it.id == screen.deck } ?: return
     val toAsk = deck.toAsk.find { it.friend.player == screen.player } ?: return
-    PartPage(mazzo, deck, shownName(toAsk.friend.name), padding, avatar = { Avatar(screen.player) }) { askedCards(deck.id, toAsk, mazzo) }
+    PartPage(mazzo, deck, shownName(toAsk.friend.name), padding, avatar = { Avatar(screen.player) }) { askedCards(deck, toAsk, mazzo) }
 }
 
 /** What is left to buy for a Deck, on its own page. */
@@ -278,17 +294,22 @@ fun BuyingSheets(deck: Deck, buying: Buying, mazzo: Mazzo) {
     if (buying.isOnCardmarket) CardmarketDialog(deck, onClose = { buying.isOnCardmarket = false })
 }
 
-/** What to ask a Friend for, who may not have it any more if their Collection was downloaded long ago. */
-private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Mazzo) {
+/** What to ask a Friend or a member for, who may not have it any more if what they have was downloaded long ago. */
+private fun LazyGridScope.askedCards(deck: Deck, toAsk: FriendToAsk, mazzo: Mazzo) {
     val friend = toAsk.friend
     fullWidth(movingKey = "ask ${friend.player}") {
         val share = rememberShare()
         Column(Modifier.padding(horizontal = 20.dp)) {
+            if (friend is Member) SmallText(stringResource(Res.string.shared_communities, friend.communities.joinToString()))
             SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Gone once everything is in a pending proposal, as the Cards say.
                 toAsk.proposal?.let { proposal ->
                     RowButton(stringResource(Res.string.propose_trade)) { mazzo.proposeTrades(listOf(proposal)) }
+                }
+                val others = deck.othersOf(friend.player)
+                if (friend is Member && others.isNotEmpty()) {
+                    RowButton(pluralStringResource(Res.plurals.add_other_cards, others.size, others.size)) { mazzo.chooseMember(deck.id, friend, others) }
                 }
                 RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }
             }
@@ -298,9 +319,15 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
         val card = asked.row.card
         val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, shownName(friend.name)) else null
         MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning, proposal = asked.copies.proposal) {
-            RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
-            asked.others.forEach { other ->
-                RowButton(stringResource(Res.string.ask_friend, shownName(other.name))) { mazzo.switchFriend(deck, asked, other) }
+            RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck.id, card, friend) }
+            val offers = deck.offersOf(asked.row).filter { it.member.player != friend.player }
+            if (offers.isEmpty()) {
+                asked.others.forEach { other ->
+                    RowButton(stringResource(Res.string.ask_friend, shownName(other.name))) { mazzo.switchFriend(deck.id, asked, other) }
+                }
+            } else {
+                // There can be hundreds of members.
+                AskButton(stringResource(Res.string.ask_someone_else), card, asked.others, offers) { mazzo.switchFriend(deck.id, asked, it) }
             }
         }
     }
@@ -338,9 +365,53 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
         MissingCard(row, row.toBuy, mazzo, if (total == null) null else priceText(row.card, prices)) {
             // Without Printings, all are retired and none can be added.
             if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { buying.choosing = row.card.number }
+            val offers = deck.offersOf(row)
+            if (offers.isNotEmpty()) {
+                AskButton(pluralStringResource(Res.plurals.members_offer, offers.size, offers.size), row.card, friends = emptyList(), offers) {
+                    mazzo.chooseMember(deck.id, it as Member, listOf(row.card))
+                }
+            }
             // Those that the player preferred not to ask.
             row.otherFriends.forEach { friend ->
                 RowButton(stringResource(Res.string.ask_friend, shownName(friend.name))) { mazzo.askAgain(deck.id, row.card, friend) }
+            }
+        }
+    }
+}
+
+/** A button that opens the list of whom to ask for a [card]: the [friends] and then the members with their [offers]. */
+@Composable
+private fun AskButton(text: String, card: Card, friends: List<Friend>, offers: List<MemberOffer>, onAsk: (Giver) -> Unit) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    RowButton(text) { isOpen = true }
+    if (!isOpen) return
+    ChoiceSheet(onClose = { isOpen = false }) { choose ->
+        LazyColumn {
+            item { PageTitle(stringResource(Res.string.whom_to_ask)) }
+            item { SecondaryText("${card.name} · ${card.number}") }
+            items(friends, key = { it.player }) { friend ->
+                val name = shownName(friend.name)
+                CardRow(
+                    name,
+                    details = null,
+                    avatar = { Avatar(friend.player) },
+                    onClickLabel = stringResource(Res.string.ask_friend, name),
+                    onClick = { choose { onAsk(friend) } },
+                ) {}
+            }
+            items(offers, key = { it.member.player }) { (member, copies, others) ->
+                val name = shownName(member.name)
+                CardRow(
+                    name,
+                    details = listOfNotNull(
+                        stringResource(Res.string.offers_copies, copies),
+                        if (others == 0) null else pluralStringResource(Res.plurals.more_of_your_cards, others, others),
+                    ).joinToString(" · "),
+                    avatar = { Avatar(member.player) },
+                    onClickLabel = stringResource(Res.string.ask_friend, name),
+                    onClick = { choose { onAsk(member) } },
+                    below = { SmallText(stringResource(Res.string.shared_communities, member.communities.joinToString())) },
+                ) {}
             }
         }
     }
