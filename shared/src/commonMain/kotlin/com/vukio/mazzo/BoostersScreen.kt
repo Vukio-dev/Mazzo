@@ -47,6 +47,8 @@ fun BoostersScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     val buying = rememberBuying(mazzo, id, isOpen = true)
     /** The codes of the products with their cards in sight. */
     var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    /** The code of the product whose picture is open. */
+    var large by rememberSaveable { mutableStateOf<String?>(null) }
     var hasAllDecks by rememberSaveable { mutableStateOf(false) }
     var hasAllBoosters by rememberSaveable { mutableStateOf(false) }
     // With none, the cards do not say either that they have no price.
@@ -62,7 +64,7 @@ fun BoostersScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         }
         val shown = products ?: return@PartPage
         fun section(title: StringResource, all: List<ProductToBuy>, hasAll: Boolean, onSeeAll: () -> Unit) =
-            productSection(title, if (hasAll) all else all.best(), all.size, deck.toBuy.size, expanded, prices, mazzo, onSeeAll) { code ->
+            productSection(title, if (hasAll) all else all.best(), all.size, deck.toBuy.size, expanded, prices, mazzo, onSeeAll, { large = it }) { code ->
                 expanded = if (code in expanded) expanded - code else expanded + code
             }
         section(Res.string.starter_decks, shown.starterDecks, hasAllDecks) { hasAllDecks = true }
@@ -80,18 +82,19 @@ fun BoostersScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         }
     }
     BuyingSheets(deck, buying, mazzo)
+    products?.run { starterDecks + boosters }?.find { it.code == large }?.let { LargeProductDialog(it) { large = null } }
 }
 
 /** Those [shown] of [all] the products of a kind, for a Deck with [cardsToBuy]. */
 private fun LazyGridScope.productSection(
     title: StringResource, shown: List<ProductToBuy>, all: Int, cardsToBuy: Int, expanded: List<String>, prices: Map<String, Int?>,
-    mazzo: Mazzo, onSeeAll: () -> Unit, onTap: (String) -> Unit,
+    mazzo: Mazzo, onSeeAll: () -> Unit, onEnlarge: (String) -> Unit, onTap: (String) -> Unit,
 ) {
     if (shown.isEmpty()) return
     fullWidth { SectionTitle(stringResource(title)) }
     fullWidthItems(shown, key = { "product ${it.code}" }) { product ->
         val isExpanded = product.code in expanded
-        ProductRow(product, cardsToBuy, prices, isExpanded) { onTap(product.code) }
+        ProductRow(product, cardsToBuy, prices, isExpanded, { onEnlarge(product.code) }) { onTap(product.code) }
         if (isExpanded) Column(Modifier.padding(start = 20.dp)) {
             product.cards.forEach { (row, printing) ->
                 val details = "${row.card.number} · ${printing.rarityName}"
@@ -105,10 +108,12 @@ private fun LazyGridScope.productSection(
 }
 
 @Composable
-private fun ProductRow(product: ProductToBuy, cardsToBuy: Int, prices: Map<String, Int?>, isExpanded: Boolean, onTap: () -> Unit) = CardRow(
+private fun ProductRow(
+    product: ProductToBuy, cardsToBuy: Int, prices: Map<String, Int?>, isExpanded: Boolean, onEnlarge: () -> Unit, onTap: () -> Unit,
+) = CardRow(
     product.name,
     listOfNotNull(product.code, product.released?.let { dateText(dayTime(it), stringResource(Res.string.language)) }).joinToString(" · "),
-    avatar = { ProductLabel(product) },
+    avatar = { ProductPicture(product, onEnlarge) },
     onClickLabel = stringResource(if (isExpanded) Res.string.hide_cards else Res.string.see_cards),
     onClick = onTap,
     below = {

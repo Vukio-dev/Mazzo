@@ -9,6 +9,8 @@ data class Product(
     val code: String,
     /** The day that it came out, such as `2022-12-02`, which sorts as text. */
     val released: String,
+    /** Where its picture is on the internet, or null if the list has none. */
+    val picture: String?,
 )
 
 private val inBrackets = Regex("\\[([^\\[\\]]+)]$")
@@ -37,6 +39,8 @@ data class ProductToBuy(
     private val product: String,
     /** Its day, such as `2022-12-02`, or null if it is not known. */
     val released: String?,
+    /** Where its picture is on the internet, or null if it has none. */
+    val picture: String?,
     val cards: List<ProductCard>,
 ) {
     val code = productCode(product).orEmpty()
