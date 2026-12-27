@@ -21,8 +21,8 @@ data class Community(
     /** Null if [player] is not in it. */
     fun roleOf(player: String?) = members.find { it.player == player }?.role
 
-    /** Who becomes the Owner when the one that there is leaves, or null if nobody is left. */
-    val nextOwner get() = members.firstOrNull { it.role != CommunityRole.Owner }
+    /** Who becomes the Owner when the one that there is leaves: the first Admin or else the first member, or null if nobody is left. */
+    val nextOwner get() = members.find { it.role == CommunityRole.Admin } ?: members.find { it.role == CommunityRole.Member }
 }
 
 @Serializable
@@ -66,7 +66,7 @@ enum class CommunityResult {
     /** No other member fits. */
     Full,
 
-    /** The request is no longer there, or no longer for the player to answer. */
+    /** Someone else was faster: what it was about is no longer there, or the player may no longer do it. */
     Changed,
     Failed,
 }

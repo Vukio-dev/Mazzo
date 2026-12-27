@@ -195,6 +195,7 @@ fun App(mazzo: Mazzo) {
             JoinDialog(mazzo)
             RejectionDialog(mazzo)
             ReportOutcomeDialog(mazzo)
+            CommunityNewsDialog(mazzo)
             ImportDialog(mazzo)
             FriendLinkDialog(mazzo)
         }
