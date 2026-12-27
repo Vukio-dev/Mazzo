@@ -100,7 +100,7 @@ class SimulatedServer {
 
     private val trades = mutableMapOf<String, RecordedTrade>()
 
-    private class StoredCommunity(val name: String, val code: String) {
+    private class StoredCommunity(var name: String, var code: String) {
         /** In the order in which they joined, with their roles. */
         val members = linkedMapOf<String, CommunityRole>()
 
@@ -120,11 +120,12 @@ class SimulatedServer {
         }
     }
 
-    /** The role of Owner passes to the next one, and the Community goes with its last member. */
+    /** The role of Owner passes to the first Admin or else to the first member, and the Community goes with its last member. */
     private fun takeOut(id: String, player: String) {
         val community = communities[id] ?: return
         if (community.members.remove(player) == CommunityRole.Owner) {
-            community.members.keys.firstOrNull()?.let { community.members[it] = CommunityRole.Owner }
+            val next = community.members.entries.run { find { it.value == CommunityRole.Admin } ?: firstOrNull() }
+            next?.setValue(CommunityRole.Owner)
         }
         if (community.members.isEmpty()) communities -= id
     }
@@ -447,7 +448,7 @@ class SimulatedServer {
             if (!hasRoomForCommunity(player)) return@act CommunityResult.TooMany
             check(name.trim().length in 1..40) { "The name is empty or too long" }
             val number = "${++codes}"
-            communities["community $number"] = StoredCommunity(name.trim(), "MC-" + number.padStart(8, '0'))
+            communities["community $number"] = StoredCommunity(name.trim(), communityCode(number))
                 .also { it.members[player] = CommunityRole.Owner }
             CommunityResult.Done
         }
@@ -486,7 +487,40 @@ class SimulatedServer {
         override suspend fun leaveCommunity(player: String, community: String) = act {
             player(player)
             takeOut(community, player)
+            check(!losesAnswers) { "The connection was lost" }
         }
+
+        override suspend fun expelMember(player: String, community: String, other: String) =
+            run(player, community, isAllowed = { isRunBy(player) && members[other] != CommunityRole.Owner }) { takeOut(community, other) }
+
+        override suspend fun setAdmin(player: String, community: String, other: String, isAdmin: Boolean) =
+            run(player, community, isAllowed = { isRunBy(player) && members[other].let { it != null && it != CommunityRole.Owner } }) {
+                members[other] = if (isAdmin) CommunityRole.Admin else CommunityRole.Member
+            }
+
+        override suspend fun renameCommunity(player: String, community: String, name: String) =
+            run(player, community, isAllowed = { isRunBy(player) }) {
+                check(name.trim().length in 1..40) { "The name is empty or too long" }
+                this.name = name.trim()
+            }
+
+        override suspend fun replaceCommunityCode(player: String, community: String) =
+            run(player, community, isAllowed = { isRunBy(player) }) { code = communityCode("${++codes}") }
+
+        override suspend fun deleteCommunity(player: String, community: String) =
+            run(player, community, isAllowed = { members[player] == CommunityRole.Owner }) { communities -= community }
+
+        /** Does the [action] of who runs a [community], if they still may. */
+        private fun run(
+            player: String, community: String, isAllowed: StoredCommunity.() -> Boolean, action: StoredCommunity.() -> Unit,
+        ) = act {
+            player(player)
+            val stored = communities[community]?.takeIf { it.isAllowed() } ?: return@act CommunityResult.Changed
+            stored.action()
+            CommunityResult.Done
+        }
+
+        private fun communityCode(number: String) = "MC-" + number.padStart(8, '0')
 
         private fun StoredCommunity.isRunBy(player: String) = (members[player] ?: CommunityRole.Member) != CommunityRole.Member
 
