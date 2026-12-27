@@ -2,7 +2,7 @@
 
 Supabase's free plan pauses a project after about a week of low activity and makes no backups. Every day, `.github/workflows/backup.yml` runs a small query, so that the project counts as active, deletes the Reports reviewed more than a year ago (`supabase/daily.sql`), and exports the players' data to `backups`, a private bucket in Supabase Storage. Each export is named after its day and time in UTC, such as `2026-12-24T0329.sql.gz`, and is **deleted after 30 days**.
 
-- **What an export has**: every table of `public` except the prices, which their own job stores again, and the phones that get notifications, which register again when Mazzo opens. Also who each account belongs to, emails included. It has no sessions, so after a restore into another project the players have to sign in again.
+- **What an export has**: every table of `public` except the prices and the copy limits of the Cards, which their own jobs store again, and the phones that get notifications, which register again when Mazzo opens. Also who each account belongs to, emails included. It has no sessions, so after a restore into another project the players have to sign in again.
 - **Never put an export in this repo, in a CI artifact or in a log.** The repo is public.
 - **The exports live in the same project as the data.** They help after a mistake or a bad migration, but they would be lost with the project. Download one now and then, and keep it somewhere private.
 - **If the query or the export fails**, the workflow fails and GitHub emails whoever last edited its schedule, if their [notifications](https://github.com/settings/notifications) for Actions are on. Old exports are only deleted after a new one is stored.
@@ -38,7 +38,8 @@ Try it on the local Supabase first. It needs Docker. Work outside the repo, exce
    ```
 
    The first line deletes every account, and with them all their data, because the export cannot be added to accounts that already exist. Keep the `&&`: without them, a damaged export would delete everything and restore nothing. Delete the export and `restore.sql` from your computer when you no longer need them.
-5. Compare the number of players, Copies and Trades with what you expect, and open the app as one of them.
+5. In a new project, run the **Catalogue** and **Prices** workflows by hand. Until the first one stores the copy limits, nobody offers Spares (see `server.md`).
+6. Compare the number of players, Copies and Trades with what you expect, and open the app as one of them.
 
 An account deleted after the export comes back with it: ask whoever deleted theirs before restoring, and delete it again.
 
