@@ -171,7 +171,7 @@ fun FriendCollectionScreen(mazzo: Mazzo, player: String, padding: PaddingValues)
     val collection by remember(player) { mazzo.friendCollection(player) }.collectAsState(null)
     val browsing by mazzo.friendBrowsing.collectAsState()
     val sets by remember(player) { mazzo.friendSets(player) }.collectAsState(emptyList())
-    Cards(mazzo, padding, CardsOwner(friend.player, friend.name, friend.updated, friend), collection, browsing, mazzo::browseFriend, sets)
+    Cards(mazzo, padding, CardsOwner(friend.player, shownName(friend.name), friend.updated, friend), collection, browsing, mazzo::browseFriend, sets)
 }
 
 /** The Spares of a member of a Community who is not a Friend, to look at and to propose a Trade, with how many of each Card the player has. */
@@ -183,7 +183,7 @@ fun MemberScreen(mazzo: Mazzo, player: String, padding: PaddingValues) {
     val spares by remember(player) { mazzo.memberSpares(player) }.collectAsState(null)
     val browsing by mazzo.friendBrowsing.collectAsState()
     val sets by remember(player) { mazzo.memberSets(player) }.collectAsState(emptyList())
-    Cards(mazzo, padding, CardsOwner(player, member.name, updated, friend = null), spares, browsing, mazzo::browseFriend, sets)
+    Cards(mazzo, padding, CardsOwner(player, shownName(member.name), updated, friend = null), spares, browsing, mazzo::browseFriend, sets)
 }
 
 /** Another player whose cards show, as they were on the day of [updated]. Without a [friend], they are the Spares of a member. */
@@ -368,7 +368,7 @@ private fun Cards(
     }
     if (isEnding && friend != null) {
         Question(
-            title = stringResource(Res.string.end_friendship_title, friend.name),
+            title = stringResource(Res.string.end_friendship_title, shownName(friend.name)),
             text = stringResource(Res.string.end_friendship_explained),
             onCancel = { isEnding = false },
         ) {
@@ -582,7 +582,7 @@ private fun OwnedCardRow(
             val friends = row.friends
             if (friends.isNotEmpty()) {
                 val named = friends.take(NAMED_FRIENDS)
-                    .map { (friend, copies) -> stringResource(Res.string.friend_copies, friend.name, copies) }.joinToString(" · ")
+                    .map { (friend, copies) -> stringResource(Res.string.friend_copies, shownName(friend.name), copies) }.joinToString(" · ")
                 val others = friends.size - NAMED_FRIENDS
                 FriendsText(if (others > 0) "$named ${stringResource(Res.string.and_more, others)}" else named)
             }
@@ -654,26 +654,26 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
 @Composable
 private fun FriendWithPrinting(card: Card, printing: Printing, copies: CopiesOfFriend, mazzo: Mazzo) {
     val friend = copies.friend
-    val proposing = stringResource(Res.string.propose_trade_to, friend.name)
+    val proposing = stringResource(Res.string.propose_trade_to, shownName(friend.name))
     // With large text, the number and the button go below the name.
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Row(
             Modifier.clickable(
-                onClickLabel = stringResource(Res.string.open_collection_of, friend.name),
+                onClickLabel = stringResource(Res.string.open_collection_of, shownName(friend.name)),
                 role = Role.Button,
             ) { mazzo.openFriend(friend, card) }.heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(friend.player, 32.dp)
-            Text(friend.name, textDecoration = TextDecoration.Underline)
+            Text(shownName(friend.name), textDecoration = TextDecoration.Underline)
         }
         Row(
             Modifier.heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val quantity = stringResource(Res.string.friend_copies, friend.name, copies.quantity)
+            val quantity = stringResource(Res.string.friend_copies, shownName(friend.name), copies.quantity)
             RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantity }, MaterialTheme.colorScheme.secondary)
             if (copies.isKept) {
                 SmallText(stringResource(Res.string.kept))

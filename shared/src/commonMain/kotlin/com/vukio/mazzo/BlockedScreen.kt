@@ -48,7 +48,7 @@ fun BlockedScreen(mazzo: Mazzo, padding: PaddingValues) {
             val blocked = friends?.blocked ?: return@LazyColumn
             if (blocked.isEmpty()) item { SecondaryText(stringResource(Res.string.nobody_blocked)) }
             items(blocked, key = { it.player }) { other ->
-                CardRow(other.name, details = null, avatar = { Avatar(other.player) }) {
+                CardRow(shownName(other.name), details = null, avatar = { Avatar(other.player) }) {
                     RowButton(stringResource(Res.string.unblock)) { actions.run { mazzo.unblock(other) } }
                 }
             }
@@ -64,7 +64,7 @@ fun BlockQuestion(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
     var isBusy by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
     Question(
-        title = stringResource(Res.string.block_title, other.name),
+        title = stringResource(Res.string.block_title, shownName(other.name)),
         onCancel = onClose,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState())) {

@@ -274,6 +274,9 @@ begin
     if answered.id is null or answered.state <> 'Pending' then
         return coalesce(answered.state = new_state, false);
     end if;
+    if not public.can_see_other(answered) then
+        return false;
+    end if;
     if accepting and not public.can_trade(case when answered.recorder = me then answered.friend else answered.recorder end) then
         return false;
     end if;
@@ -404,9 +407,11 @@ language sql stable security definer set search_path = '' as $$
         'undo', case
             when t.undone_by = who then 'ByPlayer'
             when t.undone_by is not null then 'ByFriend'
-            when t.undo_asked_by = who then case when t.undo_declined then 'Declined' else 'AskedByPlayer' end
-            when t.undo_asked_by is not null and not t.undo_declined then 'AskedByFriend'
+            when t.undo_asked_by = who and t.undo_declined then 'Declined'
             when t.undo_ended and t.undo_asked_by is null then 'Ended'
+            when t.undo_asked_by is null or t.undo_declined or not public.can_see_other(t) then null
+            when t.undo_asked_by = who then 'AskedByPlayer'
+            else 'AskedByFriend'
         end,
         'date', floor(extract(epoch from t.recorded) * 1000)::bigint,
         'copies', (
@@ -428,7 +433,8 @@ language sql stable security definer set search_path = '' as $$
     from public.trades as t
     where ((t.recorder = who and t.recorder_version > since) or (t.friend = who and t.friend_version > since))
         and t.state <> 'Removed' and not (t.state = 'Declined' and public.has_turn(t, who))
-        and not case when t.recorder = who then t.recorder_deleted else t.friend_deleted end;
+        and not case when t.recorder = who then t.recorder_deleted else t.friend_deleted end
+        and not (t.state = 'Pending' and not public.can_see_other(t));
 $$;
 
 -- As `request_friend_v2`, to a member of a Community of the caller, without their code. Null if they share none any more.

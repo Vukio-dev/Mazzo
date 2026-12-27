@@ -74,7 +74,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
     if (parts.isEmpty()) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
     if (parts.size == 1) {
         deck.toAsk.forEach { toAsk ->
-            fullWidth { SectionTitle(toAsk.friend.name, MaterialTheme.colorScheme.secondary) { Avatar(toAsk.friend.player) } }
+            fullWidth { SectionTitle(shownName(toAsk.friend.name), MaterialTheme.colorScheme.secondary) { Avatar(toAsk.friend.player) } }
             askedCards(deck.id, toAsk, mazzo)
         }
         if (deck.toBuy.isNotEmpty()) {
@@ -90,7 +90,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
     fullWidthItems(deck.toAsk, key = { "part ${it.friend.player}" }, isMoving = true) { toAsk ->
         val agreed = toAsk.agreed
         PartRow(
-            toAsk.friend.name,
+            shownName(toAsk.friend.name),
             if (agreed == 0) null else pluralStringResource(Res.plurals.cards_agreed, agreed, agreed),
             toAsk.cards.map { it.row },
             toAsk.copies,
@@ -185,7 +185,7 @@ fun AskedScreen(mazzo: Mazzo, screen: OpenAsked, padding: PaddingValues) {
     val decks by mazzo.decks.collectAsState()
     val deck = decks?.find { it.id == screen.deck } ?: return
     val toAsk = deck.toAsk.find { it.friend.player == screen.player } ?: return
-    PartPage(mazzo, deck, toAsk.friend.name, padding, avatar = { Avatar(screen.player) }) { askedCards(deck.id, toAsk, mazzo) }
+    PartPage(mazzo, deck, shownName(toAsk.friend.name), padding, avatar = { Avatar(screen.player) }) { askedCards(deck.id, toAsk, mazzo) }
 }
 
 /** What is left to buy for a Deck, on its own page. */
@@ -296,11 +296,11 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     }
     fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
         val card = asked.row.card
-        val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, friend.name) else null
+        val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, shownName(friend.name)) else null
         MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning, proposal = asked.copies.proposal) {
             RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
             asked.others.forEach { other ->
-                RowButton(stringResource(Res.string.ask_friend, other.name)) { mazzo.switchFriend(deck, asked, other) }
+                RowButton(stringResource(Res.string.ask_friend, shownName(other.name))) { mazzo.switchFriend(deck, asked, other) }
             }
         }
     }
@@ -340,7 +340,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
             if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { buying.choosing = row.card.number }
             // Those that the player preferred not to ask.
             row.otherFriends.forEach { friend ->
-                RowButton(stringResource(Res.string.ask_friend, friend.name)) { mazzo.askAgain(deck.id, row.card, friend) }
+                RowButton(stringResource(Res.string.ask_friend, shownName(friend.name))) { mazzo.askAgain(deck.id, row.card, friend) }
             }
         }
     }

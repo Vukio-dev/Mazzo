@@ -6,6 +6,10 @@ import kotlin.time.Clock
 class SimulatedServer {
     private class Player(var code: String) {
         var name: String? = null
+        var isNameRemoved = false
+
+        /** Why they are Suspended, or null. */
+        var suspension: String? = null
         var version = 0L
         val counted = mutableSetOf<String>()
         var failedTries = 0
@@ -61,7 +65,7 @@ class SimulatedServer {
     private class RecordedTrade(
         val recorder: String,
         val friend: String,
-        val names: Map<String, String>,
+        var names: Map<String, String>,
         /** When it was accepted, once a proposed one is. */
         var date: Long,
         val isProposed: Boolean,
@@ -137,7 +141,8 @@ class SimulatedServer {
     private fun takeOut(id: String, player: String) {
         val community = communities[id] ?: return
         if (community.members.remove(player) == CommunityRole.Owner) {
-            val next = community.members.entries.run { find { it.value == CommunityRole.Admin } ?: firstOrNull() }
+            // An Admin before the rest, and a Suspended player only if there is nobody else.
+            val next = community.members.entries.sortedBy { it.value != CommunityRole.Admin }.minByOrNull { players.getValue(it.key).suspension != null }
             next?.setValue(CommunityRole.Owner)
         }
         if (community.members.isEmpty()) communities -= id
@@ -148,15 +153,21 @@ class SimulatedServer {
     private fun endTradesOfTheUnrelated() = trades.values.map { it.versions.keys.toList() }.distinct()
         .filter { it.size == 2 && !areRelated(it.first(), it.last()) }.forEach { (one, other) -> endWaitingTrades(one, other) }
 
-    private fun isFriend(player: String, other: String) = requests.containsAll(setOf(player to other, other to player))
+    private fun isSuspended(player: String) = players[player]?.suspension != null
 
+    private fun haveAskedEachOther(player: String, other: String) = requests.containsAll(setOf(player to other, other to player))
+
+    private fun isFriend(player: String, other: String) = haveAskedEachOther(player, other) && canSee(player, other)
+
+    /** Also while they may not see each other. */
     private fun areRelated(player: String, other: String) = player != other &&
-        (isFriend(player, other) || communities.values.any { player in it.members && other in it.members })
+        (haveAskedEachOther(player, other) || communities.values.any { player in it.members && other in it.members })
 
     /** Whether the two can have a Trade that waits for an answer. */
     private fun canTrade(player: String, other: String) = canSee(player, other) && areRelated(player, other)
 
-    private fun canSee(player: String, other: String) = player to other !in blocks && other to player !in blocks
+    private fun canSee(player: String, other: String) =
+        player to other !in blocks && other to player !in blocks && !isSuspended(player) && !isSuspended(other)
 
     private fun endWaitingTrades(player: String, other: String) {
         val between = trades.values.filter { it.versions.keys == setOf(player, other) && !it.isRemoved }
@@ -252,6 +263,22 @@ class SimulatedServer {
     /** The maintainer reviews those that wait. */
     fun closeReports(tookAction: Boolean) = reports.filter { it.tookAction == null }.forEach { it.tookAction = tookAction }
 
+    /** The maintainer suspends the [player] for that [reason], or lifts it with null. */
+    fun suspend(player: String, reason: String?) {
+        players.getValue(player).suspension = reason
+        resendTrades(player)
+    }
+
+    /** The maintainer removes the name of [player]. */
+    fun removeName(player: String) {
+        players.getValue(player).name = null
+        players.getValue(player).isNameRemoved = true
+        trades.values.filter { player in it.names }.forEach { it.names += player to "" }
+        resendTrades(player)
+    }
+
+    private fun resendTrades(player: String) = trades.values.filter { player in it.versions }.forEach(::raiseVersions)
+
     /** The Decks in the account of [player], as `Zoro: OP01-016 x4`. */
     fun decks(player: String) = players[player]?.decks.orEmpty().values.mapNotNull { (content) -> content }
         .map { deck -> "${deck.name}: " + deck.cards.joinToString { "${it.card} x${it.quantity}" } }.sorted()
@@ -301,7 +328,10 @@ class SimulatedServer {
 
         override suspend fun signOut() = expire()
 
-        override suspend fun changeName(player: String, name: String) = act { player(player).name = name.trim() }
+        override suspend fun changeName(player: String, name: String) = act {
+            player(player).name = name.trim()
+            player(player).isNameRemoved = false
+        }
 
         override suspend fun deleteAccount(player: String) = answer {
             if (session != player) throw SessionExpired()
@@ -381,7 +411,7 @@ class SimulatedServer {
                 limitTries(player, isFound = true)
                 return@answer CodeOwner.Self
             }
-            blocks.find { it.first == player && players.getValue(it.second).code == written(code) }?.let { (_, id) ->
+            blocks.find { it.first == player && !isSuspended(player) && !isSuspended(it.second) && players.getValue(it.second).code == written(code) }?.let { (_, id) ->
                 limitTries(player, isFound = true)
                 return@answer CodeOwner.Blocked(OtherPlayer(id, players.getValue(id).name.orEmpty()))
             }
@@ -414,32 +444,36 @@ class SimulatedServer {
         }
 
         override suspend fun acceptRequest(player: String, sender: String) = act {
-            if (sender to player in requests) requests += player to sender
+            if (sender to player in requests && canSee(player, sender)) requests += player to sender
             friendsOf(player)
         }
 
         override suspend fun declineRequest(player: String, sender: String) = act {
-            if (player to sender !in requests) requests -= sender to player
+            if (player to sender !in requests && canSee(player, sender)) requests -= sender to player
             friendsOf(player)
         }
 
         override suspend fun cancelRequest(player: String, receiver: String) = act {
-            if (receiver to player !in requests) requests -= player to receiver
+            if (receiver to player !in requests && canSee(player, receiver)) requests -= player to receiver
             friendsOf(player)
         }
 
         override suspend fun endFriendship(player: String, friend: String) = act {
             val both = setOf(player to friend, friend to player)
-            if (requests.containsAll(both)) requests -= both
-            endWaitingTrades(player, friend)
+            if (canSee(player, friend)) {
+                if (requests.containsAll(both)) requests -= both
+                endWaitingTrades(player, friend)
+            }
             friendsOf(player)
         }
 
         override suspend fun blockPlayer(player: String, other: String) = act {
             player(player)
-            if (other in players && other != player) blocks += player to other
-            requests -= setOf(player to other, other to player)
-            endWaitingTrades(player, other)
+            if (!isSuspended(player)) {
+                if (other in players && other != player) blocks += player to other
+                requests -= setOf(player to other, other to player)
+                endWaitingTrades(player, other)
+            }
             friendsOf(player)
         }
 
@@ -493,7 +527,7 @@ class SimulatedServer {
 
         override suspend fun communities(player: String) = answer {
             player(player)
-            val (mine, others) = communities.entries.partition { player in it.value.members }
+            val (mine, others) = communities.entries.filter { !isSuspended(player) }.partition { player in it.value.members }
             Communities(
                 mine.map { (id, community) ->
                     val isRunning = community.isRunBy(player)
@@ -548,7 +582,7 @@ class SimulatedServer {
 
         override suspend fun cancelJoinRequest(player: String, community: String) = act {
             player(player)
-            communities[community]?.requests?.remove(player)
+            if (!isSuspended(player)) communities[community]?.requests?.remove(player)
             Unit
         }
 
@@ -570,7 +604,7 @@ class SimulatedServer {
 
         override suspend fun leaveCommunity(player: String, community: String) = act {
             player(player)
-            takeOut(community, player)
+            if (!isSuspended(player)) takeOut(community, player)
             check(!losesAnswers) { "The connection was lost" }
         }
 
@@ -592,7 +626,7 @@ class SimulatedServer {
             run(player, community, isAllowed = { isRunBy(player) }) { code = communityCode("${++codes}") }
 
         override suspend fun deleteCommunity(player: String, community: String) =
-            run(player, community, isAllowed = { members[player] == CommunityRole.Owner }) {
+            run(player, community, isAllowed = { members[player] == CommunityRole.Owner && !isSuspended(player) }) {
                 communities -= community
                 endTradesOfTheUnrelated()
             }
@@ -609,21 +643,25 @@ class SimulatedServer {
 
         private fun communityCode(number: String) = "MC-" + number.padStart(8, '0')
 
-        private fun StoredCommunity.isRunBy(player: String) = (members[player] ?: CommunityRole.Member) != CommunityRole.Member
+        private fun StoredCommunity.isRunBy(player: String) =
+            !isSuspended(player) && (members[player] ?: CommunityRole.Member) != CommunityRole.Member
 
-        private fun StoredCommunity.showsMember(member: String, player: String) = canSee(player, member) || isRunBy(player)
+        private fun StoredCommunity.showsMember(member: String, player: String) = canSee(player, member) || isRunBy(player) && !isSuspended(member)
 
         /** Like a Friend code, but longer. */
         private fun communityWith(player: String, code: String): Map.Entry<String, StoredCommunity>? {
             player(player)
-            return communities.entries.find { it.value.code == "MC-" + characters(code).takeLast(8) }
+            return communities.entries.find { it.value.code == "MC-" + characters(code).takeLast(8) && !isSuspended(player) }
                 .also { limitTries(player, isFound = it != null) }
         }
 
         private fun hasRoomForCommunity(player: String): Boolean {
-            checkNotNull(player(player).name) { "A player needs a name to be in a Community" }
+            check(player(player).name != null && !isSuspended(player)) { "A player needs a name to be in a Community, and not to be Suspended" }
             return communities.values.count { player in it.members || player in it.requests } < 10
         }
+
+        /** Whether the [player] may see the other one of the [trade], who may have deleted their account. */
+        private fun canSeeOther(player: String, trade: RecordedTrade) = canSee(player, if (trade.recorder == player) trade.friend else trade.recorder)
 
         /** The code is at the end of what the player types or pastes. */
         private fun written(code: String) = "MZ-" + characters(code).takeLast(5)
@@ -644,10 +682,10 @@ class SimulatedServer {
 
         private fun friendsOf(player: String): Friends {
             val code = player(player).code
-            val sent = requests.filter { it.first == player }.map { it.second }
-            val received = requests.filter { it.second == player }.map { it.first }
+            val sent = requests.filter { it.first == player }.map { it.second }.filter { canSee(player, it) }
+            val received = requests.filter { it.second == player }.map { it.first }.filter { canSee(player, it) }
             fun named(ids: List<String>) = ids.map { OtherPlayer(it, players.getValue(it).name.orEmpty()) }.sortedBy { it.name }
-            val blocked = blocks.filter { it.first == player }.map { it.second }
+            val blocked = blocks.filter { it.first == player }.map { it.second }.filter { !isSuspended(player) && !isSuspended(it) }
             return Friends(
                 code, named(sent.filter { it in received }), named(received - sent.toSet()), named(sent - received.toSet()), named(blocked),
             )
@@ -669,7 +707,7 @@ class SimulatedServer {
                 val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null }
                 if (isJoining && phoneHasData && accountHasData && !isRetry) {
                     return Download(
-                        refused = true, name, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                        refused = true, name, isNameRemoved, suspension, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
                     )
                 }
                 if (listOf(changes, marks, newDecks, newTrades).any { it.isNotEmpty() }) version++
@@ -686,9 +724,11 @@ class SimulatedServer {
                 }
                 val changed = owned.filterValues { it.second > since }
                 val (seen, removed) = trades.filterValues { (it.versions[player] ?: 0) > since }.entries
-                    .partition { (_, trade) -> trade.isSeenBy(player) }
+                    .partition { (_, trade) ->
+                        trade.isSeenBy(player) && (trade.state != TradeState.Pending || canSeeOther(player, trade))
+                    }
                 return Download(
-                    refused = false, name, version,
+                    refused = false, name, isNameRemoved, suspension, version,
                     changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
                     keptSince(since),
                     decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
@@ -697,7 +737,9 @@ class SimulatedServer {
                         val other = if (isMine) trade.friend else trade.recorder
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
                         DownloadedTrade(
-                            id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies,
+                            id, other, trade.names.getValue(other), isMine, trade.state,
+                            trade.undoSeenBy(player).takeIf { it != Undo.AskedByPlayer && it != Undo.AskedByFriend || canSeeOther(player, trade) },
+                            trade.date, copies,
                             trade.isProposed, trade.isTurnOf(player), trade.isAgreed, trade.version,
                             trade.previous.map { it.copy(isGiven = it.isGiven == isMine) },
                         )
@@ -832,6 +874,7 @@ class SimulatedServer {
             val trade = answered(player, id, version, isTurn = true)?.takeIf { !it.isRemoved } ?: return false
             val state = if (isAccepting) TradeState.Accepted else TradeState.Declined
             if (trade.state != TradeState.Pending) return trade.state == state
+            if (!canSeeOther(player, trade)) return false
             if (isAccepting && !canTrade(player, trade.versions.keys.single { it != player })) return false
             trade.state = state
             if (isAccepting && trade.isProposed) trade.date = clock.now().toEpochMilliseconds()
@@ -853,13 +896,14 @@ class SimulatedServer {
             val trade = answered(player, id, version, isTurn = false) ?: return false
             if (trade.isRemoved) return true
             if (trade.state != if (isDeclined) TradeState.Declined else TradeState.Pending) return false
+            if (!isDeclined && !canSeeOther(player, trade)) return false
             remove(trade)
             return true
         }
 
         private fun acceptedTrade(player: String, id: String): RecordedTrade? {
             player(player)
-            return trades[id]?.takeIf { player in it.versions && !it.isRemoved && it.state == TradeState.Accepted }
+            return trades[id]?.takeIf { player in it.versions && !it.isRemoved && it.state == TradeState.Accepted && canSeeOther(player, it) }
         }
 
         /** False if they are not related, or were not since, unless it was undone or asked for before. */

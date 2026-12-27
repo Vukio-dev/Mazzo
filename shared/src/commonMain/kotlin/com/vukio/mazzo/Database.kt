@@ -78,7 +78,14 @@ data class Account(
     @PrimaryKey val row: Int = 0,
     /** Every push brings it back, so that the phone discards those for an account that left it. */
     @ColumnInfo(defaultValue = "") val signIn: String = Uuid.random().toString(),
-)
+    /** Whether the maintainer removed the name, until the player chooses another. */
+    @ColumnInfo(defaultValue = "0") val isNameRemoved: Boolean = false,
+    /** Why the player is Suspended, or null. */
+    val suspension: String? = null,
+) {
+    /** Whether the player can have Friends and Trades. */
+    val canHaveFriends get() = name != null && suspension == null
+}
 
 /** Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. */
 enum class Stage { Apart, Joining, Joined }
@@ -468,7 +475,7 @@ interface CopiesDao {
         return before?.player ?: account.player
     }
 
-    @Query("UPDATE account SET name = :name")
+    @Query("UPDATE account SET name = :name, isNameRemoved = 0")
     suspend fun saveName(name: String)
 
     /** By card number, so that a row stays in its place when its Printing changes. */
@@ -863,6 +870,15 @@ interface CommunitiesDao {
         )
     }
 
+    /** Without telling the player anything. */
+    @Transaction
+    suspend fun forgetCommunities() {
+        clearCommunities()
+        clearCommunityPlayers()
+        clearNews()
+        saveSpares(emptyList(), now = 0)
+    }
+
     @Query("UPDATE communities SET isLeaving = 1 WHERE id = :community")
     suspend fun markLeaving(community: String)
 
@@ -1147,7 +1163,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
             deletePending(Long.MAX_VALUE)
             clearPendingMarks()
             clearPendingDecks()
-            saveAccount(account.copy(name = download.name, stage = Stage.Apart))
+            saveAccount(account.with(download).copy(stage = Stage.Apart))
             return
         }
         markRejected(download.rejected)
@@ -1175,8 +1191,11 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         }
         download.trades.forEach { saveDownloaded(it, isFirst = account.version < 0) }
         download.removed.forEach { removeTrade(it) }
-        saveAccount(account.copy(name = download.name, version = download.version, stage = Stage.Joined))
+        saveAccount(account.with(download).copy(version = download.version, stage = Stage.Joined))
     }
+
+    private fun Account.with(download: Download) =
+        copy(name = download.name, isNameRemoved = download.isNameRemoved, suspension = download.suspension)
 
     /**
      * Makes the phone part of an account that refused its Copies and Decks, after adding them to it if [isAdding] or else
@@ -1213,10 +1232,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         clearPendingMarks()
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
-        clearCommunities()
-        clearCommunityPlayers()
-        clearNews()
-        saveSpares(emptyList(), now = 0)
+        forgetCommunities()
         clearTrades()
         clearTradeCopies()
         clearPreviousTradeCopies()
@@ -1262,7 +1278,7 @@ private fun pending(language: String, printing: String, change: Int) =
         SavedMember::class, SavedSpares::class,
         CommunityNews::class,
     ],
-    version = 24,
+    version = 25,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1275,6 +1291,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
         AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
+        AutoMigration(from = 24, to = 25),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

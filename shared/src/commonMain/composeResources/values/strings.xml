@@ -524,4 +524,9 @@
     <string name="new_trades">Trade updates from Friends</string>
     <!-- The language of this file, for the dates and Cardmarket. -->
     <string name="language">en</string>
+    <string name="suspended">Your account is suspended. Other players do not see you, and you cannot use Friends, Trades or Communities. Your Collection and Decks are still backed up, and you can delete the account.</string>
+    <string name="suspended_reason">Reason: %1$s</string>
+    <string name="suspended_appeal">If you think this is a mistake, write to mazzo@vukio.dev.</string>
+    <string name="name_removed">Your name was removed because it goes against the terms. Choose another.</string>
+    <string name="player_without_name">Player without a name</string>
 </resources>
