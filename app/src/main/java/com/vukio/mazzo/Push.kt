@@ -25,8 +25,12 @@ const val OPEN_FRIENDS = "com.vukio.mazzo.OPEN_FRIENDS"
 /** The same for one about Trades. */
 const val OPEN_TRADES = "com.vukio.mazzo.OPEN_TRADES"
 
+/** The same for one about Communities. */
+const val OPEN_COMMUNITIES = "com.vukio.mazzo.OPEN_COMMUNITIES"
+
 private const val FRIENDS_CHANNEL = "friends"
 private const val TRADES_CHANNEL = "trades"
+private const val COMMUNITIES_CHANNEL = "communities"
 private const val REPORTS_CHANNEL = "reports"
 
 /** Where a notification keeps its [PushKind]. */
@@ -51,6 +55,7 @@ class AndroidNotifications(private val context: Context) : Notifications {
         // Each time, because the language may have changed. It keeps what the player chose for each channel.
         createChannel(FRIENDS_CHANNEL, R.string.friends)
         createChannel(TRADES_CHANNEL, R.string.trades)
+        createChannel(COMMUNITIES_CHANNEL, R.string.communities)
         FirebaseMessaging.getInstance().register().addOnFailureListener { Log.w("Mazzo", "Firebase did not register this phone", it) }
     }
 
@@ -67,7 +72,7 @@ class AndroidNotifications(private val context: Context) : Notifications {
 
     override fun shown(tag: String) = manager.activeNotifications.find { it.tag == tag }?.let(::kindOf)
 
-    override fun show(tag: String, kind: PushKind, name: String, isRepeated: Boolean) {
+    override fun show(tag: String, kind: PushKind, name: String, community: String, isRepeated: Boolean) {
         val (title, text) = when (kind) {
             PushKind.RequestReceived -> R.string.request_received to R.string.request_received_text
             PushKind.RequestAccepted -> R.string.request_accepted to R.string.request_accepted_text
@@ -80,20 +85,23 @@ class AndroidNotifications(private val context: Context) : Notifications {
             PushKind.TradeCancelled -> R.string.trade_cancelled to R.string.trade_cancelled_text
             PushKind.UndoRequested -> R.string.undo_requested to R.string.undo_requested_text
             PushKind.UndoAccepted -> R.string.undo_accepted to R.string.undo_accepted_text
+            PushKind.JoinRequested -> R.string.join_requested to R.string.join_requested_text
+            PushKind.JoinAccepted -> R.string.join_accepted to R.string.join_accepted_text
             PushKind.Report -> R.string.new_report to R.string.new_report_text
         }
         // Only now, so that no other player sees it in the settings of the phone.
         if (kind == PushKind.Report) createChannel(REPORTS_CHANNEL, R.string.reports)
-        val (channel, action) = when {
+        val (channel, action) = when (kind.part) {
+            FriendsPart.Friends -> FRIENDS_CHANNEL to OPEN_FRIENDS
+            FriendsPart.Trades -> TRADES_CHANNEL to OPEN_TRADES
+            FriendsPart.Communities -> COMMUNITIES_CHANNEL to OPEN_COMMUNITIES
             // No part of Mazzo shows the Reports.
-            kind == PushKind.Report -> REPORTS_CHANNEL to null
-            kind.isAboutTrades -> TRADES_CHANNEL to OPEN_TRADES
-            else -> FRIENDS_CHANNEL to OPEN_FRIENDS
+            null -> REPORTS_CHANNEL to null
         }
         val opening = Intent(action, null, context, MainActivity::class.java)
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.notification)
-            .setContentTitle(context.getString(title, name.ifEmpty { context.getString(R.string.player_without_name) }))
+            .setContentTitle(context.getString(title, name.ifEmpty { context.getString(R.string.player_without_name) }, community))
             .setContentText(context.getString(text))
             .setContentIntent(PendingIntent.getActivity(context, 0, opening, PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)

@@ -273,9 +273,15 @@ class Mazzo(
         if (sync.isInFront.value && kind != PushKind.Report) return sync()
         if (notifications == null) return
         val name = push["name"].orEmpty()
-        // One for each Trade, with its latest news, and otherwise for each kind and player. A server from before 1.1.0 sends no id.
-        val tag = push["id"]?.let { "trade $it" } ?: "$kind $name"
-        notifications.show(tag, kind, name, isRepeated = notifications.shown(tag) == kind)
+        val id = push["id"]
+        val tag = when {
+            // A server from before 1.1.0 sends no id. Then, and about Friends, there is one for each kind and player.
+            id == null -> "$kind $name"
+            // One for each Trade, with its latest news.
+            kind.part == FriendsPart.Trades -> "trade $id"
+            else -> "$kind $id"
+        }
+        notifications.show(tag, kind, name, push["community"].orEmpty(), isRepeated = notifications.shown(tag) == kind)
         // A sign-out meanwhile may have cleared them just before. Waiting for its turn could take as long as a slow sync.
         if (database.sync().readAccount()?.signIn != account.signIn) notifications.clear(setOf(kind))
     }
@@ -402,18 +408,21 @@ class Mazzo(
 
     /** The player is looking at their Friends and requests. */
     fun seeRequests() {
-        clearNotifications(areAboutTrades = false)
+        clearNotifications(FriendsPart.Friends)
         scope.launch { database.sync().seeRequests() }
     }
 
     /** The player is looking at the history of Trades. */
     fun seeTrades() {
-        clearNotifications(areAboutTrades = true)
+        clearNotifications(FriendsPart.Trades)
         scope.launch { database.trades().seeTrades() }
     }
 
-    private fun clearNotifications(areAboutTrades: Boolean) {
-        notifications?.clear(PushKind.entries.filter { it.isAboutTrades == areAboutTrades && it != PushKind.Report }.toSet())
+    /** The player is looking at their Communities. */
+    fun seeCommunities() = clearNotifications(FriendsPart.Communities)
+
+    private fun clearNotifications(part: FriendsPart) {
+        notifications?.clear(PushKind.entries.filter { it.part == part }.toSet())
     }
 
     /** Asks for [friends] again. Everything about Friends needs a connection, and false means that it failed. */
@@ -1163,6 +1172,7 @@ class Mazzo(
             Opening.NewDeck -> nameNewDeck()
             Opening.Friends -> navigate { it.openFriendsOverTrade(FriendsPart.Friends) }
             Opening.Trades -> navigate { it.openFriendsOverTrade(FriendsPart.Trades) }
+            Opening.Communities -> navigate { it.openFriendsOverTrade(FriendsPart.Communities) }
             is Opening.Link -> if (opening.code != null) openedLink.value = opening
             is Opening.SharedDeck -> {
                 stopNamingDeck()

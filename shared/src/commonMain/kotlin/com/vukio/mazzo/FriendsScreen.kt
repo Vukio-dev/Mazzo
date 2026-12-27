@@ -122,8 +122,9 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     LifecycleStartEffect(canHaveFriends, part, news, friends) {
         if (canHaveFriends) {
             if (isShowingTrades) mazzo.seeTrades()
+            else if (part == FriendsPart.Communities) mazzo.seeCommunities()
             // Until then the requests are not on the screen.
-            else if (part == FriendsPart.Friends && friends != null) mazzo.seeRequests()
+            else if (friends != null) mazzo.seeRequests()
         }
         onStopOrDispose {}
     }

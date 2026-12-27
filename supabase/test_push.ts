@@ -72,6 +72,17 @@ Deno.test("a push about a Trade brings its id", async () => {
   ]);
 });
 
+Deno.test("a push about a Community brings its name and its id, and the name of a player only if there is one", async () => {
+  for (const name of ["Ana", undefined]) {
+    const { messages } = await send(["one"], {}, env.PUSH_SECRET, "", { kind: "JoinRequested", name, id: "a Community", community: "Shop" });
+    assertEquals(messages, [{
+      fid: "one",
+      data: { kind: "JoinRequested", ...(name && { name }), id: "a Community", community: "Shop", signIn: "sign-in of one" },
+      android: { priority: "HIGH" },
+    }]);
+  }
+});
+
 Deno.test("a push about a Report names nobody", async () => {
   const { messages } = await send(["one"], {}, env.PUSH_SECRET, "", { kind: "Report", name: undefined });
   assertEquals(messages, [{ fid: "one", data: { kind: "Report", signIn: "sign-in of one" }, android: { priority: "HIGH" } }]);

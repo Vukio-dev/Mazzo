@@ -107,6 +107,20 @@ class BoostersTest {
     }
 
     @Test
+    fun aProductHasThePictureThatTheOfficialListGives() = boostersTest(
+        listOf("OP01-001 Common in $dawn", "OP01-002 Common in $wars", "OP01-003 Common in $hats"),
+        released = mapOf("OP-01" to "2022-12-02", "OP-02" to "2023-03-10"),
+        pictures = mapOf("OP-01" to "https://example.com/op01.webp"),
+    ) { mazzo, deck ->
+        putAll(mazzo, deck, 1..3)
+
+        val found = shown(mazzo, deck)
+        // OP-02 has none in the list, and ST-01 is not in it. Both show their code and name.
+        assertEquals(listOf("OP-02" to null, "OP-01" to "https://example.com/op01.webp"), found.boosters.map { it.code to it.picture })
+        assertEquals(listOf("ST-01" to null), found.starterDecks.map { it.code to it.picture })
+    }
+
+    @Test
     fun itWorksWithoutConnection() = boostersTest(listOf("OP01-001 Common in $dawn")) { mazzo, deck ->
         server.isReachable = false
         putAll(mazzo, deck, 1..1)
@@ -134,16 +148,19 @@ class BoostersTest {
         printings: List<String>,
         released: Map<String, String> = emptyMap(),
         retired: String? = null,
+        pictures: Map<String, String> = emptyMap(),
         test: suspend TestScope.(Mazzo, String) -> Unit,
     ) = runTest {
         val database = testDatabase()
-        val mazzo = mazzo(database, catalogue(printings, released, retired), server = server.device())
+        val mazzo = mazzo(database, catalogue(printings, released, retired, pictures), server = server.device())
         test(mazzo, create(mazzo, "Zoro"))
         database.close()
     }
 
     /** With [printings] such as `OP01-001_p1 Common in Promotion card`. */
-    private fun catalogue(printings: List<String>, released: Map<String, String> = emptyMap(), retired: String? = null): Catalogue {
+    private fun catalogue(
+        printings: List<String>, released: Map<String, String> = emptyMap(), retired: String? = null, pictures: Map<String, String> = emptyMap(),
+    ): Catalogue {
         val parts = printings.map { it.substringBefore(" in ").split(" ") + it.substringAfter(" in ") }
         val cards = parts.map { it[0].substringBefore("_") }.distinct().joinToString {
             """{"number": "$it", "name": "$it", "category": "Character", "colors": ["Red"], "cost": 1, "copyLimit": 4}"""
@@ -153,7 +170,7 @@ class BoostersTest {
                 "picture": "", "retired": ${id == retired}}"""
         }
         val products = released.entries.joinToString { (code, day) ->
-            """{"code": "$code", "name": "", "released": "$day", "picture": null}"""
+            """{"code": "$code", "name": "", "released": "$day", "picture": ${pictures[code]?.let { "\"$it\"" }}}"""
         }
         return parseCatalogue("""{"cards": [$cards], "printings": [$rows], "products": [$products]}""")
     }

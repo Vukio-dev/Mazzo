@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -79,11 +80,11 @@ fun pictureLoader(context: PlatformContext, mazzo: Mazzo) = ImageLoader.Builder(
     .build()
 
 /**
- * The small picture that the app ships, or null if it was built without it or before the Printing came out. On iPhone
- * it is never null, and a missing picture only fails when it loads.
+ * The small picture that the app ships with this [name], or null if it was built without it or before the Printing or
+ * product came out. On iPhone it is never null, and a missing picture only fails when it loads.
  */
-private fun shippedPicture(printing: Printing) = try {
-    Res.getUri("files/pictures/${printing.language}/${printing.id}.jpg")
+private fun shippedPicture(name: String) = try {
+    Res.getUri("files/pictures/$name.jpg")
 } catch (_: MissingResourceException) {
     null
 }
@@ -101,9 +102,11 @@ fun CardPicture(
 ) {
     val (card, printing) = cardPrinting
     CardShape("${card.name}, ${printing.id}", modifier, onClickLabel, isLarge, onClick) {
-        PictureOr(printing, isLarge) { Placeholder(cardPrinting, Modifier.cardBorder()) }
+        PictureOr(printing.shippedName, printing, isLarge) { Placeholder(cardPrinting, Modifier.cardBorder()) }
     }
 }
+
+private val Printing.shippedName get() = "$language/$id"
 
 private val cardShape = RoundedCornerShape(percent = 5)
 
@@ -167,38 +170,48 @@ fun LeaderArt(leader: CardPrinting?, name: String?, modifier: Modifier = Modifie
                 Text(shownName, color = color, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (leader == null) band() else PictureOr(leader.printing, isLarge = true, isCropped = true, band)
+        if (leader == null) band() else PictureOr(leader.printing.shippedName, leader.printing, isLarge = true, isCropped = true, band)
     }
 }
 
-/** The picture of [printing], over a [placeholder] while there is none. [isCropped] fills the space from the top. */
+/**
+ * The picture shipped with the name [shipped] or, without it, the [full] one, which is a [Printing] or an address. Over a
+ * [placeholder] while there is none. [isCropped] fills the space from the top.
+ */
 @Composable
-private fun PictureOr(printing: Printing, isLarge: Boolean, isCropped: Boolean = false, placeholder: @Composable () -> Unit) {
-    var source by remember(printing) { mutableStateOf(shippedPicture(printing) ?: printing) }
-    val isShipped = source != printing
-    var hasPicture by remember(printing) { mutableStateOf(isShipped) }
+private fun PictureOr(shipped: String, full: Any, isLarge: Boolean, isCropped: Boolean = false, placeholder: @Composable () -> Unit) {
+    var source by remember(full) { mutableStateOf(shippedPicture(shipped) ?: full) }
+    val isShipped = source != full
+    var hasPicture by remember(full) { mutableStateOf(isShipped) }
+    var hasFull by remember(full) { mutableStateOf(false) }
     val alignment = if (isCropped) Alignment.TopCenter else Alignment.Center
     val scale = if (isCropped) ContentScale.Crop else ContentScale.Fit
     if (!hasPicture) placeholder()
-    AsyncImage(
-        source,
-        contentDescription = null,
-        Modifier.fillMaxSize(),
-        onSuccess = { hasPicture = true },
-        onError = {
-            hasPicture = false
-            source = printing
-        },
-        alignment = alignment,
-        contentScale = scale,
-    )
-    // Covers the small one once it arrives. Offline it only does if it is on the phone.
-    if (isLarge && isShipped) {
+    if (!hasFull) {
         AsyncImage(
-            printing,
+            source,
             contentDescription = null,
             Modifier.fillMaxSize(),
             onSuccess = { hasPicture = true },
+            onError = {
+                hasPicture = false
+                source = full
+            },
+            alignment = alignment,
+            contentScale = scale,
+        )
+    }
+    // Replaces the small one once it arrives, which would show through a transparent one. Offline it only does if it is
+    // on the phone.
+    if (isLarge && isShipped) {
+        AsyncImage(
+            full,
+            contentDescription = null,
+            Modifier.fillMaxSize(),
+            onSuccess = {
+                hasPicture = true
+                hasFull = true
+            },
             alignment = alignment,
             contentScale = scale,
         )
@@ -216,18 +229,65 @@ private fun Placeholder(cardPrinting: CardPrinting, modifier: Modifier) {
     }
 }
 
-/** What stands for the picture of a [product]. The row that has it says the same. */
+/** The small picture of a [product], which opens the full one with [onClick], or its code and name while there is none. */
 @Composable
-fun ProductLabel(product: ProductToBuy) {
+fun ProductPicture(product: ProductToBuy, onClick: () -> Unit) {
+    val modifier = Modifier.size(72.dp).clip(productShape)
+    // The row that has it says the same as the label.
+    if (product.picture == null) Box(modifier.clearAndSetSemantics {}) { ProductLabel(product) }
+    else ProductPicture(product, product.picture, modifier, stringResource(Res.string.see_large), isLarge = false, onClick)
+}
+
+private val productShape = RoundedCornerShape(8.dp)
+
+@Composable
+private fun ProductPicture(
+    product: ProductToBuy, address: String, modifier: Modifier, onClickLabel: String, isLarge: Boolean, onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            // The full one is transparent around the product, and the small one is white.
+            .background(Color.White)
+            .combinedClickable(onClickLabel = onClickLabel, onLongClick = onClick.takeIf { !isLarge }, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = "${product.name}, ${product.code}" },
+    ) {
+        PictureOr("products/${product.code}", address, isLarge) { ProductLabel(product) }
+    }
+}
+
+/** What stands for the picture of a [product]. */
+@Composable
+private fun ProductLabel(product: ProductToBuy) {
     Column(
         Modifier
-            .size(72.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-            .padding(6.dp)
-            .clearAndSetSemantics {},
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, productShape)
+            .padding(6.dp),
     ) {
         PlaceholderText(product.code, weight = FontWeight.Bold)
         PlaceholderText(product.name, Modifier.weight(1f), maxLines = 4)
+    }
+}
+
+/** The full picture of a [product], over whatever was on the screen. */
+@Composable
+fun LargeProductDialog(product: ProductToBuy, onClose: () -> Unit) {
+    val address = product.picture ?: return
+    FullScreenDialog(onClose) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.safeDrawingPadding()) {
+                IconButton(onClose, Modifier.padding(start = 8.dp)) {
+                    Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ProductPicture(
+                        product, address, Modifier.fillMaxWidth().aspectRatio(1f), stringResource(Res.string.close), isLarge = true, onClose,
+                    )
+                    SecondaryText("${product.name} · ${product.code}")
+                }
+            }
+        }
     }
 }
 
