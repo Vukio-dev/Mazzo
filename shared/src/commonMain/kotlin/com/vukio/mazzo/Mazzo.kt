@@ -962,25 +962,38 @@ class Mazzo(
     /**
      * What the Cards on the shopping list of [deck] cost, in cents of euro and by number. It asks for them when the list
      * opens and for any Card that joins it later. Those without a price have null, and those without an answer are not there.
+     * They are forgotten once nothing shows them, so they last from the summary of a Deck to its page and back.
      */
     fun buyPrices(deck: String): Flow<Map<String, Int?>> = flow {
-        val prices = mutableMapOf<String, Int?>()
-        decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
-            .distinctUntilChanged()
-            .collect { toBuy ->
-                val new = toBuy - prices.keys
-                if (new.isEmpty()) return@collect
-                val found = try {
-                    server.prices(new)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    return@collect
+        val shown = shownPrices.getOrPut(deck) { ShownPrices() }
+        val prices = shown.prices
+        shown.readers++
+        try {
+            if (prices.isNotEmpty()) emit(prices.toMap())
+            decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
+                .distinctUntilChanged()
+                .collect { toBuy ->
+                    val new = toBuy - prices.keys
+                    if (new.isEmpty()) return@collect
+                    val found = try {
+                        server.prices(new)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        return@collect
+                    }
+                    prices += new.associateWith { found[it] }
+                    emit(prices.toMap())
                 }
-                prices += new.associateWith { found[it] }
-                emit(prices.toMap())
-            }
+        } finally {
+            if (--shown.readers == 0) shownPrices.remove(deck)
+        }
     }
+
+    private class ShownPrices(val prices: MutableMap<String, Int?> = mutableMapOf(), var readers: Int = 0)
+
+    /** By Deck. Only the screens read them, all in the same thread. */
+    private val shownPrices = mutableMapOf<String, ShownPrices>()
 
     /** What "Got it" does: adds [copies] of a [printing] on a shopping list to the Collection. */
     fun addBought(printing: Printing, copies: Int) {
@@ -1017,8 +1030,8 @@ class Mazzo(
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
 
     init {
-        // A sync or a sign-out can take away a Deck or a Friend that is open.
-        closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
+        // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.
+        closeGone(decks.map { all -> all.orEmpty().flatMap { it.parts + OpenDeck(it.id) } })
         scope.launch {
             friendLink.collect { link ->
                 if (link?.isWaiting != true) return@collect
