@@ -1,6 +1,6 @@
 # Release
 
-`.github/workflows/release.yml` builds the APK with the latest Catalogue and the card pictures, signs it and leaves it as a draft in [Releases](https://github.com/Vukio-dev/Mazzo/releases). It only runs when the maintainer starts it, once the changelog has the new version:
+`.github/workflows/release.yml` builds the APK with the latest Catalogue and the pictures of cards and products, signs it and leaves it as a draft in [Releases](https://github.com/Vukio-dev/Mazzo/releases). It only runs when the maintainer starts it, once the changelog has the new version:
 
 ```sh
 gh workflow run release.yml
@@ -15,6 +15,7 @@ gh release edit v<version> --draft=false
 - **Publishing it announces the version**: `.github/workflows/announce.yml` writes it on the server, and the phones that did not install Mazzo from Google Play say that it is out. If that workflow fails, run it again from its page. Until then nobody hears of the version.
 - **A draft that is no good** is deleted before running the workflow again, which would otherwise leave two of the same version: `gh release delete v<version>`.
 - **If the Catalogue or the picture of any Printing is missing**, the workflow fails and leaves no draft. If the download failed, run it again. If the source removed a picture for good, no release with pictures can be published until `catalogue/check_apk.py` allows that one to be missing.
+- **The picture of a product may be missing**, and the app then shows its code and name. The check of the APK says how many it has. They come from the published Catalogue, so run the Catalogue job before the first release with them.
 - **The internal code** is the number of the run, so it always goes up and a phone accepts each release over the previous one.
 - **The signing key must never change**, or friends cannot update without uninstalling first. See `secrets.md`.
 

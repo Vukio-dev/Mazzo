@@ -1,6 +1,6 @@
 """Stops a release whose APK lacks the Catalogue, the way to reach the server or the picture of any Printing.
 
-With the pictures off, it stops one that has any.
+With the pictures off, it stops one that has any. A product may lack its picture, because the app shows a label.
 
 Usage: check_apk.py <app.apk> <true or false: whether it ships the pictures>
 """
@@ -29,4 +29,5 @@ if __name__ == "__main__":
         printings = [f"{p['language']}/{p['id']}" for p in catalogue["printings"]]
         if missing := [p for p in printings if f"{FILES}/pictures/{p}.jpg" not in pictures]:
             sys.exit(f"{len(missing)} Printings have no picture, such as {', '.join(missing[:20])}")
-    print(f"{len(catalogue['printings'])} Printings and {len(pictures)} pictures")
+    of_products = sum(name.startswith(f"{FILES}/pictures/products/") for name in pictures)
+    print(f"{len(catalogue['printings'])} Printings and {len(pictures)} pictures, {of_products} of them of products")

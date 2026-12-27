@@ -518,10 +518,11 @@ class Catalogue(
     internal fun productsToBuy(toBuy: List<DeckCard>): ProductsToBuy {
         val rows = toBuy.associateBy { it.card.number }
         val sold = printings.filter { !it.isRetired && it.cardNumber in rows && (it.isInBooster || it.isInStarterDeck) }
-        val released = products.associate { it.code to it.released }
+        val listed = products.associateBy { it.code }
         val found = sold.filter { it.isInStarterDeck || it.isOrdinary }.groupBy { productCode(it.product) }.map { (code, inside) ->
             val cards = inside.sortedBy { it.id }.distinctBy { it.cardNumber }.associateBy { it.cardNumber }
-            ProductToBuy(inside.first().product, released[code], toBuy.mapNotNull { row -> cards[row.card.number]?.let { ProductCard(row, it) } })
+            val brought = toBuy.mapNotNull { row -> cards[row.card.number]?.let { ProductCard(row, it) } }
+            ProductToBuy(inside.first().product, listed[code]?.released, listed[code]?.picture, brought)
         }.sortedWith(bestFirst)
         val (starterDecks, boosters) = found.partition { it.isStarterDeck }
         val covered = found.flatMap { it.cards }.map { it.row }.toSet()
