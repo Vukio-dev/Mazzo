@@ -46,11 +46,17 @@ jobs:
       - name: Build the new one
         run: >
           python3 catalogue/build.py
-          punk-records/english catalogue/corrections.json previous.json catalogue.json
+          punk-records/english catalogue/corrections.json previous.json catalogue.json limits.json
       - name: Publish it
         run: |
           curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
             -H "x-upsert: true" --json @catalogue.json "$STORAGE/object/catalogue/catalogue.json"
+      # Last, so that it cannot stop the Catalogue. Off until the server has the function: see docs/server.md.
+      - name: Store the copy limits for the Spares
+        if: ${{ vars.STORE_COPY_LIMITS == 'true' }}
+        run: >
+          curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" --json @limits.json
+          "${{ vars.SUPABASE_URL }}/rest/v1/rpc/store_copy_limits"
 
   watch:
     name: Tell the maintainer when rules may have changed

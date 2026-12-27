@@ -1,8 +1,8 @@
-"""Builds the Catalogue file from the English data of punk-records (github.com/buhbbl/punk-records).
+"""Builds the Catalogue file, and that of the copy limits for the server, from the English data of punk-records (github.com/buhbbl/punk-records).
 
 On any problem it exits with an error and writes nothing, so the published file stays as it was.
 
-Usage: build.py <punk-records/english> <corrections.json> <previous.json> <output.json>
+Usage: build.py <punk-records/english> <corrections.json> <previous.json> <output.json> <limits.json>
 """
 
 import json
@@ -153,7 +153,7 @@ def build(source, corrections, previous):
 
 
 if __name__ == "__main__":
-    source, corrections, previous, output = map(Path, sys.argv[1:])
+    source, corrections, previous, output, limits = map(Path, sys.argv[1:])
     catalogue = build(
         source,
         json.loads(corrections.read_text()),
@@ -161,3 +161,5 @@ if __name__ == "__main__":
         json.loads(previous.read_text()) if previous.exists() else {"cards": [], "printings": []},
     )
     output.write_text(json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")))
+    # Without those that a Deck may contain without limit, which have no Playset and so no Spares.
+    limits.write_text(json.dumps({"limits": {c["number"]: c["copyLimit"] for c in catalogue["cards"] if c["copyLimit"] is not None}}))

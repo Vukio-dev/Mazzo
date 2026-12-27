@@ -50,6 +50,7 @@ class BuildTest(unittest.TestCase):
             },
         }
         self.published = self.folder / "catalogue.json"
+        self.limits = self.folder / "limits.json"
 
     def run_job(self, rows, previous=None):
         """Runs the job on these source rows. Returns the published Catalogue, or None."""
@@ -71,12 +72,14 @@ class BuildTest(unittest.TestCase):
         if previous is not None:
             previous_file.write_text(json.dumps(previous))
         self.published.unlink(missing_ok=True)
+        self.limits.unlink(missing_ok=True)
         self.result = subprocess.run(
-            [sys.executable, HERE / "build.py", source, corrections, previous_file, self.published],
+            [sys.executable, HERE / "build.py", source, corrections, previous_file, self.published, self.limits],
             capture_output=True,
             text=True,
         )
         self.assertEqual(self.result.returncode == 0, self.published.exists(), self.result.stderr)
+        self.assertEqual(self.published.exists(), self.limits.exists())
         return json.loads(self.published.read_text()) if self.published.exists() else None
 
     def test_publishes_each_card_once_with_all_its_printings(self):
@@ -151,6 +154,8 @@ class BuildTest(unittest.TestCase):
             {card["number"]: card["copyLimit"] for card in catalogue["cards"]},
             {"OP01-001": 1, "OP01-016": 4, "OP01-075": None},
         )
+        # What the server gets, where a Card without a limit offers no Spares.
+        self.assertEqual(json.loads(self.limits.read_text()), {"limits": {"OP01-001": 1, "OP01-016": 4}})
 
     def test_a_correction_for_an_unknown_card_publishes_nothing(self):
         self.corrections["copyLimits"]["OP01-999"] = None
