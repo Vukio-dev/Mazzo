@@ -5,7 +5,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.uuid.Uuid
 import kotlinx.serialization.Serializable
 
-/** Recording or proposing a Trade with the Friend with that [friend] id. It hides the bar. */
+/** Recording or proposing a Trade with the Friend, or the member of a Community, with that [friend] id. It hides the bar. */
 data class OpenTrade(val friend: String) : Screen
 
 /** Copies of one Printing that move in a Trade. */
@@ -27,27 +27,47 @@ data class TradedCopies(
  * what is [given].
  */
 data class TradeDraft(
-    val friend: Friend,
+    /** Or a member of a Community, to whom the player can only propose. */
+    val friend: OtherPlayer,
     val isProposed: Boolean,
     val given: List<TradedCopies>,
     val received: List<TradedCopies>,
     /** How many Copies the Friend can give without leaving any of their Decks short, by number. Only of the Cards in one. */
     private val canGive: Map<String, Int>,
+    /** How many Copies of each Card a member offers in total, by number, or null for a Friend. */
+    private val offered: Map<String, Int>?,
     /** The Trade that it changes, or null if it is another one. */
     val changing: Trade? = null,
 ) {
     /** A change has to have something different. */
     val canBeSent =
-        (given + received).let { all -> all.isNotEmpty() && all.all(::allows) } && quantities(given, received) != changing?.quantities()
+        given.size + received.size > 0 && given.all { allows(it, isGiven = true) } && received.all { allows(it, isGiven = false) } &&
+            quantities(given, received) != changing?.quantities()
 
-    /** How many of the Printing of these [copies] a proposal can have: those that their giver has, or the Friend had left. */
-    fun most(copies: TradedCopies) = maxOf(copies.inCollection, copies.before ?: 0)
+    /**
+     * How many of the Printing of these [copies] a proposal can have: those that their giver has, or the Friend had left. The
+     * Printings of a Card share what a member offers of it.
+     */
+    fun most(copies: TradedCopies, isGiven: Boolean): Int {
+        val canBeAsked = if (isGiven || offered == null) copies.inCollection else {
+            val ofOthers = received.filter { it.card == copies.card && it.printing != copies.printing }.sumOf { it.quantity }
+            minOf(copies.inCollection, (offered[copies.card.number] ?: 0) - ofOthers)
+        }
+        return maxOf(canBeAsked, copies.before ?: 0)
+    }
 
     /** Whether there can be as many of these [copies]. */
-    fun allows(copies: TradedCopies) = !isProposed || copies.quantity <= most(copies)
+    fun allows(copies: TradedCopies, isGiven: Boolean) = !isProposed || copies.quantity <= most(copies, isGiven)
 
     /** Whether there can be one more of these [copies]. */
-    fun canAdd(copies: TradedCopies) = allows(copies.copy(quantity = copies.quantity + 1))
+    fun canAdd(copies: TradedCopies, isGiven: Boolean) = allows(copies.copy(quantity = copies.quantity + 1), isGiven)
+
+    /** Whether the player knows that the giver has fewer of these [copies]. Of a member, they only know what they offer. */
+    fun isShort(copies: TradedCopies, isGiven: Boolean) =
+        if (isGiven || offered == null) copies.isShort else !allows(copies, isGiven)
+
+    /** Whether a member offers what the player receives, and so nobody knows how many Copies they have. */
+    val isWithMember = offered != null
 
     /** Whether the Friend uses in a Deck some of the [copies] asked for, counted with the other Printings of their Card. */
     fun leavesDeckShort(copies: TradedCopies): Boolean {
@@ -59,9 +79,11 @@ data class TradeDraft(
 /** A Trade in the history, as the player sees it. */
 data class Trade(
     val id: String,
-    /** The id of the Friend, who may not be one any more. */
+    /** The id of the Friend, who may not be one any more, or of a member of a Community. */
     val friend: String,
     val friendName: String,
+    /** The names of the Communities that the two share now, if they are not Friends. */
+    val communities: List<String>,
     /** When it was recorded, or when a proposed one was accepted or, until then, proposed. In milliseconds since 1970. */
     val date: Long,
     /** Whether the player recorded or proposed it, and not the Friend. */
@@ -86,7 +108,7 @@ data class Trade(
     val noLongerReceived: List<TradedCopies>,
     /** Null unless someone asked to undo it, or undid it. */
     val undo: Undo?,
-    /** Whether the player can ask to undo it. Only with a Friend, and not while a request waits or once undone. */
+    /** Whether the player can ask to undo it. Only with a Friend or a member, and not while a request waits or once undone. */
     val canBeUndone: Boolean,
 ) {
     /** Whether it is the player who has to accept, change or decline it. */
@@ -169,25 +191,26 @@ data class CopiesProblem(
 
 /**
  * How the undo of an accepted Trade is, which keeps counting until it is [ByPlayer] or [ByFriend], whoever of them asked for
- * it. With [Declined] the Friend declined what the player asked.
+ * it. With [Declined] the Friend declined what the player asked. With [Ended] the two stopped being Friends, or sharing a
+ * Community, after accepting the Trade, and only being Friends again lets them undo it.
  */
-enum class Undo { AskedByPlayer, AskedByFriend, Declined, ByPlayer, ByFriend }
+enum class Undo { AskedByPlayer, AskedByFriend, Declined, Ended, ByPlayer, ByFriend }
 
 /** How sending a proposal, or a change of a Trade, went. The server says all but [Failed], which is when it did not answer. */
 @Serializable
 enum class ProposeResult {
     Done,
 
-    /** They are not Friends any more. */
+    /** They are not Friends any more, nor share a Community. */
     NotRelated,
 
-    /** 5 proposals of the player to the same Friend are pending. */
+    /** 5 proposals of the player to the same one are pending. */
     TooMany,
 
     /** Another pending one already asks for one of the same Printings. */
     AlreadyAsked,
 
-    /** The Friend lacks some of the Copies asked for, or keeps them. */
+    /** The Friend lacks some of the Copies asked for or keeps them, or a member does not offer them. */
     Unavailable,
 
     /** The Trade to change is not as the player saw it any more. */

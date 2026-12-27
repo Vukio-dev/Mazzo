@@ -310,6 +310,8 @@
     <string name="ask_title">¿Enviar una solicitud a %1$s?</string>
     <string name="ask_explained">Como Amigos, cada uno verá la Colección completa del otro. Los dos podréis registrar Intercambios, que solo cambian ambas cuando el otro los acepta.</string>
     <string name="send_request">Enviar solicitud</string>
+    <string name="send_friend_request">Enviar solicitud de amistad</string>
+    <string name="not_a_member_any_more">Tú y %1$s ya no compartís ninguna Comunidad.</string>
     <string name="request_sent">Solicitud enviada. %1$s tiene que aceptarla.</string>
     <string name="requests_received">Solicitudes</string>
     <string name="requests_sent">Solicitudes enviadas</string>
@@ -374,6 +376,10 @@
     <string name="share_community_text">Únete a %1$s en Mazzo: %2$s</string>
     <string name="leave_community">Salir de la Comunidad</string>
     <string name="leave_community_title">¿Salir de %1$s?</string>
+    <plurals name="trades_lost">
+        <item quantity="one">Perderás %1$d Intercambio pendiente con sus miembros. Desaparece para ambos.</item>
+        <item quantity="other">Perderás %1$d Intercambios pendientes con sus miembros. Desaparecen para ambos.</item>
+    </plurals>
     <string name="leave_community_explained">Tú y sus miembros dejaréis de veros en ella. Para volver tendrás que pedir unirte de nuevo.</string>
     <string name="community_passes_on">%1$s será Propietario de %2$s.</string>
     <string name="community_ends">%1$s no tiene más miembros, así que se borrará.</string>
@@ -440,6 +446,7 @@
     <string name="trade_history">Historial</string>
     <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo</string>
     <string name="which_friend">¿Con qué Amigo?</string>
+    <string name="shared_communities">Compartís: %1$s</string>
     <string name="trade_with">Intercambio con %1$s</string>
     <string name="you_give">Das</string>
     <string name="you_receive">Recibes</string>
@@ -476,7 +483,7 @@
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
     <string name="trade_needs_connection">Para esto hace falta conexión. Comprueba la tuya e inténtalo de nuevo.</string>
-    <string name="propose_not_friends">Tú y %1$s ya no sois Amigos.</string>
+    <string name="propose_not_friends">Tú y %1$s ya no sois Amigos ni compartís ninguna Comunidad.</string>
     <string name="propose_too_many">Ya tienes 5 Intercambios propuestos pendientes con %1$s. Cancela uno o espera a que responda.</string>
     <string name="propose_already_asked">Otro Intercambio propuesto y pendiente con %1$s ya pide una de estas cartas.</string>
     <string name="propose_unavailable">%1$s ya no puede dar algunas de estas cartas. Revisa lo que pides.</string>
@@ -498,7 +505,7 @@
     <string name="undo_trade_title">¿Deshacer este Intercambio?</string>
     <string name="ask_undo">Pedir deshacerlo</string>
     <string name="ask_undo_explained">Nada cambia hasta que %1$s acepte. Entonces se deshace lo que cambió en las dos Colecciones. No se puede volver atrás.</string>
-    <string name="ask_undo_changed">Ya no sois Amigos, así que no se puede deshacer.</string>
+    <string name="ask_undo_changed">Ya no sois Amigos, o dejasteis de compartir una Comunidad, así que no se puede deshacer.</string>
     <string name="undo_waits_for">Esperando a que %1$s acepte deshacerlo</string>
     <string name="undo_asked_by">%1$s quiere deshacerlo. Esperando a que lo aceptes o lo rechaces</string>
     <string name="accept_undo_explained">Se deshace a la vez lo que cambió en tu Colección y en la de %1$s. No se puede volver atrás.</string>

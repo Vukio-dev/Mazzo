@@ -144,6 +144,9 @@ interface Server {
     /** Asks the other player with that [code], who becomes a Friend if they had asked too. Null if there is none. Fails as [findPlayer] does. */
     suspend fun requestFriend(player: String, code: String): Friends?
 
+    /** The same without a code, to the [other] member of a Community of the player. Null if they share none any more. */
+    suspend fun requestMember(player: String, other: String): Friends?
+
     suspend fun acceptRequest(player: String, sender: String): Friends
 
     suspend fun declineRequest(player: String, sender: String): Friends

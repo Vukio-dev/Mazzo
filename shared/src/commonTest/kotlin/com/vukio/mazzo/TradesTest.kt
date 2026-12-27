@@ -1134,7 +1134,7 @@ class TradesTest {
         assertEquals(listOf("OP01-016"), found("nami", isGiven = true))
         receive(ana, "OP01-025", 1)
         with(ana.tradeDraft.value!!) {
-            assertFalse(canAdd(received.single()))
+            assertFalse(canAdd(received.single(), isGiven = false))
             assertTrue(canBeSent)
         }
         receive(ana, "OP01-025", 1)
@@ -1488,7 +1488,7 @@ class TradesTest {
         assertEquals("Ana: gave , got OP01-016 x2 of 1", draft(luis))
         give(luis, "OP01-025", 1)
         with(luis.tradeDraft.value!!) {
-            assertFalse(canAdd(received.single()))
+            assertFalse(canAdd(received.single(), isGiven = false))
             assertTrue(canBeSent)
         }
         receive(luis, "OP01-016", 1)
@@ -1507,7 +1507,7 @@ class TradesTest {
         receive(luis, "OP01-016", -1)
         // She does not have it on the phone, and he found it by its name.
         receive(luis, "OP01-040", 2)
-        assertTrue(luis.tradeDraft.value!!.let { it.canBeSent && it.canAdd(it.received.single()) })
+        assertTrue(luis.tradeDraft.value!!.let { it.canBeSent && it.canAdd(it.received.single(), isGiven = false) })
         assertEquals(ProposeResult.Done, luis.proposeTrade())
         syncAll(ana)
         assertEquals("gives OP01-040 x2 (0), OP01-016 x0 (1), gets ", differences(ana))
@@ -1794,6 +1794,7 @@ class TradesTest {
                 Undo.AskedByPlayer -> ", undo asked by me"
                 Undo.AskedByFriend -> ", undo asked by them"
                 Undo.Declined -> ", undo declined"
+                Undo.Ended -> ""
                 Undo.ByPlayer -> ", undone by me"
                 Undo.ByFriend -> ", undone by them"
             }

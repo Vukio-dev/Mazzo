@@ -64,9 +64,13 @@ import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.about_cost
 import com.vukio.mazzo.resources.accepted_requests
+import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.add_cards
 import com.vukio.mazzo.resources.add_version
+import com.vukio.mazzo.resources.already_asked
 import com.vukio.mazzo.resources.and_more
+import com.vukio.mazzo.resources.ask_explained
+import com.vukio.mazzo.resources.ask_title
 import com.vukio.mazzo.resources.black
 import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.blue
@@ -95,6 +99,7 @@ import com.vukio.mazzo.resources.filter_and_sort
 import com.vukio.mazzo.resources.filters_on
 import com.vukio.mazzo.resources.friend_copies
 import com.vukio.mazzo.resources.friends
+import com.vukio.mazzo.resources.friends_failed
 import com.vukio.mazzo.resources.from_your_friends
 import com.vukio.mazzo.resources.green
 import com.vukio.mazzo.resources.hide_versions
@@ -105,19 +110,22 @@ import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.new_requests
 import com.vukio.mazzo.resources.new_trades
 import com.vukio.mazzo.resources.no_cards_found
+import com.vukio.mazzo.resources.not_a_member_any_more
 import com.vukio.mazzo.resources.open_collection_of
 import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
 import com.vukio.mazzo.resources.price_from
-import com.vukio.mazzo.resources.purple
 import com.vukio.mazzo.resources.propose
 import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.propose_trade_to
+import com.vukio.mazzo.resources.purple
 import com.vukio.mazzo.resources.record_trade
 import com.vukio.mazzo.resources.red
 import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
+import com.vukio.mazzo.resources.send_friend_request
+import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.spares_offered
@@ -166,7 +174,7 @@ fun FriendCollectionScreen(mazzo: Mazzo, player: String, padding: PaddingValues)
     Cards(mazzo, padding, CardsOwner(friend.player, shownName(friend.name), friend.updated, friend), collection, browsing, mazzo::browseFriend, sets)
 }
 
-/** The Spares of a member of a Community who is not a Friend, to look at, with how many of each Card the player has. */
+/** The Spares of a member of a Community who is not a Friend, to look at and to propose a Trade, with how many of each Card the player has. */
 @Composable
 fun MemberScreen(mazzo: Mazzo, player: String, padding: PaddingValues) {
     val communities by mazzo.communities.collectAsState()
@@ -208,6 +216,7 @@ private fun Cards(
     var isEnding by rememberSaveable { mutableStateOf(false) }
     var isBlocking by rememberSaveable { mutableStateOf(false) }
     var isReporting by rememberSaveable { mutableStateOf(false) }
+    var isRequesting by rememberSaveable { mutableStateOf(false) }
     val friendActions = rememberFriendActions(mazzo)
     val gridState = rememberLazyGridState()
     val account by mazzo.account.collectAsState()
@@ -252,6 +261,7 @@ private fun Cards(
                         if (owner != null) Avatar(owner.player, 64.dp, isMoving = true)
                     }
                     if (updated != null) SecondaryText(updated)
+                    if (owner != null && friend == null) MemberRequest(mazzo, owner) { isRequesting = true }
                 }
                 // There is nothing to search yet.
                 if (owner == null && collection?.isEmpty() == true && browsing == Browsing()) {
@@ -370,7 +380,52 @@ private fun Cards(
     }
     if (isBlocking && owner != null) BlockQuestion(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isBlocking = false })
     if (isReporting && owner != null) ReportDialog(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isReporting = false })
+    if (isRequesting && owner != null) RequestMemberQuestion(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isRequesting = false })
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfAnother = owner != null, hasFriends, onClose = { isFiltering = false })
+}
+
+/** A button to ask a [member] to be Friends, or that the player already did. */
+@Composable
+private fun MemberRequest(mazzo: Mazzo, member: CardsOwner, onRequest: () -> Unit) {
+    val friends by mazzo.friends.collectAsState()
+    if (friends?.sent.orEmpty().any { it.player == member.player }) {
+        SecondaryText(stringResource(Res.string.already_asked, member.name))
+    } else {
+        Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.send_friend_request), onRequest) }
+    }
+}
+
+/** Asks before sending a Friend request to a [member], and says it if it did not work. */
+@Composable
+private fun RequestMemberQuestion(mazzo: Mazzo, member: OtherPlayer, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val syncState by mazzo.syncState.collectAsState()
+    var isBusy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<RequestResult?>(null) }
+    Question(
+        title = stringResource(Res.string.ask_title, member.name),
+        onCancel = onClose,
+        content = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                when (result) {
+                    null, RequestResult.Done -> {}
+                    RequestResult.Nobody -> Problem(stringResource(Res.string.not_a_member_any_more, member.name))
+                    RequestResult.TooManyTries, RequestResult.Failed ->
+                        Problem(stringResource(if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.friends_failed))
+                }
+                Text(stringResource(Res.string.ask_explained))
+            }
+        },
+    ) {
+        DialogButton(stringResource(Res.string.send_request), isEnabled = !isBusy) {
+            isBusy = true
+            scope.launch {
+                result = mazzo.requestFriend(member)
+                isBusy = false
+                if (result == RequestResult.Done) onClose()
+            }
+        }
+    }
 }
 
 /** How many [copies] there are of a Printing or, if [isMost], at most how many of those that a member offers can be of it. */
@@ -537,7 +592,7 @@ private fun OwnedCardRow(
     }
 }
 
-/** Each Printing of a Card in the Collection, to correct in place, unless it is that of an [owner], or to trade if they are a Friend. */
+/** Each Printing of a Card in the Collection, to correct in place or, if it is that of an [owner], to trade. */
 @Composable
 private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onAddAnother: () -> Unit) {
     val friend = owner?.friend
@@ -560,7 +615,11 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                             }
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }
-                    } else if (owner == null && !copies.isOnlyOfFriends) {
+                    } else if (owner != null) {
+                        RowButton(stringResource(Res.string.propose_trade)) {
+                            mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                        }
+                    } else if (!copies.isOnlyOfFriends) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)

@@ -25,7 +25,7 @@ To update, install a newer one over it without uninstalling first: your cards st
 
 - **Collection:** scan your cards with the camera, or search for them by name or number.
 - **Friends:** share your friend link, and once the request is accepted you see each other's whole collection.
-- **Communities:** join a private group by its code, such as your shop's, and see which spare cards each member offers. Nobody there sees your whole collection.
+- **Communities:** join a private group by its code, such as your shop's, see which spare cards each member offers and propose trades for them. Nobody there sees your whole collection.
 - **Trades:** propose a trade and take turns changing it, or record the cards you handed each other. Both collections change once the other one accepts.
 - **Decks:** see which cards you own, which ones your friends have and which ones to buy, with a rough price and the boosters that can bring them. Mazzo warns you when a deck breaks the rules of its format.
 - **Other apps:** move decks to and from OPTCGSim and oplaytcg.com, and take the shopping list to Cardmarket.

@@ -15,9 +15,11 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says whether the caller does, as its Owner or an Admin, and `is_owner_of(community, who)` whether someone is its Owner, whom nobody can expel or demote. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)`, the Admin who joined first or else the member who did, and deletes the Community when nobody is left. A Suspended member stays, and `pass_on_role(community)` takes their role instead. Everything that changes a Community locks its row before those of players.
 
+`can_trade(other)` says whether the caller and another player can have a Trade that waits for an answer: they may see each other, and are Friends or share a Community. Recording one still takes `is_friend`. When that ends, `end_waiting_trades(other, one)` removes their pending Trades and their requests to undo, and `trades.undo_ended` marks the accepted ones as final unless they become Friends again. Ending a friendship and blocking call it. For a Community, the trigger `end_trades` on `community_members` does, for each pair that is no longer related, so deleting its rows in any way is enough.
+
 ## Spares
 
-`get_spares_v2` is the only thing that tells a member of a Community what another one has: how many Copies of each Card they offer, and the most of each Printing. `spares_of(who)` works it out here, because a phone that received the Collection or the Kept marks could show them.
+`get_spares_v2` is the only thing that tells a member of a Community what another one has: how many Copies of each Card they offer, and the most of each Printing. `spares_of(who)` works it out here, because a phone that received the Collection or the Kept marks could show them. `can_be_asked` uses it too, so that nobody asks a member for more.
 
 It needs the Playset of each Card, which the table `copy_limits` has. The **Catalogue** workflow stores it every day once the variable `STORE_COPY_LIMITS` is `true`. Until then nobody offers Spares, and neither does a Card that is not there. To turn it on, after publishing the migrations:
 

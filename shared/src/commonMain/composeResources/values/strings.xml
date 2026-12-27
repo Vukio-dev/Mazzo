@@ -310,6 +310,8 @@
     <string name="ask_title">Send a request to %1$s?</string>
     <string name="ask_explained">As Friends, you will see each other's whole Collection. Each of you can record Trades, which change both only once the other one accepts them.</string>
     <string name="send_request">Send request</string>
+    <string name="send_friend_request">Send Friend request</string>
+    <string name="not_a_member_any_more">You and %1$s no longer share a Community.</string>
     <string name="request_sent">Request sent. %1$s has to accept it.</string>
     <string name="requests_received">Requests</string>
     <string name="requests_sent">Requests sent</string>
@@ -374,6 +376,10 @@
     <string name="share_community_text">Join %1$s in Mazzo: %2$s</string>
     <string name="leave_community">Leave Community</string>
     <string name="leave_community_title">Leave %1$s?</string>
+    <plurals name="trades_lost">
+        <item quantity="one">You will lose %1$d pending Trade with its members. It disappears for both of you.</item>
+        <item quantity="other">You will lose %1$d pending Trades with its members. They disappear for both of you.</item>
+    </plurals>
     <string name="leave_community_explained">You and its members will stop seeing each other there. To come back, you have to ask to join again.</string>
     <string name="community_passes_on">%1$s will be the Owner of %2$s.</string>
     <string name="community_ends">%1$s has no other members, so it will be deleted.</string>
@@ -440,6 +446,7 @@
     <string name="trade_history">History</string>
     <string name="trades_need_friends">To record a Trade you need a Friend first</string>
     <string name="which_friend">With which Friend?</string>
+    <string name="shared_communities">You share: %1$s</string>
     <string name="trade_with">Trade with %1$s</string>
     <string name="you_give">You give</string>
     <string name="you_receive">You receive</string>
@@ -476,7 +483,7 @@
     <string name="decline_trade_title">Decline this Trade?</string>
     <string name="decline_trade_explained">Neither Collection changes. You will not see it any more, and %1$s will see it as declined.</string>
     <string name="trade_needs_connection">This needs a connection. Check yours and try again.</string>
-    <string name="propose_not_friends">You and %1$s are no longer Friends.</string>
+    <string name="propose_not_friends">You and %1$s are no longer Friends, nor share a Community.</string>
     <string name="propose_too_many">You already have 5 proposed Trades waiting with %1$s. Cancel one or wait for an answer.</string>
     <string name="propose_already_asked">Another proposed Trade that waits with %1$s already asks for one of these cards.</string>
     <string name="propose_unavailable">%1$s no longer has some of these cards to give. Check what you ask for.</string>
@@ -498,7 +505,7 @@
     <string name="undo_trade_title">Undo this Trade?</string>
     <string name="ask_undo">Ask to undo</string>
     <string name="ask_undo_explained">Nothing changes until %1$s accepts. Then what it changed is reversed in both Collections. An undo is final.</string>
-    <string name="ask_undo_changed">You are no longer Friends, so it cannot be undone.</string>
+    <string name="ask_undo_changed">You are no longer Friends, or stopped sharing a Community, so it cannot be undone.</string>
     <string name="undo_waits_for">Waiting for %1$s to accept undoing it</string>
     <string name="undo_asked_by">%1$s wants to undo it. Waiting for you to accept or decline</string>
     <string name="accept_undo_explained">What it changed is reversed at once in your Collection and in that of %1$s. An undo is final.</string>

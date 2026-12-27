@@ -92,6 +92,7 @@ import com.vukio.mazzo.resources.share_community_text
 import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.too_many_codes
 import com.vukio.mazzo.resources.too_many_communities
+import com.vukio.mazzo.resources.trades_lost
 import com.vukio.mazzo.resources.try_again
 import com.vukio.mazzo.resources.waiting_for_answer
 import com.vukio.mazzo.resources.wants_to_join
@@ -308,17 +309,19 @@ private fun CommunityQuestion(
     mazzo: Mazzo, community: Community, action: CommunityAction, member: CommunityMember?, onClose: () -> Unit,
 ) {
     val account by mazzo.account.collectAsState()
+    val tradesLost by remember(community) { mazzo.tradesLostWithout(community) }.collectAsState(0)
+    val lost = if (tradesLost == 0) null else pluralStringResource(Res.plurals.trades_lost, tradesLost, tradesLost)
     val name = shownCommunity(community.name)
     when (action) {
         CommunityAction.Report -> ReportCommunityDialog(mazzo, community.id, community.name, onClose)
         // Once either of these two is done, the screen closes with the question.
         CommunityAction.Leave -> CommunityQuestion(
             mazzo, stringResource(Res.string.leave_community_title, name),
-            listOfNotNull(ownerChange(community, account?.player), stringResource(Res.string.leave_community_explained)),
+            listOfNotNull(lost, ownerChange(community, account?.player), stringResource(Res.string.leave_community_explained)),
             stringResource(Res.string.leave_community), isDestructive = true, onClose,
         ) { leaveCommunity(community) }
         CommunityAction.Delete -> CommunityQuestion(
-            mazzo, stringResource(Res.string.delete_community_title, name), listOf(stringResource(Res.string.delete_community_explained)),
+            mazzo, stringResource(Res.string.delete_community_title, name), listOfNotNull(lost, stringResource(Res.string.delete_community_explained)),
             stringResource(Res.string.delete_community), isDestructive = true, onClose,
         ) { deleteCommunity(community) }
         CommunityAction.ReplaceCode -> CommunityQuestion(
