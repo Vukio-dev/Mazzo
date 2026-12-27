@@ -9,6 +9,24 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 PICTURES = "https://en.onepiece-cardgame.com/images/cardlist/card/"
+ROMANCE_DAWN = {
+    "code": "OP-01",
+    "name": "BOOSTER PACK -ROMANCE DAWN- [OP-01]",
+    "released": "2022-12-02",
+    "picture": "https://en.onepiece-cardgame.com/products/a/img_item01.webp",
+}
+
+
+def listed(title, released="2022-12-02", picture="/products/a/img_item01.webp?_=1b90"):
+    """A product as Bandai's list has it."""
+    return f"""
+        <li class="linkListColBox" data-cat="boosters">
+          <a href="https://en.onepiece-cardgame.com/products/a.html" class="linkListColItem">
+            <img class="lazy" src="/renewal/thumbnail.webp" data-src="{picture}" alt="">
+            <h4 class="linkListColTitle">{title}</h4>
+            <p class="linkListColDate"><time class="newsDate" datetime="{released}">A day</time></p>
+          </a>
+        </li>"""
 
 
 def row(id, **changes):
@@ -50,6 +68,8 @@ class BuildTest(unittest.TestCase):
             },
         }
         self.published = self.folder / "catalogue.json"
+        # By file name, as the workflow downloads them. None if it could not.
+        self.pages = {}
 
     def run_job(self, rows, previous=None):
         """Runs the job on these source rows. Returns the published Catalogue, or None."""
@@ -57,6 +77,7 @@ class BuildTest(unittest.TestCase):
         (source / "data").mkdir(parents=True, exist_ok=True)
         packs = {
             "569101": {"id": "569101", "raw_title": "BOOSTER PACK -ROMANCE DAWN- [OP-01]"},
+            "569005": {"id": "569005", "raw_title": "STARTER DECK -Ace & Newgate- [ST-22]"},
             "569901": {"id": "569901", "raw_title": "Promotion card"},
             "569999": {"id": "569999", "raw_title": ""},
         }
@@ -70,9 +91,15 @@ class BuildTest(unittest.TestCase):
         previous_file.unlink(missing_ok=True)
         if previous is not None:
             previous_file.write_text(json.dumps(previous))
+        pages = self.folder / "products"
+        pages.mkdir(exist_ok=True)
+        for file in pages.iterdir():
+            file.unlink()
+        for name, page in self.pages.items():
+            (pages / name).write_bytes(page if isinstance(page, bytes) else page.encode())
         self.published.unlink(missing_ok=True)
         self.result = subprocess.run(
-            [sys.executable, HERE / "build.py", source, corrections, previous_file, self.published],
+            [sys.executable, HERE / "build.py", source, corrections, previous_file, pages, self.published],
             capture_output=True,
             text=True,
         )
@@ -125,7 +152,73 @@ class BuildTest(unittest.TestCase):
                 },
             ],
             "rules": self.corrections["rules"],
+            "products": [],
         })
+
+    def test_publishes_the_products_of_its_printings_from_bandais_list(self):
+        self.pages = {
+            "boosters-1.html": listed("BOOSTER PACK -COME IN, WORLD- [OP-19]") + listed(
+                " BOOSTER PACK  -ROMANCE DAWN- [OP-01]  ",
+                picture="https://en.onepiece-cardgame.com/products/a/img_item01.webp?reset=17?_=1b90",
+            ),
+            "decks-1.html": listed("STARTER DECK -Ace &amp; Newgate-【ST-22】", "2025-09-05", "/products/img_noimage_booster_en-fr.webp")
+            + listed("STARTER DECK -Ace &amp; Newgate- [ST-22 PRE]") + listed("Treasure Boosters Set"),
+        }
+
+        catalogue = self.run_job([row("OP01-016"), row("OP01-025", pack_id="569005"), row("P-001", pack_id="569901")])
+
+        self.assertEqual(catalogue["products"], [
+            ROMANCE_DAWN,
+            {"code": "ST-22", "name": "STARTER DECK -Ace & Newgate-【ST-22】", "released": "2025-09-05", "picture": None},
+        ])
+        self.assertNotIn("::warning::", self.result.stdout)
+
+    def test_without_bandais_list_the_last_products_stay_and_the_rest_is_published(self):
+        self.pages = {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]")}
+        first = self.run_job([row("OP01-016")])
+        broken = {
+            "no pages": {},
+            "another page": {"boosters-1.html": "<html>We will be back soon</html>"},
+            "not text": {"boosters-1.html": b"\xff\xfe\x00"},
+            "no title": {"boosters-1.html": listed("")},
+            "no date": {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]", "")},
+            "a date in words": {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]", "December 2, 2022")},
+            "a day that does not exist": {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]", "2022-13-02")},
+            "a date written otherwise": {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]", "20221202")},
+            "a picture elsewhere": {
+                "boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]", picture="//example.com/a.webp"),
+            },
+        }
+        for what, pages in broken.items():
+            with self.subTest(what):
+                self.pages = pages
+                same = self.run_job([row("OP01-016")], first)
+                changed = self.run_job([row("OP01-016", cost=2)], first)
+
+                self.assertEqual(same, first)
+                self.assertEqual(changed["products"], [ROMANCE_DAWN])
+                self.assertEqual(changed["cards"][0]["cost"], 2)
+                self.assertIn("::warning::", self.result.stdout)
+                self.assertIn("OP-01", self.result.stdout)
+
+    def test_the_date_changes_when_a_product_does(self):
+        first = self.run_job([row("OP01-016")])
+        self.pages = {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]")}
+
+        second = self.run_job([row("OP01-016")], first)
+
+        self.assertEqual(second["products"], [ROMANCE_DAWN])
+        self.assertGreater(second["published"], first["published"])
+
+    def test_apps_from_before_the_products_find_the_rest_as_it_was(self):
+        rows = [row("OP01-016"), row("P-001", pack_id="569901")]
+        without = self.run_job(rows)
+        self.pages = {"boosters-1.html": listed("BOOSTER PACK -ROMANCE DAWN- [OP-01]")}
+
+        with_products = self.run_job(rows)
+
+        for part in ("cards", "printings", "rules"):
+            self.assertEqual(with_products[part], without[part])
 
     def test_a_printing_the_source_lists_in_two_products_is_published_once(self):
         catalogue = self.run_job([row("OP07-091", pack_id="569901"), row("OP07-091")])
