@@ -3418,8 +3418,8 @@ class PushTest(unittest.TestCase):
         ))
 
     def sent(self):
-        """What left since the last time, as (kind, name, value of the sign-in by phone) in any order. Leaves in `ids` the Trade of
-        each."""
+        """What left since the last time, as (kind, name, value of the sign-in by phone) in any order. Leaves in `ids` the Trade or
+        the Community of each, and in `named_communities` the name of the latter."""
         # Whatever left before this one has arrived too, give or take a moment.
         mark = f"/{uuid.uuid4()}"
         sql(f"select net.http_post('{self.address}{mark}')")
@@ -3431,10 +3431,14 @@ class PushTest(unittest.TestCase):
         pushes = [(secret, body) for path, secret, body in self.arrived if path == "/push"]
         self.arrived.clear()
         self.ids = [body.get("id") for _, body in pushes]
+        self.named_communities = [body.get("community") for _, body in pushes]
         for secret, body in pushes:
             self.assertEqual("only the database knows it", secret)
             # Google gets nothing else, such as an id or a code.
-            about = {"Report": set(), "RequestReceived": {"name"}, "RequestAccepted": {"name"}}.get(body["kind"], {"name", "id"})
+            about = {
+                "Report": set(), "RequestReceived": {"name"}, "RequestAccepted": {"name"},
+                "JoinRequested": {"name", "id", "community"}, "JoinAccepted": {"id", "community"},
+            }.get(body["kind"], {"name", "id"})
             self.assertEqual({"kind", "phones"} | about, set(body))
             for phone in body["phones"]:
                 self.assertEqual({"fid", "signIn"}, set(phone))
@@ -3772,6 +3776,80 @@ class PushTest(unittest.TestCase):
         self.assertTrue(self.ana.ask_undo(sent))
 
         self.assertEqual([("Accepted", "AskedByFriend")], [(row["state"], row["undo"]) for row in self.luis.trades()])
+
+    def test_a_request_to_join_notifies_the_owner_and_the_admins_once(self):
+        shop, eva = self.ana.create_community("Shop"), named_player("Eva")
+        join(self.ana, shop, self.luis, eva)
+        eva.register("the phone of a member")
+        self.ana.set_admin(shop, self.luis)
+        dani = named_player("Dani")
+        self.sent()
+
+        for _ in range(2):
+            dani.ask_to_join(shop)
+
+        self.assertCountEqual(
+            [("JoinRequested", "Dani", {self.phones[player]: "now"}) for player in (self.ana, self.luis)], self.sent(),
+        )
+        self.assertEqual(([shop["id"]] * 2, ["Shop"] * 2), (self.ids, self.named_communities))
+
+    def test_being_accepted_in_a_community_notifies_whoever_asked_and_not_who_accepted(self):
+        shop = self.ana.create_community("Shop")
+        self.luis.ask_to_join(shop)
+        self.sent()
+
+        for _ in range(2):
+            self.ana.answer_join(shop, self.luis)
+
+        self.assertEqual([("JoinAccepted", None, {self.phones[self.luis]: "now"})], self.sent())
+        self.assertEqual(([shop["id"]], ["Shop"]), (self.ids, self.named_communities))
+
+    def test_nothing_else_in_a_community_notifies_anybody(self):
+        shop = self.ana.create_community("Shop")
+        for answer in (lambda: self.ana.answer_join(shop, self.luis, False),
+                       lambda: self.luis.ok("cancel_join_request_v2", community=shop["id"])):
+            self.luis.ask_to_join(shop)
+            self.sent()
+            answer()
+            self.assertEqual([], self.sent())
+        join(self.ana, shop, self.luis)
+        self.sent()
+
+        self.ana.set_admin(shop, self.luis)
+        # Luis becomes the Owner.
+        self.ana.leave(shop)
+        self.luis.rename(shop, "Club")
+        self.luis.delete_community(shop)
+
+        self.assertEqual([], self.sent())
+
+    def test_a_request_to_join_does_not_notify_whoever_is_blocked(self):
+        shop, eva = self.ana.create_community("Shop"), named_player("Eva")
+        join(self.ana, shop, self.luis)
+        self.ana.set_admin(shop, self.luis)
+        self.luis.block(eva)
+        self.sent()
+
+        eva.ask_to_join(shop)
+
+        self.assertEqual([("JoinRequested", "Eva", {self.phones[self.ana]: "now"})], self.sent())
+
+    def test_a_restored_community_notifies_nobody(self):
+        shop = self.ana.create_community("Shop")
+        sql(f"""
+            insert into public.join_requests (community, player) values ('{shop["id"]}', '{self.luis.id}');
+            insert into public.community_members (community, player) values ('{shop["id"]}', '{self.luis.id}');
+        """)
+
+        self.assertEqual([], self.sent())
+
+    def test_a_push_that_cannot_leave_blocks_nobody_from_joining(self):
+        self.set_secrets(push_url="nowhere", push_secret="x")
+        shop = self.ana.create_community("Shop")
+
+        join(self.ana, shop, self.luis)
+
+        self.assertIn("Shop", self.luis.communities())
 
     def set_maintainer(self, account):
         sql("delete from vault.secrets where name = 'maintainer';"
