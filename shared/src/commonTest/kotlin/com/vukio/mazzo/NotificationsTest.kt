@@ -83,7 +83,66 @@ class NotificationsTest {
 
         ana.mazzo.seeTrades()
 
-        assertEquals(listOf(PushKind.RequestReceived, PushKind.RequestAccepted, PushKind.Report).map { it to "Luis" }, ana.shown)
+        assertEquals((PushKind.entries - tradeKinds.toSet()).map { it to "Luis" }, ana.shown)
+    }
+
+    @Test
+    fun aCommunityKeepsOneNotificationForItsRequestsAndOnlyTheFirstSounds() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        push("ana", "JoinRequested", "Luis", ana, id = "shop", community = "Shop")
+        push("ana", "JoinRequested", "Eva", ana, id = "shop", community = "Shop")
+        push("ana", "JoinRequested", "Luis", ana, id = "club", community = "Club")
+
+        assertEquals(listOf(PushKind.JoinRequested to "Eva", PushKind.JoinRequested to "Luis"), ana.shown)
+        assertEquals(listOf("Shop", "Club"), ana.communities)
+        assertEquals(listOf(true, false, true), ana.sounds)
+
+        ana.dismissAll()
+        push("ana", "JoinRequested", "Dani", ana, id = "shop", community = "Shop")
+        assertEquals(true, ana.sounds.last())
+    }
+
+    @Test
+    fun beingAcceptedInACommunityStaysBesideTheRequestsToJoinIt() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+
+        push("ana", "JoinAccepted", null, ana, id = "shop", community = "Shop")
+        push("ana", "JoinRequested", "Eva", ana, id = "shop", community = "Shop")
+
+        assertEquals(listOf(PushKind.JoinAccepted to "", PushKind.JoinRequested to "Eva"), ana.shown)
+        assertEquals(listOf("Shop", "Shop"), ana.communities)
+        assertEquals(listOf(true, true), ana.sounds)
+    }
+
+    @Test
+    fun seeingTheCommunitiesClearsOnlyTheirNotifications() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        for (kind in PushKind.entries) push("ana", kind.name, "Luis", ana)
+
+        ana.mazzo.seeCommunities()
+
+        assertEquals((PushKind.entries - communityKinds).map { it to "Luis" }, ana.shown)
+    }
+
+    @Test
+    fun withMazzoOnScreenAPushAboutACommunityBringsTheRequest() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val database = testDatabase()
+        val luis = signedIn(database, "Luis", server.device())
+        ana.mazzo.createCommunity("Shop")
+        ana.mazzo.opened()
+        runCurrent()
+        luis.askToJoin(ana.mazzo.communities.value!!.communities.single().code)
+        runCurrent()
+        assertEquals(0, ana.mazzo.friendNews.value.joinRequests)
+
+        push("ana", "JoinRequested", "Luis", ana, id = "shop", community = "Shop")
+        runCurrent()
+
+        assertEquals(emptyList(), ana.shown)
+        assertEquals(1, ana.mazzo.friendNews.value.joinRequests)
+        database.close()
     }
 
     /** Nothing else on the phone says that it arrived, so it shows with Mazzo on the screen too, and no tab clears it. */
@@ -271,7 +330,7 @@ class NotificationsTest {
 
         one.mazzo.seeRequests()
 
-        assertEquals((tradeKinds + PushKind.Report).map { it to "Luis" }, one.shown)
+        assertEquals((tradeKinds + communityKinds + PushKind.Report).map { it to "Luis" }, one.shown)
         assertEquals(PushKind.entries.map { it to "Luis" }, other.shown)
         databases.forEach { it.close() }
     }
@@ -382,12 +441,32 @@ class NotificationsTest {
         assertEquals(trade, ana.mazzo.navigation.value.screen)
     }
 
+    @Test
+    fun aTapOnOneAboutACommunityOpensTheCommunitiesAndKeepsATradeBehind() = notificationsTest { ana ->
+        signIn(ana.mazzo, "Ana")
+        val trade = OpenTrade("luis")
+        ana.mazzo.selectTab(Tab.Friends)
+        ana.mazzo.open(trade)
+        ana.mazzo.startAdding()
+
+        ana.mazzo.handle(Opening.Communities)
+
+        with(ana.mazzo.navigation.value) {
+            assertEquals(listOf<Any>(Tab.Friends, FriendsPart.Communities, false), listOf(screen, friendsPart, isAdding))
+        }
+        ana.mazzo.goBack()
+        assertEquals(trade, ana.mazzo.navigation.value.screen)
+    }
+
     /** A phone whose Firebase answers at once. */
     private inner class Phone(private val id: String, private val test: TestScope, open: (Phone) -> Mazzo) : Notifications {
         override var areAllowed = true
         /** Those on the screen of the phone. */
-        val shown get() = byTag.values.toList()
-        private val byTag = mutableMapOf<String, Pair<PushKind, String>>()
+        val shown get() = byTag.values.map { (kind, name) -> kind to name }
+
+        /** The Community that each of those names. */
+        val communities get() = byTag.values.map { it.third }
+        private val byTag = mutableMapOf<String, Triple<PushKind, String, String>>()
 
         /** What it did for each push. */
         val sounds = mutableListOf<Boolean>()
@@ -413,15 +492,17 @@ class NotificationsTest {
 
         override fun shown(tag: String) = byTag[tag]?.first
 
-        override fun show(tag: String, kind: PushKind, name: String, isRepeated: Boolean) {
+        override fun show(tag: String, kind: PushKind, name: String, community: String, isRepeated: Boolean) {
             whileShowing()
-            byTag[tag] = kind to name
+            byTag[tag] = Triple(kind, name, community)
             sounds += !isRepeated
         }
 
         override fun clear(kinds: Set<PushKind>) {
             byTag.values.removeAll { (kind) -> kind in kinds }
         }
+
+        fun dismissAll() = byTag.clear()
 
         override suspend fun unregister() {
             if (server.isReachable) isKnownToGoogle = false
@@ -437,13 +518,20 @@ class NotificationsTest {
 
     private fun registered() = server.phones.mapValues { (_, registration) -> registration.first }
 
-    private val tradeKinds = PushKind.entries.filter { it.isAboutTrades }
+    private val tradeKinds = PushKind.entries.filter { it.part == FriendsPart.Trades }
+    private val communityKinds = setOf(PushKind.JoinRequested, PushKind.JoinAccepted)
 
-    /** What the server sends when another player with that [name] does something, to the Trade with that [id] if there is one. */
-    private suspend fun push(player: String, kind: String, name: String, vararg phones: Phone, id: String? = null) {
+    /**
+     * What the server sends when another player with that [name] does something, to the Trade or the [community] with that [id]
+     * if there is one.
+     */
+    private suspend fun push(
+        player: String, kind: String, name: String?, vararg phones: Phone, id: String? = null, community: String? = null,
+    ) {
         val signIns = server.phones.values.filter { it.first == player }.map { it.second }
         assertEquals(phones.size, signIns.size)
-        val about = mapOf("kind" to kind, "name" to name) + listOfNotNull(id?.let { "id" to it })
+        val about = mapOf("kind" to kind) +
+            listOfNotNull(name?.let { "name" to it }, id?.let { "id" to it }, community?.let { "community" to it })
         phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(about + ("signIn" to signIn)) }
     }
 

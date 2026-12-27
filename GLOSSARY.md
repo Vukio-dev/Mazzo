@@ -106,7 +106,7 @@ _Avoid_: Accepted (the Copies have changed hands), confirmed
 
 **Notice**:
 A message that the maintainer writes for players, shown inside Mazzo until it ends or they close it.
-_Avoid_: Notification (what the phone shows about Friends and Trades), announcement, alert
+_Avoid_: Notification (what the phone shows about Friends, Trades and Communities), announcement, alert
 
 **Blocked**:
 Said of a player whom another one has shut out. It ends their friendship if they had one, and neither can see, find or contact the other until whoever did it takes it back. Only the Owner and the Admins of a Community still see a member in its list. The blocked player is not told.
