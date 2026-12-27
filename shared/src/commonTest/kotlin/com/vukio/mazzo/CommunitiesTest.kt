@@ -6,6 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -196,6 +197,161 @@ class CommunitiesTest {
     }
 
     @Test
+    fun eachMemberOffersWhatExceedsTheirPlaysetAndNeverAKeptCopy() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        for (mazzo in listOf(luis, eva)) join(ana, mazzo)
+        own(ana, "OP01-025" to 5)
+        own(luis, "OP01-016" to 4, "OP01-016_p1" to 2, "OP01-025" to 4)
+        luis.keep(setOf(PrintingId("en", "OP01-016_p1")), true)
+        // Without a Playset there are no Spares.
+        own(eva, "OP01-016" to 3, "OP01-016_p1" to 3, "OP02-024" to 7, "OP01-075" to 9)
+        listOf(luis, eva, ana).forEach { it.sync() }
+
+        assertEquals(mapOf("Ana" to 1, "Luis" to 2, "Eva" to 5), offered(ana))
+        assertEquals(listOf("OP01-016 2: OP01-016 up to 2"), spares(ana, "luis"))
+        assertEquals(listOf("OP01-016 2: OP01-016 up to 2, OP01-016_p1 up to 2", "OP02-024 3: OP02-024 up to 3"), spares(ana, "eva"))
+        assertEquals(listOf("OP01", "OP02"), ana.memberSets("eva").first())
+    }
+
+    @Test
+    fun theSparesOfAMemberAreSearchedFilteredAndSortedAsACollection() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        own(ana, "OP01-016" to 4, "OP01-025" to 1)
+        // Of the first Card more of each Printing could be asked for than of the last one, but fewer in total.
+        own(luis, "OP01-016" to 3, "OP01-016_p1" to 3, "OP01-025" to 5, "OP02-024" to 7)
+        listOf(luis, ana).forEach { it.sync() }
+        openMember(ana, "Luis")
+        assertEquals(OpenMember("luis"), ana.navigation.value.screen)
+        fun numbers(all: List<OwnedCard>) = all.map { "${it.card.number} ${it.total}, you ${it.playerCopies}" }
+
+        ana.browseFriend(Browsing(order = Order.Copies))
+        assertEquals(listOf("OP02-024 3, you 0", "OP01-016 2, you 4", "OP01-025 1, you 1"), numbers(ana.memberSpares("luis").first()))
+        ana.browseFriend(Browsing(playset = PlaysetFilter.Incomplete, text = "zoro"))
+        assertEquals(listOf("OP01-025 1, you 1"), numbers(ana.memberSpares("luis").first()))
+
+        // As with anything opened again.
+        openMember(ana, "Luis")
+        assertEquals(Browsing(), ana.friendBrowsing.value)
+    }
+
+    @Test
+    fun aMemberWhoIsAlsoAFriendOpensTheWholeCollection() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        own(luis, "OP01-016" to 5, "OP01-016_p1" to 1, "OP01-025" to 1)
+        luis.keep(setOf(PrintingId("en", "OP01-016_p1")), true)
+        luis.sync()
+        luis.requestFriend(ana.friends.value!!.code)
+        ana.requestFriend(luis.friends.value!!.code)
+        runCurrent()
+        ana.sync()
+
+        assertEquals(2, offered(ana)["Luis"])
+        openMember(ana, "Luis")
+        assertEquals(OpenFriend("luis"), ana.navigation.value.screen)
+        assertEquals(emptyList(), spares(ana, "luis"))
+
+        // Only a member again, though nothing of his changed.
+        ana.endFriendship(ana.friendList.value.single())
+        ana.sync()
+        assertEquals(2, offered(ana)["Luis"])
+        assertEquals(listOf("OP01-016 2: OP01-016 up to 2"), spares(ana, "luis"))
+    }
+
+    @Test
+    fun sparesGoAtOnceWithWhoeverLeavesAndComeOnlyOnceAccepted() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        own(luis, "OP01-016" to 5)
+        own(eva, "OP01-016" to 6)
+        join(ana, luis)
+        eva.askToJoin(codeOfShop(ana))
+        assertEquals(mapOf("Ana" to 0, "Luis" to 1), offered(ana))
+        assertEquals(emptyMap(), offered(eva))
+        openMember(ana, "Luis")
+
+        luis.leaveCommunity(shop(luis))
+
+        assertEquals(mapOf("Ana" to 0), offered(ana))
+        assertEquals(emptyList(), spares(ana, "luis"))
+        assertEquals(emptyList(), spares(luis, "ana"))
+        assertEquals(Tab.Collection, ana.navigation.value.screen)
+    }
+
+    @Test
+    fun whoeverIsBlockedOffersNothingAndStillShowsToTheOwner() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        own(luis, "OP01-016" to 5)
+        luis.sync()
+        assertEquals(1, offered(ana)["Luis"])
+
+        luis.block(OtherPlayer("ana", "Ana"))
+
+        assertEquals(mapOf("Ana" to 0), offered(ana))
+        assertEquals("Shop: Ana Owner, Luis Member", seen(ana))
+    }
+
+    @Test
+    fun sparesAreDownloadedOnlyIfSomethingChanged() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        own(luis, "OP01-016" to 5)
+        luis.sync()
+        ana.sync()
+        val sent = server.sparesSent
+
+        repeat(2) { ana.sync() }
+        assertEquals(sent, server.sparesSent)
+        assertEquals(1, offered(ana)["Luis"])
+
+        // The job stores another limit.
+        server.copyLimits += "OP01-016" to 2
+        assertEquals(3, offered(ana)["Luis"])
+        assertEquals(sent + 1, server.sparesSent)
+
+        luis.keep(setOf(PrintingId("en", "OP01-016")), true)
+        luis.sync()
+        assertEquals(0, offered(ana)["Luis"])
+        assertEquals(emptyList(), spares(ana, "luis"))
+    }
+
+    @Test
+    fun withoutAConnectionTheSparesAreAsLastDownloaded() = runTest {
+        val databases = List(2) { testDatabase() }
+        val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device()) }
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        own(luis, "OP01-016" to 5)
+        luis.sync()
+        ana.sync()
+        server.isReachable = false
+        val opened = mazzo(databases.first(), server = server.device())
+
+        assertEquals(1, offered(opened)["Luis"])
+        assertEquals(listOf("OP01-016 1: OP01-016 up to 1"), spares(opened, "luis"))
+
+        opened.signOut()
+        assertEquals(emptyList(), spares(opened, "luis"))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun aPrintingOfAMemberThatThisPhoneDoesNotKnowYetShowsItsNumber() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        server.copyLimits += "OP99-001" to 4
+        val newer = parseCatalogue(testCatalogue).withStandIns(setOf(PrintingId("en", "OP99-001_p1")))
+        val printing = newer.ownedCards(listOf(OwnedPrinting("en", "OP99-001_p1", 1))).single().copiesByPrinting.single().printing
+        repeat(5) { luis.addPrinting(printing) }
+        runCurrent()
+        luis.sync()
+
+        assertEquals(1, offered(ana)["Luis"])
+        assertEquals(listOf("OP99-001 1: OP99-001_p1 up to 1"), spares(ana, "luis"))
+    }
+
+    @Test
     fun theServerSaysThemInThisForm() {
         val answer = """
             {"communities": [{"id": "1", "name": "Shop", "code": "MC-00000001", "members": [{"player": "ana", "name": "Ana", "role": "Owner"}],
@@ -205,6 +361,12 @@ class CommunitiesTest {
             "1", "Shop", "MC-00000001", listOf(CommunityMember("ana", "Ana", CommunityRole.Owner)), listOf(OtherPlayer("luis", "Luis")),
         )
         assertEquals(Communities(listOf(shop), listOf(AskedCommunity("2", "Club"))), Json.decodeFromString(answer))
+        val spares = """
+            [{"player": "luis", "version": 3, "spares": [{"language": "en", "printing": "OP01-016", "offered": 2, "most": 1}]},
+             {"player": "eva", "version": 4, "spares": null}]
+        """
+        val members = listOf(DownloadedMember("luis", 3, listOf(DownloadedSpares("en", "OP01-016", 2, 1))), DownloadedMember("eva", 4, null))
+        assertEquals(members, Json.decodeFromString(spares))
         assertEquals(found(members = 1), Json.decodeFromString("""{"name": "Shop", "members": 1, "isMember": false, "hasAsked": false}"""))
     }
 
@@ -234,6 +396,28 @@ class CommunitiesTest {
         owner.sync()
         assertEquals(CommunityResult.Done, answer(owner, isAccepting = true))
         other.sync()
+        runCurrent()
+    }
+
+    /** How many Spares each member of the shop offers after a sync, by name. */
+    private suspend fun TestScope.offered(mazzo: Mazzo): Map<String, Int> {
+        mazzo.sync()
+        runCurrent()
+        val offered = mazzo.sparesOffered.first()
+        return mazzo.communities.value!!.communities.flatMap { it.members }
+            .mapNotNull { member -> offered[member.player]?.let { member.name to it } }.toMap()
+    }
+
+    /** What a member offers, as `OP01-016 2: OP01-016 up to 2, OP01-016_p1 up to 1`. */
+    private suspend fun TestScope.spares(mazzo: Mazzo, player: String): List<String> {
+        runCurrent()
+        return mazzo.memberSpares(player).first().map { row ->
+            "${row.card.number} ${row.total}: " + row.copiesByPrinting.joinToString { "${it.printing.id} up to ${it.quantity}" }
+        }
+    }
+
+    private fun TestScope.openMember(mazzo: Mazzo, name: String) {
+        mazzo.openMember(shop(mazzo).members.single { it.name == name })
         runCurrent()
     }
 

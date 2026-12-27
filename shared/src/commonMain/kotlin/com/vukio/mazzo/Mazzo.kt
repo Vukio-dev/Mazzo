@@ -347,7 +347,7 @@ class Mazzo(
 
     private val _friendBrowsing = MutableStateFlow(Browsing())
 
-    /** What the player looks for in the Friend's Collection that is open. */
+    /** What the player looks for in the Friend's Collection or the member's Spares that are open. */
     val friendBrowsing: StateFlow<Browsing> = _friendBrowsing.asStateFlow()
 
     /** Opens the Collection of [friend] over whatever is open, with nothing filtered but [card], if any. */
@@ -494,6 +494,45 @@ class Mazzo(
     /** Those of the player and those that they asked to join, as last downloaded, or null until they are read from the phone. */
     val communities: StateFlow<Communities?> =
         database.communities().communities().map { it.toCommunities() }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Those whose Spares the player sees, by [SavedMember.player], as last downloaded. */
+    private val members: Flow<Map<String, MemberWithSpares>> =
+        database.communities().members().map { all -> all.associateBy { it.member.player } }
+
+    /**
+     * How many Spares each member of the player's Communities offers, by [CommunityMember.player], with the player and the Friends.
+     * Whoever may not show theirs is not there.
+     */
+    val sparesOffered: Flow<Map<String, Int>> = combine(
+        catalogue, members, database.friends().friendsWithCopies(), combine(database.copies().owned(), database.copies().kept(), ::Pair), account,
+    ) { catalogue, members, friends, (owned, kept), account ->
+        members.mapValues { it.value.offered } +
+            friends.associate { (friend, copies, marks) ->
+                val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }
+                friend.player to catalogue.sparesToGive(ofFriend, marks.map { it.identity })
+            } + listOfNotNull(account?.let { it.player to catalogue.sparesToGive(owned, kept) })
+    }.flowOn(Dispatchers.Default)
+
+    /** Opens the Spares of a [member] with nothing filtered, or the whole Collection if they are a Friend. */
+    fun openMember(member: CommunityMember) {
+        friendList.value.find { it.player == member.player }?.let { return openFriend(it) }
+        _friendBrowsing.value = Browsing()
+        open(OpenMember(member.player))
+    }
+
+    /** The Cards that the member with that [player] offers and match [friendBrowsing]. */
+    fun memberSpares(player: String): Flow<List<OwnedCard>> = combine(
+        catalogue, sparesOf(player), database.copies().owned(), _friendBrowsing, Catalogue::browseSpares,
+    ).flowOn(Dispatchers.Default)
+
+    /** When this phone last downloaded the Spares of the member with that [player], or null if it has none. */
+    fun sparesUpdated(player: String): Flow<Long?> = database.communities().member(player).map { it?.member?.updated }
+
+    /** Every Set in the Spares of the member with that [player]. */
+    fun memberSets(player: String): Flow<List<String>> =
+        sets(sparesOf(player).map { all -> all.map { OwnedPrinting(it.language, it.printing, it.most) } })
+
+    private fun sparesOf(player: String) = database.communities().member(player).map { it?.spares.orEmpty() }
 
     /** The Community with that [code], which the player may have written loosely. */
     suspend fun findCommunity(code: String): CommunitySearch = friendships.findCommunity(code)
@@ -1015,6 +1054,7 @@ class Mazzo(
             }
         }
         closeGone(communities.map { all -> all?.communities.orEmpty().map { OpenCommunity(it.id) } })
+        closeGone(members.map { all -> all.keys.map(::OpenMember) })
         closeGone(friendList.map { all -> all.flatMap { listOf(OpenFriend(it.player), OpenTrade(it.player)) } })
     }
 

@@ -105,14 +105,19 @@ data class OwnedCard(
     val copiesByPrinting: List<PrintingCopies>,
     /** The rest of its Printings that can be added. */
     val otherPrintings: List<Printing>,
-    /** In a Friend's Collection, how many Copies the player has. Null in their own. */
+    /** In a Friend's Collection or a member's Spares, how many Copies the player has. Null in their own. */
     val playerCopies: Int? = null,
     /** Of any Printing, also when only the Kept ones show. */
     private val allCopies: Int = copiesByPrinting.sumOf { it.quantity },
+    /**
+     * In the Spares of a member, how many Copies they offer of any Printing, and then the quantity of each Printing is only the
+     * most that can be of it. Null in a Collection.
+     */
+    val offered: Int? = null,
 ) {
     /** Those that somebody has. */
     val printings = copiesByPrinting.count { it.quantity > 0 || it.friends.isNotEmpty() }
-    val copies = copiesByPrinting.sumOf { it.quantity }
+    val copies = offered ?: copiesByPrinting.sumOf { it.quantity }
     val friendCopies = copiesByPrinting.sumOf { it.friendCopies }
     val isOnlyOfFriends get() = copiesByPrinting.all { it.isOnlyOfFriends }
 
@@ -121,7 +126,7 @@ data class OwnedCard(
         copiesByPrinting.flatMap { it.friends }.groupBy { it.friend }
             .map { (friend, copies) -> CopiesOfFriend(friend, copies.sumOf { it.quantity }, isKept = false) }
             .sortedWith(mostCopiesFirst).map { it.friend to it.quantity }
-    val total = card.total(allCopies)
+    val total = offered?.toString() ?: card.total(allCopies)
 
     /** How many Spares are not Kept, so that they can be given away or sold. Only right when every Printing shows. */
     val sparesToGive get() =
@@ -318,6 +323,19 @@ class Catalogue(
             .filter { (row, playerCopies) -> browsing.playset == null || playerCopies < (row.card.playset ?: 0) }
             .map { (row, playerCopies) -> row.copy(playerCopies = playerCopies) }
     }
+
+    /** The rows of the [spares] of a member that [browsing] asks for, as [browseFriend] does. */
+    fun browseSpares(spares: List<SavedSpares>, owned: List<OwnedPrinting>, browsing: Browsing): List<OwnedCard> {
+        val offered = spares.associate { it.card to it.offered }
+        val rows = browseFriend(spares.map { OwnedPrinting(it.language, it.printing, it.most) }, emptyList(), owned, browsing)
+            .map { it.copy(offered = offered[it.card.number]) }
+        // Which went by the most of each Printing.
+        return if (browsing.order != Order.Copies) rows
+        else rows.sortedWith(compareByDescending<OwnedCard> { it.copies }.thenBy(opFirst) { it.card.number })
+    }
+
+    /** How many Copies the owner of a Collection offers to the members of their Communities. */
+    fun sparesToGive(owned: List<OwnedPrinting>, kept: List<PrintingId>) = ownedCards(owned, kept = kept.toSet()).sumOf { it.sparesToGive }
 
     /** The Copies in [quantities], by number, given from a Collection with [ofGiver]. */
     fun traded(quantities: Map<PrintingId, Int>, ofGiver: List<OwnedPrinting>, before: Map<PrintingId, Int>? = null): List<TradedCopies> {

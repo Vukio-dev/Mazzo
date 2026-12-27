@@ -309,6 +309,14 @@
         <item quantity="other">%1$d miembros</item>
     </plurals>
     <string name="see_community">Ver Comunidad</string>
+    <!-- Without those that are Kept. -->
+    <plurals name="spares_offered">
+        <item quantity="one">%1$d carta de sobra</item>
+        <item quantity="other">%1$d cartas de sobra</item>
+    </plurals>
+    <string name="see_spares">Ver lo que le sobra</string>
+    <!-- How many of the Copies that a member offers can be of this version. -->
+    <string name="up_to">Hasta %1$d</string>
     <string name="members">Miembros</string>
     <string name="wants_to_join">Quiere unirse a %1$s</string>
     <string name="ask_to_join">Pedir unirse</string>

@@ -57,8 +57,11 @@ import com.vukio.mazzo.resources.leave_community_title
 import com.vukio.mazzo.resources.members
 import com.vukio.mazzo.resources.no_communities
 import com.vukio.mazzo.resources.nobody_with_community_code
+import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.see_community
+import com.vukio.mazzo.resources.see_spares
 import com.vukio.mazzo.resources.share_community_text
+import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.too_many_codes
 import com.vukio.mazzo.resources.too_many_communities
 import com.vukio.mazzo.resources.try_again
@@ -136,12 +139,15 @@ fun CommunitiesPart(mazzo: Mazzo) {
     finding?.let { looked -> JoinCommunityDialog(mazzo, looked, onClose = { finding = null }, onSent = { code = "" }) }
 }
 
-/** A Community of the player: its code and its members. */
+/** A Community of the player: its code and its members, with how many Spares each one offers. */
 @Composable
 fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (String) -> Unit) {
     val communities by mazzo.communities.collectAsState()
     val community = communities?.communities?.find { it.id == id } ?: return
     val syncState by mazzo.syncState.collectAsState()
+    val account by mazzo.account.collectAsState()
+    val sparesOffered by mazzo.sparesOffered.collectAsState(emptyMap())
+    val friends by mazzo.friendList.collectAsState()
     var isLeaving by rememberSaveable { mutableStateOf(false) }
     // Who takes over when the Owner leaves may have changed.
     LaunchedEffect(mazzo) { mazzo.sync() }
@@ -164,7 +170,19 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     SectionTitle(stringResource(Res.string.members))
                 }
                 items(community.members, key = { it.player }) { member ->
-                    MovingRow { CardRow(member.name, details = null, avatar = { Avatar(member.player) }) {} }
+                    // Nobody knows what whoever blocked the player offers, or the other way round.
+                    val spares = sparesOffered[member.player]
+                    MovingRow {
+                        CardRow(
+                            member.name,
+                            details = spares?.let { pluralStringResource(Res.plurals.spares_offered, it, it) },
+                            avatar = { Avatar(member.player) },
+                            onClickLabel = stringResource(
+                                if (friends.any { it.player == member.player }) Res.string.see_collection else Res.string.see_spares,
+                            ),
+                            onClick = { mazzo.openMember(member) }.takeIf { spares != null && member.player != account?.player },
+                        ) {}
+                    }
                 }
             }
         }

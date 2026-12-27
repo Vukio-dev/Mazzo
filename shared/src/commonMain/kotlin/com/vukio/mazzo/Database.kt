@@ -227,6 +227,38 @@ fun List<SavedCommunityWithPlayers>.toCommunities() = Communities(
     map { it.community }.filter { it.code == null }.map { AskedCommunity(it.id, it.name) },
 )
 
+/** A member of a Community of the player who is not a Friend and whose Spares they see, as last downloaded. */
+@Entity(tableName = "members")
+data class SavedMember(
+    @PrimaryKey val player: String,
+    /** The last version of their Spares that this phone has. */
+    val version: Long,
+    /** When it was downloaded, in milliseconds since 1970. */
+    val updated: Long,
+)
+
+/** A Printing that a [member] offers. */
+@Entity(tableName = "spares", primaryKeys = ["member", "language", "printing"])
+data class SavedSpares(
+    val member: String,
+    val language: String,
+    val printing: String,
+    /** How many Copies of its Card they offer in total, of any Printing. The same in every Printing of the Card. */
+    val offered: Int,
+    /** How many of those can be of this Printing. */
+    val most: Int,
+) {
+    val card get() = printing.substringBefore("_")
+}
+
+data class MemberWithSpares(
+    @Embedded val member: SavedMember,
+    @Relation(parentColumns = ["player"], entityColumns = ["member"]) val spares: List<SavedSpares>,
+) {
+    /** How many Copies they offer of all the Cards. */
+    val offered get() = spares.distinctBy { it.card }.sumOf { it.offered }
+}
+
 /** A request between the player and another [player], as the server last said. */
 @Entity(tableName = "requests")
 data class SavedRequest(
@@ -823,6 +855,51 @@ interface CommunitiesDao {
 
     @Query("DELETE FROM community_players")
     suspend fun clearCommunityPlayers()
+
+    @Transaction
+    @Query("SELECT * FROM members")
+    fun members(): Flow<List<MemberWithSpares>>
+
+    @Transaction
+    @Query("SELECT * FROM members WHERE player = :player")
+    fun member(player: String): Flow<MemberWithSpares?>
+
+    /** Every Printing that some member offers. */
+    @Query("SELECT DISTINCT language, printing AS id FROM spares")
+    fun offeredPrintings(): Flow<List<PrintingId>>
+
+    @Query("SELECT * FROM members")
+    suspend fun readMembers(): List<SavedMember>
+
+    suspend fun memberVersions() = readMembers().associate { it.player to it.version }
+
+    /** Applies what the server answered [now]. Of whoever is not in [download], the player no longer sees any Spares. */
+    @Transaction
+    suspend fun saveSpares(download: List<DownloadedMember>, now: Long) {
+        (readMembers().map { it.player } - download.map { it.player }.toSet()).forEach {
+            deleteMember(it)
+            deleteSparesOf(it)
+        }
+        download.forEach { (player, version, spares) ->
+            saveMember(SavedMember(player, version, now))
+            if (spares != null) {
+                deleteSparesOf(player)
+                addSpares(spares.map { SavedSpares(player, it.language, it.printing, it.offered, it.most) })
+            }
+        }
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveMember(member: SavedMember)
+
+    @Insert
+    suspend fun addSpares(spares: List<SavedSpares>)
+
+    @Query("DELETE FROM members WHERE player = :member")
+    suspend fun deleteMember(member: String)
+
+    @Query("DELETE FROM spares WHERE member = :member")
+    suspend fun deleteSparesOf(member: String)
 }
 
 /** The history of Trades, with those not sent yet. */
@@ -1096,6 +1173,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         clearPendingDecks()
         saveFriends(emptyList(), now = 0)
         saveCommunities(Communities())
+        saveSpares(emptyList(), now = 0)
         clearTrades()
         clearTradeCopies()
         clearPreviousTradeCopies()
@@ -1138,8 +1216,9 @@ private fun pending(language: String, printing: String, change: Int) =
         FriendCopies::class, SavedTrade::class, SavedTradeCopies::class, SavedRequest::class, SeenVersion::class,
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
+        SavedMember::class, SavedSpares::class,
     ],
-    version = 22,
+    version = 23,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1151,6 +1230,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 17, to = 18), AutoMigration(from = 18, to = 19),
         AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
         AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
+        AutoMigration(from = 22, to = 23),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

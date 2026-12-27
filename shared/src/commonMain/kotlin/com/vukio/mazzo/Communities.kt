@@ -38,6 +38,9 @@ data class AskedCommunity(val id: String, val name: String)
 /** The Community of the player with that [id]. */
 data class OpenCommunity(val id: String) : Screen
 
+/** The Spares of the member with that [player], who is not a Friend. */
+data class OpenMember(val player: String) : Screen
+
 /** Which Community has a code. */
 sealed interface CommunitySearch {
     data object Nobody : CommunitySearch

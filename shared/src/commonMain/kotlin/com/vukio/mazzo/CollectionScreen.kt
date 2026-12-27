@@ -120,9 +120,11 @@ import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
+import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.spares_value
 import com.vukio.mazzo.resources.stop_keeping
 import com.vukio.mazzo.resources.undo
+import com.vukio.mazzo.resources.up_to
 import com.vukio.mazzo.resources.updated_on
 import com.vukio.mazzo.resources.value_estimated
 import com.vukio.mazzo.resources.value_fees
@@ -150,7 +152,7 @@ fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     val browsing by mazzo.browsing.collectAsState()
     val sets by mazzo.ownedSets.collectAsState(emptyList())
     val friends by mazzo.friendList.collectAsState()
-    Cards(mazzo, padding, friend = null, collection, browsing, mazzo::browse, sets, hasFriends = friends.isNotEmpty())
+    Cards(mazzo, padding, owner = null, collection, browsing, mazzo::browse, sets, hasFriends = friends.isNotEmpty())
 }
 
 /** The Cards of a Friend, to look at and to start a Trade, with how many of each the player has. */
@@ -161,18 +163,33 @@ fun FriendCollectionScreen(mazzo: Mazzo, player: String, padding: PaddingValues)
     val collection by remember(player) { mazzo.friendCollection(player) }.collectAsState(null)
     val browsing by mazzo.friendBrowsing.collectAsState()
     val sets by remember(player) { mazzo.friendSets(player) }.collectAsState(emptyList())
-    Cards(mazzo, padding, friend, collection, browsing, mazzo::browseFriend, sets)
+    Cards(mazzo, padding, CardsOwner(friend.player, friend.name, friend.updated, friend), collection, browsing, mazzo::browseFriend, sets)
 }
 
+/** The Spares of a member of a Community who is not a Friend, to look at, with how many of each Card the player has. */
+@Composable
+fun MemberScreen(mazzo: Mazzo, player: String, padding: PaddingValues) {
+    val communities by mazzo.communities.collectAsState()
+    val member = communities?.communities.orEmpty().flatMap { it.members }.find { it.player == player } ?: return
+    val updated = remember(player) { mazzo.sparesUpdated(player) }.collectAsState(null).value ?: return
+    val spares by remember(player) { mazzo.memberSpares(player) }.collectAsState(null)
+    val browsing by mazzo.friendBrowsing.collectAsState()
+    val sets by remember(player) { mazzo.memberSets(player) }.collectAsState(emptyList())
+    Cards(mazzo, padding, CardsOwner(player, member.name, updated, friend = null), spares, browsing, mazzo::browseFriend, sets)
+}
+
+/** Another player whose cards show, as they were on the day of [updated]. Without a [friend], they are the Spares of a member. */
+private data class CardsOwner(val player: String, val name: String, val updated: Long, val friend: Friend?)
+
 /**
- * A [collection] as rows that open to each Printing or as a grid with every Printing. That of the player, without a
- * [friend], can be corrected.
+ * A [collection] as rows that open to each Printing or as a grid with every Printing. That of the player, without an
+ * [owner], can be corrected.
  */
 @Composable
 private fun Cards(
     mazzo: Mazzo,
     padding: PaddingValues,
-    friend: Friend?,
+    owner: CardsOwner?,
     collection: List<OwnedCard>?,
     browsing: Browsing,
     onBrowse: (Browsing) -> Unit,
@@ -180,6 +197,7 @@ private fun Cards(
     /** Whether the player can ask to see what their Friends have too. */
     hasFriends: Boolean = false,
 ) {
+    val friend = owner?.friend
     // Kept here too, because a field that waits for the app to answer can lose letters.
     var text by remember { mutableStateOf(browsing.text) }
     var isGrid by rememberSaveable { mutableStateOf(false) }
@@ -194,7 +212,7 @@ private fun Cards(
     val gridState = rememberLazyGridState()
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
-    // Never in the Collection of a Friend.
+    // Never in the cards of another player.
     val chosen by mazzo.chosenToKeep.collectAsState()
     val value by mazzo.collectionValue.collectAsState()
 
@@ -203,17 +221,17 @@ private fun Cards(
         gridState.requestScrollToItem(0)
     }
 
-    val updated = friend?.let { stringResource(Res.string.updated_on, dateText(it.updated, stringResource(Res.string.language))) }
+    val updated = owner?.let { stringResource(Res.string.updated_on, dateText(it.updated, stringResource(Res.string.language))) }
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
-        if (friend != null && updated != null) {
+        if (owner != null && updated != null) {
             BackRow(
                 mazzo::goBack,
-                listOf(
+                if (friend == null) emptyList() else listOf(
                     stringResource(Res.string.end_friendship) to { isEnding = true },
                     stringResource(Res.string.report) to { isReporting = true },
                     stringResource(Res.string.block) to { isBlocking = true },
                 ),
-                friend.name,
+                owner.name,
                 updated,
                 gridState.isTitleGone(),
             )
@@ -226,17 +244,17 @@ private fun Cards(
                 contentPadding = padding.forGrid(),
             ) {
                 fullWidth {
-                    if (friend == null) {
+                    if (owner == null) {
                         NoticeCard(mazzo)
                         NewsStrip(mazzo)
                     }
-                    PageTitle(friend?.name ?: stringResource(Res.string.collection)) {
-                        if (friend != null) Avatar(friend.player, 64.dp, isMoving = true)
+                    PageTitle(owner?.name ?: stringResource(Res.string.collection)) {
+                        if (owner != null) Avatar(owner.player, 64.dp, isMoving = true)
                     }
                     if (updated != null) SecondaryText(updated)
                 }
                 // There is nothing to search yet.
-                if (friend == null && collection?.isEmpty() == true && browsing == Browsing()) {
+                if (owner == null && collection?.isEmpty() == true && browsing == Browsing()) {
                     fullWidth {
                         SyncNotice(syncState)
                         SecondaryText(stringResource(Res.string.collection_is_empty))
@@ -270,7 +288,7 @@ private fun Cards(
                             RowButton(stringResource(if (isGrid) Res.string.see_as_list else Res.string.see_as_grid)) {
                                 isGrid = !isGrid
                             }
-                            if (isGrid && friend == null) {
+                            if (isGrid && owner == null) {
                                 RowButton(stringResource(Res.string.choose_several), onClick = mazzo::startChoosingToKeep)
                             }
                         }
@@ -278,11 +296,14 @@ private fun Cards(
                     FriendsProblem(friendActions, syncState)
                     SyncNotice(syncState)
                     collection?.let { cards ->
-                        val copies = stringResource(Res.string.copies, cards.sumOf { it.copies })
+                        val quantity = cards.sumOf { it.copies }
+                        val copies =
+                            if (owner != null && friend == null) pluralStringResource(Res.plurals.spares_offered, quantity, quantity)
+                            else stringResource(Res.string.copies, quantity)
                         val worth = value
                         when {
                             cards.isEmpty() && browsing != Browsing() -> SecondaryText(stringResource(Res.string.no_cards_found))
-                            friend != null || worth == null -> SecondaryText(copies)
+                            owner != null || worth == null -> SecondaryText(copies)
                             else -> CopiesAndValue(copies, worth)
                         }
                         if (browsing.withFriends && cards.isNotEmpty()) {
@@ -300,6 +321,7 @@ private fun Cards(
                         GridPrinting(
                             CardPrinting(card, copies.printing),
                             copies,
+                            quantity = quantityText(copies, isMost = owner != null && friend == null),
                             isChosen = chosen?.let { copies.printing.identity in it },
                             mazzo::enlarge,
                             onOpen = { inSheet = card.number },
@@ -321,7 +343,7 @@ private fun Cards(
                             enter = expandVertically(tween(200, easing = StrongEaseOut), expandFrom = Alignment.Top) + fadeIn(tween(150)),
                             exit = shrinkVertically(tween(150, easing = StrongEaseOut), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
                         ) {
-                            OwnedPrintings(row, mazzo, friend, onAddAnother = { addingTo = number })
+                            OwnedPrintings(row, mazzo, owner, onAddAnother = { addingTo = number })
                         }
                     }
                 }
@@ -329,7 +351,7 @@ private fun Cards(
         }
     }
     collection?.find { it.card.number == inSheet }?.let { row ->
-        OwnedCardSheet(row, mazzo, friend, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
+        OwnedCardSheet(row, mazzo, owner, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
     }
     collection?.find { it.card.number == addingTo }?.let { row ->
         OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
@@ -348,8 +370,13 @@ private fun Cards(
     }
     if (isBlocking && friend != null) BlockQuestion(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isBlocking = false })
     if (isReporting && friend != null) ReportDialog(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isReporting = false })
-    if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfFriend = friend != null, hasFriends, onClose = { isFiltering = false })
+    if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfAnother = owner != null, hasFriends, onClose = { isFiltering = false })
 }
+
+/** How many [copies] there are of a Printing or, if [isMost], at most how many of those that a member offers can be of it. */
+@Composable
+private fun quantityText(copies: PrintingCopies, isMost: Boolean) =
+    if (isMost) stringResource(Res.string.up_to, copies.quantity) else "${copies.quantity}"
 
 /** What the Friends have, in their colour. */
 @Composable
@@ -510,9 +537,10 @@ private fun OwnedCardRow(
     }
 }
 
-/** Each Printing of a Card in the Collection, to correct in place, or to trade if it is that of a [friend]. */
+/** Each Printing of a Card in the Collection, to correct in place, unless it is that of an [owner], or to trade if they are a Friend. */
 @Composable
-private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddAnother: () -> Unit) {
+private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onAddAnother: () -> Unit) {
+    val friend = owner?.friend
     Column(Modifier.padding(start = 20.dp)) {
         row.copiesByPrinting.forEach { copies ->
             CardRow(
@@ -532,7 +560,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                             }
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }
-                    } else if (!copies.isOnlyOfFriends) {
+                    } else if (owner == null && !copies.isOnlyOfFriends) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
@@ -542,8 +570,8 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
                     }
                 },
             ) {
-                if (friend != null) {
-                    RowNumber("${copies.quantity}")
+                if (owner != null) {
+                    RowNumber(quantityText(copies, isMost = friend == null))
                 } else {
                     Stepper(
                         "${row.card.name}, ${copies.printing.id}",
@@ -555,7 +583,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddA
             }
             copies.friends.forEach { FriendWithPrinting(row.card, copies.printing, it, mazzo) }
         }
-        if (friend == null && row.otherPrintings.isNotEmpty()) {
+        if (owner == null && row.otherPrintings.isNotEmpty()) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                 RowButton(stringResource(Res.string.add_version), onAddAnother)
             }
@@ -602,11 +630,11 @@ private fun FriendWithPrinting(card: Card, printing: Printing, copies: CopiesOfF
 /** The Printings of a Card opened from the grid. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, friend: Friend?, onAddAnother: () -> Unit, onClose: () -> Unit) {
+private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onAddAnother: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             OwnedCardRow(row, mazzo::enlarge)
-            OwnedPrintings(row, mazzo, friend, onAddAnother)
+            OwnedPrintings(row, mazzo, owner, onAddAnother)
         }
     }
 }
@@ -631,7 +659,7 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
 }
 
 /**
- * A Printing in the grid. Its picture opens it large and the quantity below opens every one of its Card. While the player
+ * A Printing in the grid. Its picture opens it large and the [quantity] below opens every one of its Card. While the player
  * chooses several, all of it is a single box to tick, which [isChosen] or not. Otherwise that is null. One that only Friends
  * have cannot be ticked.
  */
@@ -639,12 +667,15 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
 private fun GridPrinting(
     picture: CardPrinting,
     copies: PrintingCopies,
+    quantity: String,
     isChosen: Boolean?,
     onEnlarge: (Printing) -> Unit,
     onOpen: () -> Unit,
     onChoose: () -> Unit,
 ) {
-    val label = listOfNotNull(stringResource(Res.string.copies, copies.quantity), stringResource(Res.string.kept).takeIf { copies.isKept })
+    // A number alone would not say of what.
+    val spoken = if (quantity == "${copies.quantity}") stringResource(Res.string.copies, copies.quantity) else quantity
+    val label = listOfNotNull(spoken, stringResource(Res.string.kept).takeIf { copies.isKept })
         .joinToString(", ")
     val choosing =
         if (isChosen == null) Modifier
@@ -668,7 +699,7 @@ private fun GridPrinting(
             contentAlignment = Alignment.Center,
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = label }, numberColour(copies.isOnlyOfFriends))
+                RowNumber(quantity, Modifier.semantics { contentDescription = label }, numberColour(copies.isOnlyOfFriends))
                 if (copies.friends.isNotEmpty()) {
                     val ofFriends = stringResource(Res.string.from_your_friends, copies.friendCopies)
                     FriendsText(
@@ -731,11 +762,11 @@ private fun BrowsingSheet(
     browsing: Browsing,
     browse: (Browsing) -> Unit,
     sets: List<String>,
-    isOfFriend: Boolean,
+    isOfAnother: Boolean,
     hasFriends: Boolean,
     onClose: () -> Unit,
 ) {
-    val playsetNames = if (isOfFriend) friendPlaysetFilterNames else playsetFilterNames
+    val playsetNames = if (isOfAnother) friendPlaysetFilterNames else playsetFilterNames
     ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
@@ -758,7 +789,7 @@ private fun BrowsingSheet(
             ) {
                 browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
             }
-            if (!isOfFriend) {
+            if (!isOfAnother) {
                 Choices(Res.string.version, listOf(true), setOf(browsing.isKept), { stringResource(Res.string.kept) }) {
                     browse(browsing.copy(isKept = !browsing.isKept))
                 }
