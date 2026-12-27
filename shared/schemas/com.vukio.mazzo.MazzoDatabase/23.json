@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 23,
-    "identityHash": "75a4e6c91c098f061d7060edc12f552b",
+    "identityHash": "1f32e3927ad6d60d4bc71759d82b90a3",
     "entities": [
       {
         "tableName": "owned",
@@ -840,7 +840,7 @@
       },
       {
         "tableName": "communities",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `code` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `code` TEXT, `isLeaving` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -858,6 +858,13 @@
             "fieldPath": "code",
             "columnName": "code",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isLeaving",
+            "columnName": "isLeaving",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -910,83 +917,38 @@
         }
       },
       {
-        "tableName": "members",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`player` TEXT NOT NULL, `version` INTEGER NOT NULL, `updated` INTEGER NOT NULL, PRIMARY KEY(`player`))",
+        "tableName": "community_news",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`community` TEXT NOT NULL, `name` TEXT NOT NULL, `role` TEXT, PRIMARY KEY(`community`))",
         "fields": [
           {
-            "fieldPath": "player",
-            "columnName": "player",
+            "fieldPath": "community",
+            "columnName": "community",
             "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "version",
-            "columnName": "version",
-            "affinity": "INTEGER",
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
             "notNull": true
           },
           {
-            "fieldPath": "updated",
-            "columnName": "updated",
-            "affinity": "INTEGER",
-            "notNull": true
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "player"
-          ]
-        }
-      },
-      {
-        "tableName": "spares",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`member` TEXT NOT NULL, `language` TEXT NOT NULL, `printing` TEXT NOT NULL, `offered` INTEGER NOT NULL, `most` INTEGER NOT NULL, PRIMARY KEY(`member`, `language`, `printing`))",
-        "fields": [
-          {
-            "fieldPath": "member",
-            "columnName": "member",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "language",
-            "columnName": "language",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "printing",
-            "columnName": "printing",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "offered",
-            "columnName": "offered",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "most",
-            "columnName": "most",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "member",
-            "language",
-            "printing"
+            "community"
           ]
         }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '75a4e6c91c098f061d7060edc12f552b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1f32e3927ad6d60d4bc71759d82b90a3')"
     ]
   }
 }

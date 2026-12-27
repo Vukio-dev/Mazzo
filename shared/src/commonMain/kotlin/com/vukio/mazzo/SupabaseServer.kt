@@ -234,6 +234,27 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         call(player, "leave_community_v2", "community" to community)
     }
 
+    override suspend fun expelMember(player: String, community: String, other: String): CommunityResult =
+        call(player, "expel_member_v2", "community" to community, "other" to other).decodeAs()
+
+    override suspend fun setAdmin(player: String, community: String, other: String, isAdmin: Boolean): CommunityResult {
+        val parameters = buildJsonObject {
+            put("community", community)
+            put("other", other)
+            put("is_admin", isAdmin)
+        }
+        return rpc(player, "set_admin_v2", parameters).decodeAs()
+    }
+
+    override suspend fun renameCommunity(player: String, community: String, name: String): CommunityResult =
+        call(player, "rename_community_v2", "community" to community, "new_name" to name).decodeAs()
+
+    override suspend fun replaceCommunityCode(player: String, community: String): CommunityResult =
+        call(player, "replace_community_code_v2", "community" to community).decodeAs()
+
+    override suspend fun deleteCommunity(player: String, community: String): CommunityResult =
+        call(player, "delete_community_v2", "community" to community).decodeAs()
+
     private suspend fun call(player: String, function: String, vararg parameters: Pair<String, String>) =
         rpc(player, function, buildJsonObject { parameters.forEach { (name, value) -> put(name, value) } })
 

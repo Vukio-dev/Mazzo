@@ -78,6 +78,8 @@ def about_page(path, before, now):
 if __name__ == "__main__":
     catalogue_file, pages, seen_file, now_seen_file, issue_file = map(Path, sys.argv[1:])
     catalogue = json.loads(catalogue_file.read_text())
+    # An Unreleased card is new on the day that it is official.
+    catalogue["cards"] = [card for card in catalogue["cards"] if not card.get("unreleased")]
     texts = {path: read_page(pages / path.replace("/", "_")) for path in PAGES}
     numbers = [card["number"] for card in catalogue["cards"]]
     seen = json.loads(seen_file.read_text()) if seen_file.exists() else {"cards": numbers, "pages": {}}

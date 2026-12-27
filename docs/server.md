@@ -13,7 +13,7 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 `can_see(other)` says whether the caller and another player may see each other, which a block by either of them prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
 
-In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says who that is. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)` and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
+In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says whether the caller does, as its Owner or an Admin, and `is_owner_of(community, who)` whether someone is its Owner, whom nobody can expel or demote. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)`, the Admin who joined first or else the member who did, and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
 
 ## Spares
 

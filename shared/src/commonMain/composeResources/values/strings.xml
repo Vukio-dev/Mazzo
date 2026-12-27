@@ -200,6 +200,13 @@
     <string name="banned_pair">Banned together with %1$s</string>
     <string name="not_in_standard">Its block is not in Standard</string>
     <string name="card_gone">Mazzo no longer has this card</string>
+    <string name="not_released_yet">Not released yet</string>
+    <string name="unreleased">Unreleased</string>
+    <string name="unofficial_text">Unofficial text, it may have errors</string>
+    <string name="card_cost">Cost: %1$d</string>
+    <string name="card_life">Life: %1$d</string>
+    <string name="card_power">Power: %1$d</string>
+    <string name="card_counter">Counter: %1$d</string>
     <string name="build">Build</string>
     <string name="get">Get</string>
     <string name="buy">Buy</string>
@@ -221,6 +228,16 @@
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
+    <plurals name="cards_count">
+        <item quantity="one">%1$d card</item>
+        <item quantity="other">%1$d cards</item>
+    </plurals>
+    <!-- After the number of cards: 3 cards · 1 agreed -->
+    <plurals name="cards_agreed">
+        <item quantity="one">%1$d agreed</item>
+        <item quantity="other">%1$d agreed</item>
+    </plurals>
+    <string name="by_price">Most expensive</string>
     <string name="propose_to_all">Propose to all</string>
     <string name="proposal_proposed">Proposed</string>
     <string name="proposal_agreed">Agreed</string>
@@ -322,12 +339,12 @@
     <string name="members">Members</string>
     <string name="wants_to_join">Wants to join %1$s</string>
     <string name="ask_to_join">Ask to join</string>
-    <string name="asked_to_join">You asked to join. Its Owner has to accept you.</string>
+    <string name="asked_to_join">You asked to join. Its Owner or an Admin has to accept you.</string>
     <string name="already_member">You are already in this Community</string>
     <string name="nobody_with_community_code">No Community has this code. It may have changed.</string>
     <string name="too_many_communities">You can be in 10 Communities at most, counting those that you asked to join. Leave one or cancel a request first.</string>
     <string name="community_full">The Community is full: it has 50 members. Nobody else can join until someone leaves.</string>
-    <string name="join_request_changed">This request is no longer waiting for you.</string>
+    <string name="community_changed">This Community changed meanwhile, so nothing was done.</string>
     <string name="communities_failed">Communities need a connection. Check yours and try again.</string>
     <string name="share_community_text">Join %1$s in Mazzo with the code %2$s</string>
     <string name="leave_community">Leave Community</string>
@@ -335,6 +352,27 @@
     <string name="leave_community_explained">You and its members will stop seeing each other there. To come back, you have to ask to join again.</string>
     <string name="community_passes_on">%1$s will be the Owner of %2$s.</string>
     <string name="community_ends">%1$s has no other members, so it will be deleted.</string>
+    <string name="owner">Owner</string>
+    <string name="admin">Admin</string>
+    <string name="rename_community">Rename Community</string>
+    <string name="replace_community_code">Replace its code</string>
+    <string name="replace_community_code_title">Replace the code of the Community?</string>
+    <string name="replace_community_code_explained">The code that you shared until now stops working. Its members, and those who already asked to join, stay.</string>
+    <string name="delete_community">Delete Community</string>
+    <string name="delete_community_title">Delete %1$s?</string>
+    <string name="delete_community_explained">It disappears for all its members, who stop seeing each other there. This cannot be undone.</string>
+    <string name="make_admin">Make Admin</string>
+    <string name="make_admin_title">Make %1$s an Admin?</string>
+    <string name="make_admin_explained">They will be able to accept and expel members, rename the Community, replace its code and choose the other Admins. They cannot delete it or expel its Owner.</string>
+    <string name="remove_admin">Remove as Admin</string>
+    <string name="remove_admin_title">Remove %1$s as Admin?</string>
+    <string name="remove_admin_explained">They stay in the Community as a member.</string>
+    <string name="expel">Expel</string>
+    <string name="expel_title">Expel %1$s?</string>
+    <string name="expel_explained">They stop seeing the Community and its members at once. Mazzo tells them that they are no longer in it, but not who did it. They can ask to join again.</string>
+    <string name="no_longer_in">You are no longer in %1$s</string>
+    <string name="became_owner">You are now the Owner of %1$s</string>
+    <string name="became_admin">You are now an Admin of %1$s</string>
     <string name="report">Report</string>
     <string name="report_title">Report %1$s?</string>
     <string name="report_explained">Only the maintainer of Mazzo reads it. %1$s is not told, and nothing changes between you.</string>

@@ -116,6 +116,167 @@ class CommunitiesTest {
     }
 
     @Test
+    fun theAdminWhoJoinedFirstTakesOverBeforeAnyMember() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        join(ana, eva)
+        assertEquals(CommunityResult.Done, ana.setAdmin(shop(ana), member(ana, "Eva"), isAdmin = true))
+        assertEquals("Shop: Ana Owner, Luis Member, Eva Admin", seen(ana))
+        assertEquals("Eva", shop(ana).nextOwner?.name)
+
+        ana.leaveCommunity(shop(ana))
+
+        assertEquals("Shop: Luis Member, Eva Owner", seen(luis))
+    }
+
+    @Test
+    fun anAdminRunsItLikeItsOwnerButCannotDeleteIt() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        assertEquals(CommunityResult.Changed, luis.renameCommunity(shop(luis), "Mine"))
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        val code = codeOfShop(ana)
+        eva.askToJoin(code)
+        seen(luis)
+        assertEquals(1, luis.friendNews.value.badge)
+        assertEquals(CommunityResult.Done, answer(luis, isAccepting = true))
+        // Ana still saw the request, and the first answer decided.
+        assertEquals(CommunityResult.Changed, ana.answerJoinRequest(shop(ana), OtherPlayer("eva", "Eva"), isAccepting = false))
+
+        assertEquals(CommunityResult.Done, luis.replaceCommunityCode(shop(luis)))
+        assertEquals(CommunitySearch.Nobody, ana.findCommunity(code))
+        assertEquals(found(members = 3, isMember = true), ana.findCommunity(codeOfShop(luis)))
+        assertEquals(CommunityResult.Done, luis.setAdmin(shop(luis), member(luis, "Eva"), isAdmin = true))
+        assertEquals(CommunityResult.Done, luis.setAdmin(shop(luis), member(luis, "Eva"), isAdmin = false))
+        assertEquals(CommunityResult.Done, luis.expel(shop(luis), member(luis, "Eva")))
+        assertEquals(CommunityResult.Changed, luis.expel(shop(luis), member(luis, "Ana")))
+        assertEquals(CommunityResult.Changed, luis.setAdmin(shop(luis), member(luis, "Ana"), isAdmin = false))
+        assertEquals(CommunityResult.Changed, luis.deleteCommunity(shop(luis)))
+        val shop = shop(luis)
+        assertEquals(CommunityResult.Done, luis.renameCommunity(shop, " Club "))
+
+        assertEquals("Club: Ana Owner, Luis Admin", seen(ana))
+        assertEquals(CommunityResult.Done, ana.deleteCommunity(shop))
+        assertEquals("", seen(ana))
+        assertEquals(emptyList(), news(ana))
+    }
+
+    @Test
+    fun whoeverIsExpelledIsToldOnceAndCanAskAgain() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        luis.open(OpenCommunity(shop(luis).id))
+        ana.expel(shop(ana), member(ana, "Luis"))
+
+        assertEquals("", seen(luis))
+        assertEquals(listOf("Shop: null"), news(luis))
+        assertFalse(luis.navigation.value.canGoBack)
+        // Until they close it.
+        seen(luis)
+        assertEquals(listOf("Shop: null"), news(luis))
+        luis.closeCommunityNews()
+        seen(luis)
+        assertEquals(emptyList(), news(luis))
+
+        assertEquals(CommunityResult.Done, luis.askToJoin(codeOfShop(ana)))
+        // Being declined is not told.
+        seen(ana)
+        answer(ana, isAccepting = false)
+        assertEquals("", seen(luis))
+        assertEquals(emptyList(), news(luis))
+    }
+
+    @Test
+    fun whatIsNoLongerTrueIsNotTold() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        seen(luis)
+        assertEquals(listOf("Shop: Admin"), news(luis))
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = false)
+        seen(luis)
+        assertEquals(emptyList(), news(luis))
+
+        ana.expel(shop(ana), member(ana, "Luis"))
+        seen(luis)
+        assertEquals(listOf("Shop: null"), news(luis))
+        join(ana, luis)
+        assertEquals(emptyList(), news(luis))
+    }
+
+    @Test
+    fun whoeverHadACommunityThatIsDeletedIsToldTheSame() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        eva.askToJoin(codeOfShop(ana))
+
+        ana.deleteCommunity(shop(ana))
+
+        for (mazzo in listOf(ana, luis, eva)) assertEquals("", seen(mazzo))
+        assertEquals(listOf("Shop: null"), news(luis))
+        // She deleted it, and Eva was never in it.
+        for (mazzo in listOf(ana, eva)) assertEquals(emptyList(), news(mazzo))
+    }
+
+    @Test
+    fun leavingIsNotToldOnThatPhoneEvenIfTheAnswerIsLostAndItIsOnAnotherOne() = runTest {
+        val databases = List(3) { testDatabase() }
+        val ana = signedIn(databases[0], "Ana", server.device())
+        val (luis, other) = databases.drop(1).map { signedIn(it, "Luis", server.device()) }
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        seen(other)
+
+        server.losesAnswers = true
+        assertEquals(CommunityResult.Failed, luis.leaveCommunity(shop(luis)))
+        server.losesAnswers = false
+
+        for (mazzo in listOf(luis, other)) assertEquals("", seen(mazzo))
+        assertEquals(emptyList(), news(luis))
+        assertEquals(listOf("Shop: null"), news(other))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun whoeverTriedToLeaveWithoutAConnectionIsStillToldIfTheyAreExpelledLater() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        server.isReachable = false
+        assertEquals(CommunityResult.Failed, luis.leaveCommunity(shop(luis)))
+        server.isReachable = true
+        assertEquals("Shop: Ana Owner, Luis Member", seen(luis))
+
+        ana.expel(shop(ana), member(ana, "Luis"))
+
+        seen(luis)
+        assertEquals(listOf("Shop: null"), news(luis))
+    }
+
+    @Test
+    fun becomingAdminOrOwnerIsToldAndCreatingOneOrSigningInIsNot() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        assertEquals(emptyList(), news(ana))
+        join(ana, luis)
+        assertEquals(emptyList(), news(luis))
+
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        seen(luis)
+        assertEquals(listOf("Shop: Admin"), news(luis))
+        ana.leaveCommunity(shop(ana))
+        seen(luis)
+        assertEquals(listOf("Shop: Owner"), news(luis))
+
+        val another = testDatabase()
+        val newPhone = signedIn(another, "Luis", server.device())
+        assertEquals("Shop: Luis Owner", seen(newPhone))
+        assertEquals(emptyList(), news(newPhone))
+        another.close()
+
+        luis.signOut()
+        assertEquals(emptyList(), news(luis))
+    }
+
+    @Test
     fun itGoesWithItsLastMember() = communitiesTest { ana, luis, _ ->
         ana.createCommunity("Shop")
         val code = codeOfShop(ana)
@@ -178,6 +339,8 @@ class CommunitiesTest {
         for (result in listOf(
             opened.createCommunity("Club"), opened.askToJoin(code), opened.leaveCommunity(shop),
             opened.cancelJoinRequest(AskedCommunity(shop.id, shop.name)), opened.answerJoinRequest(shop, OtherPlayer("eva", "Eva"), true),
+            opened.expel(shop, shop.members.first()), opened.setAdmin(shop, shop.members.first(), true), opened.renameCommunity(shop, "Club"),
+            opened.replaceCommunityCode(shop), opened.deleteCommunity(shop),
         )) assertEquals(CommunityResult.Failed, result)
         assertEquals("Shop: Ana Owner, Luis Member", text(opened))
         databases.forEach { it.close() }
@@ -276,6 +439,12 @@ class CommunitiesTest {
         assertEquals(emptyList(), spares(ana, "luis"))
         assertEquals(emptyList(), spares(luis, "ana"))
         assertEquals(Tab.Collection, ana.navigation.value.screen)
+
+        assertEquals(CommunityResult.Done, answer(ana, isAccepting = true))
+        assertEquals(mapOf("Ana" to 0, "Eva" to 2), offered(ana))
+        ana.expel(shop(ana), shop(ana).members.single { it.name == "Eva" })
+        assertEquals(mapOf("Ana" to 0), offered(ana))
+        assertEquals(emptyList(), spares(eva, "ana"))
     }
 
     @Test
@@ -383,6 +552,14 @@ class CommunitiesTest {
     private fun TestScope.shop(mazzo: Mazzo): Community {
         runCurrent()
         return mazzo.communities.value!!.communities.single { it.name == "Shop" }
+    }
+
+    private fun TestScope.member(mazzo: Mazzo, name: String) = shop(mazzo).members.single { it.name == name }
+
+    /** What the player is told, as `Shop: Admin`, or `Shop: null` if they are no longer in it. */
+    private fun TestScope.news(mazzo: Mazzo): List<String> {
+        runCurrent()
+        return mazzo.communityNews.value.map { "${it.name}: ${it.role}" }
     }
 
     private fun TestScope.codeOfShop(mazzo: Mazzo) = shop(mazzo).code

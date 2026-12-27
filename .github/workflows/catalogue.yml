@@ -46,7 +46,7 @@ jobs:
       - name: Build the new one
         run: >
           python3 catalogue/build.py
-          punk-records/english catalogue/corrections.json previous.json catalogue.json limits.json
+          punk-records/english catalogue/corrections.json previous.json catalogue/unreleased.json catalogue.json limits.json
       - name: Publish it
         run: |
           curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \

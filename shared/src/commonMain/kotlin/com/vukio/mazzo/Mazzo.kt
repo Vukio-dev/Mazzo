@@ -554,14 +554,40 @@ class Mazzo(
         changeCommunities { answerJoinRequest(it, community.id, other.player, isAccepting) }
 
     /** If the player is its Owner, it passes to [Community.nextOwner]. Without any other member, it is deleted. */
-    suspend fun leaveCommunity(community: Community) = changeCommunities {
+    suspend fun leaveCommunity(community: Community) = changeCommunities(leaving = community) {
         leaveCommunity(it, community.id)
         CommunityResult.Done
     }
 
+    // For its Owner and its Admins, who can do nothing of this to the Owner.
+
+    /** They are told that they are no longer in it, without who or why, and can ask to join again. */
+    suspend fun expel(community: Community, member: CommunityMember) = changeCommunities { expelMember(it, community.id, member.player) }
+
+    suspend fun setAdmin(community: Community, member: CommunityMember, isAdmin: Boolean) =
+        changeCommunities { setAdmin(it, community.id, member.player, isAdmin) }
+
+    suspend fun renameCommunity(community: Community, name: String) = changeCommunities { renameCommunity(it, community.id, name.trim()) }
+
+    /** The one before stops working. */
+    suspend fun replaceCommunityCode(community: Community) = changeCommunities { replaceCommunityCode(it, community.id) }
+
+    /** Only for its Owner. */
+    suspend fun deleteCommunity(community: Community) = changeCommunities(leaving = community) { deleteCommunity(it, community.id) }
+
+    /** What happened to the player in their Communities since [closeCommunityNews], as the syncs found it. */
+    val communityNews: StateFlow<List<CommunityNews>> =
+        database.communities().news().stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The player has seen them. */
+    fun closeCommunityNews() {
+        val seen = communityNews.value
+        scope.launch { database.communities().deleteNews(seen) }
+    }
+
     /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
-    private suspend fun changeCommunities(action: suspend Server.(player: String) -> CommunityResult) =
-        scope.async { sync.changeCommunities(action) }.await()
+    private suspend fun changeCommunities(leaving: Community? = null, action: suspend Server.(player: String) -> CommunityResult) =
+        scope.async { sync.changeCommunities(leaving, action) }.await()
 
     /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -796,8 +822,9 @@ class Mazzo(
             .stateIn(scope, SharingStarted.Eagerly, null)
 
     /**
-     * The Cards that match [query], as in [search], with what each one has in [deck] as it changes. Once the Deck has a
-     * Leader, the other Leaders and those that would not be Legal in it are there only [withIllegal].
+     * The Cards that match [query], as in [search] and then the Unreleased ones, with what each one has in [deck] as it
+     * changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
+     * Unreleased, are there only [withIllegal].
      */
     fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
@@ -1001,25 +1028,38 @@ class Mazzo(
     /**
      * What the Cards on the shopping list of [deck] cost, in cents of euro and by number. It asks for them when the list
      * opens and for any Card that joins it later. Those without a price have null, and those without an answer are not there.
+     * They are forgotten once nothing shows them, so they last from the summary of a Deck to its page and back.
      */
     fun buyPrices(deck: String): Flow<Map<String, Int?>> = flow {
-        val prices = mutableMapOf<String, Int?>()
-        decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
-            .distinctUntilChanged()
-            .collect { toBuy ->
-                val new = toBuy - prices.keys
-                if (new.isEmpty()) return@collect
-                val found = try {
-                    server.prices(new)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    return@collect
+        val shown = shownPrices.getOrPut(deck) { ShownPrices() }
+        val prices = shown.prices
+        shown.readers++
+        try {
+            if (prices.isNotEmpty()) emit(prices.toMap())
+            decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
+                .distinctUntilChanged()
+                .collect { toBuy ->
+                    val new = toBuy - prices.keys
+                    if (new.isEmpty()) return@collect
+                    val found = try {
+                        server.prices(new)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        return@collect
+                    }
+                    prices += new.associateWith { found[it] }
+                    emit(prices.toMap())
                 }
-                prices += new.associateWith { found[it] }
-                emit(prices.toMap())
-            }
+        } finally {
+            if (--shown.readers == 0) shownPrices.remove(deck)
+        }
     }
+
+    private class ShownPrices(val prices: MutableMap<String, Int?> = mutableMapOf(), var readers: Int = 0)
+
+    /** By Deck. Only the screens read them, all in the same thread. */
+    private val shownPrices = mutableMapOf<String, ShownPrices>()
 
     /** What "Got it" does: adds [copies] of a [printing] on a shopping list to the Collection. */
     fun addBought(printing: Printing, copies: Int) {
@@ -1047,6 +1087,14 @@ class Mazzo(
             printing?.let { catalogue.large(it, owned) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** By its number. */
+    private val enlargedUnreleased = MutableStateFlow<String?>(null)
+
+    /** The Unreleased card open at full width, or null. */
+    val largeUnreleased: StateFlow<Card?> =
+        combine(catalogue, enlargedUnreleased) { catalogue, number -> number?.let(catalogue::unreleased) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
     private val _justEmptied = MutableStateFlow<EmptiedTray?>(null)
 
     /** The last tray added or discarded, while it can still be undone. */
@@ -1056,8 +1104,8 @@ class Mazzo(
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
 
     init {
-        // A sync or a sign-out can take away a Deck or a Friend that is open.
-        closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
+        // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.
+        closeGone(decks.map { all -> all.orEmpty().flatMap { it.parts + OpenDeck(it.id) } })
         scope.launch {
             friendLink.collect { link ->
                 if (link?.isWaiting != true) return@collect
@@ -1140,8 +1188,14 @@ class Mazzo(
         enlarged.value = printing
     }
 
+    /** Opens the data of an Unreleased [card], which has no Printing. */
+    fun enlarge(card: Card) {
+        enlargedUnreleased.value = card.number
+    }
+
     fun closeLarge() {
         enlarged.value = null
+        enlargedUnreleased.value = null
     }
 
     fun browse(browsing: Browsing) {
