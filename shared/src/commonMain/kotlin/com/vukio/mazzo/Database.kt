@@ -122,13 +122,19 @@ data class SavedDeck(@PrimaryKey val id: String, val name: String, val format: F
 @Entity(tableName = "deck_cards", primaryKeys = ["deck", "section", "card"])
 data class SavedDeckCard(val deck: String, val section: Section, val card: String, val quantity: Int)
 
-/** What the player says about asking a [friend] for a [card] of a [deck]. It stays when the friendship ends, in case it returns. */
+/**
+ * What the player says about asking a [friend], or a member of a Community, for a [card] of a [deck]. It stays when they are
+ * neither any more, in case that returns.
+ */
 @Entity(tableName = "deck_choices", primaryKeys = ["deck", "card", "friend"])
 data class SavedDeckChoice(
     val deck: String,
     val card: String,
     val friend: String,
-    /** The first one is asked first, and all of them before anyone else. Null if the player has not chosen this one. */
+    /**
+     * The first one is asked first, and all of them before anyone else, but the members only after every Friend. Null if the
+     * player has not chosen this one.
+     */
     val place: Int?,
     /** Whether the player prefers to buy what this Friend would cover. */
     val isRefused: Boolean,
@@ -163,15 +169,15 @@ data class DeckVersion(val id: String, val deck: String, val content: DeckConten
 /** A Friend as last downloaded. The [player] is Mazzo's own id. */
 @Entity(tableName = "friends")
 data class Friend(
-    @PrimaryKey val player: String,
-    val name: String,
+    @PrimaryKey override val player: String,
+    override val name: String,
     /** The last version of their Collection that this phone has. */
     val version: Long,
     /** When it was downloaded, in milliseconds since 1970. */
-    val updated: Long,
+    override val updated: Long,
     /** Whether they accepted the terms of use, without which they can answer no Trade. */
     @ColumnInfo(defaultValue = "1") val hasAcceptedTerms: Boolean = true,
-)
+) : Giver
 
 /** How many Copies of a Printing a [friend] owns. */
 @Entity(tableName = "friend_owned", primaryKeys = ["friend", "language", "printing"])
@@ -639,11 +645,19 @@ interface DecksDao {
         markChanged(deck)
     }
 
-    /** Asks these [friends], in order, for a [card] before any other. They take the place of those chosen before. */
+    /** Asks these [friends], in order, for a [card] before any other, and none of the [refused]. They take the place of those chosen before. */
     @Transaction
-    suspend fun chooseFriends(deck: String, card: String, friends: List<String>) {
+    suspend fun chooseFriends(deck: String, card: String, friends: List<String>, refused: List<String>) {
         clearPlaces(deck, card)
         saveChoices(friends.mapIndexed { place, friend -> SavedDeckChoice(deck, card, friend, place, isRefused = false) })
+        refused.forEach { setRefused(deck, card, it, isRefused = true) }
+        markChanged(deck)
+    }
+
+    /** Asks a [member] of a Community for these [cards], after those chosen before. */
+    @Transaction
+    suspend fun chooseMember(deck: String, member: String, cards: List<String>) {
+        cards.forEach { addChoice(deck, it, member) }
         markChanged(deck)
     }
 
@@ -695,6 +709,14 @@ interface DecksDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveChoices(choices: List<SavedDeckChoice>)
+
+    @Query(
+        """
+        INSERT OR REPLACE INTO deck_choices (deck, card, friend, place, isRefused)
+        SELECT :deck, :card, :friend, COALESCE(MAX(place) + 1, 0), 0 FROM deck_choices WHERE deck = :deck AND card = :card
+        """
+    )
+    suspend fun addChoice(deck: String, card: String, friend: String)
 
     @Query("UPDATE deck_choices SET place = NULL WHERE deck = :deck AND card = :card")
     suspend fun clearPlaces(deck: String, card: String)

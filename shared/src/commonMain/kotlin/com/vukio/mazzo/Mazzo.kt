@@ -750,8 +750,9 @@ class Mazzo(
             if (sent.changing != null) sync.change(sent.changing, sent.copies())
             else sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
         if (result != ProposeResult.Done) return@async result
-        // Someone may not be a Friend any more.
-        val next = entriesOf(sent.next.filter { proposal -> friendList.value.any { it.player == proposal.friend.player } })
+        // Someone may not be a Friend or a member any more.
+        val related = friendList.value.map { it.player } + database.communities().readMembers().map { it.player }
+        val next = entriesOf(sent.next.filter { it.friend.player in related })
         // The player may have left it and be filling in another one.
         if (entries.compareAndSet(sent, next)) {
             _navigation.update {
@@ -858,8 +859,18 @@ class Mazzo(
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
-    private val holdings =
-        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), trades.filterNotNull(), Catalogue::holdings)
+    /** The members of the player's Communities with what each one offers, the Friends among them too for a moment. */
+    private val offering = combine(members, communities) { members, communities ->
+        members.values.mapNotNull { (member, spares) ->
+            val shared = communities?.communities.orEmpty().filter { it.roleOf(member.player) != null }
+            val name = shared.firstOrNull()?.members?.find { it.player == member.player }?.name ?: return@mapNotNull null
+            Member(member.player, name, member.updated, shared.map { it.name }) to spares
+        }
+    }
+
+    private val holdings = combine(
+        catalogue, database.copies().owned(), database.friends().friendsWithCopies(), trades.filterNotNull(), offering, Catalogue::holdings,
+    )
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =
@@ -1057,21 +1068,30 @@ class Mazzo(
         scope.launch { database.decks().changeCard(deck, card.section, card.number, -1) }
     }
 
-    /** Asks the Friend [to] for the Copies that a Deck counts on another one for, which are [asked]. Only in that Deck. */
-    fun switchFriend(deck: String, asked: AskedCard, to: Friend) {
+    /** Asks the Friend or the member [to] for the Copies that a Deck counts on another one for, which are [asked]. Only in that Deck. */
+    fun switchFriend(deck: String, asked: AskedCard, to: Giver) {
         // The rest who are asked for the Card go right after, or else one of them could leave instead.
         val others = asked.row.asked.map { it.friend } - asked.copies.friend
         val friends = (listOf(to) + others).map { it.player }.distinct()
-        scope.launch { database.decks().chooseFriends(deck, asked.row.card.number, friends) }
+        // Any Friend goes before a member, so whoever could cover those Copies has to leave.
+        val refused = if (to !is Member) emptyList() else {
+            (listOf(asked.copies.friend) + asked.row.otherFriends).filter { it is Friend && it !in others }.map { it.player }
+        }
+        scope.launch { database.decks().chooseFriends(deck, asked.row.card.number, friends, refused) }
+    }
+
+    /** Counts on a [member] of a Community for these [cards] of a Deck, as far as they offer them. [buyInstead] undoes it. */
+    fun chooseMember(deck: String, member: Member, cards: List<Card>) {
+        scope.launch { database.decks().chooseMember(deck, member.player, cards.map { it.number }) }
     }
 
     /** Stops counting on a [friend] for a [card] of a Deck. Another Friend may cover it. */
-    fun buyInstead(deck: String, card: Card, friend: Friend) = refuse(deck, card, friend, isRefused = true)
+    fun buyInstead(deck: String, card: Card, friend: Giver) = refuse(deck, card, friend, isRefused = true)
 
     /** Undoes [buyInstead]. */
     fun askAgain(deck: String, card: Card, friend: Friend) = refuse(deck, card, friend, isRefused = false)
 
-    private fun refuse(deck: String, card: Card, friend: Friend, isRefused: Boolean) {
+    private fun refuse(deck: String, card: Card, friend: Giver, isRefused: Boolean) {
         scope.launch { database.decks().refuseFriend(deck, card.number, friend.player, isRefused) }
     }
 
