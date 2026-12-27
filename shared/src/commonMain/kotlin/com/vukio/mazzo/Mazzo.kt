@@ -419,30 +419,30 @@ class Mazzo(
     suspend fun refreshFriends(): Boolean = updateFriends { friends(it) }
 
     /** Whose [code] it is, which the player may have written loosely. */
-    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(codeIn(code)).also { found ->
+    suspend fun findPlayer(code: String): FoundPlayer = friendships.find(friendCodeIn(code)).also { found ->
         // They accepted since the last time that the phone asked, so their Collection is not on it yet.
         if (found is CodeOwner.AlreadyFriend && friendList.value.none { it.player == found.player.player }) scope.launch { refreshFriends() }
     }
 
     // Forgotten when the app closes.
-    private val openedLink = MutableStateFlow<Opening.FriendLink?>(null)
+    private val openedLink = MutableStateFlow<Opening.Link?>(null)
 
-    /** The Friend link that the player opened, until [closeFriendLink], or null. */
-    val friendLink: StateFlow<FriendLink?> =
+    /** The Friend link or Community link that the player opened, until [closeLink], or null. */
+    val link: StateFlow<OpenedLink?> =
         combine(openedLink, database.sync().account(), sync.account, sync.state) { link, saved, account, state ->
             // While the app opens, the account may not have been read yet.
             if (link?.code == null || saved?.player != account?.player) return@combine null
-            FriendLink(link.code, isWaiting = account?.name == null || state.needsPlayer, link)
+            OpenedLink(link.code, isWaiting = account?.name == null || state.needsPlayer, link)
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The player has answered what the link asks, or does not want to. */
-    fun closeFriendLink() {
+    fun closeLink() {
         openedLink.value = null
     }
 
     /** Asks the player with that [code]. They become Friends at once if the other one had asked too. */
     suspend fun requestFriend(code: String): RequestResult =
-        scope.async { friendships.request { requestFriend(it, codeIn(code)) } }.await()
+        scope.async { friendships.request { requestFriend(it, friendCodeIn(code)) } }.await()
 
     suspend fun acceptRequest(from: OtherPlayer): Boolean = updateFriends { acceptRequest(it, from.player) }
 
@@ -496,14 +496,14 @@ class Mazzo(
         database.communities().communities().map { it.toCommunities() }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The Community with that [code], which the player may have written loosely. */
-    suspend fun findCommunity(code: String): CommunitySearch = friendships.findCommunity(code)
+    suspend fun findCommunity(code: String): CommunitySearch = friendships.findCommunity(communityCodeIn(code))
 
     // All of these need a connection, and then sync.
 
     suspend fun createCommunity(name: String) = changeCommunities { createCommunity(it, name.trim()) }
 
     /** Whoever runs the Community with that [code] has to accept, and until then nobody there sees more than the name and the Avatar. */
-    suspend fun askToJoin(code: String) = changeCommunities { askToJoin(it, code) ?: CommunityResult.Nobody }
+    suspend fun askToJoin(code: String) = changeCommunities { askToJoin(it, communityCodeIn(code)) ?: CommunityResult.Nobody }
 
     suspend fun cancelJoinRequest(community: AskedCommunity) = changeCommunities {
         cancelJoinRequest(it, community.id)
@@ -1073,11 +1073,11 @@ class Mazzo(
         // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.
         closeGone(decks.map { all -> all.orEmpty().flatMap { it.screens } })
         scope.launch {
-            friendLink.collect { link ->
+            link.collect { link ->
                 if (link?.isWaiting != true) return@collect
                 closeLarge()
                 closeImport()
-                navigate { it.openFriendsOverTrade(FriendsPart.Friends) }
+                navigate { it.openFriendsOverTrade(if (link.isOfCommunity) FriendsPart.Communities else FriendsPart.Friends) }
             }
         }
         closeGone(communities.map { all -> all?.communities.orEmpty().map { OpenCommunity(it.id) } })
@@ -1100,17 +1100,17 @@ class Mazzo(
         hasNormalOpening.value = false
         isAskingWhatsNew.value = false
         // They would cover what opens now, but the question of a link goes over them.
-        if (opening !is Opening.FriendLink) {
+        if (opening !is Opening.Link) {
             closeLarge()
             closeImport()
-            if (friendLink.value?.isWaiting == false) closeFriendLink()
+            if (link.value?.isWaiting == false) closeLink()
         }
         when (opening) {
             Opening.AddCards -> startAdding()
             Opening.NewDeck -> nameNewDeck()
             Opening.Friends -> navigate { it.openFriendsOverTrade(FriendsPart.Friends) }
             Opening.Trades -> navigate { it.openFriendsOverTrade(FriendsPart.Trades) }
-            is Opening.FriendLink -> if (opening.code != null) openedLink.value = opening
+            is Opening.Link -> if (opening.code != null) openedLink.value = opening
             is Opening.SharedDeck -> {
                 stopNamingDeck()
                 importDeck(opening.text)

@@ -360,7 +360,7 @@
     <string name="community_full">La Comunidad está llena: tiene 50 miembros. No puede entrar nadie más hasta que alguien salga.</string>
     <string name="community_changed">Esta Comunidad ha cambiado mientras tanto y no se ha hecho nada.</string>
     <string name="communities_failed">Las Comunidades necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
-    <string name="share_community_text">Únete a %1$s en Mazzo con el código %2$s</string>
+    <string name="share_community_text">Únete a %1$s en Mazzo: %2$s</string>
     <string name="leave_community">Salir de la Comunidad</string>
     <string name="leave_community_title">¿Salir de %1$s?</string>
     <string name="leave_community_explained">Tú y sus miembros dejaréis de veros en ella. Para volver tendrás que pedir unirte de nuevo.</string>
