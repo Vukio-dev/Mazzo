@@ -74,8 +74,10 @@ class AndroidNotifications(private val context: Context) : Notifications {
             PushKind.TradeProposed -> R.string.trade_proposed to R.string.trade_proposed_text
             PushKind.TradeRecorded -> R.string.trade_recorded to R.string.trade_recorded_text
             PushKind.TradeChanged -> R.string.trade_changed to R.string.trade_changed_text
+            PushKind.TradeAgreed -> R.string.trade_agreed to R.string.trade_agreed_text
             PushKind.TradeAccepted -> R.string.trade_accepted to R.string.trade_accepted_text
             PushKind.TradeDeclined -> R.string.trade_declined to R.string.trade_declined_text
+            PushKind.TradeCancelled -> R.string.trade_cancelled to R.string.trade_cancelled_text
             PushKind.UndoRequested -> R.string.undo_requested to R.string.undo_requested_text
             PushKind.UndoAccepted -> R.string.undo_accepted to R.string.undo_accepted_text
             PushKind.Report -> R.string.new_report to R.string.new_report_text

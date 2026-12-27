@@ -36,7 +36,7 @@ The legitimate interests are to keep players safe and the terms respected (accep
 
 ### Trades
 
-- **Pending**, proposed or recorded: they never expire. They go for both when cancelled, when the friendship ends or one blocks the other, or when two players who are not Friends no longer share a Community. Only the last version is kept, with what changed from the one before.
+- **Pending**, proposed or recorded: they never expire. They go for both when cancelled, when the friendship ends or one blocks the other, or when two players who are not Friends no longer share a Community. Only the last version is kept, with what changed from the one before and which of its Printings were Kept when it was written. Whoever has the turn can learn which ones lack Copies or are Kept since then, also from a player who is not a Friend.
 - **Declined**: only the other player sees it, until they delete it.
 - **Accepted**: they stay in both histories, also after the friendship ends.
 - **Undone**: each player keeps it until they delete it from their own history.

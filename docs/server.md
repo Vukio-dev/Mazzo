@@ -74,7 +74,7 @@ The table `latest_version` is not for writing by hand. `.github/workflows/announ
 
 ## Notifications
 
-A trigger decides which phones to notify and calls the Edge Function `push`, which sends the notification through Firebase. See `adr/0005-push-through-firebase.md`.
+A trigger, or the function that a player called, decides which phones to notify and calls the Edge Function `push`, which sends the notification through Firebase. See `adr/0005-push-through-firebase.md`.
 
 To turn them on in a project, publish the migrations and the function, and then:
 
