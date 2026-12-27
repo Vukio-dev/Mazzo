@@ -145,8 +145,8 @@ internal class Friendships(
         }
     }
 
-    suspend fun report(other: String, reason: ReportReason, text: String): ReportResult =
-        ask(ifFailed = ReportResult.Failed, ifTooMany = ReportResult.Failed) { player -> reportPlayer(player, other, reason, text) }
+    suspend fun report(action: suspend Server.(player: String) -> ReportResult): ReportResult =
+        ask(ifFailed = ReportResult.Failed, ifTooMany = ReportResult.Failed, action)
 
     suspend fun find(code: String): FoundPlayer = ask(ifFailed = FoundPlayer.Unreachable, ifTooMany = FoundPlayer.TooManyTries) { player ->
         findPlayer(player, code) ?: FoundPlayer.Nobody

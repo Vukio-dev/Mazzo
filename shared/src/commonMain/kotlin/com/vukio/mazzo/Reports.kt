@@ -30,13 +30,17 @@ import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.already_reported
+import com.vukio.mazzo.resources.already_reported_community
 import com.vukio.mazzo.resources.already_reported_explained
 import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.close
+import com.vukio.mazzo.resources.communities_failed
 import com.vukio.mazzo.resources.friends_failed
 import com.vukio.mazzo.resources.offer_block
 import com.vukio.mazzo.resources.offer_block_friend
 import com.vukio.mazzo.resources.report_cheating
+import com.vukio.mazzo.resources.report_community_explained
+import com.vukio.mazzo.resources.report_community_title
 import com.vukio.mazzo.resources.report_explained
 import com.vukio.mazzo.resources.report_found_nothing
 import com.vukio.mazzo.resources.report_harassment
@@ -58,7 +62,7 @@ import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** What a Report says of a player. The server knows them by these names. */
+/** What a Report says of a player or a Community. The server knows them by these names. */
 enum class ReportReason(internal val label: StringResource) {
     OffensiveName(Res.string.report_offensive_name),
     Impersonation(Res.string.report_impersonation),
@@ -68,6 +72,11 @@ enum class ReportReason(internal val label: StringResource) {
 
     /** Whether it says nothing without a text. */
     val needsText get() = this == SomethingElse
+
+    companion object {
+        /** Those that a Report about a Community can have. */
+        val ofCommunity = listOf(OffensiveName, Impersonation, SomethingElse)
+    }
 }
 
 /** The most characters that the text of a Report takes. */
@@ -78,7 +87,7 @@ private const val REPORT_LENGTH = 500
 enum class ReportResult {
     Done,
 
-    /** One of the player about the same person waits for its review. */
+    /** One of the player about the same person or Community waits for its review. */
     AlreadyReported,
 
     /** The player sent 10 in a day. */
@@ -93,19 +102,68 @@ data class ReportOutcome(val id: Long, val tookAction: Boolean)
 /** Asks why the player reports the [other] one, says that the Report arrived, and offers to block them. */
 @Composable
 fun ReportDialog(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
+    var isBlocking by rememberSaveable { mutableStateOf(false) }
+    if (isBlocking) return BlockQuestion(mazzo, other, onClose)
+    val friends by mazzo.friends.collectAsState()
+    val friendList by mazzo.friendList.collectAsState()
+    val isBlocked = friends?.blocked.orEmpty().any { it.player == other.player }
+    val isFriend = friendList.any { it.player == other.player }
+    val name = shownName(other.name)
+    ReportQuestion(
+        mazzo,
+        title = stringResource(Res.string.report_title, name),
+        explanation = stringResource(Res.string.report_explained, name),
+        ReportReason.entries,
+        failure = Res.string.friends_failed,
+        alreadyReported = stringResource(Res.string.already_reported, name),
+        offer = if (isBlocked) null else stringResource(if (isFriend) Res.string.offer_block_friend else Res.string.offer_block, name),
+        onBlock = { isBlocking = true },
+        onClose,
+    ) { reason, text -> mazzo.report(other, reason, text) }
+}
+
+/** As [ReportDialog], about the Community with that [id] and [name], which nobody can block. */
+@Composable
+fun ReportCommunityDialog(mazzo: Mazzo, id: String, name: String, onClose: () -> Unit) {
+    val shown = shownCommunity(name)
+    ReportQuestion(
+        mazzo,
+        title = stringResource(Res.string.report_community_title, shown),
+        explanation = stringResource(Res.string.report_community_explained),
+        ReportReason.ofCommunity,
+        failure = Res.string.communities_failed,
+        alreadyReported = stringResource(Res.string.already_reported_community, shown),
+        offer = null,
+        onBlock = {},
+        onClose,
+    ) { reason, text -> mazzo.reportCommunity(id, reason, text) }
+}
+
+/** Asks for one of the [reasons], sends it with [onSend], and then says that it arrived, with the [offer] to block or none. */
+@Composable
+private fun ReportQuestion(
+    mazzo: Mazzo,
+    title: String,
+    explanation: String,
+    reasons: List<ReportReason>,
+    failure: StringResource,
+    alreadyReported: String,
+    offer: String?,
+    onBlock: () -> Unit,
+    onClose: () -> Unit,
+    onSend: suspend (ReportReason, text: String) -> ReportResult,
+) {
     val scope = rememberCoroutineScope()
     val syncState by mazzo.syncState.collectAsState()
     var reason by rememberSaveable { mutableStateOf<ReportReason?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     var result by rememberSaveable { mutableStateOf<ReportResult?>(null) }
     var isBusy by remember { mutableStateOf(false) }
-    var isBlocking by rememberSaveable { mutableStateOf(false) }
-    if (isBlocking) return BlockQuestion(mazzo, other, onClose)
     if (result == ReportResult.Done || result == ReportResult.AlreadyReported) {
-        return ReportSent(mazzo, other, isNew = result == ReportResult.Done, onBlock = { isBlocking = true }, onClose)
+        return ReportSent(alreadyReported.takeIf { result == ReportResult.AlreadyReported }, offer, onBlock, onClose)
     }
     Question(
-        title = stringResource(Res.string.report_title, shownName(other.name)),
+        title = title,
         onCancel = onClose,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -113,12 +171,12 @@ fun ReportDialog(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
                 when (result) {
                     ReportResult.TooMany -> Problem(stringResource(Res.string.too_many_reports))
                     ReportResult.Failed ->
-                        Problem(stringResource(if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.friends_failed))
+                        Problem(stringResource(if (syncState == SyncState.Expired) Res.string.account_expired else failure))
                     else -> {}
                 }
-                Text(stringResource(Res.string.report_explained, shownName(other.name)))
+                Text(explanation)
                 Column(Modifier.padding(top = 8.dp).selectableGroup()) {
-                    ReportReason.entries.forEach { ReasonRow(it, isSelected = it == reason, onSelect = { reason = it }) }
+                    reasons.forEach { ReasonRow(it, isSelected = it == reason, onSelect = { reason = it }) }
                 }
                 MazzoTextField(
                     text,
@@ -142,7 +200,7 @@ fun ReportDialog(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
             isBusy = true
             result = null
             scope.launch {
-                result = mazzo.report(other, chosen, text)
+                result = onSend(chosen, text)
                 isBusy = false
             }
         }
@@ -162,25 +220,21 @@ private fun ReasonRow(reason: ReportReason, isSelected: Boolean, onSelect: () ->
     }
 }
 
-/** Says that the Report arrived, or that an earlier one did if it is not a [isNew] one, and offers to block the [other] player. */
+/** Says that the Report arrived or, with [alreadyReported], that an earlier one did, and makes the [offer] to block if there is one. */
 @Composable
-private fun ReportSent(mazzo: Mazzo, other: OtherPlayer, isNew: Boolean, onBlock: () -> Unit, onClose: () -> Unit) {
-    val friends by mazzo.friends.collectAsState()
-    val friendList by mazzo.friendList.collectAsState()
-    val isBlocked = friends?.blocked.orEmpty().any { it.player == other.player }
-    val isFriend = friendList.any { it.player == other.player }
+private fun ReportSent(alreadyReported: String?, offer: String?, onBlock: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (isNew) stringResource(Res.string.report_sent) else stringResource(Res.string.already_reported, shownName(other.name))) },
+        title = { Text(alreadyReported ?: stringResource(Res.string.report_sent)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(if (isNew) Res.string.report_sent_explained else Res.string.already_reported_explained))
-                if (!isBlocked) Text(stringResource(if (isFriend) Res.string.offer_block_friend else Res.string.offer_block, shownName(other.name)))
+                Text(stringResource(if (alreadyReported == null) Res.string.report_sent_explained else Res.string.already_reported_explained))
+                if (offer != null) Text(offer)
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
-                if (!isBlocked) DialogButton(stringResource(Res.string.block), isDestructive = true, onClick = onBlock)
+                if (offer != null) DialogButton(stringResource(Res.string.block), isDestructive = true, onClick = onBlock)
                 DialogButton(stringResource(Res.string.close), onClick = onClose)
             }
         },

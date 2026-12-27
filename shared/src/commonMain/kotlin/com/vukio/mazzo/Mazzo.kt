@@ -475,17 +475,34 @@ class Mazzo(
      * From now on neither of the two sees, finds or sends anything to the other, who is not told. It also does what
      * [endFriendship] does, and removes the requests between them.
      */
-    suspend fun block(other: OtherPlayer): Boolean = updateFriends { blockPlayer(it, other.player) }
+    suspend fun block(other: OtherPlayer): Boolean = updateBlocked { blockPlayer(it, other.player) }
+
+    /** As [block], but first expels the [other] player from the [communities], and does not block them if that does not work. */
+    suspend fun expelAndBlock(other: OtherPlayer, communities: List<Community>): CommunityResult = scope.async {
+        for (community in communities) {
+            val result = changeCommunities { expelMember(it, community.id, other.player) }
+            if (result != CommunityResult.Done) return@async result
+        }
+        if (block(other)) CommunityResult.Done else CommunityResult.Failed
+    }.await()
 
     /** What blocking removed does not come back. */
-    suspend fun unblock(other: OtherPlayer): Boolean = updateFriends { unblockPlayer(it, other.player) }
+    suspend fun unblock(other: OtherPlayer): Boolean = updateBlocked { unblockPlayer(it, other.player) }
+
+    /** The Communities change too: who shows in them, what they offer and who asks to join. */
+    private suspend fun updateBlocked(ask: suspend Server.(player: String) -> Friends) =
+        updateFriends(ask).also { if (it) scope.launch { sync.sync() } }
 
     /**
      * Tells the maintainer that the [other] player goes against the terms of use, with a [text] that some reasons need. It
      * changes nothing between the two, and the other one is not told.
      */
     suspend fun report(other: OtherPlayer, reason: ReportReason, text: String): ReportResult =
-        scope.async { friendships.report(other.player, reason, text.trim()) }.await()
+        scope.async { friendships.report { reportPlayer(it, other.player, reason, text.trim()) } }.await()
+
+    /** As [report], about the Community with that [id], where nobody is told. */
+    suspend fun reportCommunity(id: String, reason: ReportReason, text: String): ReportResult =
+        scope.async { friendships.report { reportCommunity(it, id, reason, text.trim()) } }.await()
 
     /** What came of the player's Reports, each time that Mazzo opens until [closeReportOutcomes]. */
     val reportOutcomes: StateFlow<List<ReportOutcome>> = sync.reportOutcomes.asStateFlow()

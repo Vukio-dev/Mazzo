@@ -325,7 +325,7 @@ private fun LazyListScope.tradeGroup(
             ) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(dateAndRecorder(trade))
-                if (trade.communities.isNotEmpty()) SmallText(stringResource(Res.string.shared_communities, trade.communities.joinToString()))
+                if (trade.communities.isNotEmpty()) SmallText(stringResource(Res.string.shared_communities, trade.communities.map { shownCommunity(it) }.joinToString()))
                 if (trade.isAgreed) StateText(MazzoIcons.Info, stringResource(Res.string.trade_agreed))
                 if (!trade.isSent) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))

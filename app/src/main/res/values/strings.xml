@@ -34,5 +34,6 @@
     <string name="reports">Reports</string>
     <string name="new_report">New report</string>
     <string name="new_report_text">Read it in Supabase</string>
+    <string name="community_without_name">Community without a name</string>
     <string name="player_without_name">Player without a name</string>
 </resources>

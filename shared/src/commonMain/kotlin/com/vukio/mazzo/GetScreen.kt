@@ -102,7 +102,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
         PartRow(
             shownName(toAsk.friend.name),
             listOfNotNull(
-                (toAsk.friend as? Member)?.communities?.joinToString(),
+                (toAsk.friend as? Member)?.communities?.map { shownCommunity(it) }?.joinToString(),
                 if (agreed == 0) null else pluralStringResource(Res.plurals.cards_agreed, agreed, agreed),
             ),
             toAsk.cards.map { it.row },
@@ -300,7 +300,7 @@ private fun LazyGridScope.askedCards(deck: Deck, toAsk: FriendToAsk, mazzo: Mazz
     fullWidth(movingKey = "ask ${friend.player}") {
         val share = rememberShare()
         Column(Modifier.padding(horizontal = 20.dp)) {
-            if (friend is Member) SmallText(stringResource(Res.string.shared_communities, friend.communities.joinToString()))
+            if (friend is Member) SmallText(stringResource(Res.string.shared_communities, friend.communities.map { shownCommunity(it) }.joinToString()))
             SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Gone once everything is in a pending proposal, as the Cards say.
@@ -410,7 +410,7 @@ private fun AskButton(text: String, card: Card, friends: List<Friend>, offers: L
                     avatar = { Avatar(member.player) },
                     onClickLabel = stringResource(Res.string.ask_friend, name),
                     onClick = { choose { onAsk(member) } },
-                    below = { SmallText(stringResource(Res.string.shared_communities, member.communities.joinToString())) },
+                    below = { SmallText(stringResource(Res.string.shared_communities, member.communities.map { shownCommunity(it) }.joinToString())) },
                 ) {}
             }
         }

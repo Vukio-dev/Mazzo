@@ -355,6 +355,9 @@
     <string name="block">Block</string>
     <string name="block_title">Block %1$s?</string>
     <string name="block_explained">Neither of you will be able to see, find or send anything to the other, and they are not told. If you are Friends, the friendship ends. Requests, Trades and requests to undo that wait for an answer disappear for both. Accepted Trades stay in the history, but can no longer be undone.\n\nYou can unblock them in Profile, but that restores nothing.</string>
+    <!-- Beside a box to tick, in the question before blocking a member of a Community that the player runs. -->
+    <string name="expel_too">Also expel them from %1$s</string>
+    <string name="expel_too_explained">If you do not, they stay in it, and you still see their name in its list.</string>
     <string name="unblock">Unblock</string>
     <string name="you_blocked">You blocked %1$s. If you unblock them, you can send them a request.</string>
     <string name="blocked_players">Blocked players</string>
@@ -426,6 +429,9 @@
     <string name="became_admin">You are now an Admin of %1$s</string>
     <string name="report">Report</string>
     <string name="report_title">Report %1$s?</string>
+    <string name="report_community_title">Report %1$s?</string>
+    <string name="report_community_explained">Only the maintainer of Mazzo reads it. Nobody in the Community is told, and nothing changes in it.</string>
+    <string name="already_reported_community">You already reported %1$s</string>
     <string name="report_explained">Only the maintainer of Mazzo reads it. %1$s is not told, and nothing changes between you.</string>
     <string name="report_offensive_name">Offensive name</string>
     <string name="report_impersonation">Pretends to be someone else</string>
@@ -551,5 +557,6 @@
     <string name="suspended_reason">Reason: %1$s</string>
     <string name="suspended_appeal">If you think this is a mistake, write to mazzo@vukio.dev.</string>
     <string name="name_removed">Your name was removed because it goes against the terms. Choose another.</string>
+    <string name="community_without_name">Community without a name</string>
     <string name="player_without_name">Player without a name</string>
 </resources>

@@ -355,6 +355,9 @@
     <string name="block">Bloquear</string>
     <string name="block_title">¿Bloquear a %1$s?</string>
     <string name="block_explained">Ninguno de los dos podrá ver ni encontrar al otro, ni enviarle nada, y no se le avisa. Si sois Amigos, la amistad termina. Las solicitudes, los Intercambios y las peticiones de deshacer que esperan respuesta desaparecen para ambos. Los Intercambios aceptados siguen en el historial, pero ya no se pueden deshacer.\n\nPuedes desbloquearle en Perfil, pero eso no recupera nada.</string>
+    <!-- Beside a box to tick, in the question before blocking a member of a Community that the player runs. -->
+    <string name="expel_too">Expulsarle también de %1$s</string>
+    <string name="expel_too_explained">Si no, sigue en ella, y tú sigues viendo su nombre en la lista.</string>
     <string name="unblock">Desbloquear</string>
     <string name="you_blocked">Has bloqueado a %1$s. Si le desbloqueas, podrás enviarle una solicitud.</string>
     <string name="blocked_players">Jugadores bloqueados</string>
@@ -426,6 +429,9 @@
     <string name="became_admin">Ahora eres Administrador de %1$s</string>
     <string name="report">Denunciar</string>
     <string name="report_title">¿Denunciar a %1$s?</string>
+    <string name="report_community_title">¿Denunciar %1$s?</string>
+    <string name="report_community_explained">Solo la lee quien mantiene Mazzo. No se avisa a nadie de la Comunidad, y nada cambia en ella.</string>
+    <string name="already_reported_community">Ya has denunciado %1$s</string>
     <string name="report_explained">Solo la lee quien mantiene Mazzo. A %1$s no se le avisa, y nada cambia entre vosotros.</string>
     <string name="report_offensive_name">Nombre ofensivo</string>
     <string name="report_impersonation">Se hace pasar por otra persona</string>
@@ -551,5 +557,6 @@
     <string name="suspended_reason">Motivo: %1$s</string>
     <string name="suspended_appeal">Si crees que es un error, escribe a mazzo@vukio.dev.</string>
     <string name="name_removed">Hemos quitado tu nombre porque incumple los términos. Elige otro.</string>
+    <string name="community_without_name">Comunidad sin nombre</string>
     <string name="player_without_name">Jugador sin nombre</string>
 </resources>
