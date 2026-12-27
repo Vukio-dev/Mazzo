@@ -103,6 +103,7 @@ data class Trade(
         TradeAction.AskUndo -> canBeUndone
         TradeAction.WithdrawUndo -> undo == Undo.AskedByPlayer
         TradeAction.AcceptUndo, TradeAction.DeclineUndo -> undo == Undo.AskedByFriend
+        TradeAction.DeleteUndone -> undo == Undo.ByPlayer || undo == Undo.ByFriend
     }
 
     /** How many Copies of each Printing it has, by whether the player gives it. */
@@ -128,7 +129,7 @@ private fun quantities(given: List<TradedCopies>, received: List<TradedCopies>):
 fun List<Trade>.pending(): List<Trade> = filter { it.isPending }.sortedByDescending { it.needsPlayer }
 
 /** What the player can do with a Trade that both have, which needs a connection. */
-enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo }
+enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo, DeleteUndone }
 
 /**
  * Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only of who did not

@@ -184,6 +184,10 @@ class Player:
     def answer_undo(self, sent, accepting):
         return self.undo("answer_undo_v2", sent, accepting=accepting)
 
+    def delete_undone(self, sent):
+        """Whether the Trade is gone from their history."""
+        return self.undo("delete_undone_trade_v2", sent)
+
     def trades(self):
         return self.sync()["trades"]
 
@@ -1821,6 +1825,57 @@ class UndoTest(TradesCase):
         self.assert_undo("ByPlayer", "ByFriend")
         self.assert_reversed()
 
+    def test_deleting_an_undone_trade_removes_it_only_for_who_deletes_it(self):
+        self.undo(self.sent)
+        for deleting, other in ((self.ana, self.luis), (self.luis, None)):
+            with self.subTest(recorder=deleting is self.ana):
+                since = deleting.sync()["version"]
+                kept = other and other.sync()
+
+                self.assertTrue(deleting.delete_undone(self.sent))
+
+                # Any phone of that player, also one that downloads everything, and one with 1.0.x.
+                for answer in (deleting.sync(since=since), deleting.sync(), deleting.sync_1_0(since=since)):
+                    self.assertEqual(([], [self.sent["id"]]), (answer["trades"], answer["removed"]))
+                self.assertEqual([], deleting.sync(since=since)["owned"])
+                if other:
+                    self.assertEqual(kept, other.sync())
+                # Its confirmation may have been lost.
+                self.assertTrue(deleting.delete_undone(self.sent))
+        self.assert_reversed()
+
+    def test_both_can_delete_an_undone_trade_at_the_same_time(self):
+        for _ in range(5):
+            self.setUp()
+            self.undo(self.sent)
+            with ThreadPoolExecutor(8) as pool:
+                answers = list(pool.map(lambda who: who.delete_undone(self.sent), [self.ana, self.luis] * 4))
+
+            self.assertEqual([True] * 8, answers)
+            self.assertEqual(([], []), (self.ana.trades(), self.luis.trades()))
+
+    def test_only_an_undone_trade_of_the_player_can_be_deleted(self):
+        waiting, declined, asked, refused = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(4))
+        self.record(waiting, declined, asked, refused)
+        self.luis.decline(declined)
+        for one in (asked, refused):
+            self.luis.accept(one)
+            self.ana.ask_undo(one)
+        self.luis.answer_undo(refused, False)
+        before = self.ana.sync(), self.luis.sync()
+
+        for sent in (self.sent, waiting, declined, asked, refused, {"id": str(uuid.uuid4())}):
+            for who in (self.ana, self.luis):
+                self.assertFalse(who.delete_undone(sent))
+
+        self.undo(self.sent)
+        undone = self.ana.sync(), self.luis.sync()
+        eve = named_player("Eve")
+        make_friends(eve, self.ana)
+        self.assertFalse(eve.delete_undone(self.sent))
+        self.assertEqual(before[0]["version"] + 2, undone[0]["version"])
+        self.assertEqual(undone, (self.ana.sync(), self.luis.sync()))
+
     def test_no_request_is_left_when_the_friendship_ends_at_the_same_time(self):
         for _ in range(5):
             self.setUp()
@@ -2784,6 +2839,7 @@ class TermsTest(TradesCase):
             "request_undo_v2": {"trade": asked["id"]},
             "withdraw_undo_v2": {"trade": asked["id"]},
             "answer_undo_v2": {"trade": asked["id"], "accepting": True},
+            "delete_undone_trade_v2": {"trade": asked["id"]},
             "change_name_v2": {"new_name": "Eva"},
             "get_friends_v2": {},
             "get_friend_collections_v2": {"versions": {}},
@@ -3455,6 +3511,7 @@ class AccessTest(unittest.TestCase):
             "request_undo_v2": {"trade": str(uuid.uuid4())},
             "withdraw_undo_v2": {"trade": str(uuid.uuid4())},
             "answer_undo_v2": {"trade": str(uuid.uuid4()), "accepting": True},
+            "delete_undone_trade_v2": {"trade": str(uuid.uuid4())},
             "change_name_v2": {"new_name": "Eve"},
             "get_friends_v2": {},
             "get_friend_collections_v2": {"versions": {}},
