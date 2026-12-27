@@ -18,9 +18,13 @@ data class Card(
     /** The source writes a Leader's life here. */
     @SerialName("cost") private val costOrLife: Int?,
     val effect: String? = null,
-    private val trigger: String? = null,
+    val trigger: String? = null,
     /** Such as Straw Hat Crew. */
     @SerialName("types") private val groups: List<String> = emptyList(),
+    val power: Int? = null,
+    val counter: Int? = null,
+    /** Whether the official card list lacks it, so that it has no Printing and only Decks can use it. */
+    @SerialName("unreleased") val isUnreleased: Boolean = false,
     /** Whether the Catalogue does not have it, so that only its [number] is known. */
     @Transient val isGone: Boolean = false,
 ) {
@@ -31,6 +35,9 @@ data class Card(
 
     /** Null for a Leader and for the few Cards printed without one. */
     val cost get() = costOrLife.takeIf { type != "Leader" }
+
+    /** Only a Leader has it. */
+    val life get() = costOrLife.takeIf { type == "Leader" }
 
     /** What the card says, except for its number and its figures. */
     val printedText get() = listOfNotNull(effect, trigger, name, groups.joinToString("/")).joinToString(" ")
@@ -171,6 +178,8 @@ class Catalogue(
     /** When its content last changed, in a form that sorts as text. Empty in a file from before there were dates. */
     val published: String = "",
     private val rules: Rules = Rules(),
+    /** Empty in a file from before there were products. */
+    private val products: List<Product> = emptyList(),
 ) {
     init {
         // The search splits every number at its dash.
@@ -205,6 +214,7 @@ class Catalogue(
             printings + standIns,
             published,
             rules,
+            products,
         )
     }
 
@@ -246,7 +256,7 @@ class Catalogue(
 
     private val checker by lazy { DeckChecker(rules, printings.groupBy({ it.cardNumber }, { it.block })) }
 
-    private val recogniser by lazy { Recogniser(cards) }
+    private val recogniser by lazy { Recogniser(cards.filter { !it.isUnreleased }) }
 
     /** The Card that the camera sees, going by the [text] it read, or null if that is not clear or it cannot be added. */
     fun recognise(text: String): Card? = recogniser.recognise(text)?.takeIf { offered(it).isNotEmpty() }
@@ -380,6 +390,9 @@ class Catalogue(
         }
     }
 
+    /** The Unreleased card with this [number], or null, also once it is released. */
+    fun unreleased(number: String): Card? = cardsByNumber[number]?.takeIf { it.isUnreleased }
+
     /** The Printings of [card] that can be added, the original first. */
     fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
 
@@ -483,6 +496,24 @@ class Catalogue(
     internal fun tournamentDeck(deck: TournamentDeck, holdings: Holdings, now: Instant): Deck =
         decks(listOf(deck.toSave(id = "", cardsByNumber[deck.leader]?.name ?: deck.leader)), holdings, emptySet(), now).single()
 
+    /** What can bring the Cards [toBuy], going by the Printings of each product that are still in the official card list. */
+    internal fun productsToBuy(toBuy: List<DeckCard>): ProductsToBuy {
+        val rows = toBuy.associateBy { it.card.number }
+        val sold = printings.filter { !it.isRetired && it.cardNumber in rows && (it.isInBooster || it.isInStarterDeck) }
+        val released = products.associate { it.code to it.released }
+        val found = sold.filter { it.isInStarterDeck || it.isOrdinary }.groupBy { productCode(it.product) }.map { (code, inside) ->
+            val cards = inside.sortedBy { it.id }.distinctBy { it.cardNumber }.associateBy { it.cardNumber }
+            ProductToBuy(inside.first().product, released[code], toBuy.mapNotNull { row -> cards[row.card.number]?.let { ProductCard(row, it) } })
+        }.sortedWith(bestFirst)
+        val (starterDecks, boosters) = found.partition { it.isStarterDeck }
+        val covered = found.flatMap { it.cards }.map { it.row }.toSet()
+        val inNone = (toBuy - covered).map { row ->
+            // Only boosters are left here, because every Printing of a starter deck counts.
+            CardInNoProduct(row, sold.filter { it.cardNumber == row.card.number }.mapNotNull { productCode(it.product) }.distinct().sorted())
+        }
+        return ProductsToBuy(starterDecks, boosters, inNone)
+    }
+
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
         val missing = deck.cards.filterNot { isGone(it.card) }
             .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }
@@ -509,8 +540,9 @@ class Catalogue(
         deckCards.sortedBy { it.card }.associate { cardInDeck(it.card, it.section) to it.quantity }
 
     /**
-     * The Cards that [query] finds, as they are in [deck], which is one of the [saved]. Once it has a Leader, the
-     * other Leaders and those that would not be Legal in it are there only [withIllegal].
+     * The Cards that [query] finds, as they are in [deck], which is one of the [saved], with the Unreleased ones last. Once
+     * it has a Leader, the other Leaders and those that would not be Legal in it, for more than being Unreleased, are there
+     * only [withIllegal].
      */
     internal fun searchForDeck(
         query: String,
@@ -525,9 +557,12 @@ class Catalogue(
         val quantities = quantities(open.cards)
         val hasLeader = quantities.keys.any { it.section == Section.Leader }
         fun problems(card: Card, quantity: Int) = checker.problems(card, quantity, quantities.keys, open.deck.format, now)
-        return search(query).map { it.card }.distinct()
-            // With one Copy, so that a Card does not go when the player puts too many.
-            .filter { withIllegal || !hasLeader || ((it.section != Section.Leader || it in quantities) && problems(it, 1).isEmpty()) }
+        // With one Copy, so that a Card does not go when the player puts too many.
+        fun fits(card: Card) = (card.section != Section.Leader || card in quantities) && problems(card, 1).all { it.reason == Reason.Unreleased }
+        val words = words(query)
+        val unreleased = if (words.isEmpty()) emptyList() else cards.filter { it.isUnreleased && matches(it, words) }
+        return (search(query).map { it.card }.distinct() + unreleased)
+            .filter { withIllegal || !hasLeader || fits(it) }
             .map { deckCard(it, it.section, deck, saved, holdings, sources, problems(it, quantities[it] ?: 1)) }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +35,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,11 +48,17 @@ import coil3.compose.AsyncImage
 import coil3.disk.DiskCache
 import coil3.map.Mapper
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.card_cost
+import com.vukio.mazzo.resources.card_counter
+import com.vukio.mazzo.resources.card_life
+import com.vukio.mazzo.resources.card_power
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.next_version
 import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.previous_version
 import com.vukio.mazzo.resources.see_large
+import com.vukio.mazzo.resources.unofficial_text
+import com.vukio.mazzo.resources.unreleased
 import com.vukio.mazzo.resources.you_have
 import okio.FileSystem
 import org.jetbrains.compose.resources.MissingResourceException
@@ -91,7 +100,21 @@ fun CardPicture(
     onClick: (() -> Unit)?,
 ) {
     val (card, printing) = cardPrinting
-    val shape = RoundedCornerShape(percent = 5)
+    CardShape("${card.name}, ${printing.id}", modifier, onClickLabel, isLarge, onClick) {
+        PictureOr(printing, isLarge) { Placeholder(cardPrinting, Modifier.cardBorder()) }
+    }
+}
+
+private val cardShape = RoundedCornerShape(percent = 5)
+
+@Composable
+private fun Modifier.cardBorder() = border(1.dp, MaterialTheme.colorScheme.outlineVariant, cardShape)
+
+/** The outline of a card, which a screen reader reads as its [description]. */
+@Composable
+private fun CardShape(
+    description: String, modifier: Modifier, onClickLabel: String, isLarge: Boolean, onClick: (() -> Unit)?, content: @Composable () -> Unit,
+) {
     val touch = if (onClick == null) Modifier else {
         // The picture takes the touch from its row, so it answers to holding too.
         Modifier.combinedClickable(onClickLabel = onClickLabel, onLongClick = onClick.takeIf { !isLarge }, onClick = onClick)
@@ -99,12 +122,24 @@ fun CardPicture(
     Box(
         modifier
             .aspectRatio(600f / 838f)
-            .clip(shape)
+            .clip(cardShape)
             .then(touch)
-            .clearAndSetSemantics { contentDescription = "${card.name}, ${printing.id}" },
-    ) {
-        PictureOr(printing, isLarge) {
-            Placeholder(cardPrinting, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape))
+            .clearAndSetSemantics { contentDescription = description },
+    ) { content() }
+}
+
+/** What an Unreleased [card] has in place of a picture. A null [onClick] lets touches through. */
+@Composable
+fun UnreleasedPicture(card: Card, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
+    val mark = stringResource(Res.string.unreleased)
+    CardShape("${card.name}, ${card.number}, $mark", modifier, stringResource(Res.string.see_large), isLarge = false, onClick) {
+        Column(
+            Modifier.cardBorder().fillMaxSize().padding(4.dp),
+            Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            Alignment.CenterHorizontally,
+        ) {
+            PlaceholderText(card.number, weight = FontWeight.Medium)
+            PlaceholderText(mark)
         }
     }
 }
@@ -181,6 +216,21 @@ private fun Placeholder(cardPrinting: CardPrinting, modifier: Modifier) {
     }
 }
 
+/** What stands for the picture of a [product]. The row that has it says the same. */
+@Composable
+fun ProductLabel(product: ProductToBuy) {
+    Column(
+        Modifier
+            .size(72.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .padding(6.dp)
+            .clearAndSetSemantics {},
+    ) {
+        PlaceholderText(product.code, weight = FontWeight.Bold)
+        PlaceholderText(product.name, Modifier.weight(1f), maxLines = 4)
+    }
+}
+
 /** Shrinks to fit from the width of a screen to that of a row. */
 @Composable
 private fun PlaceholderText(text: String, modifier: Modifier = Modifier, maxLines: Int = 1, weight: FontWeight? = null) {
@@ -226,6 +276,46 @@ fun LargeCardDialog(mazzo: Mazzo) {
                         fontWeight = FontWeight.Bold,
                     )
                     Arrow(MazzoIcons.Next, stringResource(Res.string.next_version), shown.next, mazzo::enlarge)
+                }
+            }
+        }
+    }
+}
+
+/** The data of the Unreleased card that the player opened, over whatever was on the screen. */
+@Composable
+fun UnreleasedDialog(mazzo: Mazzo) {
+    val large by mazzo.largeUnreleased.collectAsState()
+    val card = large ?: return
+    FullScreenDialog(mazzo::closeLarge) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.safeDrawingPadding()) {
+                IconButton(mazzo::closeLarge, Modifier.padding(start = 8.dp)) {
+                    Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
+                }
+                // As tall as its text needs, which may be more than a card.
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                        .padding(20.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    SmallText("${card.number} · ${stringResource(Res.string.unreleased)}")
+                    Text(card.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+                    Text((listOf(card.type) + card.colours.map { colourName(it) }).joinToString(" · "))
+                    val figures = listOfNotNull(
+                        card.cost?.let { stringResource(Res.string.card_cost, it) },
+                        card.life?.let { stringResource(Res.string.card_life, it) },
+                        card.power?.let { stringResource(Res.string.card_power, it) },
+                        card.counter?.let { stringResource(Res.string.card_counter, it) },
+                    )
+                    if (figures.isNotEmpty()) Text(figures.joinToString(" · "), fontWeight = FontWeight.Medium)
+                    card.effect?.let { Text(it) }
+                    card.trigger?.let { Text(it) }
+                    StateText(MazzoIcons.Info, stringResource(Res.string.unofficial_text))
                 }
             }
         }

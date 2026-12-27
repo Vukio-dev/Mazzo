@@ -200,11 +200,40 @@
     <string name="banned_pair">Banned together with %1$s</string>
     <string name="not_in_standard">Its block is not in Standard</string>
     <string name="card_gone">Mazzo no longer has this card</string>
+    <string name="not_released_yet">Not released yet</string>
+    <string name="unreleased">Unreleased</string>
+    <string name="unofficial_text">Unofficial text, it may have errors</string>
+    <string name="card_cost">Cost: %1$d</string>
+    <string name="card_life">Life: %1$d</string>
+    <string name="card_power">Power: %1$d</string>
+    <string name="card_counter">Counter: %1$d</string>
     <string name="build">Build</string>
     <string name="get">Get</string>
     <string name="buy">Buy</string>
     <string name="share_list">Share list</string>
     <string name="buy_on_cardmarket">Buy on Cardmarket</string>
+    <string name="which_boosters">Which boosters?</string>
+    <string name="boosters_are_luck">Boosters are down to luck. If you only want these cards, buying them one by one is usually cheaper.</string>
+    <string name="starter_decks">Starter decks</string>
+    <string name="boosters">Boosters</string>
+    <!-- Only the last number changes the words: "Can contain 6 of your 9 cards". -->
+    <plurals name="can_contain">
+        <item quantity="one">Can contain the only card you have left to buy</item>
+        <item quantity="other">Can contain %1$d of your %2$d cards</item>
+    </plurals>
+    <!-- Can contain 6 of your 9 cards, 2 of them Super Rare or rarer -->
+    <string name="of_them_rare">%1$s, %2$d of them Super Rare or rarer</string>
+    <plurals name="brings_at_least_one">
+        <item quantity="one">Brings at least one Copy of the only card you have left to buy</item>
+        <item quantity="other">Brings at least one of %1$d of your %2$d cards</item>
+    </plurals>
+    <string name="one_by_one">One by one: about %1$s</string>
+    <string name="see_all">See all</string>
+    <string name="see_cards">See cards</string>
+    <string name="hide_cards">Hide cards</string>
+    <string name="in_no_product">Not in any booster or starter deck</string>
+    <string name="buy_one_by_one">Buy these one by one.</string>
+    <string name="only_special_in">Only as a special version in %1$s</string>
     <string name="copy_and_open_cardmarket">Copy list and open Cardmarket</string>
     <!-- The steps quote the labels of Cardmarket in English. -->
     <string name="cardmarket_step_create">Create a list and open it.</string>
