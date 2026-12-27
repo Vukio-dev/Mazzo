@@ -35,8 +35,8 @@ data class DeckCard(
 
 /** What a Deck asks a [friend] for. */
 data class FriendToAsk(val friend: Friend, val cards: List<AskedCard>) {
-    /** Those of every Card together, for a single Trade. */
-    val copies get() = AskedCopies(friend, cards.flatMap { it.copies.copies })
+    /** What is left to propose of every Card together, for a single Trade, or null if nothing is. */
+    val proposal get() = cards.flatMap { it.copies.toPropose }.takeIf { it.isNotEmpty() }?.let { Proposal(friend, it) }
 
     /** To send in any chat. */
     val text get() = cards.joinToString("\n") { shoppingLine(it.copies.quantity, it.row.card) }
@@ -83,6 +83,9 @@ data class Deck(
     val toAsk = (leaderRows + main).flatMap { row -> row.asked.map { AskedCard(row, it) } }
         .groupBy { it.copies.friend }.map { (friend, cards) -> FriendToAsk(friend, cards) }
         .sortedBy { it.friend.name.lowercase() }
+
+    /** What is left to propose to each Friend. */
+    val proposals get() = toAsk.mapNotNull { it.proposal }
 
     /** The Cards with Copies that neither the player nor their Friends have, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }

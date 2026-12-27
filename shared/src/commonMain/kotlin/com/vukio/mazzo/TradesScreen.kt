@@ -139,10 +139,11 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Fills in a Trade, to record it, to propose it or to change it: what each one gives, and a search to put more in either side. */
+/** Fills in a Trade with that [friend], to record it, to propose it or to change it: what each one gives, and a search to put more in either side. */
 @Composable
-fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
-    val draft = mazzo.tradeDraft.collectAsState().value ?: return
+fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
+    // While this one leaves, the next one may be there already.
+    val draft = mazzo.tradeDraft.collectAsState().value?.takeIf { it.friend.player == friend } ?: return
     /** The side that the search is for, or null while it is closed. */
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()

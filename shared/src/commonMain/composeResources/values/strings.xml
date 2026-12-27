@@ -221,8 +221,10 @@
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
-    <string name="request_trade">Request Trade</string>
-    <string name="request_trade_with_all">Request Trade with all</string>
+    <string name="propose_to_all">Propose to all</string>
+    <string name="proposal_proposed">Proposed</string>
+    <string name="proposal_agreed">Agreed</string>
+    <string name="proposal_declined">Declined</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>
     <string name="whole_euros">€%1$d</string>
