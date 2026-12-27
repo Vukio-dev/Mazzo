@@ -1062,7 +1062,7 @@ class TradesTest {
         assertEquals(listOf("Luis 2026-12-23 proposed by me, pending: gave OP01-016 x2, got OP01-025 x1"), history(ana))
         assertEquals(listOf("Ana 2026-12-23 proposed by them, pending: gave OP01-025 x1, got OP01-016 x2"), history(luis))
         assertEquals(listOf(TradeAction.Cancel), actions(ana))
-        assertEquals(listOf(TradeAction.Accept, TradeAction.Decline), actions(luis))
+        assertEquals(listOf(TradeAction.Accept, TradeAction.Agree, TradeAction.Decline), actions(luis))
         assertEquals(listOf(0, 1), listOf(ana, luis).map { it.friendNews.value.badge })
         assertEquals(listOf("OP01-016 x3"), collection(ana))
         assertEquals(listOf("OP01-025 x2"), collection(luis))
@@ -1259,7 +1259,12 @@ class TradesTest {
     }
 
     @Test
-    fun thePendingTradesWhereItIsThePlayersTurnGoFirst() = tradeTest { ana, luis ->
+    fun thePendingTradesGoInThreeGroups() = tradeTest { ana, luis ->
+        // Ana agrees to the oldest one.
+        propose(luis, gives = "OP01-025" to 1)
+        syncAll(ana)
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.Agree))
+        now += 1.days
         propose(luis, gives = "OP01-025" to 1)
         now += 1.days
         propose(ana, gives = "OP01-016" to 1)
@@ -1267,14 +1272,40 @@ class TradesTest {
         giveOne(ana)
         syncAll(ana, luis)
 
+        fun groups(mazzo: Mazzo) = mazzo.trades.value!!.groupBy({ it.pendingGroup }) {
+            (if (it.isMine) "by me" else "by them") + if (it.isProposed) ", proposed" else ""
+        }
         assertEquals(
-            listOf("by them, proposed", "by me", "by me, proposed"),
-            ana.trades.value!!.pending().map { (if (it.isMine) "by me" else "by them") + if (it.isProposed) ", proposed" else "" },
+            mapOf<PendingGroup?, List<String>>(
+                PendingGroup.PlayersTurn to listOf("by them, proposed"),
+                PendingGroup.Agreed to listOf("by them, proposed"),
+                PendingGroup.FriendsTurn to listOf("by me", "by me, proposed"),
+            ),
+            groups(ana),
         )
-        assertEquals(1, ana.friendNews.value.trades)
-        // Those that wait for him, although he made the last one.
-        assertEquals(listOf(false, false, true), luis.trades.value!!.pending().map { it.isMine })
-        assertEquals(2, luis.friendNews.value.trades)
+        assertEquals(
+            mapOf<PendingGroup?, List<String>>(
+                PendingGroup.PlayersTurn to listOf("by them", "by them, proposed"),
+                PendingGroup.Agreed to listOf("by me, proposed"),
+                PendingGroup.FriendsTurn to listOf("by me, proposed"),
+            ),
+            groups(luis),
+        )
+        // The one that is Agreed goes on waiting for Ana.
+        ana.seeTrades()
+        luis.seeTrades()
+        runCurrent()
+        assertEquals(listOf(2, 2), listOf(ana, luis).map { it.friendNews.value.trades })
+
+        // A request to undo is of who has to answer it.
+        assertEquals(AnswerResult.Done, ana.acceptTrade(ana.trades.value!!.single { it.isAgreed }))
+        syncAll(luis)
+        val accepted = ana.trades.value!!.single { it.state == TradeState.Accepted }
+        assertNull(accepted.pendingGroup)
+        ana.act(accepted, TradeAction.AskUndo)
+        syncAll(ana, luis)
+        fun group(mazzo: Mazzo) = mazzo.trades.value!!.single { it.id == accepted.id }.pendingGroup
+        assertEquals(listOf(PendingGroup.FriendsTurn, PendingGroup.PlayersTurn), listOf(group(ana), group(luis)))
     }
 
     @Test
@@ -1327,7 +1358,8 @@ class TradesTest {
             assertNull(luis.tradeDraft.value)
             assertEquals("gives OP01-025 x1 (0), gets OP01-016 x1 (2)", differences(luis))
             assertEquals("gives OP01-016 x1 (2), gets OP01-025 x1 (0)", differences(ana))
-            assertEquals(listOf(TradeAction.Accept, TradeAction.Decline), actions(ana))
+            // The cards of a recorded one have changed hands, so there is nothing to agree on.
+            assertEquals(listOfNotNull(TradeAction.Accept, TradeAction.Agree.takeIf { isProposed }, TradeAction.Decline), actions(ana))
             assertEquals(listOf(TradeAction.Cancel), actions(luis))
             assertEquals(listOf(1, 0), listOf(ana, luis).map { it.friendNews.value.newTrades })
             assertEquals(listOf(1, 0), listOf(ana, luis).map { it.friendNews.value.badge })
@@ -1411,7 +1443,7 @@ class TradesTest {
         syncAll(luis)
         change(luis, "OP01-016" to 1)
         assertEquals(AnswerResult.Changed, ana.act(ana.trades.value!!.single(), TradeAction.Cancel))
-        assertEquals(listOf(TradeAction.Accept, TradeAction.Decline), actions(ana))
+        assertEquals(listOf(TradeAction.Accept, TradeAction.Agree, TradeAction.Decline), actions(ana))
 
         ana.startChange(ana.trades.value!!.single())
         give(ana, "OP01-016", 1)
@@ -1480,6 +1512,161 @@ class TradesTest {
         syncAll(ana)
         assertEquals("gives OP01-040 x2 (0), OP01-016 x0 (1), gets ", differences(ana))
         assertTrue(history(ana).single().contains("by me, pending"))
+    }
+
+    @Test
+    fun sayingSoundsGoodMakesATradeAgreedAndTheTurnStays() = tradeTest { ana, luis ->
+        propose(ana, gives = "OP01-016" to 2, gets = "OP01-025" to 1)
+        syncAll(luis)
+        luis.seeTrades()
+
+        assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.Agree))
+        syncAll(ana)
+
+        assertEquals(listOf(true, true), listOf(ana, luis).map { it.trades.value!!.single().isAgreed })
+        assertEquals(listOf(TradeAction.Accept, TradeAction.Decline), actions(luis))
+        assertEquals(listOf(TradeAction.Cancel), actions(ana))
+        // It still counts for Luis, and it is news for Ana.
+        assertEquals(listOf(1, 0), listOf(ana, luis).map { it.friendNews.value.newTrades })
+        assertEquals(listOf(1, 1), listOf(ana, luis).map { it.friendNews.value.trades })
+        ana.seeTrades()
+        runCurrent()
+        assertEquals(listOf(0, 1), listOf(ana, luis).map { it.friendNews.value.trades })
+        assertEquals(listOf("OP01-016 x3"), collection(ana))
+        assertEquals(listOf("OP01-025 x2"), collection(luis))
+
+        assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single()))
+        syncAll(ana)
+        assertEquals(listOf(false, false), listOf(ana, luis).map { it.trades.value!!.single().isAgreed })
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x1"), collection(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-025 x1"), collection(luis))
+    }
+
+    @Test
+    fun anAgreedTradeCanBeChangedDeclinedOrCancelled() = tradeTest { ana, luis ->
+        suspend fun agree(mazzo: Mazzo) = assertEquals(AnswerResult.Done, mazzo.act(mazzo.trades.value!!.first(), TradeAction.Agree))
+        propose(ana, gives = "OP01-016" to 1)
+        syncAll(luis)
+        agree(luis)
+        change(luis, "OP01-016" to 1)
+        syncAll(ana)
+        assertEquals(listOf(false, false), listOf(ana, luis).map { it.trades.value!!.single().isAgreed })
+        // Now it is up to Ana.
+        agree(ana)
+        syncAll(luis)
+        assertTrue(luis.trades.value!!.single().isAgreed)
+        assertEquals(AnswerResult.Done, ana.declineTrade(ana.trades.value!!.single()))
+        syncAll(luis)
+        assertFalse(luis.trades.value!!.single().isAgreed)
+        assertEquals(listOf(TradeAction.Delete), actions(luis))
+        luis.act(luis.trades.value!!.single(), TradeAction.Delete)
+
+        propose(ana, gives = "OP01-016" to 1)
+        syncAll(luis)
+        agree(luis)
+        // Without having synced, she still cancels it.
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.Cancel))
+        syncAll(luis)
+        assertEquals(listOf(emptyList(), emptyList()), listOf(ana, luis).map { history(it) })
+    }
+
+    @Test
+    fun sayingSoundsGoodNeedsAConnectionAndCanBeRepeated() = tradeTest { ana, luis ->
+        propose(ana, gives = "OP01-016" to 1)
+        syncAll(luis)
+        val trade = luis.trades.value!!.single()
+        server.isReachable = false
+        assertEquals(AnswerResult.Failed, luis.act(trade, TradeAction.Agree))
+        assertEquals(AnswerResult.Failed, luis.checkTrade(trade).result)
+        assertFalse(luis.trades.value!!.single().isAgreed)
+        server.isReachable = true
+
+        // It arrives, but he does not know.
+        server.whileAnsweringTrade = { error("The connection was lost") }
+        assertEquals(AnswerResult.Failed, luis.act(trade, TradeAction.Agree))
+        server.whileAnsweringTrade = {}
+        assertEquals(AnswerResult.Done, luis.act(trade, TradeAction.Agree))
+        runCurrent()
+        assertTrue(luis.trades.value!!.single().isAgreed)
+    }
+
+    @Test
+    fun neitherSoundsGoodNorTheCheckTakeAnotherVersion() = tradeTest { ana, luis ->
+        propose(ana, gives = "OP01-016" to 1)
+        syncAll(luis)
+        val seen = luis.trades.value!!.single()
+        ana.act(ana.trades.value!!.single(), TradeAction.Cancel)
+
+        assertEquals(TradeCheck(AnswerResult.Changed), luis.checkTrade(seen))
+        assertEquals(emptyList(), history(luis))
+        assertEquals(AnswerResult.Changed, luis.act(seen, TradeAction.Agree))
+    }
+
+    @Test
+    fun theCheckNamesTheMissingCopiesAndAcceptingAnywayStopsAt0() = tradeTest { ana, luis ->
+        propose(ana, gives = "OP01-016" to 3, gets = "OP01-025" to 2)
+        syncAll(luis)
+        assertEquals(emptyList(), problems(luis))
+
+        removeOne(ana, "OP01-016")
+        syncAll(ana)
+        // What Luis has just done counts too, before it syncs by itself.
+        removeOne(luis, "OP01-025")
+        assertEquals(listOf("gives OP01-025: missing", "gets OP01-016: missing"), problems(luis))
+
+        assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.Agree))
+        runCurrent()
+        assertEquals(listOf("gives OP01-025: missing", "gets OP01-016: missing"), problems(luis))
+        assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single()))
+        syncAll(ana)
+        assertEquals(listOf("OP01-025 x2"), collection(ana))
+        assertEquals(listOf("OP01-016 x3"), collection(luis))
+    }
+
+    @Test
+    fun theCheckNamesWhatIsKeptOnlySinceTheVersionWasWritten() = tradeTest { ana, luis ->
+        suspend fun keep(mazzo: Mazzo, id: String) {
+            mazzo.keep(setOf(PrintingId("en", id)), isKept = true)
+            syncAll(mazzo)
+        }
+        own(ana, "OP01-040" to 1)
+        keep(ana, "OP01-040")
+        ana.startTrade(ana.friendList.value.single(), isProposed = true)
+        give(ana, "OP01-016", 1)
+        give(ana, "OP01-040", 1)
+        receive(ana, "OP01-025", 1)
+        assertEquals(ProposeResult.Done, ana.proposeTrade())
+        syncAll(luis)
+        // She offered it knowing that she keeps it.
+        assertEquals(emptyList(), problems(luis))
+
+        keep(ana, "OP01-016")
+        keep(luis, "OP01-025")
+        assertEquals(listOf("gives OP01-025: kept", "gets OP01-016: kept"), problems(luis))
+
+        // Another version is written knowing it.
+        change(luis, "OP01-040" to -1)
+        syncAll(ana)
+        assertEquals(emptyList(), problems(ana))
+    }
+
+    @Test
+    fun aRecordedTradeIsCheckedToo() = tradeTest { ana, luis ->
+        giveOne(ana)
+        repeat(3) { removeOne(ana, "OP01-016") }
+        syncAll(ana, luis)
+        assertEquals(listOf("gets OP01-016: missing"), problems(luis))
+    }
+
+    /** What is wrong with the last Trade before accepting it, first with what the player gives. */
+    private suspend fun TestScope.problems(mazzo: Mazzo): List<String> {
+        runCurrent()
+        val (result, problems) = mazzo.checkTrade(mazzo.trades.value!!.first())
+        assertEquals(AnswerResult.Done, result)
+        return problems.sortedByDescending { it.isGiven }.map {
+            val what = listOfNotNull("missing".takeIf { _ -> it.lacksCopies }, "kept".takeIf { _ -> it.isKept })
+            "${if (it.isGiven) "gives" else "gets"} ${it.copies.printing.id}: ${what.joinToString()}"
+        }
     }
 
     /** Sends the last Trade with that change in what the player receives. */

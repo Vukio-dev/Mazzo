@@ -72,6 +72,8 @@ data class Trade(
     val version: Int,
     /** Whether it is the player's turn while it is pending. Afterwards, whether they accepted or declined it. */
     val isTurn: Boolean,
+    /** Whether whoever has the turn said that it suits them, and the cards are still to be handed over. Only while it is pending. */
+    val isAgreed: Boolean,
     /** Whether the Friend cannot answer, because their version of Mazzo cannot. */
     val friendHasToUpdate: Boolean,
     /** Until then the Friend knows nothing of it and the player can delete it. */
@@ -93,11 +95,18 @@ data class Trade(
     /** Whether it waits for an answer of either of the two, also to undo it. */
     val isPending = state == TradeState.Pending || undo == Undo.AskedByPlayer || undo == Undo.AskedByFriend
 
-    /** Whether it is the player who has to answer it or its undo. */
-    val needsPlayer = waitsForPlayer || undo == Undo.AskedByFriend
+    /** Where it goes among those that wait, or null if it does not. */
+    val pendingGroup = when {
+        !isPending -> null
+        isAgreed -> PendingGroup.Agreed
+        waitsForPlayer || undo == Undo.AskedByFriend -> PendingGroup.PlayersTurn
+        else -> PendingGroup.FriendsTurn
+    }
 
     fun allows(action: TradeAction) = isSent && when (action) {
         TradeAction.Accept, TradeAction.Decline -> waitsForPlayer
+        // The cards of a recorded one have changed hands.
+        TradeAction.Agree -> waitsForPlayer && isProposed && !isAgreed
         TradeAction.Cancel -> state == TradeState.Pending && !isTurn
         TradeAction.Delete -> state == TradeState.Declined
         TradeAction.AskUndo -> canBeUndone
@@ -125,11 +134,16 @@ data class Trade(
 private fun quantities(given: List<TradedCopies>, received: List<TradedCopies>): Map<Pair<Boolean, PrintingId>, Int> =
     (given.map { true to it } + received.map { false to it }).associate { (isGiven, it) -> (isGiven to it.printing.identity) to it.quantity }
 
-/** Those that wait for an answer of either player, first the ones where it is the turn of this one. */
-fun List<Trade>.pending(): List<Trade> = filter { it.isPending }.sortedByDescending { it.needsPlayer }
+/** The parts of the Trades that wait for an answer, in the order in which they show. In [Agreed] it can be the turn of either player. */
+enum class PendingGroup { PlayersTurn, Agreed, FriendsTurn }
 
-/** What the player can do with a Trade that both have, which needs a connection. */
-enum class TradeAction { Accept, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo, DeleteUndone }
+/** What the player can do with a Trade that both have, which needs a connection. To [Agree] is to say "Sounds good". */
+enum class TradeAction {
+    Accept, Agree, Decline, Cancel, Delete, AskUndo, WithdrawUndo, AcceptUndo, DeclineUndo, DeleteUndone;
+
+    /** Whether the player has to know first what [Mazzo.checkTrade] finds. */
+    val needsCheck get() = this == Accept || this == Agree
+}
 
 /**
  * Only an [Accepted] Trade has changed the Collections, and it stays so when undone. A [Declined] one is only of who did not
@@ -139,6 +153,19 @@ enum class TradeState { Pending, Accepted, Declined }
 
 /** How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. */
 enum class AnswerResult { Done, Changed, Failed }
+
+/** What [Mazzo.checkTrade] found. The [problems] are only there if it is [AnswerResult.Done], and stop the player from nothing. */
+data class TradeCheck(val result: AnswerResult, val problems: List<CopiesProblem> = emptyList())
+
+/** What is wrong by now with some [copies] in a Trade, which the player gives if [isGiven]. */
+data class CopiesProblem(
+    val copies: TradedCopies,
+    val isGiven: Boolean,
+    /** Whether the giver has fewer. */
+    val lacksCopies: Boolean,
+    /** Whether the giver keeps them now, and did not when this version was written. */
+    val isKept: Boolean,
+)
 
 /**
  * How the undo of an accepted Trade is, which keeps counting until it is [ByPlayer] or [ByFriend], whoever of them asked for
@@ -218,6 +245,12 @@ data class DownloadedTrade(
     val version: Int,
     /** The Copies of the version before, or none. */
     val previous: List<NewTradeCopies>,
+)
+
+/** A Printing in a Trade with something wrong by now, as [CopiesProblem] says. */
+@Serializable
+data class DownloadedProblem(
+    val isGiven: Boolean, val language: String, val printing: String, val lacksCopies: Boolean, val isKept: Boolean,
 )
 
 /** The giver only had as many as [removed], which is null until the Trade is accepted. */
