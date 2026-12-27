@@ -208,7 +208,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     CodeRow(
                         community.code,
                         details = stringResource(Res.string.community_code),
-                        text = stringResource(Res.string.share_community_text, community.name, community.code),
+                        text = stringResource(Res.string.share_community_text, community.name, COMMUNITY_LINK_START + community.code),
                         onMessage,
                     )
                     SectionTitle(stringResource(Res.string.members))

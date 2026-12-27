@@ -48,6 +48,48 @@ class CommunitiesTest {
     }
 
     @Test
+    fun pastingTheLinkOrTheWholeMessageIsLikeTypingTheCode() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        val link = "https://mazzo.vukio.dev/join/${codeOfShop(ana)}"
+        for (pasted in listOf(
+            link, "Join Shop in Mazzo: $link", "Únete a Shop en Mazzo: $link\n",
+            "$link?fbclid=IwAR0x", "$link#top", "Join Shop in Mazzo: $link?fbclid=IwAR0x See you on Friday!", "($link), please",
+        )) {
+            assertEquals(found(members = 1), luis.findCommunity(pasted), pasted)
+        }
+        assertEquals(CommunityResult.Done, luis.askToJoin("$link?fbclid=IwAR0x"))
+        assertEquals("asked Shop", seen(luis))
+    }
+
+    @Test
+    fun aLinkWithAReplacedCodeLeadsToNoCommunityAndTheNewOneWorks() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        val old = codeOfShop(ana)
+        ana.replaceCommunityCode(shop(ana))
+
+        for ((code, answer) in listOf(old to CommunitySearch.Nobody, codeOfShop(ana) to found(members = 1))) {
+            luis.handle(Opening.Link("https://mazzo.vukio.dev/join/$code"))
+            runCurrent()
+            assertEquals(answer, luis.findCommunity(luis.link.value!!.code))
+        }
+    }
+
+    @Test
+    fun aLinkOpenedWithoutAConnectionStaysToTryAgain() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        val code = codeOfShop(ana)
+        server.isReachable = false
+        luis.handle(Opening.Link("https://mazzo.vukio.dev/join/$code"))
+        runCurrent()
+        assertEquals(CommunitySearch.Unreachable, luis.findCommunity(code))
+        runCurrent()
+        assertFalse(luis.link.value!!.isWaiting)
+
+        server.isReachable = true
+        assertEquals(found(members = 1), luis.findCommunity(luis.link.value!!.code))
+    }
+
+    @Test
     fun aRequestCanBeCancelledOrDeclinedAndSentAgain() = communitiesTest { ana, luis, _ ->
         ana.createCommunity("Shop")
         val code = codeOfShop(ana)

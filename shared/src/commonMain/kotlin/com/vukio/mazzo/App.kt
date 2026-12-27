@@ -199,7 +199,7 @@ fun App(mazzo: Mazzo) {
             ReportOutcomeDialog(mazzo)
             CommunityNewsDialog(mazzo)
             ImportDialog(mazzo)
-            FriendLinkDialog(mazzo)
+            LinkDialog(mazzo)
         }
         LifecycleStartEffect(mazzo) {
             mazzo.opened()
