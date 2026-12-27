@@ -37,6 +37,7 @@ import com.vukio.mazzo.resources.ask_to_join
 import com.vukio.mazzo.resources.asked_to_join
 import com.vukio.mazzo.resources.became_admin
 import com.vukio.mazzo.resources.became_owner
+import com.vukio.mazzo.resources.block
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cancel_request
 import com.vukio.mazzo.resources.close
@@ -50,6 +51,7 @@ import com.vukio.mazzo.resources.community_members
 import com.vukio.mazzo.resources.community_name
 import com.vukio.mazzo.resources.community_notice
 import com.vukio.mazzo.resources.community_passes_on
+import com.vukio.mazzo.resources.community_without_name
 import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.create_community
 import com.vukio.mazzo.resources.create_community_explained
@@ -81,6 +83,7 @@ import com.vukio.mazzo.resources.rename_community
 import com.vukio.mazzo.resources.replace_community_code
 import com.vukio.mazzo.resources.replace_community_code_explained
 import com.vukio.mazzo.resources.replace_community_code_title
+import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.save
 import com.vukio.mazzo.resources.see_collection
 import com.vukio.mazzo.resources.see_community
@@ -107,6 +110,9 @@ fun CommunitiesPart(mazzo: Mazzo) {
     var isCreating by rememberSaveable { mutableStateOf(false) }
     var code by rememberSaveable { mutableStateOf("") }
     var finding by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Who to report or block, by id and name, which can be saved. */
+    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     LaunchedEffect(mazzo) { mazzo.sync() }
 
     Column {
@@ -115,7 +121,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
         CommunityProblem(actions.result, syncState)
         for (community in communities.communities) {
             for (from in community.requests) {
-                CardRow(shownName(from.name), stringResource(Res.string.wants_to_join, community.name), avatar = { Avatar(from.player) }, below = {
+                CardRow(shownName(from.name), stringResource(Res.string.wants_to_join, shownCommunity(community.name)), avatar = { Avatar(from.player) }, below = {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((answer, isAccepting) in listOf(Res.string.accept to true, Res.string.decline to false)) {
                             RowButton(
@@ -124,19 +130,26 @@ fun CommunitiesPart(mazzo: Mazzo) {
                             )
                         }
                     }
-                }) {}
+                }) {
+                    MoreMenu(
+                        listOf(
+                            stringResource(Res.string.report) to { reporting = from.player to from.name },
+                            stringResource(Res.string.block) to { blocking = from.player to from.name },
+                        ),
+                    )
+                }
             }
         }
         for (community in communities.communities) {
             CardRow(
-                community.name,
+                shownCommunity(community.name),
                 details = membersText(community.members.size),
                 onClickLabel = stringResource(Res.string.see_community),
                 onClick = { mazzo.open(OpenCommunity(community.id)) },
             ) {}
         }
         for (community in communities.asked) {
-            CardRow(community.name, stringResource(Res.string.waiting_for_answer)) {
+            CardRow(shownCommunity(community.name), stringResource(Res.string.waiting_for_answer)) {
                 RowButton(
                     stringResource(Res.string.cancel_request),
                     { actions.run { mazzo.cancelJoinRequest(community) } }.takeIf { !actions.isBusy },
@@ -167,11 +180,26 @@ fun CommunitiesPart(mazzo: Mazzo) {
             onClose = { isCreating = false }, mazzo::createCommunity,
         )
     }
+    PlayerDialogs(mazzo, reporting, blocking, onClose = {
+        reporting = null
+        blocking = null
+    })
     finding?.let { looked -> JoinCommunityDialog(mazzo, looked, onClose = { finding = null }, onSent = { code = "" }) }
 }
 
+/** Reports or blocks one of them, by id and name, if there is any. */
+@Composable
+private fun PlayerDialogs(mazzo: Mazzo, reporting: Pair<String, String>?, blocking: Pair<String, String>?, onClose: () -> Unit) {
+    reporting?.let { (id, name) -> ReportDialog(mazzo, OtherPlayer(id, name), onClose) }
+    blocking?.let { (id, name) -> BlockQuestion(mazzo, OtherPlayer(id, name), onClose) }
+}
+
+/** The name of a Community, which is empty while it has none because the maintainer removed it. */
+@Composable
+fun shownCommunity(name: String): String = name.ifEmpty { stringResource(Res.string.community_without_name) }
+
 /** What the player can do in a Community that needs a question first. The last ones are about a member. */
-private enum class CommunityAction { Leave, Delete, ReplaceCode, Rename, MakeAdmin, RemoveAdmin, Expel }
+private enum class CommunityAction { Leave, Report, Delete, ReplaceCode, Rename, MakeAdmin, RemoveAdmin, Expel }
 
 /** A Community of the player: its code, its members with how many Spares each one offers and, for its Owner and its Admins, how to run it. */
 @Composable
@@ -185,6 +213,11 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
     var asking by rememberSaveable { mutableStateOf<CommunityAction?>(null) }
     /** The member that it is about, by id. */
     var about by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Who to report or block, by id and name: whoever is expelled first is no longer among the members. */
+    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    val blocked = mazzo.friends.collectAsState().value?.blocked.orEmpty()
+    val name = shownCommunity(community.name)
     val role = community.roleOf(account?.player)
     val isRunning = role == CommunityRole.Owner || role == CommunityRole.Admin
     // Who takes over when the Owner leaves may have changed.
@@ -195,20 +228,21 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
             listOfNotNull(
                 (Res.string.rename_community to CommunityAction.Rename).takeIf { isRunning },
                 (Res.string.replace_community_code to CommunityAction.ReplaceCode).takeIf { isRunning },
+                Res.string.report to CommunityAction.Report,
                 Res.string.leave_community to CommunityAction.Leave,
                 (Res.string.delete_community to CommunityAction.Delete).takeIf { role == CommunityRole.Owner },
             ).map { (name, action) -> stringResource(name) to { asking = action } },
-            community.name, details = "", isScrolled = false,
+            name, details = "", isScrolled = false,
         )
         Refreshable(isEnabled = true, mazzo::sync, Modifier) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = padding.withoutTop()) {
                 item {
-                    PageTitle(community.name)
+                    PageTitle(name)
                     SyncNotice(syncState)
                     CodeRow(
                         community.code,
                         details = stringResource(Res.string.community_code),
-                        text = stringResource(Res.string.share_community_text, community.name, COMMUNITY_LINK_START + community.code),
+                        text = stringResource(Res.string.share_community_text, name, COMMUNITY_LINK_START + community.code),
                         onMessage,
                     )
                     SectionTitle(stringResource(Res.string.members))
@@ -233,25 +267,36 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                             ),
                             onClick = { mazzo.openMember(member) }.takeIf { spares != null && member.player != account?.player },
                         ) {
-                            if (isRunning && member.role != CommunityRole.Owner && member.player != account?.player) {
-                                val change =
-                                    if (member.role == CommunityRole.Admin) Res.string.remove_admin to CommunityAction.RemoveAdmin
-                                    else Res.string.make_admin to CommunityAction.MakeAdmin
-                                MoreMenu(
-                                    listOf(change, Res.string.expel to CommunityAction.Expel).map { (name, action) ->
-                                        stringResource(name) to {
-                                            about = member.player
-                                            asking = action
-                                        }
-                                    },
-                                )
-                            }
+                            if (member.player == account?.player) return@CardRow
+                            val change =
+                                if (member.role == CommunityRole.Admin) Res.string.remove_admin to CommunityAction.RemoveAdmin
+                                else Res.string.make_admin to CommunityAction.MakeAdmin
+                            val running =
+                                if (community.canExpel(account?.player, member.player)) listOf(change, Res.string.expel to CommunityAction.Expel)
+                                else emptyList()
+                            MoreMenu(
+                                running.map { (name, action) ->
+                                    stringResource(name) to {
+                                        about = member.player
+                                        asking = action
+                                    }
+                                } + listOfNotNull(
+                                    stringResource(Res.string.report) to { reporting = member.player to member.name },
+                                    // Whoever runs it still sees those that they blocked.
+                                    (stringResource(Res.string.block) to { blocking = member.player to member.name })
+                                        .takeIf { blocked.none { it.player == member.player } },
+                                ),
+                            )
                         }
                     }
                 }
             }
         }
     }
+    PlayerDialogs(mazzo, reporting, blocking, onClose = {
+        reporting = null
+        blocking = null
+    })
     asking?.let { action ->
         CommunityQuestion(mazzo, community, action, community.members.find { it.player == about }, onClose = { asking = null })
     }
@@ -263,8 +308,9 @@ private fun CommunityQuestion(
     mazzo: Mazzo, community: Community, action: CommunityAction, member: CommunityMember?, onClose: () -> Unit,
 ) {
     val account by mazzo.account.collectAsState()
-    val name = community.name
+    val name = shownCommunity(community.name)
     when (action) {
+        CommunityAction.Report -> ReportCommunityDialog(mazzo, community.id, community.name, onClose)
         // Once either of these two is done, the screen closes with the question.
         CommunityAction.Leave -> CommunityQuestion(
             mazzo, stringResource(Res.string.leave_community_title, name),
@@ -280,7 +326,7 @@ private fun CommunityQuestion(
             stringResource(Res.string.replace_community_code), isDestructive = false, onClose,
         ) { replaceCommunityCode(community) }
         CommunityAction.Rename -> CommunityNameDialog(
-            mazzo, Res.string.rename_community, Res.string.save, name, notice = null, onClose,
+            mazzo, Res.string.rename_community, Res.string.save, community.name, notice = null, onClose,
         ) { mazzo.renameCommunity(community, it) }
         CommunityAction.MakeAdmin, CommunityAction.RemoveAdmin, CommunityAction.Expel -> {
             // They may have left meanwhile.
@@ -340,7 +386,7 @@ fun CommunityNewsDialog(mazzo: Mazzo) {
                         CommunityRole.Admin -> Res.string.became_admin
                         else -> Res.string.no_longer_in
                     }
-                    Text(stringResource(text, name))
+                    Text(stringResource(text, shownCommunity(name)))
                 }
             }
         },
@@ -388,9 +434,13 @@ fun JoinCommunityDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent:
 
     val found = search ?: return
     val community = found as? FoundCommunity
+    var isReporting by rememberSaveable { mutableStateOf(false) }
+    if (isReporting && community != null) {
+        return ReportCommunityDialog(mazzo, community.id, community.name, onClose = { isReporting = false })
+    }
     val canAsk = community != null && !community.isMember && !community.hasAsked
     Question(
-        title = community?.name ?: stringResource(Res.string.join_community),
+        title = community?.let { shownCommunity(it.name) } ?: stringResource(Res.string.join_community),
         onCancel = onClose,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite }) {
@@ -428,6 +478,7 @@ fun JoinCommunityDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent:
         } else if (found == CommunitySearch.Unreachable && syncState != SyncState.Expired) {
             DialogButton(stringResource(Res.string.try_again)) { scope.launch { search = mazzo.findCommunity(code) } }
         }
+        if (community != null) DialogButton(stringResource(Res.string.report)) { isReporting = true }
     }
 }
 
@@ -435,8 +486,8 @@ fun JoinCommunityDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent:
 @Composable
 fun ownerChange(community: Community, player: String?): String? {
     if (community.roleOf(player) != CommunityRole.Owner) return null
-    val next = community.nextOwner ?: return stringResource(Res.string.community_ends, community.name)
-    return stringResource(Res.string.community_passes_on, shownName(next.name), community.name)
+    val next = community.nextOwner ?: return stringResource(Res.string.community_ends, shownCommunity(community.name))
+    return stringResource(Res.string.community_passes_on, shownName(next.name), shownCommunity(community.name))
 }
 
 @Composable

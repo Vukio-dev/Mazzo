@@ -54,6 +54,7 @@ class SimulatedServer {
     /** Who blocked whom. */
     private val blocks = mutableSetOf<Pair<String, String>>()
 
+    /** The [reported] is a player or a Community, by id. */
     private class Report(val id: Long, var reporter: String?, val reported: String, val name: String, val reason: ReportReason, val text: String) {
         /** Null until the maintainer reviews it. */
         var tookAction: Boolean? = null
@@ -136,12 +137,34 @@ class SimulatedServer {
     /** The role of Owner passes to the first Admin or else to the first member, and the Community goes with its last member. */
     private fun takeOut(id: String, player: String) {
         val community = communities[id] ?: return
-        if (community.members.remove(player) == CommunityRole.Owner) {
-            // An Admin before the rest, and a Suspended player only if there is nobody else.
-            val next = community.members.entries.sortedBy { it.value != CommunityRole.Admin }.minByOrNull { players.getValue(it.key).suspension != null }
-            next?.setValue(CommunityRole.Owner)
-        }
+        if (community.members.remove(player) == CommunityRole.Owner) nextOwner(community)?.let { community.members[it] = CommunityRole.Owner }
         if (community.members.isEmpty()) communities -= id
+    }
+
+    /** An Admin before the rest, and a Suspended player only if there is nobody else. */
+    private fun nextOwner(community: StoredCommunity) = community.members.entries.filter { it.value != CommunityRole.Owner }
+        .sortedBy { it.value != CommunityRole.Admin }.minByOrNull { isSuspended(it.key) }?.key
+
+    private fun isSuspended(player: String) = players[player]?.suspension != null
+
+    /** Takes their role from the Suspended members. The Owner keeps it while everybody else is Suspended too. */
+    private fun passOnRole(community: StoredCommunity) {
+        val members = community.members
+        members.entries.filter { it.value == CommunityRole.Admin && isSuspended(it.key) }.forEach { it.setValue(CommunityRole.Member) }
+        val next = nextOwner(community)?.takeIf { !isSuspended(it) } ?: return
+        val owner = members.entries.single { it.value == CommunityRole.Owner }.takeIf { isSuspended(it.key) } ?: return
+        owner.setValue(CommunityRole.Member)
+        members[next] = CommunityRole.Owner
+    }
+
+    /** The maintainer removes the name of the Community that has that [name]. */
+    fun removeCommunityName(name: String) {
+        communities.values.single { it.name == name }.name = ""
+    }
+
+    /** The maintainer closes the Community with that [name]. */
+    fun closeCommunity(name: String) {
+        communities.values.removeAll { it.name == name }
     }
 
     private var codes = 0
@@ -217,6 +240,7 @@ class SimulatedServer {
     /** The maintainer suspends the [player] for that [reason], or lifts it with null. */
     fun suspend(player: String, reason: String?) {
         players.getValue(player).suspension = reason
+        communities.values.filter { player in it.members }.forEach(::passOnRole)
         resendTrades(player)
     }
 
@@ -420,6 +444,7 @@ class SimulatedServer {
             if (!isSuspended(player)) {
                 if (other in players && other != player) blocks += player to other
                 requests -= setOf(player to other, other to player)
+                communities.values.filter { it.isRunBy(player) }.forEach { it.requests -= other }
                 endWaitingTrades(player, other)
             }
             friendsOf(player)
@@ -433,18 +458,24 @@ class SimulatedServer {
 
         override suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String) = act {
             player(player)
+            check(other != player)
+            if (other in players) store(player, other, players.getValue(other).name.orEmpty(), reason, text) else ReportResult.Done
+        }
+
+        override suspend fun reportCommunity(player: String, community: String, reason: ReportReason, text: String) = act {
+            player(player)
+            check(reason != ReportReason.Harassment && reason != ReportReason.Cheating) { "It is not for a Community" }
+            communities[community]?.let { store(player, community, it.name, reason, text) } ?: ReportResult.Done
+        }
+
+        private fun store(player: String, reported: String, name: String, reason: ReportReason, text: String): ReportResult {
             val sent = reports.filter { it.reporter == player }
-            when {
-                other !in players -> ReportResult.Done
-                sent.any { it.reported == other && it.tookAction == null } -> ReportResult.AlreadyReported
-                // Here no day ever passes.
-                sent.size >= 10 -> ReportResult.TooMany
-                else -> {
-                    check(other != player && text.length <= 500 && (reason != ReportReason.SomethingElse || text.isNotBlank()))
-                    reports += Report(reports.size + 1L, player, other, players.getValue(other).name.orEmpty(), reason, text)
-                    ReportResult.Done
-                }
-            }
+            if (sent.any { it.reported == reported && it.tookAction == null }) return ReportResult.AlreadyReported
+            // Here no day ever passes.
+            if (sent.size >= 10) return ReportResult.TooMany
+            check(text.length <= 500 && (reason != ReportReason.SomethingElse || text.isNotBlank()))
+            reports += Report(reports.size + 1L, player, reported, name, reason, text)
+            return ReportResult.Done
         }
 
         override suspend fun reportOutcomes(player: String) = act {
@@ -504,9 +535,9 @@ class SimulatedServer {
         }
 
         override suspend fun findCommunity(player: String, code: String) = answer {
-            communityWith(player, code)?.value?.let { community ->
+            communityWith(player, code)?.let { (id, community) ->
                 val members = community.members.keys.count { community.showsMember(it, player) }
-                FoundCommunity(community.name, members, isMember = player in community.members, hasAsked = player in community.requests)
+                FoundCommunity(id, community.name, members, isMember = player in community.members, hasAsked = player in community.requests)
             }
         }
 
@@ -557,10 +588,12 @@ class SimulatedServer {
         }
 
         override suspend fun expelMember(player: String, community: String, other: String) =
-            run(player, community, isAllowed = { isRunBy(player) && members[other] != CommunityRole.Owner }) { takeOut(community, other) }
+            run(player, community, isAllowed = { isRunBy(player) && members[other] != CommunityRole.Owner }) {
+                if (!isSuspended(other)) takeOut(community, other)
+            }
 
         override suspend fun setAdmin(player: String, community: String, other: String, isAdmin: Boolean) =
-            run(player, community, isAllowed = { isRunBy(player) && members[other].let { it != null && it != CommunityRole.Owner } }) {
+            run(player, community, isAllowed = { isRunBy(player) && !isSuspended(other) && members[other].let { it != null && it != CommunityRole.Owner } }) {
                 members[other] = if (isAdmin) CommunityRole.Admin else CommunityRole.Member
             }
 
@@ -604,8 +637,6 @@ class SimulatedServer {
             check(player(player).name != null && !isSuspended(player)) { "A player needs a name to be in a Community, and not to be Suspended" }
             return communities.values.count { player in it.members || player in it.requests } < 10
         }
-
-        private fun isSuspended(player: String) = players[player]?.suspension != null
 
         private fun canSee(player: String, other: String) =
             player to other !in blocks && other to player !in blocks && !isSuspended(player) && !isSuspended(other)

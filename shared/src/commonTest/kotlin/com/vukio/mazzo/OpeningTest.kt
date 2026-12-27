@@ -209,7 +209,7 @@ class OpeningTest {
 
         assertEquals(code, asked(ana))
         assertTrue(ana.link.value!!.isOfCommunity)
-        assertEquals(FoundCommunity("Shop", members = 1, isMember = false, hasAsked = false), ana.findCommunity(code))
+        assertEquals(FoundCommunity(luis.communities.value!!.communities.single().id, "Shop", members = 1, isMember = false, hasAsked = false), ana.findCommunity(code))
         ana.closeLink()
         ana.sync()
         runCurrent()

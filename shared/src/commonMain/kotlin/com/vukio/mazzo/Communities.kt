@@ -21,6 +21,11 @@ data class Community(
     /** Null if [player] is not in it. */
     fun roleOf(player: String?) = members.find { it.player == player }?.role
 
+    /** Whether [player] may expel the [other] one, who is in it. */
+    fun canExpel(player: String?, other: String) =
+        roleOf(player).let { it == CommunityRole.Owner || it == CommunityRole.Admin } && other != player &&
+            roleOf(other).let { it != null && it != CommunityRole.Owner }
+
     /** Who becomes the Owner when the one that there is leaves: the first Admin or else the first member, or null if nobody is left. */
     val nextOwner get() = members.find { it.role == CommunityRole.Admin } ?: members.find { it.role == CommunityRole.Member }
 }
@@ -51,9 +56,12 @@ sealed interface CommunitySearch {
     data object TooManyTries : CommunitySearch
 }
 
-/** All that a player knows of a Community before joining: its [name], how many [members] it has, and whether they are in or asked. */
+/**
+ * All that a player knows of a Community before joining: its [name], how many [members] it has, and whether they are in or asked.
+ * The [id] is to report it.
+ */
 @Serializable
-data class FoundCommunity(val name: String, val members: Int, val isMember: Boolean, val hasAsked: Boolean) : CommunitySearch
+data class FoundCommunity(val id: String, val name: String, val members: Int, val isMember: Boolean, val hasAsked: Boolean) : CommunitySearch
 
 /** How something that the player did in a Community went. The server sends some of these names. */
 enum class CommunityResult {

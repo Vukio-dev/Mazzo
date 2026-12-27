@@ -226,8 +226,8 @@ private fun Cards(
         if (owner != null && updated != null) {
             BackRow(
                 mazzo::goBack,
-                if (friend == null) emptyList() else listOf(
-                    stringResource(Res.string.end_friendship) to { isEnding = true },
+                listOfNotNull(
+                    (stringResource(Res.string.end_friendship) to { isEnding = true }).takeIf { friend != null },
                     stringResource(Res.string.report) to { isReporting = true },
                     stringResource(Res.string.block) to { isBlocking = true },
                 ),
@@ -368,8 +368,8 @@ private fun Cards(
             }
         }
     }
-    if (isBlocking && friend != null) BlockQuestion(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isBlocking = false })
-    if (isReporting && friend != null) ReportDialog(mazzo, OtherPlayer(friend.player, friend.name), onClose = { isReporting = false })
+    if (isBlocking && owner != null) BlockQuestion(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isBlocking = false })
+    if (isReporting && owner != null) ReportDialog(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isReporting = false })
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfAnother = owner != null, hasFriends, onClose = { isFiltering = false })
 }
 

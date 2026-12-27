@@ -165,6 +165,9 @@ interface Server {
     /** Tells the maintainer that the [other] player goes against the terms of use. Never says [ReportResult.Failed]. */
     suspend fun reportPlayer(player: String, other: String, reason: ReportReason, text: String): ReportResult
 
+    /** As [reportPlayer], with a [ReportReason.ofCommunity]. The player does not have to be in it. */
+    suspend fun reportCommunity(player: String, community: String, reason: ReportReason, text: String): ReportResult
+
     /** What came of the Reports of [player], without those seen. Fails as [sync] does. */
     suspend fun reportOutcomes(player: String): List<ReportOutcome>
 

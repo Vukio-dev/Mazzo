@@ -12,6 +12,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 
+/** The id that the simulated server gives to the first Community, after the codes of three players. */
+private const val SHOP = "community 4"
+
 /** Communities between the phones of several players, at the app seam, with a simulated server. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommunitiesTest {
@@ -362,6 +365,140 @@ class CommunitiesTest {
     }
 
     @Test
+    fun blockingFromAListTakesThemOutOfItWithoutExpellingThem() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        join(ana, eva)
+        seen(luis)
+        luis.openMember(member(luis, "Eva"))
+        runCurrent()
+        assertFalse(shop(luis).canExpel("luis", "eva"))
+
+        assertEquals(CommunityResult.Done, luis.expelAndBlock(OtherPlayer("eva", "Eva"), emptyList()))
+
+        assertEquals("Shop: Ana Owner, Luis Member", text(luis))
+        assertFalse(luis.navigation.value.canGoBack)
+        assertEquals("Shop: Ana Owner, Luis Member, Eva Member", seen(ana))
+        luis.unblock(OtherPlayer("eva", "Eva"))
+        assertEquals("Shop: Ana Owner, Luis Member, Eva Member", text(luis))
+    }
+
+    @Test
+    fun whoeverRunsItCanExpelWhomTheyBlockExceptItsOwner() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        join(ana, eva)
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        seen(luis)
+        assertEquals(listOf(false, false, true), listOf("ana", "luis", "eva").map { shop(luis).canExpel("luis", it) })
+
+        // Expelling is not lost if the connection is.
+        server.isReachable = false
+        assertEquals(CommunityResult.Failed, luis.expelAndBlock(OtherPlayer("eva", "Eva"), listOf(shop(luis))))
+        server.isReachable = true
+        assertEquals("Shop: Ana Owner, Luis Admin, Eva Member", seen(luis))
+
+        assertEquals(CommunityResult.Done, luis.expelAndBlock(OtherPlayer("eva", "Eva"), listOf(shop(luis))))
+        assertEquals("Shop: Ana Owner, Luis Admin", seen(ana))
+        assertEquals("", seen(eva))
+        assertEquals(listOf("Eva"), luis.friends.value!!.blocked.map { it.name })
+
+        // Luis stopped being an Admin meanwhile, so nothing is done.
+        join(ana, eva)
+        luis.unblock(OtherPlayer("eva", "Eva"))
+        seen(luis)
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = false)
+        assertEquals(CommunityResult.Changed, luis.expelAndBlock(OtherPlayer("eva", "Eva"), listOf(shop(luis))))
+        assertEquals(emptyList(), luis.friends.value!!.blocked)
+    }
+
+    @Test
+    fun blockingSomeoneWhoAskedDeclinesItAndLaterOnesReachOnlyTheOthers() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        val code = codeOfShop(ana)
+        join(ana, luis)
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        eva.askToJoin(code)
+        assertEquals("Shop: Ana Owner, Luis Admin, request of Eva", seen(ana))
+
+        ana.block(OtherPlayer("eva", "Eva"))
+
+        assertEquals("Shop: Ana Owner, Luis Admin", text(ana))
+        assertEquals(0, ana.friendNews.value.badge)
+        assertEquals("", seen(eva))
+        eva.askToJoin(code)
+        assertEquals("Shop: Ana Owner, Luis Admin", seen(ana))
+        assertEquals("Shop: Ana Owner, Luis Admin, request of Eva", seen(luis))
+    }
+
+    @Test
+    fun aSuspendedOwnerLosesTheRoleAndReturnsAsAMember() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        join(ana, eva)
+        ana.setAdmin(shop(ana), member(ana, "Eva"), isAdmin = true)
+
+        server.suspend("ana", "Insults")
+        assertEquals("Shop: Luis Member, Eva Owner", seen(luis))
+        seen(eva)
+        assertEquals(listOf("Shop: Owner"), news(eva))
+
+        server.suspend("ana", null)
+        assertEquals("Shop: Ana Member, Luis Member, Eva Owner", seen(ana))
+        assertEquals(emptyList(), news(ana))
+    }
+
+    @Test
+    fun aSuspendedOwnerKeepsTheRoleWhileThereIsNobodyElse() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        server.suspend("ana", "Insults")
+        server.suspend("ana", null)
+        assertEquals("Shop: Ana Owner", seen(ana))
+
+        join(ana, luis)
+        server.suspend("luis", "Insults")
+        server.suspend("ana", "Insults")
+        server.suspend("luis", null)
+        assertEquals("Shop: Luis Owner", seen(luis))
+    }
+
+    @Test
+    fun aCommunityIsReportedFromInsideAndBeforeJoining() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        assertEquals(listOf(ReportReason.OffensiveName, ReportReason.Impersonation, ReportReason.SomethingElse), ReportReason.ofCommunity)
+
+        val found = eva.findCommunity(codeOfShop(ana)) as FoundCommunity
+        assertEquals(ReportResult.Done, eva.reportCommunity(found.id, ReportReason.OffensiveName, ""))
+        assertEquals(ReportResult.AlreadyReported, eva.reportCommunity(found.id, ReportReason.Impersonation, ""))
+        assertEquals(ReportResult.Failed, luis.reportCommunity(shop(luis).id, ReportReason.SomethingElse, " "))
+        assertEquals(ReportResult.Done, luis.reportCommunity(shop(luis).id, ReportReason.SomethingElse, " It is a scam "))
+        assertEquals(listOf("eva reports Shop for OffensiveName: ", "luis reports Shop for SomethingElse: It is a scam"), server.reports())
+
+        // The outcome comes also if it was closed.
+        server.closeCommunity("Shop")
+        server.closeReports(tookAction = true)
+        assertEquals("", seen(luis))
+        assertEquals(listOf("Shop: null"), news(luis))
+        luis.opened()
+        runCurrent()
+        assertEquals(listOf(true), luis.reportOutcomes.value.map { it.tookAction })
+        luis.closed()
+    }
+
+    @Test
+    fun aCommunityWhoseNameWasRemovedHasNoneUntilWhoeverRunsItChoosesAnother() = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        server.removeCommunityName("Shop")
+        assertEquals(": Ana Owner, Luis Member", seen(luis))
+
+        seen(ana)
+        assertEquals(CommunityResult.Done, ana.renameCommunity(ana.communities.value!!.communities.single(), "Club"))
+        assertEquals("Club: Ana Owner, Luis Member", seen(luis))
+    }
+
+    @Test
     fun withoutAConnectionTheyAreAsLastDownloadedAndNothingCanChange() = runTest {
         val databases = List(2) { testDatabase() }
         val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device()) }
@@ -578,7 +715,7 @@ class CommunitiesTest {
         """
         val members = listOf(DownloadedMember("luis", 3, listOf(DownloadedSpares("en", "OP01-016", 2, 1))), DownloadedMember("eva", 4, null))
         assertEquals(members, Json.decodeFromString(spares))
-        assertEquals(found(members = 1), Json.decodeFromString("""{"name": "Shop", "members": 1, "isMember": false, "hasAsked": false}"""))
+        assertEquals(found(members = 1), Json.decodeFromString("""{"id": "$SHOP", "name": "Shop", "members": 1, "isMember": false, "hasAsked": false}"""))
     }
 
     /** Ana, Luis and Eva, each one on their phone and with a name. */
@@ -589,7 +726,8 @@ class CommunitiesTest {
         databases.forEach { it.close() }
     }
 
-    private fun found(members: Int, isMember: Boolean = false, hasAsked: Boolean = false) = FoundCommunity("Shop", members, isMember, hasAsked)
+    private fun found(members: Int, isMember: Boolean = false, hasAsked: Boolean = false) =
+        FoundCommunity(SHOP, "Shop", members, isMember, hasAsked)
 
     private fun TestScope.shop(mazzo: Mazzo): Community {
         runCurrent()
