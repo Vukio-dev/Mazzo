@@ -33,6 +33,24 @@ def row(id, **changes):
     }
 
 
+def unreleased(number, **changes):
+    """One as the Catalogue job receives it."""
+    return {
+        "number": number,
+        "name": "Koby",
+        "category": "Character",
+        "colors": ["Black"],
+        "cost": 2,
+        "power": 3000,
+        "counter": 1000,
+        "attributes": [],
+        "types": ["Navy"],
+        "effect": None,
+        "trigger": None,
+        **changes,
+    }
+
+
 class BuildTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -49,6 +67,8 @@ class BuildTest(unittest.TestCase):
                 "leadersWithOwnRule": [],
             },
         }
+        self.settings = {"isOn": True, "excluded": []}
+        self.unreleased = None
         self.published = self.folder / "catalogue.json"
 
     def run_job(self, rows, previous=None):
@@ -66,13 +86,19 @@ class BuildTest(unittest.TestCase):
         )
         corrections = self.folder / "corrections.json"
         corrections.write_text(json.dumps(self.corrections))
+        settings = self.folder / "unreleased.json"
+        settings.write_text(json.dumps(self.settings))
+        given = self.folder / "given.json"
+        if self.unreleased is not None:
+            given.write_text(json.dumps(self.unreleased))
         previous_file = self.folder / "previous.json"
         previous_file.unlink(missing_ok=True)
         if previous is not None:
             previous_file.write_text(json.dumps(previous))
         self.published.unlink(missing_ok=True)
         self.result = subprocess.run(
-            [sys.executable, HERE / "build.py", source, corrections, previous_file, self.published],
+            [sys.executable, HERE / "build.py", source, corrections, previous_file, settings, self.published]
+            + ([given] if self.unreleased is not None else []),
             capture_output=True,
             text=True,
         )
@@ -258,6 +284,97 @@ class BuildTest(unittest.TestCase):
         # The app compares the dates as text.
         self.assertGreater(changed["published"], first["published"])
         self.assertGreater(undated["published"], first["published"])
+
+    def test_an_unreleased_card_has_a_mark_and_no_printing(self):
+        self.unreleased = [unreleased("EB06-012"), unreleased("EB06-001", category="Leader")]
+
+        catalogue = self.run_job([row("OP01-016")])
+
+        self.assertEqual(catalogue["cards"][1], {
+            "game": "one-piece",
+            "number": "EB06-012",
+            "name": "Koby",
+            "category": "Character",
+            "copyLimit": 4,
+            "colors": ["Black"],
+            "cost": 2,
+            "power": 3000,
+            "counter": 1000,
+            "attributes": [],
+            "types": ["Navy"],
+            "effect": None,
+            "trigger": None,
+            "unreleased": True,
+        })
+        self.assertEqual(
+            {card["number"]: card["copyLimit"] for card in catalogue["cards"]},
+            {"EB06-001": 1, "EB06-012": 4, "OP01-016": 4},
+        )
+        self.assertEqual([printing["id"] for printing in catalogue["printings"]], ["OP01-016"])
+
+    def test_the_official_card_replaces_the_unreleased_one(self):
+        self.unreleased = [unreleased("EB06-012")]
+        first = self.run_job([row("OP01-016")])
+
+        # The source still gives it, and the official list has it without its regular Printing.
+        second = self.run_job([row("OP01-016"), row("EB06-012_p1", name="Official")], first)
+
+        self.assertEqual(second["cards"][0]["name"], "Official")
+        self.assertNotIn("unreleased", second["cards"][0])
+
+    def test_an_unreleased_card_that_is_no_longer_given_leaves(self):
+        without = self.run_job([row("OP01-016")])
+        self.unreleased = [unreleased("EB06-012")]
+        first = self.run_job([row("OP01-016")], without)
+        self.unreleased = []
+
+        second = self.run_job([row("OP01-016")], first)
+
+        self.assertEqual(second["cards"], without["cards"])
+        # Or phones would never drop it.
+        self.assertGreater(second["published"], first["published"])
+
+    def test_an_excluded_unreleased_card_does_not_enter(self):
+        self.unreleased = [unreleased("EB06-012"), unreleased("EB06-013")]
+        first = self.run_job([row("OP01-016")])
+        self.settings["excluded"] = ["EB06-012"]
+
+        second = self.run_job([row("OP01-016")], first)
+
+        self.assertEqual([card["number"] for card in second["cards"]], ["EB06-013", "OP01-016"])
+
+    def test_with_the_switch_off_the_file_is_as_if_there_were_none(self):
+        before = self.run_job([row("OP01-016")])
+        file = self.published.read_bytes()
+        self.unreleased = [unreleased("EB06-012")]
+        on = self.run_job([row("OP01-016")], before)
+        self.settings["isOn"] = False
+
+        self.run_job([row("OP01-016")], before)
+        self.assertEqual(self.published.read_bytes(), file)
+
+        off = self.run_job([row("OP01-016")], on)
+        self.assertEqual(off["cards"], before["cards"])
+
+    def test_the_switch_in_the_repository_is_off(self):
+        # It stays off until 1.1.0 is out, because 1.0.x reads the same file.
+        self.assertIs(json.loads((HERE / "unreleased.json").read_text())["isOn"], False)
+
+    def test_malformed_unreleased_cards_publish_nothing(self):
+        without_name = unreleased("EB06-012")
+        del without_name["name"]
+        malformed = {
+            "missing field": [without_name],
+            "a Printing": [unreleased("EB06-012_p1")],
+            "no dash, which the app rejects": [unreleased("EB06012")],
+            "unknown colour": [unreleased("EB06-012", colors=["Pink"])],
+            "cost as text": [unreleased("EB06-012", cost="2")],
+            "empty effect": [unreleased("EB06-012", effect="")],
+        }
+        for what, cards in malformed.items():
+            with self.subTest(what):
+                self.unreleased = cards
+                self.assertIsNone(self.run_job([row("OP01-016")]))
 
     def test_malformed_data_publishes_nothing(self):
         without_name = row("OP01-016")
