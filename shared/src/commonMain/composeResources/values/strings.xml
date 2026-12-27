@@ -259,6 +259,29 @@
         <item quantity="one">%1$d agreed</item>
         <item quantity="other">%1$d agreed</item>
     </plurals>
+    <!-- After the cost of what is left to buy: 6 cards · About €40 · 3 offered in your Communities -->
+    <plurals name="cards_offered">
+        <item quantity="one">%1$d offered in your Communities</item>
+        <item quantity="other">%1$d offered in your Communities</item>
+    </plurals>
+    <!-- A button that lists them -->
+    <plurals name="members_offer">
+        <item quantity="one">%1$d member offers it</item>
+        <item quantity="other">%1$d members offer it</item>
+    </plurals>
+    <string name="offers_copies">Offers %1$d</string>
+    <!-- Offers 2 · and 5 more of your cards -->
+    <plurals name="more_of_your_cards">
+        <item quantity="one">and %1$d more of your cards</item>
+        <item quantity="other">and %1$d more of your cards</item>
+    </plurals>
+    <!-- The rest of what a member offers for the Deck -->
+    <plurals name="add_other_cards">
+        <item quantity="one">Add their other card</item>
+        <item quantity="other">Add their other %1$d cards</item>
+    </plurals>
+    <string name="ask_someone_else">Ask someone else</string>
+    <string name="whom_to_ask">Whom to ask</string>
     <string name="by_price">Most expensive</string>
     <string name="propose_to_all">Propose to all</string>
     <string name="proposal_proposed">Proposed</string>

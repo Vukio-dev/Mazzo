@@ -540,22 +540,40 @@ class Catalogue(
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
         val missing = deck.cards.filterNot { isGone(it.card) }
             .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }
-        return sources(missing, holdings.friends, deck.choices)
+        return sources(missing, holdings.friends, holdings.members, deck.choices)
     }
 
-    /** What the player has [owned] and what their [friends] have and do not keep, to build Decks, with the [trades] of them all. */
-    internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>, trades: List<Trade>): Holdings {
+    /**
+     * What the player has [owned], what their [friends] have and do not keep, and what the [members] of their Communities offer,
+     * to build Decks, with the [trades] of them all.
+     */
+    internal fun holdings(
+        owned: List<OwnedPrinting>, friends: List<FriendWithCopies>, trades: List<Trade>, members: List<Pair<Member, List<SavedSpares>>>,
+    ): Holdings {
         val byFriend = trades.groupBy { it.friend }
-        return Holdings(ownedCopies(owned), friends.map { (friend, copies, marks, inDecks) ->
+        val ofFriends = friends.map { (friend, copies, marks, inDecks) ->
             val kept = marks.map { it.identity }.toSet()
             val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }.filter { it.identity !in kept }
-            FriendCards(
+            GiverCards(
                 friend,
                 ownedCards(ofFriend).associate { it.card.number to it.copiesByPrinting },
                 inDecks.associate { it.card to it.canGive },
+                offered = null,
                 byFriend[friend.player].orEmpty(),
             )
-        })
+        }
+        val friendIds = ofFriends.map { it.player }.toSet()
+        // A Friend is always a Friend.
+        val ofMembers = members.filter { (member) -> member.player !in friendIds }.map { (member, spares) ->
+            GiverCards(
+                member,
+                ownedCards(spares.map { OwnedPrinting(it.language, it.printing, it.most) }).associate { it.card.number to it.copiesByPrinting },
+                canGive = emptyMap(),
+                spares.associate { it.card to it.offered },
+                byFriend[member.player].orEmpty(),
+            )
+        }
+        return Holdings(ownedCopies(owned), ofFriends, ofMembers)
     }
 
     /** By number. */
@@ -604,8 +622,8 @@ class Catalogue(
         val others = quantities.filter { (other, needed) -> other.id != deck && needed > 0 }.keys.map { it.name }
         val isShort = !card.isGone && quantity > 0 && quantities.values.sum() > owned
         val alsoIn = if (isShort) others else emptyList()
-        val (asked, otherFriends) = (sources[card.number] ?: Sources()).let { it.asked to it.others }
-        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems, asked, otherFriends)
+        val from = sources[card.number] ?: Sources()
+        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems, from.asked, from.others, from.offers)
     }
 
     private fun picture(card: Card) =

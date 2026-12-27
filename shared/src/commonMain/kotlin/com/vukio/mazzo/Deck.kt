@@ -21,25 +21,27 @@ data class DeckCard(
     val printings: List<Printing>,
     /** What is wrong with it in the Deck or, if it has no Copies there, what would be with one. */
     val problems: List<DeckProblem>,
-    /** The Friends that the Deck counts on for the Copies that the player lacks. */
+    /** The Friends, and then the members of Communities that the player chose, that the Deck counts on for the Copies that they lack. */
     val asked: List<AskedCopies>,
     /** Those who have more Copies than they are asked for. While there are some [toBuy], only those the player does not count on. */
     val otherFriends: List<Friend>,
+    /** The members who offer more Copies than they are asked for, in no order. [Deck.offersOf] has them in that of the list. */
+    val offers: List<Offer>,
 ) {
     /** None of a Card that is gone, because nobody can get it. */
     val missing = if (card.isGone) 0 else (quantity - owned).coerceAtLeast(0)
 
     private val uncovered = missing - asked.sumOf { it.quantity }
 
-    /** The [missing] Copies that no Friend covers, except those [unreleased]. */
+    /** The [missing] Copies that neither a Friend nor a chosen member covers, except those [unreleased]. */
     val toBuy = if (card.isUnreleased) 0 else uncovered
 
     /** The [missing] Copies that nobody can buy yet. */
     val unreleased = if (card.isUnreleased) uncovered else 0
 }
 
-/** What a Deck asks a [friend] for. */
-data class FriendToAsk(val friend: Friend, val cards: List<AskedCard>) {
+/** What a Deck asks a [friend] for, who can be a member of a Community. */
+data class FriendToAsk(val friend: Giver, val cards: List<AskedCard>) {
     val copies get() = cards.sumOf { it.copies.quantity }
 
     /** How many of the [cards] are in an Agreed Trade. */
@@ -52,7 +54,10 @@ data class FriendToAsk(val friend: Friend, val cards: List<AskedCard>) {
     val text get() = cards.joinToString("\n") { shoppingLine(it.copies.quantity, it.row.card) }
 }
 
-/** The part of a [row] that a Friend covers with their [copies]. */
+/** A [member] who offers [copies] of a Card, and how many [otherCards] of those left to buy they offer too. */
+data class MemberOffer(val member: Member, val copies: Int, val otherCards: Int)
+
+/** The part of a [row] that a Friend or a chosen member covers with their [copies]. */
 data class AskedCard(val row: DeckCard, val copies: AskedCopies) {
     /** The other Friends that the player can switch to. */
     val others = row.otherFriends.filter { it.player != copies.friend.player }
@@ -89,22 +94,41 @@ data class Deck(
     /** Copies that the player lacks, Leader included. */
     val missing = cards.sumOf { it.missing }
 
-    /** What to ask each Friend for, by their name and with the Leader first. */
+    /** What to ask each Friend and then each chosen member for, by their name and with the Leader first. */
     val toAsk = (leaderRows + main).flatMap { row -> row.asked.map { AskedCard(row, it) } }
         .groupBy { it.copies.friend }.map { (friend, cards) -> FriendToAsk(friend, cards) }
-        .sortedBy { it.friend.name.lowercase() }
+        .sortedWith(compareBy({ it.friend is Member }, { it.friend.name.lowercase() }))
 
-    /** What is left to propose to each Friend. */
+    /** What is left to propose to each Friend and each chosen member. */
     val proposals get() = toAsk.mapNotNull { it.proposal }
 
-    /** The Cards with Copies that neither the player nor their Friends have, the Leader first. */
+    /** The Cards with Copies that neither the player, their Friends nor the chosen members have, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
+
+    /** How many Cards [toBuy] some member offers. */
+    val offeredToBuy get() = toBuy.count { it.offers.isNotEmpty() }
+
+    /** The Cards [toBuy] that each member offers, by their id, with how many of the Copies to buy they would cover. */
+    private val coveredBy by lazy {
+        toBuy.flatMap { row -> row.offers.map { Triple(it.member.player, row.card, minOf(it.copies, row.toBuy)) } }.groupBy { it.first }
+    }
+
+    /** The members who offer the Card of a [row], first whoever covers the most of what is left to buy and then whoever offers more of it. */
+    fun offersOf(row: DeckCard): List<MemberOffer> = row.offers
+        .sortedWith(
+            compareByDescending<Offer> { offer -> coveredBy[offer.member.player].orEmpty().sumOf { it.third } }
+                .thenByDescending { it.copies }.thenBy { it.member.name.lowercase() }
+        )
+        .map { (member, copies) -> MemberOffer(member, copies, othersOf(member.player).count { it != row.card }) }
+
+    /** The Cards [toBuy] that the member with that [player] offers. */
+    fun othersOf(player: String): List<Card> = coveredBy[player].orEmpty().map { it.second }
 
     /** The Unreleased cards that it lacks, the Leader first. */
     val unreleased = (leaderRows + main).filter { it.unreleased > 0 }
 
     /**
-     * The page of each part of what it lacks: one for each Friend to ask, one to buy and one with what is Unreleased. With a
+     * The page of each part of what it lacks: one for each Friend or member to ask, one to buy and one with what is Unreleased. With a
      * single one there is no summary.
      */
     val parts: List<Screen> get() = toAsk.map { OpenAsked(id, it.friend.player) } +
@@ -175,7 +199,7 @@ enum class BuyOrder { Price, Number, Name }
 /** The screen of a Deck. */
 data class OpenDeck(val id: String) : Screen
 
-/** The page with what a [deck] asks a Friend for. */
+/** The page with what a [deck] asks a Friend or a member for. */
 data class OpenAsked(val deck: String, val player: String) : Screen
 
 /** The page with what is left to buy for a [deck]. */
