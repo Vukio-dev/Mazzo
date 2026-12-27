@@ -5,9 +5,13 @@ On any problem it exits with an error and writes nothing, so the published file 
 The Unreleased cards, if there is a file with them, are a list of Cards with the fields of the Catalogue, except for its
 game, copyLimit and unreleased. unreleased.json has the switch that takes them all out and the numbers to exclude.
 
-Usage: build.py <punk-records/english> <corrections.json> <previous.json> <unreleased.json> <output.json> [<unreleased cards.json>]
+Usage: build.py <punk-records/english> <corrections.json> <previous.json> <unreleased.json> <products> <output.json> [<unreleased cards.json>]
+
+<products> is a folder with the pages of Bandai's product list. If any is missing or cannot be read, the last good
+products stay and everything else is published.
 """
 
+import html
 import json
 import re
 import sys
@@ -18,7 +22,10 @@ from pathlib import Path
 MAX_GONE = 20
 CATEGORIES = {"Leader", "Character", "Event", "Stage"}
 COLORS = {"Red", "Green", "Blue", "Purple", "Black", "Yellow"}
-PICTURES = "https://en.onepiece-cardgame.com/images/"
+SITE = "https://en.onepiece-cardgame.com"
+PICTURES = f"{SITE}/images/"
+# What a booster or a deck has at the end of its name. ST-05 has it in the Japanese brackets.
+CODE = re.compile(r"[\[【]([^\[\]【】]+)[\]】]\s*$")
 
 
 def is_text(value):
@@ -118,7 +125,33 @@ def rule_cards(rules):
     return {number for rule in about_cards for number in rule["cards"]}.union(rules["leadersWithOwnRule"])
 
 
-def build(source, corrections, previous, unreleased):
+def read_products(folder):
+    """The products of Bandai's list, by code, without those that are not as expected."""
+    products = {}
+    for file in sorted(folder.glob("*.html")):
+        for item in file.read_text(errors="replace").split('<li class="linkListColBox"')[1:]:
+            title = re.search(r'class="linkListColTitle">([^<]*)<', item)
+            released = re.search(r'class="newsDate" datetime="(\d{4}-\d\d-\d\d)"', item)
+            # What follows the address changes on its own.
+            picture = re.search(rf'data-src="(?:{SITE})?(/[^/"?][^"?]*)', item)
+            name = " ".join(html.unescape(title[1]).split()) if title else ""
+            code = CODE.search(name)
+            if not (code and released and picture):
+                continue
+            try:
+                date.fromisoformat(released[1])
+            except ValueError:
+                continue
+            products[code[1]] = {
+                "code": code[1],
+                "name": name,
+                "released": released[1],
+                "picture": None if "noimage" in picture[1] else SITE + picture[1],
+            }
+    return products
+
+
+def build(source, corrections, previous, unreleased, listed):
     packs = json.loads((source / "packs.json").read_text())
     rows = read_rows(source, packs)
     cards, printings = {}, {}
@@ -170,10 +203,16 @@ def build(source, corrections, previous, unreleased):
     for number, card in cards.items():
         card["copyLimit"] = limits.get(number, 1 if card["category"] == "Leader" else 4)
 
+    codes = {code[1] for p in printings.values() if (code := CODE.search(p["product"]))}
+    if unlisted := codes - listed.keys():
+        print(f"::warning::Bandai's product list lacks {', '.join(sorted(unlisted))}, so what was known of them stays")
+    products = {p["code"]: p for p in previous.get("products", [])} | listed
+
     content = {
         "cards": sorted(cards.values(), key=lambda card: card["number"]),
         "printings": sorted(printings.values(), key=lambda printing: printing["id"]),
         "rules": rules,
+        "products": [products[code] for code in sorted(codes & products.keys())],
     }
     # The app replaces its Catalogue only with one of a later date, which it compares as text.
     published = previous.get("published")
@@ -183,7 +222,7 @@ def build(source, corrections, previous, unreleased):
 
 
 if __name__ == "__main__":
-    source, corrections, previous, settings, output, *given = map(Path, sys.argv[1:])
+    source, corrections, previous, settings, pages, output, *given = map(Path, sys.argv[1:])
     settings = json.loads(settings.read_text())
     given = json.loads(given[0].read_text()) if given and settings["isOn"] else []
     catalogue = build(
@@ -192,5 +231,6 @@ if __name__ == "__main__":
         # Only the very first run has no previous file.
         json.loads(previous.read_text()) if previous.exists() else {"cards": [], "printings": []},
         read_unreleased(given, settings["excluded"]),
+        read_products(pages),
     )
     output.write_text(json.dumps(catalogue, ensure_ascii=False, separators=(",", ":")))

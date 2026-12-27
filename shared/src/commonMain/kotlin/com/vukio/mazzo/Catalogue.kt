@@ -178,6 +178,8 @@ class Catalogue(
     /** When its content last changed, in a form that sorts as text. Empty in a file from before there were dates. */
     val published: String = "",
     private val rules: Rules = Rules(),
+    /** Empty in a file from before there were products. */
+    private val products: List<Product> = emptyList(),
 ) {
     init {
         // The search splits every number at its dash.
@@ -212,6 +214,7 @@ class Catalogue(
             printings + standIns,
             published,
             rules,
+            products,
         )
     }
 
@@ -492,6 +495,24 @@ class Catalogue(
     /** The whole list of [deck] as the screen of a Deck shows it, though it is not one of the player. */
     internal fun tournamentDeck(deck: TournamentDeck, holdings: Holdings, now: Instant): Deck =
         decks(listOf(deck.toSave(id = "", cardsByNumber[deck.leader]?.name ?: deck.leader)), holdings, emptySet(), now).single()
+
+    /** What can bring the Cards [toBuy], going by the Printings of each product that are still in the official card list. */
+    internal fun productsToBuy(toBuy: List<DeckCard>): ProductsToBuy {
+        val rows = toBuy.associateBy { it.card.number }
+        val sold = printings.filter { !it.isRetired && it.cardNumber in rows && (it.isInBooster || it.isInStarterDeck) }
+        val released = products.associate { it.code to it.released }
+        val found = sold.filter { it.isInStarterDeck || it.isOrdinary }.groupBy { productCode(it.product) }.map { (code, inside) ->
+            val cards = inside.sortedBy { it.id }.distinctBy { it.cardNumber }.associateBy { it.cardNumber }
+            ProductToBuy(inside.first().product, released[code], toBuy.mapNotNull { row -> cards[row.card.number]?.let { ProductCard(row, it) } })
+        }.sortedWith(bestFirst)
+        val (starterDecks, boosters) = found.partition { it.isStarterDeck }
+        val covered = found.flatMap { it.cards }.map { it.row }.toSet()
+        val inNone = (toBuy - covered).map { row ->
+            // Only boosters are left here, because every Printing of a starter deck counts.
+            CardInNoProduct(row, sold.filter { it.cardNumber == row.card.number }.mapNotNull { productCode(it.product) }.distinct().sorted())
+        }
+        return ProductsToBuy(starterDecks, boosters, inNone)
+    }
 
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
         val missing = deck.cards.filterNot { isGone(it.card) }

@@ -63,6 +63,7 @@ import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.share_list
 import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.updated_on
+import com.vukio.mazzo.resources.which_boosters
 import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -207,7 +208,7 @@ fun UnreleasedScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
 
 /** The page of a part of what a [deck] lacks. */
 @Composable
-private fun PartPage(
+fun PartPage(
     mazzo: Mazzo, deck: Deck, title: String, padding: PaddingValues, avatar: @Composable () -> Unit = {}, cards: LazyGridScope.() -> Unit,
 ) {
     val gridState = rememberLazyGridState()
@@ -315,6 +316,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
             if (total != null) TotalText(total)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RowButton(stringResource(Res.string.buy_on_cardmarket)) { buying.isOnCardmarket = true }
+                RowButton(stringResource(Res.string.which_boosters)) { mazzo.open(OpenBoosters(deck.id)) }
                 RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
             }
             if (deck.toBuy.size > 1) {
@@ -333,10 +335,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
     }
     // Its own key, so that no row flies here from the Deck when the player moves from Build to Get.
     fullWidthItems(deck.toBuy(buying.order, prices), key = { "buy ${it.card.number}" }, isMoving = true) { row ->
-        val number = row.card.number
-        val price = if (total == null || number !in prices) null
-        else prices[number]?.let { stringResource(Res.string.price_from, euros(it)) } ?: stringResource(Res.string.no_price)
-        MissingCard(row, row.toBuy, mazzo, price) {
+        MissingCard(row, row.toBuy, mazzo, if (total == null) null else priceText(row.card, prices)) {
             // Without Printings, all are retired and none can be added.
             if (row.printings.isNotEmpty()) RowButton(stringResource(Res.string.got_it)) { buying.choosing = row.card.number }
             // Those that the player preferred not to ask.
@@ -347,6 +346,12 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
     }
 }
 
+/** What one Copy of [card] costs, or null while it is not known. */
+@Composable
+fun priceText(card: Card, prices: Map<String, Int?>) =
+    if (card.number !in prices) null
+    else prices[card.number]?.let { stringResource(Res.string.price_from, euros(it)) } ?: stringResource(Res.string.no_price)
+
 /** What nobody can buy yet. */
 private fun LazyGridScope.unreleasedCards(deck: Deck, mazzo: Mazzo) =
     fullWidthItems(deck.unreleased, key = { "unreleased ${it.card.number}" }, isMoving = true) { row ->
@@ -355,14 +360,14 @@ private fun LazyGridScope.unreleasedCards(deck: Deck, mazzo: Mazzo) =
 
 /** Some [copies] of a Missing card, that all come from the same place. */
 @Composable
-private fun MissingCard(
+fun MissingCard(
     row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, warning: String? = null, proposal: ProposalState? = null,
-    buttons: @Composable () -> Unit,
+    details: String = row.card.number, buttons: @Composable () -> Unit,
 ) {
     val quantityLabel = stringResource(Res.string.copies, copies)
     CardRow(
         name = row.card.name,
-        details = row.card.number,
+        details = details,
         picture = row.picture,
         avatar = { UnreleasedInRow(row, mazzo) },
         onEnlarge = mazzo::enlarge,
