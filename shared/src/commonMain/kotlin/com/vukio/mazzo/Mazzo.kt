@@ -515,14 +515,40 @@ class Mazzo(
         changeCommunities { answerJoinRequest(it, community.id, other.player, isAccepting) }
 
     /** If the player is its Owner, it passes to [Community.nextOwner]. Without any other member, it is deleted. */
-    suspend fun leaveCommunity(community: Community) = changeCommunities {
+    suspend fun leaveCommunity(community: Community) = changeCommunities(leaving = community) {
         leaveCommunity(it, community.id)
         CommunityResult.Done
     }
 
+    // For its Owner and its Admins, who can do nothing of this to the Owner.
+
+    /** They are told that they are no longer in it, without who or why, and can ask to join again. */
+    suspend fun expel(community: Community, member: CommunityMember) = changeCommunities { expelMember(it, community.id, member.player) }
+
+    suspend fun setAdmin(community: Community, member: CommunityMember, isAdmin: Boolean) =
+        changeCommunities { setAdmin(it, community.id, member.player, isAdmin) }
+
+    suspend fun renameCommunity(community: Community, name: String) = changeCommunities { renameCommunity(it, community.id, name.trim()) }
+
+    /** The one before stops working. */
+    suspend fun replaceCommunityCode(community: Community) = changeCommunities { replaceCommunityCode(it, community.id) }
+
+    /** Only for its Owner. */
+    suspend fun deleteCommunity(community: Community) = changeCommunities(leaving = community) { deleteCommunity(it, community.id) }
+
+    /** What happened to the player in their Communities since [closeCommunityNews], as the syncs found it. */
+    val communityNews: StateFlow<List<CommunityNews>> =
+        database.communities().news().stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The player has seen them. */
+    fun closeCommunityNews() {
+        val seen = communityNews.value
+        scope.launch { database.communities().deleteNews(seen) }
+    }
+
     /** Outside the caller's scope, so that rotating the phone does not lose the answer. */
-    private suspend fun changeCommunities(action: suspend Server.(player: String) -> CommunityResult) =
-        scope.async { sync.changeCommunities(action) }.await()
+    private suspend fun changeCommunities(leaving: Community? = null, action: suspend Server.(player: String) -> CommunityResult) =
+        scope.async { sync.changeCommunities(leaving, action) }.await()
 
     /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -762,8 +788,9 @@ class Mazzo(
             .flowOn(Dispatchers.Default)
 
     /**
-     * The Cards that match [query], as in [search], with what each one has in [deck] as it changes. Once the Deck has a
-     * Leader, the other Leaders and those that would not be Legal in it are there only [withIllegal].
+     * The Cards that match [query], as in [search] and then the Unreleased ones, with what each one has in [deck] as it
+     * changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
+     * Unreleased, are there only [withIllegal].
      */
     fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
@@ -1026,6 +1053,14 @@ class Mazzo(
             printing?.let { catalogue.large(it, owned) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** By its number. */
+    private val enlargedUnreleased = MutableStateFlow<String?>(null)
+
+    /** The Unreleased card open at full width, or null. */
+    val largeUnreleased: StateFlow<Card?> =
+        combine(catalogue, enlargedUnreleased) { catalogue, number -> number?.let(catalogue::unreleased) }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
     private val _justEmptied = MutableStateFlow<EmptiedTray?>(null)
 
     /** The last tray added or discarded, while it can still be undone. */
@@ -1118,8 +1153,14 @@ class Mazzo(
         enlarged.value = printing
     }
 
+    /** Opens the data of an Unreleased [card], which has no Printing. */
+    fun enlarge(card: Card) {
+        enlargedUnreleased.value = card.number
+    }
+
     fun closeLarge() {
         enlarged.value = null
+        enlargedUnreleased.value = null
     }
 
     fun browse(browsing: Browsing) {
