@@ -62,6 +62,10 @@ data class Navigation(
     internal fun startTrade(trade: OpenTrade) =
         copy(opened = opened.mapValues { (_, screens) -> screens.filter { it !is OpenTrade && it !is Tab } }).open(trade)
 
+    /** Puts [next] where [trade] is, if it is still open. */
+    internal fun replaceTrade(trade: OpenTrade, next: OpenTrade) =
+        copy(opened = opened.mapValues { (_, screens) -> screens.map { if (it == trade) next else it } })
+
     /** Takes [screen] away from every tab. */
     internal fun close(screen: Screen) = copy(opened = opened.mapValues { (_, screens) -> screens.filter { it != screen } })
 

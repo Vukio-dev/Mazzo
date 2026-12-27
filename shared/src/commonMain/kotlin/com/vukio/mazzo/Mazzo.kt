@@ -604,26 +604,25 @@ class Mazzo(
 
     /** Starts recording a Trade with [friend], or a proposal if [isProposed], who gives a Copy of [printing] if there is one. */
     fun startTrade(friend: Friend, printing: Printing? = null, isProposed: Boolean = false) {
-        startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })), isProposed)
+        val empty = TradeEntries(friend.player, isProposed)
+        startTrade(if (printing == null) empty else empty.change(isGiven = false, printing, 1))
     }
 
-    /**
-     * What "Request Trade" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it, or
-     * a proposal if [isProposed]. It takes the place of the one being filled in, if any.
-     */
-    fun startTrade(asked: AskedCopies, isProposed: Boolean = false) {
-        val player = asked.friend.player
-        entries.value = asked.copies.fold(TradeEntries(player, isProposed)) { all, (printing, quantity) ->
-            all.change(isGiven = false, printing, quantity)
-        }
-        navigate { it.startTrade(OpenTrade(player)) }
+    /** Starts the first of the [proposals], from a Deck. Sending each one starts the next, and closing one leaves out the rest. */
+    fun proposeTrades(proposals: List<Proposal>) {
+        entriesOf(proposals)?.let(::startTrade)
     }
 
-    /** Starts changing a [trade] where it is the player's turn. It takes the place of the one being filled in, if any. */
+    /** It takes the place of the one being filled in, if any. */
+    private fun startTrade(new: TradeEntries) {
+        entries.value = new
+        navigate { it.startTrade(OpenTrade(new.friend)) }
+    }
+
+    /** Starts changing a [trade] where it is the player's turn. */
     fun startChange(trade: Trade) {
         if (!trade.waitsForPlayer) return
-        entries.value = TradeEntries(trade.friend, trade.isProposed, trade.quantities(), changing = trade)
-        navigate { it.startTrade(OpenTrade(trade.friend)) }
+        startTrade(TradeEntries(trade.friend, trade.isProposed, trade.quantities(), changing = trade))
     }
 
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
@@ -656,8 +655,9 @@ class Mazzo(
     }
 
     /**
-     * Sends the proposal being filled in, or the change of any Trade, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
-     * rotating the phone does not leave it open after sending it.
+     * Sends the proposal being filled in, or the change of any Trade. If it worked, it closes it or goes on to the next one of
+     * [proposeTrades]. It needs a connection. Outside the caller's scope, so that rotating the phone does not leave it open
+     * after sending it.
      */
     suspend fun proposeTrade(): ProposeResult = scope.async {
         val sent = entries.value?.takeIf { (it.isProposed || it.changing != null) && it.quantities.isNotEmpty() }
@@ -665,8 +665,15 @@ class Mazzo(
         val result =
             if (sent.changing != null) sync.change(sent.changing, sent.copies())
             else sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
+        if (result != ProposeResult.Done) return@async result
+        // Someone may not be a Friend any more.
+        val next = entriesOf(sent.next.filter { proposal -> friendList.value.any { it.player == proposal.friend.player } })
         // The player may have left it and be filling in another one.
-        if (result == ProposeResult.Done && entries.compareAndSet(sent, null)) _navigation.update { it.close(OpenTrade(sent.friend)) }
+        if (entries.compareAndSet(sent, next)) {
+            _navigation.update {
+                if (next == null) it.close(OpenTrade(sent.friend)) else it.replaceTrade(OpenTrade(sent.friend), OpenTrade(next.friend))
+            }
+        }
         result
     }.await()
 
@@ -768,7 +775,7 @@ class Mazzo(
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
     private val holdings =
-        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
+        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), trades.filterNotNull(), Catalogue::holdings)
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =
@@ -981,25 +988,38 @@ class Mazzo(
     /**
      * What the Cards on the shopping list of [deck] cost, in cents of euro and by number. It asks for them when the list
      * opens and for any Card that joins it later. Those without a price have null, and those without an answer are not there.
+     * They are forgotten once nothing shows them, so they last from the summary of a Deck to its page and back.
      */
     fun buyPrices(deck: String): Flow<Map<String, Int?>> = flow {
-        val prices = mutableMapOf<String, Int?>()
-        decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
-            .distinctUntilChanged()
-            .collect { toBuy ->
-                val new = toBuy - prices.keys
-                if (new.isEmpty()) return@collect
-                val found = try {
-                    server.prices(new)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    return@collect
+        val shown = shownPrices.getOrPut(deck) { ShownPrices() }
+        val prices = shown.prices
+        shown.readers++
+        try {
+            if (prices.isNotEmpty()) emit(prices.toMap())
+            decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
+                .distinctUntilChanged()
+                .collect { toBuy ->
+                    val new = toBuy - prices.keys
+                    if (new.isEmpty()) return@collect
+                    val found = try {
+                        server.prices(new)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        return@collect
+                    }
+                    prices += new.associateWith { found[it] }
+                    emit(prices.toMap())
                 }
-                prices += new.associateWith { found[it] }
-                emit(prices.toMap())
-            }
+        } finally {
+            if (--shown.readers == 0) shownPrices.remove(deck)
+        }
     }
+
+    private class ShownPrices(val prices: MutableMap<String, Int?> = mutableMapOf(), var readers: Int = 0)
+
+    /** By Deck. Only the screens read them, all in the same thread. */
+    private val shownPrices = mutableMapOf<String, ShownPrices>()
 
     /** What "Got it" does: adds [copies] of a [printing] on a shopping list to the Collection. */
     fun addBought(printing: Printing, copies: Int) {
@@ -1036,8 +1056,8 @@ class Mazzo(
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
 
     init {
-        // A sync or a sign-out can take away a Deck or a Friend that is open.
-        closeGone(decks.map { all -> all.orEmpty().map { OpenDeck(it.id) } })
+        // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.
+        closeGone(decks.map { all -> all.orEmpty().flatMap { it.parts + OpenDeck(it.id) } })
         scope.launch {
             friendLink.collect { link ->
                 if (link?.isWaiting != true) return@collect

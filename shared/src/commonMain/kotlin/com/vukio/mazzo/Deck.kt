@@ -35,8 +35,13 @@ data class DeckCard(
 
 /** What a Deck asks a [friend] for. */
 data class FriendToAsk(val friend: Friend, val cards: List<AskedCard>) {
-    /** Those of every Card together, for a single Trade. */
-    val copies get() = AskedCopies(friend, cards.flatMap { it.copies.copies })
+    val copies get() = cards.sumOf { it.copies.quantity }
+
+    /** How many of the [cards] are in an Agreed Trade. */
+    val agreed get() = cards.count { it.copies.proposal == ProposalState.Agreed }
+
+    /** What is left to propose of every Card together, for a single Trade, or null if nothing is. */
+    val proposal get() = cards.flatMap { it.copies.toPropose }.takeIf { it.isNotEmpty() }?.let { Proposal(friend, it) }
 
     /** To send in any chat. */
     val text get() = cards.joinToString("\n") { shoppingLine(it.copies.quantity, it.row.card) }
@@ -84,8 +89,29 @@ data class Deck(
         .groupBy { it.copies.friend }.map { (friend, cards) -> FriendToAsk(friend, cards) }
         .sortedBy { it.friend.name.lowercase() }
 
+    /** What is left to propose to each Friend. */
+    val proposals get() = toAsk.mapNotNull { it.proposal }
+
     /** The Cards with Copies that neither the player nor their Friends have, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
+
+    /**
+     * The page of each part of what it lacks: one for each Friend to ask and one to buy. With a single one there is no summary.
+     */
+    val parts: List<Screen> get() =
+        toAsk.map { OpenAsked(id, it.friend.player) } + listOfNotNull(OpenBuy(id).takeIf { toBuy.isNotEmpty() })
+
+    /** [toBuy] in an [order], with these [prices] by number. Without any, [BuyOrder.Price] is the same as [BuyOrder.Number]. */
+    fun toBuy(order: BuyOrder, prices: Map<String, Int?>): List<DeckCard> {
+        val byNumber = compareBy<DeckCard, String>(opFirst) { it.card.number }
+        return toBuy.sortedWith(
+            when (order) {
+                BuyOrder.Price -> compareByDescending<DeckCard> { prices[it.card.number] ?: -1 }.then(byNumber)
+                BuyOrder.Number -> byNumber
+                BuyOrder.Name -> compareBy<DeckCard> { it.card.name.lowercase() }.then(byNumber)
+            }
+        )
+    }
 
     /** What buying the Copies in [toBuy] costs with these [prices], by number, or null if none of its Cards has one. */
     fun buyTotal(prices: Map<String, Int?>) = buyTotal(toBuy.associate { it.card.number to it.toBuy }, prices)
@@ -129,5 +155,14 @@ internal fun buyTotal(toBuy: Map<String, Int>, prices: Map<String, Int?>): BuyTo
     return if (costs.isEmpty()) null else BuyTotal(costs.sum(), toBuy.size - costs.size)
 }
 
+/** Of the Cards left to buy. [Price] puts the most expensive first, by one Copy, and [Number] goes as in [opFirst]. */
+enum class BuyOrder { Price, Number, Name }
+
 /** The screen of a Deck. */
 data class OpenDeck(val id: String) : Screen
+
+/** The page with what a [deck] asks a Friend for. */
+data class OpenAsked(val deck: String, val player: String) : Screen
+
+/** The page with what is left to buy for a [deck]. */
+data class OpenBuy(val deck: String) : Screen

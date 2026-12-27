@@ -489,17 +489,20 @@ class Catalogue(
         return sources(missing, holdings.friends, deck.choices)
     }
 
-    /** What the player has [owned] and what their [friends] have and do not keep, to build Decks. */
-    internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>) =
-        Holdings(ownedCopies(owned), friends.map { (friend, copies, marks, inDecks) ->
+    /** What the player has [owned] and what their [friends] have and do not keep, to build Decks, with the [trades] of them all. */
+    internal fun holdings(owned: List<OwnedPrinting>, friends: List<FriendWithCopies>, trades: List<Trade>): Holdings {
+        val byFriend = trades.groupBy { it.friend }
+        return Holdings(ownedCopies(owned), friends.map { (friend, copies, marks, inDecks) ->
             val kept = marks.map { it.identity }.toSet()
             val ofFriend = copies.map { OwnedPrinting(it.language, it.printing, it.quantity) }.filter { it.identity !in kept }
             FriendCards(
                 friend,
                 ownedCards(ofFriend).associate { it.card.number to it.copiesByPrinting },
                 inDecks.associate { it.card to it.canGive },
+                byFriend[friend.player].orEmpty(),
             )
         })
+    }
 
     /** By number. */
     private fun quantities(deckCards: List<SavedDeckCard>) =

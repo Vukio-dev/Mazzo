@@ -221,8 +221,20 @@
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
-    <string name="request_trade">Request Trade</string>
-    <string name="request_trade_with_all">Request Trade with all</string>
+    <plurals name="cards_count">
+        <item quantity="one">%1$d card</item>
+        <item quantity="other">%1$d cards</item>
+    </plurals>
+    <!-- After the number of cards: 3 cards · 1 agreed -->
+    <plurals name="cards_agreed">
+        <item quantity="one">%1$d agreed</item>
+        <item quantity="other">%1$d agreed</item>
+    </plurals>
+    <string name="by_price">Most expensive</string>
+    <string name="propose_to_all">Propose to all</string>
+    <string name="proposal_proposed">Proposed</string>
+    <string name="proposal_agreed">Agreed</string>
+    <string name="proposal_declined">Declined</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>
     <string name="whole_euros">€%1$d</string>

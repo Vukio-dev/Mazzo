@@ -221,8 +221,20 @@
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>
-    <string name="request_trade">Pedir Intercambio</string>
-    <string name="request_trade_with_all">Pedir Intercambio con todas</string>
+    <plurals name="cards_count">
+        <item quantity="one">%1$d carta</item>
+        <item quantity="other">%1$d cartas</item>
+    </plurals>
+    <!-- After the number of cards: 3 cards · 1 agreed -->
+    <plurals name="cards_agreed">
+        <item quantity="one">%1$d acordada</item>
+        <item quantity="other">%1$d acordadas</item>
+    </plurals>
+    <string name="by_price">Más caras</string>
+    <string name="propose_to_all">Proponer a todos</string>
+    <string name="proposal_proposed">Propuesto</string>
+    <string name="proposal_agreed">Acordado</string>
+    <string name="proposal_declined">Rechazado</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
     <string name="whole_euros">%1$d\u00A0€</string>
