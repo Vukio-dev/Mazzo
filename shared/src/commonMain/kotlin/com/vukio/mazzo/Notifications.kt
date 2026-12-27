@@ -14,10 +14,10 @@ interface Notifications {
     fun shown(tag: String): PushKind?
 
     /**
-     * Tells the player what the one with that [name] did, in the place of the notification with the same [tag] if there is one.
-     * It makes a sound unless it [isRepeated].
+     * Tells the player what the one with that [name] did, or what happened in that [community], in the place of the notification
+     * with the same [tag] if there is one. It makes a sound unless it [isRepeated].
      */
-    fun show(tag: String, kind: PushKind, name: String, isRepeated: Boolean)
+    fun show(tag: String, kind: PushKind, name: String, community: String, isRepeated: Boolean)
 
     /** Takes away those of these [kinds] that are still showing. */
     fun clear(kinds: Set<PushKind>)
@@ -26,24 +26,30 @@ interface Notifications {
     suspend fun unregister()
 }
 
-/** What a push can say. The server sends these names. */
-enum class PushKind(val isAboutTrades: Boolean = false) {
-    RequestReceived,
-    RequestAccepted,
-    TradeProposed(isAboutTrades = true),
-    TradeRecorded(isAboutTrades = true),
-    TradeChanged(isAboutTrades = true),
-    TradeAgreed(isAboutTrades = true),
-    TradeAccepted(isAboutTrades = true),
-    TradeDeclined(isAboutTrades = true),
+/** What a push can say. The server sends these names. Looking at its [part] of Friends clears it, if it has one. */
+enum class PushKind(val part: FriendsPart?) {
+    RequestReceived(FriendsPart.Friends),
+    RequestAccepted(FriendsPart.Friends),
+    TradeProposed(FriendsPart.Trades),
+    TradeRecorded(FriendsPart.Trades),
+    TradeChanged(FriendsPart.Trades),
+    TradeAgreed(FriendsPart.Trades),
+    TradeAccepted(FriendsPart.Trades),
+    TradeDeclined(FriendsPart.Trades),
 
     /** Only if it was Agreed. */
-    TradeCancelled(isAboutTrades = true),
-    UndoRequested(isAboutTrades = true),
-    UndoAccepted(isAboutTrades = true),
+    TradeCancelled(FriendsPart.Trades),
+    UndoRequested(FriendsPart.Trades),
+    UndoAccepted(FriendsPart.Trades),
+
+    /** For whoever runs the Community. */
+    JoinRequested(FriendsPart.Communities),
+
+    /** For whoever asked. It does not say who accepted. */
+    JoinAccepted(FriendsPart.Communities),
 
     /** A Report for the maintainer. It names nobody. */
-    Report,
+    Report(null),
 }
 
 /**

@@ -26,6 +26,11 @@
     <string name="undo_requested_text">Accept or decline the change</string>
     <string name="undo_accepted">%s accepted undoing a Trade</string>
     <string name="undo_accepted_text">Both Collections are up to date</string>
+    <string name="communities">Communities</string>
+    <string name="join_requested">%1$s wants to join %2$s</string>
+    <string name="join_requested_text">Accept or decline the request</string>
+    <string name="join_accepted">You are now in %2$s</string>
+    <string name="join_accepted_text">You can see what its members offer</string>
     <string name="reports">Reports</string>
     <string name="new_report">New report</string>
     <string name="new_report_text">Read it in Supabase</string>

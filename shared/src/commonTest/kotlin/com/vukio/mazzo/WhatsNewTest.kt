@@ -51,7 +51,8 @@ class WhatsNewTest {
     @Test
     fun afterALinkOrANotificationItWaitsForTheNextNormalOpening() = whatsNewTest { database ->
         opened(database, "1.1.0")
-        for (opening in listOf(Opening.FriendLink("https://mazzo.vukio.dev/add/MZ-7K4QP"), Opening.Friends, Opening.Trades)) {
+        val link = Opening.FriendLink("https://mazzo.vukio.dev/add/MZ-7K4QP")
+        for (opening in listOf(link, Opening.Friends, Opening.Trades, Opening.Communities)) {
             val updated = opened(database, "1.9.0", opening)
             assertEquals(emptyList(), shown(updated))
 

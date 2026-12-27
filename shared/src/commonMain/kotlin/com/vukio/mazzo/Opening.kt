@@ -22,6 +22,9 @@ sealed interface Opening {
     /** A notification about Trades. */
     data object Trades : Opening
 
+    /** A notification about Communities. */
+    data object Communities : Opening
+
     /** A Friend link, with its whole address. Not a data class: the same one opened twice is two. */
     class FriendLink(address: String) : Opening {
         /** Null if Mazzo does not share such an address, because anyone can send any. Some apps add a query. */
