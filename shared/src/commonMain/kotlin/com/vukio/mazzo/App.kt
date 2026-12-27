@@ -167,6 +167,8 @@ fun App(mazzo: Mazzo) {
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
                                 is OpenAsked -> AskedScreen(mazzo, screen, padding)
                                 is OpenBuy -> BuyScreen(mazzo, screen.deck, padding)
+                                is OpenBoosters -> BoostersScreen(mazzo, screen.deck, padding)
+                                is OpenUnreleased -> UnreleasedScreen(mazzo, screen.deck, padding)
                                 OpenTournamentDecks -> TournamentDecksScreen(mazzo, padding)
                                 is OpenTournamentDeck -> TournamentDeckScreen(mazzo, screen, padding)
                                 Tab.Friends -> FriendsScreen(mazzo, padding, showMessage)
@@ -189,6 +191,7 @@ fun App(mazzo: Mazzo) {
         } else {
             if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
             LargeCardDialog(mazzo)
+            UnreleasedDialog(mazzo)
             WhatsNewDialog(mazzo)
             JoinDialog(mazzo)
             RejectionDialog(mazzo)

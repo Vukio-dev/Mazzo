@@ -29,8 +29,13 @@ data class DeckCard(
     /** None of a Card that is gone, because nobody can get it. */
     val missing = if (card.isGone) 0 else (quantity - owned).coerceAtLeast(0)
 
-    /** The [missing] Copies that no Friend covers. */
-    val toBuy = missing - asked.sumOf { it.quantity }
+    private val uncovered = missing - asked.sumOf { it.quantity }
+
+    /** The [missing] Copies that no Friend covers, except those [unreleased]. */
+    val toBuy = if (card.isUnreleased) 0 else uncovered
+
+    /** The [missing] Copies that nobody can buy yet. */
+    val unreleased = if (card.isUnreleased) uncovered else 0
 }
 
 /** What a Deck asks a [friend] for. */
@@ -95,11 +100,18 @@ data class Deck(
     /** The Cards with Copies that neither the player nor their Friends have, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
 
+    /** The Unreleased cards that it lacks, the Leader first. */
+    val unreleased = (leaderRows + main).filter { it.unreleased > 0 }
+
     /**
-     * The page of each part of what it lacks: one for each Friend to ask and one to buy. With a single one there is no summary.
+     * The page of each part of what it lacks: one for each Friend to ask, one to buy and one with what is Unreleased. With a
+     * single one there is no summary.
      */
-    val parts: List<Screen> get() =
-        toAsk.map { OpenAsked(id, it.friend.player) } + listOfNotNull(OpenBuy(id).takeIf { toBuy.isNotEmpty() })
+    val parts: List<Screen> get() = toAsk.map { OpenAsked(id, it.friend.player) } +
+        listOfNotNull(OpenBuy(id).takeIf { toBuy.isNotEmpty() }, OpenUnreleased(id).takeIf { unreleased.isNotEmpty() })
+
+    /** Every one that can be open while the Deck is as it is. */
+    internal val screens get() = parts + OpenDeck(id) + listOfNotNull(OpenBoosters(id).takeIf { toBuy.isNotEmpty() })
 
     /** [toBuy] in an [order], with these [prices] by number. Without any, [BuyOrder.Price] is the same as [BuyOrder.Number]. */
     fun toBuy(order: BuyOrder, prices: Map<String, Int?>): List<DeckCard> {
@@ -125,6 +137,8 @@ data class Deck(
     }
 
     val copiesToBuy get() = toBuy.sumOf { it.toBuy }
+
+    val copiesUnreleased get() = unreleased.sumOf { it.unreleased }
 
     /**
      * Every Card, the Leader first, as simulators read them: `4xOP01-016`. More than 9 Copies take several lines, because
@@ -166,3 +180,6 @@ data class OpenAsked(val deck: String, val player: String) : Screen
 
 /** The page with what is left to buy for a [deck]. */
 data class OpenBuy(val deck: String) : Screen
+
+/** The page with the Unreleased cards that a [deck] lacks. */
+data class OpenUnreleased(val deck: String) : Screen

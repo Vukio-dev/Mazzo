@@ -1,6 +1,5 @@
 package com.vukio.mazzo
 
-import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -21,8 +20,7 @@ data class TournamentDeck(
     /** The day of the [event], such as `2026-12-20`, which sorts as text. */
     val date: String,
 ) {
-    /** The [date] in milliseconds since 1970, at noon so that it is the same day almost everywhere. */
-    val time = Instant.parse("${date}T12:00:00Z").toEpochMilliseconds()
+    val time = dayTime(date)
 
     /** What a Deck of the player with these Cards is on the phone. */
     internal fun toSave(id: String, name: String) = SavedDeckWithCards(
