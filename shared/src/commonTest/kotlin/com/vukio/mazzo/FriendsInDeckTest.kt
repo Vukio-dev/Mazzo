@@ -437,6 +437,81 @@ class FriendsInDeckTest {
         assertEquals(listOf("Ana: OP01-016_p1 x1"), proposals(eva))
     }
 
+    @Test
+    fun aDeckHasAPartForEachFriendAndOneToBuy() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        val deck = askBoth(eva, ana, bea)
+        put(eva, deck, "OP01-016" to 2)
+
+        assertEquals(listOf(OpenAsked(deck, player(eva, "Ana")), OpenAsked(deck, player(eva, "Bea")), OpenBuy(deck)), decks(eva).single().parts)
+        // Eva lacks 3 of Nami, and Ana has 2.
+        assertEquals(listOf("Ana: 1 card, 2 Copies", "Bea: 1 card, 1 Copies"), summary(eva))
+
+        own(eva, "OP01-016" to 3)
+        // With only one, its cards show without a summary.
+        assertEquals(listOf<Screen>(OpenAsked(deck, player(eva, "Bea"))), decks(eva).single().parts)
+        own(eva, "OP01-025" to 1)
+        assertEquals(emptyList(), decks(eva).single().parts)
+    }
+
+    @Test
+    fun theLineOfAFriendSaysHowManyCardsAreAgreed() = deckTest("Ana") { eva, (ana) ->
+        give(ana, "OP01-016" to 1, "OP01-025" to 1)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 1)
+        eva.sync()
+        proposeAll(eva)
+        put(eva, deck, "OP01-025" to 1)
+        assertEquals(0, decks(eva).single().toAsk.single().agreed)
+
+        ana.sync()
+        ana.act(ana.trades.value!!.single(), TradeAction.Agree)
+        eva.sync()
+
+        assertEquals(1, decks(eva).single().toAsk.single().agreed)
+    }
+
+    @Test
+    fun goingBackFromAPartReturnsToItsDeck() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        val deck = askBoth(eva, ana, bea)
+        eva.open(decks(eva).single().parts.first())
+        eva.goBack()
+        assertEquals(OpenDeck(deck), eva.navigation.value.screen)
+    }
+
+    @Test
+    fun aPartClosesOnceItHasNoCards() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        val deck = askBoth(eva, ana, bea)
+        val nami = decks(eva).single().main.first().card
+        eva.open(OpenAsked(deck, player(eva, "Ana")))
+        eva.buyInstead(deck, nami, friend(eva, "Ana"))
+        runCurrent()
+        assertEquals(OpenDeck(deck), eva.navigation.value.screen)
+
+        eva.open(OpenBuy(deck))
+        eva.askAgain(deck, nami, friend(eva, "Ana"))
+        runCurrent()
+        assertEquals(OpenDeck(deck), eva.navigation.value.screen)
+    }
+
+    @Test
+    fun aProposalFromAPartReturnsToIt() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
+        val deck = askBoth(eva, ana, bea)
+        val page = OpenAsked(deck, player(eva, "Ana"))
+        eva.open(page)
+        eva.proposeTrades(listOfNotNull(decks(eva).single().toAsk.first().proposal))
+        assertEquals(OpenTrade(player(eva, "Ana")), eva.navigation.value.screen)
+
+        assertEquals(ProposeResult.Done, eva.proposeTrade())
+        runCurrent()
+
+        assertEquals(page, eva.navigation.value.screen)
+    }
+
+    private fun player(eva: Mazzo, name: String) = friend(eva, name).player
+
+    private fun TestScope.summary(eva: Mazzo) =
+        decks(eva).single().toAsk.map { "${it.friend.name}: ${it.cards.size} card, ${it.copies} Copies" }
+
     /** A Deck that counts on Ana for a Nami and on Bea for a Zoro. */
     private suspend fun TestScope.askBoth(eva: Mazzo, ana: Mazzo, bea: Mazzo): String {
         give(ana, "OP01-016" to 2)

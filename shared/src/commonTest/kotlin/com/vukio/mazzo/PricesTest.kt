@@ -38,6 +38,8 @@ class PricesTest {
 
         fun close() = reading?.cancel()
 
+        fun sorted(order: BuyOrder) = scope.decks(mazzo).single().toBuy(order, prices).map { it.card.number }
+
         val total get() = scope.decks(mazzo).single().buyTotal(prices)
     }
 
@@ -78,6 +80,36 @@ class PricesTest {
             // The total still says that it leaves both out.
             assertEquals(BuyTotal(cents = 40, cardsWithoutPrice = 2), shopping.total)
         }
+
+    @Test
+    fun whatIsLeftToBuyCanBeSorted() =
+        shoppingTest("P-001" to 1, "OP03-053" to 1, "OP01-075" to 1, "OP01-016" to 4, "OP01-025" to 1) { _, shopping ->
+            // Before any price arrives, the first order is by Set and number.
+            assertEquals(listOf("OP01-016", "OP01-025", "OP01-075", "OP03-053", "P-001"), shopping.sorted(BuyOrder.Price))
+
+            shopping.open()
+
+            // By one Copy: 4 of Nami cost more than the P-001. Those without a price go last.
+            assertEquals(listOf("OP01-025", "P-001", "OP01-016", "OP01-075", "OP03-053"), shopping.sorted(BuyOrder.Price))
+            assertEquals(listOf("OP01-016", "OP01-025", "OP01-075", "OP03-053", "P-001"), shopping.sorted(BuyOrder.Number))
+            // Bell-mère, Mr.1, Nami and the two Zoros.
+            assertEquals(listOf("OP03-053", "OP01-075", "OP01-016", "OP01-025", "P-001"), shopping.sorted(BuyOrder.Name))
+        }
+
+    @Test
+    fun thePricesPassFromTheSummaryToItsPageWithoutAskingAgain() = shoppingTest("OP01-016" to 1) { mazzo, shopping ->
+        shopping.open()
+        server.isReachable = false
+
+        // While one screen gives way to another, both are open.
+        val page = Shopping(this, mazzo, shopping.deck)
+        page.open()
+        shopping.close()
+        runCurrent()
+
+        assertEquals(BuyTotal(cents = 40, cardsWithoutPrice = 0), page.total)
+        assertEquals(1, server.pricesAsked.size)
+    }
 
     @Test
     fun withoutAnyPriceThereIsNoTotal() = shoppingTest("OP01-075" to 1) { _, shopping ->
