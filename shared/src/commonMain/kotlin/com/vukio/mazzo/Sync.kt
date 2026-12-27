@@ -244,6 +244,10 @@ data class SignedIn(val player: String, val googleName: String?)
 data class Download(
     val refused: Boolean,
     val name: String?,
+    /** Whether the maintainer removed the name and the player has not chosen another. */
+    val isNameRemoved: Boolean,
+    /** Why the player is Suspended, or null. */
+    val suspension: String?,
     val version: Long,
     val owned: List<OwnedPrinting>,
     val kept: List<DownloadedMark>,
@@ -423,10 +427,15 @@ internal class Sync(
                 SyncState.Refused
             } else {
                 dao.saveFriends(server.friendCollections(account.player, dao.friendVersions()), clock.now().toEpochMilliseconds())
-                val communities = server.communities(account.player)
-                val members = if (communities.communities.isEmpty()) emptyList() else server.spares(account.player, dao.memberVersions())
-                dao.saveCommunities(account.player, communities)
-                dao.saveSpares(members, clock.now().toEpochMilliseconds())
+                if (download.suspension != null) {
+                    // They are hidden from a Suspended player, who is still in them.
+                    dao.forgetCommunities()
+                } else {
+                    val communities = server.communities(account.player)
+                    val members = if (communities.communities.isEmpty()) emptyList() else server.spares(account.player, dao.memberVersions())
+                    dao.saveCommunities(account.player, communities)
+                    dao.saveSpares(members, clock.now().toEpochMilliseconds())
+                }
                 onSynced()
                 SyncState.Synced
             }

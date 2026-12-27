@@ -11,7 +11,7 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 ## Who sees whom
 
-`can_see(other)` says whether the caller and another player may see each other, which a block by either of them prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
+`can_see(other)` says whether the caller and another player may see each other, which a block by either of them, or either of them being Suspended, prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. `can_see_other(trade)` asks it about the other player of a Trade, to hide it while it is pending. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
 
 In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says whether the caller does, as its Owner or an Admin, and `is_owner_of(community, who)` whether someone is its Owner, whom nobody can expel or demote. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)`, the Admin who joined first or else the member who did, and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
 
@@ -50,7 +50,7 @@ A Report is what a player tells the maintainer about another one. It changes not
 1. Read those that wait, in the **SQL Editor**: `select id, created, name, reason, explanation, reported from public.reports where reviewed is null order by id;`
 
    `name` is the one that the reported player had at that moment, and `reported` is their id. `reporter` is who sent it, or null if they deleted their account.
-2. Act if it goes against the terms.
+2. Act if it goes against the terms, as the next section explains.
 3. Close it with its `id`, and whether you took action: `select public.close_report(12, true);`
 
 The next time that the reporter opens Mazzo, they see once "We reviewed your report and took action" or "We reviewed your report and found nothing against the terms". Closing cannot be undone.
@@ -65,6 +65,24 @@ select vault.create_secret((select id::text from auth.users where email = '<your
 ```
 
 To change it, or to stop them: `delete from vault.secrets where name = 'maintainer';`
+
+## Remove a name and suspend
+
+Run these in the **SQL Editor**, with the player's id. In a Report it is `reported`. Nobody can call them from the app. They fail if there is no such player, and send no notification.
+
+- **Remove a name**: `select public.remove_name('<id>');`
+
+  The player reads that it goes against the terms, and has to choose another one before using Friends, Trades and Communities. Meanwhile the others see "Player without a name", also in the Trades that kept a copy of the old one. Nothing stops them from choosing the same one again: suspend them if they do.
+- **Suspend**: `select public.suspend_player('<id>', '<reason>');`
+
+  The player reads the reason as you write it, so write it for them and in their language. They also read that they can write to `mazzo@vukio.dev`. Doing it again replaces the reason.
+
+  They and the others stop seeing and finding each other. Friendships, requests, pending Trades and Communities are hidden, not deleted. Accepted Trades stay in both histories. Their Collection and Decks go on syncing, and they can delete the account. Friends are told nothing.
+- **Lift it**: `select public.lift_suspension('<id>');`
+
+  What was hidden returns, except what someone blocked or deleted meanwhile.
+
+Each phone shows the change the next time that it syncs, which happens when Mazzo opens. To see who is Suspended: `select id, name, suspension from public.players where suspension is not null;`
 
 ## Notices
 

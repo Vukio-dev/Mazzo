@@ -105,7 +105,7 @@ fun ReportDialog(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
         return ReportSent(mazzo, other, isNew = result == ReportResult.Done, onBlock = { isBlocking = true }, onClose)
     }
     Question(
-        title = stringResource(Res.string.report_title, other.name),
+        title = stringResource(Res.string.report_title, shownName(other.name)),
         onCancel = onClose,
         content = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -116,7 +116,7 @@ fun ReportDialog(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
                         Problem(stringResource(if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.friends_failed))
                     else -> {}
                 }
-                Text(stringResource(Res.string.report_explained, other.name))
+                Text(stringResource(Res.string.report_explained, shownName(other.name)))
                 Column(Modifier.padding(top = 8.dp).selectableGroup()) {
                     ReportReason.entries.forEach { ReasonRow(it, isSelected = it == reason, onSelect = { reason = it }) }
                 }
@@ -171,11 +171,11 @@ private fun ReportSent(mazzo: Mazzo, other: OtherPlayer, isNew: Boolean, onBlock
     val isFriend = friendList.any { it.player == other.player }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (isNew) stringResource(Res.string.report_sent) else stringResource(Res.string.already_reported, other.name)) },
+        title = { Text(if (isNew) stringResource(Res.string.report_sent) else stringResource(Res.string.already_reported, shownName(other.name))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (isNew) Res.string.report_sent_explained else Res.string.already_reported_explained))
-                if (!isBlocked) Text(stringResource(if (isFriend) Res.string.offer_block_friend else Res.string.offer_block, other.name))
+                if (!isBlocked) Text(stringResource(if (isFriend) Res.string.offer_block_friend else Res.string.offer_block, shownName(other.name)))
             }
         },
         confirmButton = {

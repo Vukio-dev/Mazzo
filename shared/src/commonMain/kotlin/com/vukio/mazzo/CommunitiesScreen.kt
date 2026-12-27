@@ -115,7 +115,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
         CommunityProblem(actions.result, syncState)
         for (community in communities.communities) {
             for (from in community.requests) {
-                CardRow(from.name, stringResource(Res.string.wants_to_join, community.name), avatar = { Avatar(from.player) }, below = {
+                CardRow(shownName(from.name), stringResource(Res.string.wants_to_join, community.name), avatar = { Avatar(from.player) }, below = {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((answer, isAccepting) in listOf(Res.string.accept to true, Res.string.decline to false)) {
                             RowButton(
@@ -223,7 +223,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     val spares = sparesOffered[member.player]
                     MovingRow {
                         CardRow(
-                            member.name,
+                            shownName(member.name),
                             details = listOfNotNull(
                                 memberRole?.let { stringResource(it) }, spares?.let { pluralStringResource(Res.plurals.spares_offered, it, it) },
                             ).joinToString(" · ").ifEmpty { null },
@@ -287,15 +287,15 @@ private fun CommunityQuestion(
             if (member == null) return
             when (action) {
                 CommunityAction.MakeAdmin -> CommunityQuestion(
-                    mazzo, stringResource(Res.string.make_admin_title, member.name), listOf(stringResource(Res.string.make_admin_explained)),
+                    mazzo, stringResource(Res.string.make_admin_title, shownName(member.name)), listOf(stringResource(Res.string.make_admin_explained)),
                     stringResource(Res.string.make_admin), isDestructive = false, onClose,
                 ) { setAdmin(community, member, isAdmin = true) }
                 CommunityAction.RemoveAdmin -> CommunityQuestion(
-                    mazzo, stringResource(Res.string.remove_admin_title, member.name), listOf(stringResource(Res.string.remove_admin_explained)),
+                    mazzo, stringResource(Res.string.remove_admin_title, shownName(member.name)), listOf(stringResource(Res.string.remove_admin_explained)),
                     stringResource(Res.string.remove_admin), isDestructive = false, onClose,
                 ) { setAdmin(community, member, isAdmin = false) }
                 else -> CommunityQuestion(
-                    mazzo, stringResource(Res.string.expel_title, member.name), listOf(stringResource(Res.string.expel_explained)),
+                    mazzo, stringResource(Res.string.expel_title, shownName(member.name)), listOf(stringResource(Res.string.expel_explained)),
                     stringResource(Res.string.expel), isDestructive = true, onClose,
                 ) { expel(community, member) }
             }
@@ -436,7 +436,7 @@ fun JoinCommunityDialog(mazzo: Mazzo, code: String, onClose: () -> Unit, onSent:
 fun ownerChange(community: Community, player: String?): String? {
     if (community.roleOf(player) != CommunityRole.Owner) return null
     val next = community.nextOwner ?: return stringResource(Res.string.community_ends, community.name)
-    return stringResource(Res.string.community_passes_on, next.name, community.name)
+    return stringResource(Res.string.community_passes_on, shownName(next.name), community.name)
 }
 
 @Composable

@@ -101,7 +101,7 @@ class AndroidNotifications(private val context: Context) : Notifications {
         val opening = Intent(action, null, context, MainActivity::class.java)
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.notification)
-            .setContentTitle(context.getString(title, name, community))
+            .setContentTitle(context.getString(title, name.ifEmpty { context.getString(R.string.player_without_name) }, community))
             .setContentText(context.getString(text))
             .setContentIntent(PendingIntent.getActivity(context, 0, opening, PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)

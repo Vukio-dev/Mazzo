@@ -517,4 +517,9 @@
     <string name="new_trades">Novedades en tus Intercambios</string>
     <!-- El idioma de este archivo, para las fechas. -->
     <string name="language">es</string>
+    <string name="suspended">Tu cuenta está suspendida. Los demás jugadores no te ven, y no puedes usar los Amigos, los Intercambios ni las Comunidades. Tu Colección y tus Mazos se siguen guardando, y puedes eliminar la cuenta.</string>
+    <string name="suspended_reason">Motivo: %1$s</string>
+    <string name="suspended_appeal">Si crees que es un error, escribe a mazzo@vukio.dev.</string>
+    <string name="name_removed">Hemos quitado tu nombre porque incumple los términos. Elige otro.</string>
+    <string name="player_without_name">Jugador sin nombre</string>
 </resources>
