@@ -256,6 +256,10 @@ class Player:
     def answer_join(self, community, other, accepting=True):
         return self.ok("answer_join_request_v2", community=community["id"], other=other.id, accepting=accepting)
 
+    def request_member(self, other):
+        """The Friends and requests of the player, or None if nobody can be asked with that id."""
+        return self.ok("request_member_v2", other=other.id)
+
     def leave(self, community):
         self.ok("leave_community_v2", community=community["id"])
 
@@ -1984,15 +1988,15 @@ class UndoTest(TradesCase):
             self.ana.call("end_friendship_v2", friend=self.luis.id)
 
             for answer in (self.ana.sync(since=ana), self.luis.sync(since=luis)):
-                self.assertEqual(([None], []), ([row["undo"] for row in answer["trades"]], answer["removed"]))
-            self.assert_undo(None, None)
+                self.assertEqual((["Ended"], []), ([row["undo"] for row in answer["trades"]], answer["removed"]))
+            self.assert_undo("Ended", "Ended")
             for who in (self.ana, self.luis):
                 self.assertFalse(who.ask_undo(self.sent))
                 self.assertFalse(who.answer_undo(self.sent, True))
             self.assert_applied()
             # They have to ask again, once they are Friends again.
             make_friends(self.ana, self.luis)
-            self.assert_undo(None, None)
+            self.assert_undo("Ended", "Ended")
 
         self.undo(self.sent)
         self.ana.call("end_friendship_v2", friend=self.luis.id)
@@ -2060,7 +2064,7 @@ class UndoTest(TradesCase):
                 pool.submit(self.ana.ask_undo, self.sent).result()
 
             self.assertEqual(200, ended.result()[0])
-            self.assert_undo(None, None)
+            self.assert_undo("Ended", "Ended")
 
 
 class BlockTest(TradesCase):
@@ -2116,7 +2120,9 @@ class BlockTest(TradesCase):
                 for who, version in before.items():
                     answer = who.sync(since=version)
                     self.assertEqual({waiting["id"], other_way["id"]}, set(answer["removed"]))
-                    self.assertEqual([(asked["id"], None)], [(row["id"], row["undo"]) for row in answer["trades"]])
+                    self.assertCountEqual(
+                        [(accepted["id"], "Ended"), (asked["id"], "Ended")], [(row["id"], row["undo"]) for row in answer["trades"]],
+                    )
                     self.assertEqual({accepted["id"], asked["id"]}, {row["id"] for row in who.trades()})
                     self.assertFalse(who.ask_undo(accepted))
                 self.assertFalse(self.luis.accept(waiting))
@@ -2671,6 +2677,350 @@ class SparesTest(unittest.TestCase):
         self.luis.sync(change("OP01-016", 5))
         self.assertEqual(400, request("POST", "/rest/v1/rpc/store_copy_limits", {"limits": {}}, key=STATUS["SERVICE_ROLE_KEY"])[0])
         self.assertEqual({"OP01-016": (1, 1)}, self.offered(self.ana, self.luis))
+
+
+class MemberTradesTest(unittest.TestCase):
+    """Ana and Luis share a Community, of which she is the Owner, and are not Friends. Each one has 6 Copies of OP01-016, and so
+    offers 2, and Luis has 3 of OP01-025, which are not Spares."""
+
+    def setUp(self):
+        store_copy_limits(**SparesTest.LIMITS)
+        self.ana, self.luis = named_player("Ana"), named_player("Luis")
+        self.shop = self.ana.create_community("Shop")
+        join(self.ana, self.shop, self.luis)
+        self.ana.sync(change("OP01-016", 6))
+        self.luis.sync(change("OP01-016", 4), change("OP01-016_p1", 2), change("OP01-025", 3))
+
+    def end_friendship(self, one, other):
+        one.ok("end_friendship_v2", friend=other.id)
+
+    def proposed(self, **options):
+        """Ana proposes it."""
+        sent = trade(self.luis, **options)
+        self.assertEqual("Done", self.ana.propose(sent))
+        return sent
+
+    def accepted(self):
+        sent = self.proposed(gives={"OP01-016": 1})
+        self.assertTrue(self.luis.accept(sent))
+        return sent
+
+    def states(self, player):
+        return {row["id"]: (row["state"], row["undo"]) for row in player.trades()}
+
+    def test_what_each_player_can_do_with_another_one_goes_by_what_they_are_to_each_other(self):
+        def end_and_leave():
+            make_friends(self.ana, self.luis)
+            self.luis.leave(self.shop)
+            self.end_friendship(self.ana, self.luis)
+
+        relations = {
+            "member": (lambda: None, True, False),
+            "Friend": (lambda: (make_friends(self.ana, self.luis), self.luis.leave(self.shop)), True, True),
+            "Friend and member": (lambda: make_friends(self.ana, self.luis), True, True),
+            "former member": (lambda: self.luis.leave(self.shop), False, False),
+            "former Friend and member": (end_and_leave, False, False),
+            "who Ana blocked": (lambda: self.ana.block(self.luis), False, False),
+            "who blocked Ana": (lambda: self.luis.block(self.ana), False, False),
+        }
+        for relation, (become, can_trade, can_record) in relations.items():
+            with self.subTest(relation=relation):
+                self.setUp()
+                done, asked, asked_and_answered = self.accepted(), self.accepted(), self.accepted()
+                waiting = [self.proposed(gives={"OP01-016": 1}) for _ in range(4)]
+                to_change, to_agree, to_decline, to_cancel = waiting
+                to_accept = trade(self.ana, gives={"OP01-025": 1})
+                self.assertEqual("Done", self.luis.propose(to_accept))
+                for sent in (asked, asked_and_answered):
+                    self.luis.ask_undo(sent)
+                before = self.ana.collection(), self.luis.collection()
+
+                become()
+
+                self.assertEqual([], [] if can_trade else [row for who in (self.ana, self.luis) for row in who.trades() if row["state"] != "Accepted"])
+                # Those who answer.
+                self.assertEqual([] if can_trade else None, self.luis.check(to_change))
+                self.assertEqual("Done" if can_trade else "Changed", self.luis.change(to_change, gives={"OP01-025": 1}))
+                self.assertEqual(can_trade, self.luis.agree(to_agree))
+                self.assertEqual(can_trade, self.luis.decline(to_decline))
+                # Repeating it when the Trade is gone is not an error.
+                self.assertTrue(self.ana.cancel(to_cancel))
+                self.assertEqual(can_trade, self.ana.accept(to_accept))
+                self.assertEqual(can_trade, self.ana.answer_undo(asked, False))
+                self.assertEqual(can_trade, self.ana.answer_undo(asked_and_answered, True))
+                self.assertEqual(can_trade, self.ana.ask_undo(done))
+                self.assertEqual(before != (self.ana.collection(), self.luis.collection()), can_trade)
+                # Those who start one.
+                for one, other in ((self.ana, self.luis), (self.luis, self.ana)):
+                    self.assertEqual("Done" if can_trade else "NotRelated", one.propose(trade(other, gives={"OP01-016": 1})))
+                    recorded = trade(other, gives={"OP01-016": 1})
+                    self.assertEqual([] if can_record else [recorded["id"]], one.sync(trades=[recorded])["rejected"])
+
+    def test_nothing_happens_with_a_suspended_member_and_all_of_it_returns(self):
+        done, asked = self.accepted(), self.accepted()
+        self.ana.ask_undo(asked)
+        to_ana = trade(self.ana, gives={"OP01-016": 1})
+        self.luis.propose(to_ana)
+        to_luis = self.proposed(gives={"OP01-016": 1})
+        before = self.states(self.ana), self.states(self.luis)
+        for one, other in ((self.ana, self.luis), (self.luis, self.ana)):
+            with self.subTest(suspended="Luis" if other is self.luis else "Ana"):
+                suspend(other)
+                for who, waiting, sent in ((self.ana, to_ana, to_luis), (self.luis, to_luis, to_ana)):
+                    self.assertEqual({done["id"]: ("Accepted", None), asked["id"]: ("Accepted", None)}, self.states(who))
+                    self.assertIsNone(who.check(waiting))
+                    self.assertEqual("NotRelated", who.change(waiting, gives={"OP01-016": 2}))
+                    for answer in (who.agree, who.accept, who.decline):
+                        self.assertFalse(answer(waiting))
+                    self.assertFalse(who.cancel(sent))
+                    self.assertFalse(who.ask_undo(done))
+                    self.assertFalse(who.answer_undo(asked, True))
+                self.assertEqual("NotRelated", one.propose(trade(other, gives={"OP01-016": 1})))
+                self.assertIsNone(one.request_member(other))
+                lift(other)
+                self.assertEqual(before, (self.states(self.ana), self.states(self.luis)))
+        self.assertTrue(self.luis.accept(to_luis))
+
+    def test_a_stranger_can_do_nothing(self):
+        eva = named_player("Eva")
+        waiting, done = self.proposed(gives={"OP01-016": 1}), self.accepted()
+        for stranger, other in ((eva, self.ana), (self.luis, eva), (self.luis, self.luis)):
+            self.assertEqual("NotRelated", stranger.propose(trade(other, gives={"OP01-016": 1})))
+            recorded = trade(other, gives={"OP01-016": 1})
+            self.assertEqual([recorded["id"]], stranger.sync(trades=[recorded])["rejected"])
+
+        # Nor in a Community of her own, or with a request to join this one.
+        eva.create_community("Club")
+        eva.ask_to_join(self.shop)
+        self.assertEqual("NotRelated", eva.propose(trade(self.ana, gives={"OP01-016": 1})))
+        # Not even in the Trades of others, once they share the Community.
+        join(self.ana, self.shop, eva)
+        self.assertIsNone(eva.check(waiting))
+        self.assertEqual("Changed", eva.change(waiting, gives={"OP01-016": 1}))
+        for answer in (eva.agree, eva.accept, eva.decline, eva.cancel):
+            self.assertFalse(answer(waiting))
+        self.assertFalse(eva.ask_undo(done))
+        self.assertFalse(eva.answer_undo(done, True))
+
+    def test_a_member_is_asked_only_for_what_they_offer(self):
+        for gets in (
+            {"OP01-016": 3}, {"OP01-016_p1": 3}, {"OP01-025": 1}, {"OP01-040": 1}, {"OP01-016": 1, "OP01-025": 1},
+            # Two in total, of any Printing.
+            {"OP01-016": 2, "OP01-016_p1": 1}, {"OP01-016": 1, "OP01-016_p1": 2},
+        ):
+            with self.subTest(gets=gets):
+                self.assertEqual("Unavailable", self.ana.propose(trade(self.luis, gets=gets)))
+        self.luis.sync(marks=[mark("OP01-016_p1", True)])
+        self.assertEqual("Unavailable", self.ana.propose(trade(self.luis, gets={"OP01-016_p1": 1})))
+        self.luis.sync(marks=[mark("OP01-016_p1", False)])
+        japanese = trade(self.luis, gets={"OP01-016": 1})
+        japanese["copies"][0]["language"] = "ja"
+        self.assertEqual("Unavailable", self.ana.propose(japanese))
+
+        # What a player gives can be any Copy, and what a Friend is asked for too.
+        self.proposed(gives={"OP01-016": 6}, gets={"OP01-016": 1, "OP01-016_p1": 1})
+        make_friends(self.ana, self.luis)
+        self.proposed(gets={"OP01-025": 3})
+
+    def test_a_change_asks_for_nothing_else_that_is_not_offered(self):
+        sent = self.proposed(gives={"OP01-016": 1}, gets={"OP01-016": 2})
+        # Luis asks for what Ana did not offer, and for more than that.
+        for gets in ({"OP01-016": 3}, {"OP01-025": 1}):
+            self.assertEqual("Unavailable", self.luis.change(sent, gives={"OP01-016": 2}, gets=gets))
+        self.assertEqual("Done", self.luis.change(sent, gives={"OP01-016": 2}, gets={"OP01-016": 2}))
+
+        # Now nothing of Luis is a Spare. What he left can stay or be less, and nothing else of that Card can be asked for.
+        self.luis.sync(change("OP01-016", -2))
+        for gets in ({"OP01-016": 3}, {"OP01-016": 2, "OP01-016_p1": 1}, {"OP01-016": 1, "OP01-016_p1": 1}):
+            self.assertEqual("Unavailable", self.ana.change(sent, gives={"OP01-016": 1}, gets=gets, seen=2))
+        self.assertEqual("Done", self.ana.change(sent, gives={"OP01-016": 1}, gets={"OP01-016": 1}, seen=2))
+
+    def test_copies_that_are_no_longer_spares_can_still_change_hands_without_a_warning(self):
+        sent = self.proposed(gets={"OP01-016": 2})
+        self.luis.sync(change("OP01-016", -2))
+        self.assertEqual([None], [row["spares"] or None for row in self.ana.spares().values()])
+
+        self.assertEqual([], self.luis.check(sent))
+        self.assertTrue(self.luis.agree(sent))
+        self.assertTrue(self.luis.accept(sent))
+        self.assertEqual({"OP01-016": 8}, self.ana.collection())
+
+    def test_missing_copies_and_printings_kept_now_still_warn(self):
+        sent = self.proposed(gives={"OP01-016": 6}, gets={"OP01-016": 1, "OP01-016_p1": 1})
+        self.ana.sync(change("OP01-016", -1))
+        self.luis.sync(change("OP01-016", -4), marks=[mark("OP01-016_p1", True)])
+
+        self.assertCountEqual(
+            [(False, "OP01-016", True, False), (True, "OP01-016", True, False), (True, "OP01-016_p1", False, True)], self.luis.check(sent),
+        )
+        self.assertTrue(self.luis.accept(sent))
+
+    def test_whatever_way_they_stop_sharing_the_last_community_ends_what_waits(self):
+        ways = {
+            "leaving": lambda: self.luis.leave(self.shop),
+            "the Owner leaving": lambda: self.ana.leave(self.shop),
+            "being expelled": lambda: self.ana.expel(self.shop, self.luis),
+            "deleting it": lambda: self.ana.delete_community(self.shop),
+            "the maintainer deleting it": lambda: sql(f"delete from public.communities where id = '{self.shop['id']}'"),
+        }
+        for way, end in ways.items():
+            with self.subTest(way=way):
+                self.setUp()
+                done, asked, undone = self.accepted(), self.accepted(), self.accepted()
+                self.ana.ask_undo(asked)
+                self.ana.ask_undo(undone)
+                self.luis.answer_undo(undone, True)
+                waiting, agreed = self.proposed(gives={"OP01-016": 1}), self.proposed(gives={"OP01-016": 1})
+                self.luis.agree(agreed)
+                theirs = trade(self.ana, gives={"OP01-025": 1})
+                self.luis.propose(theirs)
+                # Another member with a Trade with each of them, and a Friend of Luis there.
+                eva, leo = named_player("Eva"), named_player("Leo")
+                join(self.ana, self.shop, eva, leo)
+                make_friends(self.luis, leo)
+                with_leo = trade(leo, gives={"OP01-025": 1})
+                self.luis.propose(with_leo)
+                versions = [who.sync()["version"] for who in (self.ana, self.luis)]
+                collections = self.ana.collection(), self.luis.collection()
+
+                end()
+
+                gone = {waiting["id"], agreed["id"], theirs["id"]}
+                stay = {done["id"]: ("Accepted", "Ended"), asked["id"]: ("Accepted", "Ended")}
+                for who, since in zip((self.ana, self.luis), versions):
+                    answer = who.sync(since=since)
+                    self.assertEqual(gone, set(answer["removed"]))
+                    self.assertEqual(stay, {row["id"]: (row["state"], row["undo"]) for row in answer["trades"]})
+                    self.assertFalse(who.ask_undo(done))
+                    self.assertFalse(who.answer_undo(asked, True))
+                self.assertEqual(("Accepted", "ByPlayer"), self.states(self.ana)[undone["id"]])
+                self.assertEqual({with_leo["id"]: ("Pending", None)}, self.states(leo))
+                self.assertFalse(self.luis.accept(waiting))
+                self.assertEqual(collections, (self.ana.collection(), self.luis.collection()))
+
+    def test_only_the_trades_of_whoever_goes_end(self):
+        eva = named_player("Eva")
+        join(self.ana, self.shop, eva)
+        stays, goes = self.proposed(gives={"OP01-016": 1}), trade(eva, gives={"OP01-016": 1})
+        self.assertEqual("Done", self.ana.propose(goes))
+        before = self.luis.sync()
+
+        eva.leave(self.shop)
+
+        self.assertEqual({stays["id"]: ("Pending", None)}, self.states(self.ana))
+        self.assertEqual({}, self.states(eva))
+        self.assertEqual(before, self.luis.sync())
+
+    def test_trades_go_on_while_they_share_another_community_or_are_friends(self):
+        sent, done = self.proposed(gives={"OP01-016": 1}), self.accepted()
+        club = self.luis.create_community("Club")
+        join(self.luis, club, self.ana)
+        going_on = {sent["id"]: ("Pending", None), done["id"]: ("Accepted", None)}
+
+        self.ana.delete_community(self.shop)
+        self.assertEqual((going_on, going_on), (self.states(self.ana), self.states(self.luis)))
+
+        make_friends(self.ana, self.luis)
+        self.ana.leave(club)
+        self.assertEqual((going_on, going_on), (self.states(self.ana), self.states(self.luis)))
+        self.assertTrue(self.luis.accept(sent))
+        self.assertTrue(self.luis.ask_undo(done))
+
+    def test_ending_a_friendship_ends_them_even_if_they_still_share_a_community(self):
+        make_friends(self.ana, self.luis)
+        sent, done, asked, refused = self.proposed(gets={"OP01-025": 1}), self.accepted(), self.accepted(), self.accepted()
+        self.luis.ask_undo(asked)
+        self.luis.ask_undo(refused)
+        self.ana.answer_undo(refused, False)
+
+        self.end_friendship(self.luis, self.ana)
+
+        ended = {row["id"]: ("Accepted", "Ended") for row in (done, asked, refused)}
+        self.assertEqual((ended, ended), (self.states(self.ana), self.states(self.luis)))
+        for who in (self.ana, self.luis):
+            for row in (done, asked, refused):
+                self.assertFalse(who.ask_undo(row))
+        self.assertFalse(self.luis.accept(sent))
+        # They are members to each other now.
+        self.assertEqual("Unavailable", self.ana.propose(trade(self.luis, gets={"OP01-025": 1})))
+        again = self.accepted()
+        self.assertTrue(self.ana.ask_undo(again))
+        # As always, being Friends again lets them.
+        make_friends(self.ana, self.luis)
+        self.assertTrue(self.ana.ask_undo(done))
+        self.assertEqual(("Accepted", "AskedByFriend"), self.states(self.luis)[done["id"]])
+
+    def test_sharing_a_community_again_brings_nothing_back(self):
+        sent, done = self.proposed(gives={"OP01-016": 1}), self.accepted()
+        self.luis.leave(self.shop)
+        join(self.ana, self.shop, self.luis)
+
+        self.assertEqual({done["id"]: ("Accepted", "Ended")}, self.states(self.ana))
+        self.assertFalse(self.ana.ask_undo(done))
+        self.assertFalse(self.luis.accept(sent))
+        self.proposed(gives={"OP01-016": 1})
+
+    def test_nothing_is_left_waiting_when_they_stop_sharing_it_at_the_same_time(self):
+        for go in ("leave", "expel", "delete_community", "delete_account"):
+            for _ in range(3):
+                self.setUp()
+                sent, late = self.proposed(gives={"OP01-016": 1}), trade(self.ana, gives={"OP01-025": 1})
+                goes = {
+                    "leave": lambda: self.luis.leave(self.shop), "expel": lambda: self.ana.expel(self.shop, self.luis),
+                    "delete_community": lambda: self.ana.delete_community(self.shop), "delete_account": lambda: self.ana.ok("delete_account_v2"),
+                }[go]
+                with self.subTest(go=go), ThreadPoolExecutor(3) as pool:
+                    gone = pool.submit(goes)
+                    accepted = pool.submit(self.luis.accept, sent)
+                    pool.submit(self.luis.propose, late).result()
+                    gone.result()
+                    states = ["Accepted"] if accepted.result() and go != "delete_account" else []
+
+                    self.assertEqual(states, [row["state"] for row in self.luis.trades()])
+
+    def test_all_the_members_can_leave_at_the_same_time_with_trades_among_them(self):
+        for _ in range(3):
+            self.setUp()
+            players = [self.ana, self.luis, *(named_player(name) for name in ("Eva", "Leo"))]
+            join(self.ana, self.shop, *players[2:])
+            for one in players:
+                for other in players:
+                    if one is not other:
+                        self.assertEqual("Done", one.propose(trade(other, gives={"OP01-016": 1})))
+
+            with ThreadPoolExecutor(4) as pool:
+                list(pool.map(lambda player: player.leave(self.shop), players))
+
+            self.assertEqual([[]] * 4, [player.trades() for player in players])
+
+    def test_a_member_is_asked_to_be_a_friend_without_their_code(self):
+        self.assertEqual(["Luis"], [row["name"] for row in self.ana.request_member(self.luis)["sent"]])
+        self.ana.request_member(self.luis)
+        self.assertEqual(seen(received=["Ana"]), self.luis.friends())
+        # Both asked.
+        self.luis.request_member(self.ana)
+        self.assertEqual((seen(friends=["Luis"]), seen(friends=["Ana"])), (self.ana.friends(), self.luis.friends()))
+
+    def test_nobody_else_can_be_asked_without_a_code(self):
+        eva = named_player("Eva")
+        eva.ask_to_join(self.shop)
+        self.assertIsNone(self.ana.request_member(eva))
+        self.assertIsNone(self.ana.request_member(self.ana))
+        self.luis.block(self.ana)
+        # Though she runs the Community and still sees him.
+        self.assertIsNone(self.ana.request_member(self.luis))
+        self.assertIsNone(self.luis.request_member(self.ana))
+        self.luis.unblock(self.ana)
+        self.luis.leave(self.shop)
+        self.assertIsNone(self.ana.request_member(self.luis))
+        self.assertEqual((seen(), seen(), seen()), (self.ana.friends(), self.luis.friends(), eva.friends()))
+
+    def test_a_version_from_before_sees_only_the_accepted_ones(self):
+        self.proposed(gives={"OP01-016": 1})
+        done = self.accepted()
+        self.luis.leave(self.shop)
+        for who in (self.ana, self.luis):
+            self.assertEqual([(done["id"], None)], [(row["id"], row["undo"]) for row in who.sync_1_0()["trades"]])
 
 
 class RunCommunityTest(unittest.TestCase):
@@ -3672,6 +4022,7 @@ class TermsTest(TradesCase):
             "get_friend_collections_v2": {"versions": {}},
             "find_code_owner_v2": {"typed_code": self.luis.code()},
             "request_friend_v2": {"typed_code": self.luis.code()},
+            "request_member_v2": {"other": self.luis.id},
             "accept_request_v2": {"sender": self.luis.id},
             "decline_request_v2": {"sender": self.luis.id},
             "cancel_request_v2": {"receiver": self.luis.id},
@@ -4497,6 +4848,7 @@ class AccessTest(unittest.TestCase):
             "find_player": {"typed_code": self.ana.code()},
             "find_code_owner_v2": {"typed_code": self.ana.code()},
             "request_friend_v2": {"typed_code": self.ana.code()},
+            "request_member_v2": {"other": self.ana.id},
             "accept_request_v2": {"sender": self.ana.id},
             "decline_request_v2": {"sender": self.ana.id},
             "cancel_request_v2": {"receiver": self.ana.id},
@@ -4570,7 +4922,7 @@ class AccessTest(unittest.TestCase):
             for function, parameters in {
                 "refuses_to_join": {"who": ana, "new_changes": [], "new_decks": []},
                 "record_trade": {"new_trade": trade_of_ana, "new_version": 9, "proposed": True},
-                "can_be_asked": {"giver": ana, "asked": []},
+                "can_be_asked": {"giver": ana, "asked": [], "whole": []},
                 "has_turn": {"trade": {}, "who": ana},
                 "count_changes": {"new_changes": [self.change], "new_version": 9},
                 "store_decks": {"new_decks": [self.deck], "new_version": 9},
@@ -4583,6 +4935,8 @@ class AccessTest(unittest.TestCase):
                 "removed_since": {"who": ana, "since": 0},
                 "end_waiting_trades": {"other": ana},
                 "can_see": {"other": ana},
+                "can_trade": {"other": ana},
+                "are_related": {"one": ana, "other": player.id or ana},
                 "is_suspended": {"who": ana},
                 "can_see_other": {"trade": {}},
                 "resend_trades": {"who": ana},

@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 /** Communities between the phones of several players, at the app seam, with a simulated server. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommunitiesTest {
-    private val server = SimulatedServer()
+    private var server = SimulatedServer()
 
     @Test
     fun whoeverCreatesOneIsItsOwnerAndOthersFindItByItsCode() = communitiesTest { ana, luis, _ ->
@@ -579,6 +579,233 @@ class CommunitiesTest {
         val members = listOf(DownloadedMember("luis", 3, listOf(DownloadedSpares("en", "OP01-016", 2, 1))), DownloadedMember("eva", 4, null))
         assertEquals(members, Json.decodeFromString(spares))
         assertEquals(found(members = 1), Json.decodeFromString("""{"name": "Shop", "members": 1, "isMember": false, "hasAsked": false}"""))
+    }
+
+    @Test
+    fun twoMembersProposeTradesAskingOnlyForWhatTheOtherOneOffers() = tradesTest { ana, luis ->
+        ana.startTrade(OtherPlayer("luis", "Luis"), printing(ana, "OP01-016"))
+        runCurrent()
+
+        assertEquals(OpenTrade("luis"), ana.navigation.value.screen)
+        suspend fun found(isGiven: Boolean) =
+            ana.searchForTrade("", isGiven).first().map { "${it.printing.id} ${it.quantity} of ${it.inCollection}" }
+        assertEquals(listOf("OP01-016 1 of 2", "OP01-016_p1 0 of 2"), found(isGiven = false))
+        assertEquals(listOf("OP01-025 0 of 3"), found(isGiven = true))
+        // The two that he offers can be of any Printing.
+        add(ana, "OP01-016_p1", isGiven = false)
+        with(ana.tradeDraft.value!!) {
+            assertEquals("Luis", friend.name)
+            assertTrue(canBeSent)
+            assertEquals(listOf(false, false), received.map { canAdd(it, isGiven = false) })
+            assertEquals(listOf(false, false), received.map { isShort(it, isGiven = false) || leavesDeckShort(it) })
+        }
+        add(ana, "OP01-016", isGiven = false)
+        assertFalse(ana.tradeDraft.value!!.canBeSent)
+        assertEquals(ProposeResult.Unavailable, ana.proposeTrade())
+        add(ana, "OP01-016", isGiven = false, -1)
+        add(ana, "OP01-025", isGiven = true, 3)
+        assertEquals(ProposeResult.Done, ana.proposeTrade())
+
+        luis.sync()
+        runCurrent()
+        assertEquals("Ana [Shop] Pending: gives OP01-016 x1, OP01-016_p1 x1, gets OP01-025 x3", trade(luis))
+        assertEquals("Luis [Shop] Pending: gives OP01-025 x3, gets OP01-016 x1, OP01-016_p1 x1", trade(ana))
+        assertFalse(luis.trades.value!!.single().friendHasToUpdate)
+    }
+
+    @Test
+    fun twoMembersChangeItInTurnsAndAcceptItThoughItAsksForNoSparesAnyMore() = tradesTest { ana, luis ->
+        propose(ana, "luis", gets = "OP01-016")
+        luis.sync()
+        runCurrent()
+        // He asks for what she does not offer.
+        luis.startChange(luis.trades.value!!.single())
+        assertEquals(emptyList(), luis.searchForTrade("", isGiven = false).first())
+        add(luis, "OP01-016", isGiven = true, 1)
+        assertEquals(ProposeResult.Done, luis.proposeTrade())
+        // Now he has only the Playset, and she can still leave what he gave.
+        repeat(2) { luis.removeOne(luis.collection.value!!.single().copiesByPrinting.last()) }
+        luis.sync()
+        ana.sync()
+        runCurrent()
+        assertEquals(emptyList(), spares(ana, "luis"))
+        val changed = ana.trades.value!!.single()
+        ana.startChange(changed)
+        runCurrent()
+        with(ana.tradeDraft.value!!) {
+            assertEquals(false to false, isShort(received.single(), isGiven = false) to canAdd(received.single(), isGiven = false))
+        }
+
+        assertEquals(TradeCheck(AnswerResult.Done), ana.checkTrade(changed))
+        assertEquals(AnswerResult.Done, ana.act(changed, TradeAction.Accept))
+
+        assertEquals("Luis [Shop] Accepted: gives , gets OP01-016 x2", trade(ana))
+        assertEquals(listOf("OP01-016 x2", "OP01-025 x3"), server.collection("ana"))
+        // They can undo it as two Friends do.
+        assertTrue(ana.trades.value!!.single().canBeUndone)
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.AskUndo))
+        luis.sync()
+        runCurrent()
+        assertEquals(AnswerResult.Done, luis.act(luis.trades.value!!.single(), TradeAction.AcceptUndo))
+        assertEquals(listOf("OP01-025 x3"), server.collection("ana"))
+    }
+
+    @Test
+    fun aTradeShowsEveryCommunityThatTheTwoShareAndNoneBetweenFriends() = tradesTest { ana, luis ->
+        propose(ana, "luis", gets = "OP01-016")
+        assertEquals(listOf("Shop"), ana.trades.value!!.single().communities)
+
+        luis.createCommunity("Club")
+        runCurrent()
+        ana.askToJoin(luis.communities.value!!.communities.single { it.name == "Club" }.code)
+        luis.sync()
+        runCurrent()
+        val club = luis.communities.value!!.communities.single { it.name == "Club" }
+        luis.answerJoinRequest(club, club.requests.single(), isAccepting = true)
+        ana.sync()
+        runCurrent()
+        assertEquals(listOf("Club", "Shop"), ana.trades.value!!.single().communities)
+        // Nothing is lost with only one of them.
+        assertEquals(0, ana.tradesLostWithout(shop(ana)).first())
+        ana.leaveCommunity(shop(ana))
+        runCurrent()
+        assertEquals(listOf("Club"), ana.trades.value!!.single().communities)
+
+        assertEquals(RequestResult.Done, ana.requestFriend(OtherPlayer("luis", "Luis")))
+        assertEquals(RequestResult.Done, luis.requestFriend(OtherPlayer("ana", "Ana")))
+        ana.sync()
+        runCurrent()
+        assertEquals(emptyList(), ana.trades.value!!.single().communities)
+        assertEquals(0, ana.tradesLostWithout(ana.communities.value!!.communities.single()).first())
+    }
+
+    @Test
+    fun leavingBeingExpelledAndDeletingEndWhatWaitsForBoth() {
+        val ways = listOf<suspend TestScope.(Mazzo, Mazzo) -> CommunityResult>(
+            { _, luis -> luis.leaveCommunity(shop(luis)) },
+            { ana, _ -> ana.expel(shop(ana), member(ana, "Luis")) },
+            { ana, _ -> ana.deleteCommunity(shop(ana)) },
+        )
+        for (end in ways) {
+            server = SimulatedServer()
+            endingTest(end)
+        }
+    }
+
+    private fun endingTest(end: suspend TestScope.(Mazzo, Mazzo) -> CommunityResult) = tradesTest { ana, luis ->
+        propose(ana, "luis", gets = "OP01-016")
+        luis.sync()
+        runCurrent()
+        luis.act(luis.trades.value!!.single(), TradeAction.Accept)
+        luis.act(luis.trades.value!!.single(), TradeAction.AskUndo)
+        propose(ana, "luis", gets = "OP01-016")
+        luis.startTrade(OtherPlayer("ana", "Ana"))
+        add(luis, "OP01-016", isGiven = true)
+        listOf(luis, ana).forEach { it.sync() }
+        runCurrent()
+        listOf(ana, luis).forEach { it.seeTrades() }
+        runCurrent()
+        assertEquals(listOf(1, 1), listOf(ana, luis).map { it.tradesLostWithout(shop(it)).first() })
+        assertEquals(2, ana.friendNews.value.trades + luis.friendNews.value.trades)
+
+        assertEquals(CommunityResult.Done, end(ana, luis))
+        listOf(luis, ana).forEach { it.sync() }
+        runCurrent()
+
+        assertEquals("Luis [] Accepted: gives , gets OP01-016 x1", trade(ana))
+        assertEquals("Ana [] Accepted: gives OP01-016 x1, gets ", trade(luis))
+        for (mazzo in listOf(ana, luis)) {
+            val left = mazzo.trades.value!!.single()
+            assertEquals(emptyList(), TradeAction.entries.filter(left::allows))
+            assertEquals(AnswerResult.Changed, mazzo.act(left, TradeAction.AskUndo))
+            assertEquals(0, mazzo.friendNews.value.newTrades)
+        }
+        // The one that he was filling in goes too.
+        assertNull(luis.tradeDraft.value)
+        assertEquals(Tab.Collection, luis.navigation.value.screen)
+    }
+
+    @Test
+    fun endingAFriendshipEndsThemThoughTheTwoStillShareACommunity() = tradesTest { ana, luis ->
+        for ((one, other) in listOf(ana to "luis", luis to "ana")) one.requestFriend(OtherPlayer(other, other))
+        listOf(ana, luis).forEach { it.sync() }
+        runCurrent()
+        for (i in 1..2) {
+            propose(ana, "luis", gets = "OP01-016")
+            luis.sync()
+            runCurrent()
+            if (i == 1) luis.act(luis.trades.value!!.single(), TradeAction.Accept)
+        }
+
+        luis.endFriendship(luis.friendList.value.single())
+        listOf(luis, ana).forEach { it.sync() }
+        runCurrent()
+
+        assertEquals("Luis [Shop] Accepted: gives , gets OP01-016 x1", trade(ana))
+        for (mazzo in listOf(ana, luis)) {
+            assertFalse(mazzo.trades.value!!.single().canBeUndone)
+            assertEquals(AnswerResult.Changed, mazzo.act(mazzo.trades.value!!.single(), TradeAction.AskUndo))
+        }
+        // They are members to each other now.
+        propose(ana, "luis", gets = "OP01-016")
+        assertEquals(2, ana.trades.value!!.size)
+    }
+
+    @Test
+    fun aMemberIsAskedToBeAFriendWithoutTheirCode() = tradesTest { ana, luis ->
+        assertEquals(RequestResult.Done, ana.requestFriend(OtherPlayer("luis", "Luis")))
+        assertEquals(listOf("Luis"), ana.friends.value!!.sent.map { it.name })
+        luis.refreshFriends()
+        assertEquals(listOf("Ana"), luis.friends.value!!.received.map { it.name })
+
+        luis.leaveCommunity(shop(luis))
+        assertEquals(RequestResult.Nobody, luis.requestFriend(OtherPlayer("ana", "Ana")))
+        server.isReachable = false
+        assertEquals(RequestResult.Failed, luis.requestFriend(OtherPlayer("ana", "Ana")))
+    }
+
+    @Test
+    fun aBlockedMemberCannotPropose() = tradesTest { ana, luis ->
+        luis.startTrade(OtherPlayer("ana", "Ana"))
+        add(luis, "OP01-016", isGiven = true)
+        ana.block(OtherPlayer("luis", "Luis"))
+
+        assertEquals(ProposeResult.NotRelated, luis.proposeTrade())
+        assertEquals(RequestResult.Nobody, luis.requestFriend(OtherPlayer("ana", "Ana")))
+    }
+
+    /** Ana and Luis are not Friends and share the shop, of which she is the Owner. She has 3 of OP01-025, and he offers 2 of OP01-016. */
+    private fun tradesTest(test: suspend TestScope.(Mazzo, Mazzo) -> Unit) = communitiesTest { ana, luis, _ ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        own(ana, "OP01-025" to 3)
+        own(luis, "OP01-016" to 4, "OP01-016_p1" to 2)
+        listOf(luis, ana).forEach { it.sync() }
+        runCurrent()
+        test(ana, luis)
+    }
+
+    private suspend fun printing(mazzo: Mazzo, id: String) = mazzo.search(id.substringBefore('_')).first { it.printing.id == id }.printing
+
+    /** To the Trade being filled in. */
+    private suspend fun TestScope.add(mazzo: Mazzo, id: String, isGiven: Boolean, copies: Int = 1) {
+        mazzo.changeTrade(isGiven, printing(mazzo, id), copies)
+        runCurrent()
+    }
+
+    private suspend fun TestScope.propose(mazzo: Mazzo, to: String, gets: String) {
+        mazzo.startTrade(OtherPlayer(to, to), printing(mazzo, gets))
+        runCurrent()
+        assertEquals(ProposeResult.Done, mazzo.proposeTrade())
+        runCurrent()
+    }
+
+    /** The only Trade, as `Luis [Shop] Pending: gives OP01-025 x3, gets OP01-016 x1`. */
+    private fun TestScope.trade(mazzo: Mazzo): String {
+        runCurrent()
+        fun text(side: List<TradedCopies>) = side.joinToString { "${it.printing.id} x${it.quantity}" }
+        return mazzo.trades.value!!.single()
+            .let { "${it.friendName} ${it.communities} ${it.state}: gives ${text(it.given)}, gets ${text(it.received)}" }
     }
 
     /** Ana, Luis and Eva, each one on their phone and with a name. */

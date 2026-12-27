@@ -379,11 +379,15 @@ class Catalogue(
             .sortedWith(compareBy({ it.inCollection == 0 }, { it.card.number }))
     }
 
-    /** The [saved] Trades as the screens show them, where [friends] have the name of now. */
-    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>): List<Trade> {
+    /**
+     * The [saved] Trades as the screens show them, where [friends] have the name of now. Of each member of a Community who is not
+     * a Friend, by id, [shared] has the names of the Communities that they share with the player.
+     */
+    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>, shared: Map<String, List<String>>): List<Trade> {
         val byId = friends.associateBy { it.player }
         return saved.map { (trade, copies, previous) ->
             val friend = byId[trade.friend]
+            val undoable = if (friend != null) listOf(null, Undo.Declined, Undo.Ended) else listOf(null, Undo.Declined)
             // Once it is answered, what each one had asked for on the way says nothing.
             val isCompared = trade.state == TradeState.Pending && previous.isNotEmpty()
             fun before(isGiven: Boolean) = previous.filter { it.isGiven == isGiven }.associate { it.identity to it.quantity }
@@ -400,10 +404,10 @@ class Catalogue(
                 return traded((before(isGiven) - now).mapValues { 0 }, emptyList(), before(isGiven))
             }
             Trade(
-                trade.id, trade.friend, friend?.name ?: trade.friendName, trade.date, trade.isMine, trade.isProposed, trade.version,
+                trade.id, trade.friend, friend?.name ?: trade.friendName, shared[trade.friend].orEmpty(), trade.date, trade.isMine, trade.isProposed, trade.version,
                 trade.isTurn, trade.isAgreed && trade.state == TradeState.Pending, friendHasToUpdate = friend?.hasAcceptedTerms == false, trade.isSent,
                 trade.state, side(isGiven = true), side(isGiven = false), noLonger(isGiven = true), noLonger(isGiven = false), trade.undo,
-                canBeUndone = trade.state == TradeState.Accepted && (trade.undo == null || trade.undo == Undo.Declined) && friend != null,
+                canBeUndone = trade.state == TradeState.Accepted && trade.undo in undoable && (friend != null || trade.friend in shared),
             )
         }
     }
