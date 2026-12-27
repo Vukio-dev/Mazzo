@@ -212,6 +212,28 @@
     <string name="buy">Comprar</string>
     <string name="share_list">Compartir lista</string>
     <string name="buy_on_cardmarket">Comprar en Cardmarket</string>
+    <string name="which_boosters">¿Qué sobres?</string>
+    <string name="boosters_are_luck">Los sobres dependen de la suerte. Si solo quieres estas cartas, comprarlas una a una suele salir más barato.</string>
+    <string name="starter_decks">Mazos de inicio</string>
+    <string name="boosters">Sobres</string>
+    <!-- Solo el último número cambia las palabras: "Puede traer 6 de tus 9 cartas". -->
+    <plurals name="can_contain">
+        <item quantity="one">Puede traer la única carta que te queda por comprar</item>
+        <item quantity="other">Puede traer %1$d de tus %2$d cartas</item>
+    </plurals>
+    <!-- Puede traer 6 de tus 9 cartas, 2 de ellas Super Rare o más raras -->
+    <string name="of_them_rare">%1$s, %2$d de ellas Super Rare o más raras</string>
+    <plurals name="brings_at_least_one">
+        <item quantity="one">Trae al menos una Copia de la única carta que te queda por comprar</item>
+        <item quantity="other">Trae al menos una de %1$d de tus %2$d cartas</item>
+    </plurals>
+    <string name="one_by_one">Una a una: unos %1$s</string>
+    <string name="see_all">Ver todos</string>
+    <string name="see_cards">Ver cartas</string>
+    <string name="hide_cards">Ocultar cartas</string>
+    <string name="in_no_product">En ningún sobre ni mazo de inicio</string>
+    <string name="buy_one_by_one">Cómpralas una a una.</string>
+    <string name="only_special_in">Solo como versión especial en %1$s</string>
     <string name="copy_and_open_cardmarket">Copiar lista y abrir Cardmarket</string>
     <!-- Los pasos citan las etiquetas de Cardmarket en español. -->
     <string name="cardmarket_step_create">Crea una lista y ábrela.</string>

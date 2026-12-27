@@ -821,6 +821,11 @@ class Mazzo(
         combine(catalogue, database.decks().decks(), holdings, takenFromDecks, now, Catalogue::decks)
             .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** The boosters and starter decks that can bring what is left to buy for a [deck], as it changes. */
+    fun productsToBuy(deck: String): Flow<ProductsToBuy> =
+        combine(catalogue, decks) { catalogue, decks -> catalogue.productsToBuy(decks?.find { it.id == deck }?.toBuy.orEmpty()) }
+            .flowOn(Dispatchers.Default)
+
     /**
      * The Cards that match [query], as in [search] and then the Unreleased ones, with what each one has in [deck] as it
      * changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
@@ -1105,7 +1110,7 @@ class Mazzo(
 
     init {
         // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.
-        closeGone(decks.map { all -> all.orEmpty().flatMap { it.parts + OpenDeck(it.id) } })
+        closeGone(decks.map { all -> all.orEmpty().flatMap { it.screens } })
         scope.launch {
             friendLink.collect { link ->
                 if (link?.isWaiting != true) return@collect
