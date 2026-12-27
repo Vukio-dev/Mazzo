@@ -113,7 +113,7 @@ Said of a player whom another one has shut out. It ends their friendship if they
 _Avoid_: Banned (a Card's state), expelled (from a Community), Suspended, block (a One Piece Card's block decides its Format)
 
 **Report**:
-A player's private message to the maintainer that another one goes against the terms of use. It changes nothing between the two by itself.
+A player's private message to the maintainer that another one, or a Community, goes against the terms of use. It changes nothing by itself.
 _Avoid_: Complaint, flag, suggestion (what players send to improve Mazzo)
 
 **Suspended**:

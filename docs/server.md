@@ -13,7 +13,7 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 
 `can_see(other)` says whether the caller and another player may see each other, which a block by either of them, or either of them being Suspended, prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. `can_see_other(trade)` asks it about the other player of a Trade, to hide it while it is pending. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
 
-In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says whether the caller does, as its Owner or an Admin, and `is_owner_of(community, who)` whether someone is its Owner, whom nobody can expel or demote. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)`, the Admin who joined first or else the member who did, and deletes the Community when nobody is left. Everything that changes a Community locks its row before those of players.
+In a Community, `sees_member(community, other)` says it instead, because whoever runs it sees every member. `runs_community(community)` says whether the caller does, as its Owner or an Admin, and `is_owner_of(community, who)` whether someone is its Owner, whom nobody can expel or demote. However a member goes, `take_out(community, who)` does it: it passes the role of Owner to `next_owner(community)`, the Admin who joined first or else the member who did, and deletes the Community when nobody is left. A Suspended member stays, and `pass_on_role(community)` takes their role instead. Everything that changes a Community locks its row before those of players.
 
 ## Spares
 
@@ -45,18 +45,18 @@ $$;
 
 ## Reports
 
-A Report is what a player tells the maintainer about another one. It changes nothing between the two, and only the dashboard can read it or close it. The terms of use promise a review within 7 days.
+A Report is what a player tells the maintainer about another one or about a Community. It changes nothing by itself, and only the dashboard can read it or close it. The terms of use promise a review within 7 days.
 
-1. Read those that wait, in the **SQL Editor**: `select id, created, name, reason, explanation, reported from public.reports where reviewed is null order by id;`
+1. Read those that wait, in the **SQL Editor**: `select id, created, name, reason, explanation, reported, community from public.reports where reviewed is null order by id;`
 
-   `name` is the one that the reported player had at that moment, and `reported` is their id. `reporter` is who sent it, or null if they deleted their account.
-2. Act if it goes against the terms, as the next section explains.
+   `name` is the one that the player or the Community had at that moment. `reported` is the id of the player, and `community` that of the Community. Both are empty if the Community is gone. `reporter` is who sent it, or null if they deleted their account.
+2. Act if it goes against the terms, as the next two sections explain.
 3. Close it with its `id`, and whether you took action: `select public.close_report(12, true);`
 
 The next time that the reporter opens Mazzo, they see once "We reviewed your report and took action" or "We reviewed your report and found nothing against the terms". Closing cannot be undone.
 
-- A player can have one Report about the same person waiting for its review, and send 10 in 24 hours.
-- A Report is deleted a year after its review, by `supabase/daily.sql`, which `.github/workflows/backup.yml` runs every day. It is also deleted with the account of the reported player.
+- A player can have one Report about the same person or Community waiting for its review, and send 10 in 24 hours.
+- A Report is deleted a year after its review, by `supabase/daily.sql`, which `.github/workflows/backup.yml` runs every day. It is also deleted with the account of the reported player. One about a Community stays when the Community goes, so that its reporter sees the outcome.
 
 To get a notification for each one on your phone, which names nobody, say which account is yours. The notifications of the project have to be on, as explained below, and Mazzo signed in on that phone:
 
@@ -77,12 +77,25 @@ Run these in the **SQL Editor**, with the player's id. In a Report it is `report
 
   The player reads the reason as you write it, so write it for them and in their language. They also read that they can write to `mazzo@vukio.dev`. Doing it again replaces the reason.
 
-  They and the others stop seeing and finding each other. Friendships, requests, pending Trades and Communities are hidden, not deleted. Accepted Trades stay in both histories. Their Collection and Decks go on syncing, and they can delete the account. Friends are told nothing.
+  They and the others stop seeing and finding each other. Friendships, requests, pending Trades and Communities are hidden, not deleted. If they are the Owner or an Admin of a Community, they lose the role, and an Owner's passes to someone who is not Suspended, if there is anyone. Accepted Trades stay in both histories. Their Collection and Decks go on syncing, and they can delete the account. Friends are told nothing.
 - **Lift it**: `select public.lift_suspension('<id>');`
 
-  What was hidden returns, except what someone blocked or deleted meanwhile.
+  What was hidden returns, except what someone blocked or deleted meanwhile. They are normal members of their Communities, unless nobody else could run one.
 
 Each phone shows the change the next time that it syncs, which happens when Mazzo opens. To see who is Suspended: `select id, name, suspension from public.players where suspension is not null;`
+
+## Remove the name of a Community and close it
+
+Run these in the **SQL Editor** too, with the Community's id. In a Report it is `community`. To find it by its name: `select id, name, code from public.communities where name ilike '%<part of it>%';` They fail if there is no such Community, and send no notification.
+
+- **Remove its name**: `select public.remove_community_name('<id>');`
+
+  Everybody sees "Community without a name" until its Owner or an Admin chooses another one. Mazzo does not tell them why, and nothing stops them from choosing the same one again: close it if they do.
+- **Close it**: `select public.close_community('<id>');`
+
+  It is deleted for all its members, with the requests to join. Their phones say "You are no longer in" it, without the reason. It cannot be undone. The players are not Suspended and can create another one.
+
+Then close the Report, as above.
 
 ## Notices
 
