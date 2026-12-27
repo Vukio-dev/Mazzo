@@ -42,7 +42,7 @@ Mazzo is made with Kotlin and Compose Multiplatform, and its server is Supabase.
 ./gradlew :app:assembleDebug -Ppictures=false
 ```
 
-Without `-Ppictures=false`, the build also downloads more than 1 GB of card pictures.
+Without `-Ppictures=false`, the build also downloads more than 1 GB of pictures of cards and products.
 
 ## Documentation
 
@@ -53,7 +53,7 @@ Without `-Ppictures=false`, the build also downloads more than 1 GB of card pict
 
 ## License
 
-Created under the MIT License. See [LICENSE](LICENSE) for more information. It covers the code, not the card pictures, texts or trademarks.
+Created under the MIT License. See [LICENSE](LICENSE) for more information. It covers the code, not the pictures of cards and products, texts or trademarks.
 
 Mazzo is an unofficial fan-made project, not affiliated with or endorsed by Bandai. "One Piece Card Game" © Bandai Co., Ltd. "One Piece" © Eiichiro Oda / Shueisha, Toei Animation. Card pictures, texts and trademarks belong to their respective owners.
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pictures:
-        description: Ship the card pictures inside the APK
+        description: Ship the pictures of cards and products inside the APK
         type: boolean
         default: true
 

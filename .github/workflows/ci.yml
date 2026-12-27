@@ -61,6 +61,7 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('gradle/**') }}
           restore-keys: gradle-${{ runner.os }}-
       - run: ./gradlew :shared:testAndroidHostTest :app:assembleDebug
+      - run: python3 catalogue/test_pictures.py
 
   iphone:
     name: iPhone app

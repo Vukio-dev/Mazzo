@@ -1,3 +1,4 @@
+import com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.awt.Color
@@ -15,6 +16,11 @@ import javax.imageio.IIOImage
 import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// Only for the build, whose Java cannot read WebP. None of it goes in the app.
+buildscript {
+    dependencies { classpath(libs.imageio.webp) }
+}
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -85,8 +91,8 @@ val fetchCatalogue = tasks.register<FetchCatalogue>("fetchCatalogue") {
 }
 
 /**
- * Downloads a picture of every Printing and shrinks it to 200 px wide. The first run downloads more than 1 GB. It can
- * be stopped: the next one only downloads what is missing.
+ * Downloads a picture of every Printing and product and shrinks it to 200 px wide. The first run downloads more than
+ * 1 GB. It can be stopped: the next one only downloads what is missing. A product may be left without its picture.
  */
 // shortcut: a picture that the source replaces is not downloaded again, until its file or `build` is deleted.
 abstract class FetchPictures : DefaultTask() {
@@ -102,23 +108,32 @@ abstract class FetchPictures : DefaultTask() {
     fun fetch() {
         ImageIO.setUseCache(false)
         @Suppress("UNCHECKED_CAST")
-        val printings = (JsonSlurper().parse(catalogue.get().asFile) as Map<String, List<Map<String, Any>>>).getValue("printings")
-        val missing = printings
-            .associate { pictures.file("${it["language"]}/${it["id"]}.jpg").get().asFile to "${it["picture"]}" }
-            .filterKeys { !it.exists() }
-        val pool = Executors.newFixedThreadPool(16)
-        val problems = try {
-            pool.invokeAll(missing.map { (file, url) -> Callable { problemFetching(url, file) } }).mapNotNull { it.get() }
-        } finally {
-            pool.shutdownNow()
-        }
+        val parts = JsonSlurper().parse(catalogue.get().asFile) as Map<String, List<Map<String, Any?>>>
+        // A Catalogue from before there were products has none.
+        val productProblems = problemsFetching(
+            parts["products"].orEmpty().filter { it["picture"] != null }.associate { "products/${it["code"]}" to "${it["picture"]}" },
+        )
+        // The app shows a label.
+        productProblems.forEach { logger.warn("A product has no picture: $it") }
+        val problems = problemsFetching(parts.getValue("printings").associate { "${it["language"]}/${it["id"]}" to "${it["picture"]}" })
         if (problems.isNotEmpty()) {
             throw GradleException("${problems.size} pictures failed. Run it again to retry only those.\n${problems.joinToString("\n")}")
         }
     }
 
+    /** Of the pictures at these addresses, by the name of their file, downloads those that are missing. */
+    private fun problemsFetching(addresses: Map<String, String>): List<String> {
+        val missing = addresses.mapKeys { (name, _) -> pictures.file("$name.jpg").get().asFile }.filterKeys { !it.exists() }
+        val pool = Executors.newFixedThreadPool(16)
+        return try {
+            pool.invokeAll(missing.map { (file, url) -> Callable { problemFetching(url, file) } }).mapNotNull { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
     private fun problemFetching(url: String, file: File): String? {
-        var problem: IOException? = null
+        var problem: Exception? = null
         repeat(3) {
             try {
                 val original = download(url)
@@ -131,7 +146,8 @@ abstract class FetchPictures : DefaultTask() {
                 // The app shows a placeholder.
                 logger.warn("The source has no picture at $url")
                 return null
-            } catch (e: IOException) {
+            } catch (e: Exception) {
+                // Not only of the connection: a damaged picture or address has others.
                 problem = e
             }
         }
@@ -143,7 +159,20 @@ abstract class FetchPictures : DefaultTask() {
         connection.connectTimeout = 30_000
         connection.readTimeout = 30_000
         val bytes = connection.getInputStream().use { it.readBytes() }
-        return ImageIO.read(bytes.inputStream()) ?: throw IOException("Not a picture")
+        return ImageIO.read(bytes.inputStream()) ?: readWebp(bytes)
+    }
+
+    /** Asks for its reader by name, because ImageIO may not find those of a build script. */
+    private fun readWebp(bytes: ByteArray): BufferedImage {
+        val reader = WebPImageReaderSpi().createReaderInstance()
+        return try {
+            ImageIO.createImageInputStream(bytes.inputStream()).use {
+                reader.input = it
+                reader.read(0)
+            }
+        } finally {
+            reader.dispose()
+        }
     }
 
     private fun writeSmall(original: BufferedImage, file: File) {
