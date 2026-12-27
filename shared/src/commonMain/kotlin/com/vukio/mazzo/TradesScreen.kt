@@ -17,6 +17,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +27,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,9 @@ import com.vukio.mazzo.resources.accept_trade_title
 import com.vukio.mazzo.resources.accept_undo_explained
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.add_cards
+import com.vukio.mazzo.resources.agree_trade_explained
+import com.vukio.mazzo.resources.agree_trade_title
+import com.vukio.mazzo.resources.agreed
 import com.vukio.mazzo.resources.ask_undo
 import com.vukio.mazzo.resources.ask_undo_changed
 import com.vukio.mazzo.resources.ask_undo_explained
@@ -52,6 +58,7 @@ import com.vukio.mazzo.resources.cancel_trade_explained
 import com.vukio.mazzo.resources.cancel_trade_title
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.change_too_late
+import com.vukio.mazzo.resources.checking_trade
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.collection_had
 import com.vukio.mazzo.resources.copies
@@ -71,15 +78,19 @@ import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.delete_undone_explained
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.friend_has_to_update
+import com.vukio.mazzo.resources.friend_keeps_now
+import com.vukio.mazzo.resources.friend_lacks_copies
 import com.vukio.mazzo.resources.friend_uses_in_deck
+import com.vukio.mazzo.resources.friends_turn
 import com.vukio.mazzo.resources.giver_has_fewer
 import com.vukio.mazzo.resources.giver_has_only
+import com.vukio.mazzo.resources.go_on_anyway
 import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_trades
 import com.vukio.mazzo.resources.not_sent
 import com.vukio.mazzo.resources.only_can_be_given
-import com.vukio.mazzo.resources.pending_trades
+import com.vukio.mazzo.resources.players_turn
 import com.vukio.mazzo.resources.propose_already_asked
 import com.vukio.mazzo.resources.propose_not_friends
 import com.vukio.mazzo.resources.propose_too_many
@@ -92,6 +103,8 @@ import com.vukio.mazzo.resources.recorded_by
 import com.vukio.mazzo.resources.recorded_by_you
 import com.vukio.mazzo.resources.report
 import com.vukio.mazzo.resources.send_change
+import com.vukio.mazzo.resources.sounds_good
+import com.vukio.mazzo.resources.trade_agreed
 import com.vukio.mazzo.resources.trade_changed_explained
 import com.vukio.mazzo.resources.trade_changed_title
 import com.vukio.mazzo.resources.trade_history
@@ -118,15 +131,19 @@ import com.vukio.mazzo.resources.withdraw_undo_title
 import com.vukio.mazzo.resources.you_gave
 import com.vukio.mazzo.resources.you_give
 import com.vukio.mazzo.resources.you_got
+import com.vukio.mazzo.resources.you_keep_now
+import com.vukio.mazzo.resources.you_lack_copies
 import com.vukio.mazzo.resources.you_receive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** Fills in a Trade, to record it, to propose it or to change it: what each one gives, and a search to put more in either side. */
+/** Fills in a Trade with that [friend], to record it, to propose it or to change it: what each one gives, and a search to put more in either side. */
 @Composable
-fun TradeScreen(mazzo: Mazzo, padding: PaddingValues) {
-    val draft = mazzo.tradeDraft.collectAsState().value ?: return
+fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
+    // While this one leaves, the next one may be there already.
+    val draft = mazzo.tradeDraft.collectAsState().value?.takeIf { it.friend.player == friend } ?: return
     /** The side that the search is for, or null while it is closed. */
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
@@ -250,8 +267,8 @@ private fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () 
 }
 
 /**
- * The button to record a Trade, those that wait for an answer and then the rest, with the last one first in each part. Those that
- * wait for the player go before the others that wait.
+ * The button to record a Trade, those that wait for an answer by [PendingGroup] and then the rest, with the last one first in each
+ * part.
  */
 fun LazyListScope.tradeHistory(
     trades: List<Trade>?,
@@ -267,9 +284,16 @@ fun LazyListScope.tradeHistory(
         MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = canRecord, onClick = onRecord)
         if (trades?.isEmpty() == true) SecondaryText(stringResource(Res.string.no_trades))
     }
-    val history = trades.orEmpty().filter { !it.isPending }
-    tradeGroup(Res.string.pending_trades, trades.orEmpty().pending(), mazzo, onAct, onDelete, onBlock, onReport)
-    tradeGroup(Res.string.trade_history, history, mazzo, onAct, onDelete, onBlock, onReport)
+    val groups = trades.orEmpty().groupBy { it.pendingGroup }
+    for (group in PendingGroup.entries + null) {
+        val title = when (group) {
+            PendingGroup.PlayersTurn -> Res.string.players_turn
+            PendingGroup.Agreed -> Res.string.agreed
+            PendingGroup.FriendsTurn -> Res.string.friends_turn
+            null -> Res.string.trade_history
+        }
+        tradeGroup(title, groups[group].orEmpty(), mazzo, onAct, onDelete, onBlock, onReport)
+    }
 }
 
 private fun LazyListScope.tradeGroup(
@@ -297,6 +321,7 @@ private fun LazyListScope.tradeGroup(
             ) { Avatar(trade.friend) }
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(dateAndRecorder(trade))
+                if (trade.isAgreed) StateText(MazzoIcons.Info, stringResource(Res.string.trade_agreed))
                 if (!trade.isSent) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))
                     RowButton(stringResource(Res.string.delete)) { onDelete(trade) }
@@ -304,6 +329,9 @@ private fun LazyListScope.tradeGroup(
                     StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for_you))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.Accept) }
+                        if (trade.allows(TradeAction.Agree)) {
+                            RowButton(stringResource(Res.string.sounds_good)) { onAct(trade, TradeAction.Agree) }
+                        }
                         RowButton(stringResource(Res.string.change)) { mazzo.startChange(trade) }
                         RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.Decline) }
                     }
@@ -405,6 +433,21 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
     var isBusy by remember { mutableStateOf(false) }
     var hasFailed by remember(trade?.id, action) { mutableStateOf(false) }
     var hasChanged by remember { mutableStateOf(false) }
+    /** What there is to know before going on, or null until the server says it. */
+    var check by remember(trade?.id, trade?.version, action) { mutableStateOf<TradeCheck?>(null) }
+    var checking by remember { mutableStateOf<Job?>(null) }
+    suspend fun runCheck(asked: Trade): TradeCheck {
+        val found = mazzo.checkTrade(asked)
+        hasFailed = found.result == AnswerResult.Failed
+        hasChanged = found.result == AnswerResult.Changed
+        if (hasChanged) onClose()
+        if (found.result == AnswerResult.Done) check = found
+        return found
+    }
+    LaunchedEffect(trade?.id, trade?.version, action) {
+        // Apart, because the Trade goes if it changed meanwhile, and the player has to know.
+        if (trade != null && action.needsCheck) checking = scope.launch { runCheck(trade) }
+    }
     if (hasChanged) {
         AlertDialog(
             onDismissRequest = { hasChanged = false },
@@ -429,6 +472,7 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
             if (trade.isProposed) Res.string.accept_proposed_explained else Res.string.accept_trade_explained,
             Res.string.accept,
         )
+        TradeAction.Agree -> Triple(Res.string.agree_trade_title, Res.string.agree_trade_explained, Res.string.sounds_good)
         TradeAction.Decline -> Triple(Res.string.decline_trade_title, Res.string.decline_trade_explained, Res.string.decline)
         TradeAction.Cancel -> Triple(Res.string.cancel_trade_title, Res.string.cancel_trade_explained, Res.string.cancel_trade)
         TradeAction.Delete -> Triple(Res.string.delete_trade_title, Res.string.delete_declined_explained, Res.string.delete)
@@ -442,7 +486,10 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
     val duplicates = if (action == TradeAction.Accept) remember(trades, trade) { mazzo.duplicatesOf(trade) } else emptyList()
     Question(
         title = stringResource(title),
-        onCancel = onClose,
+        onCancel = {
+            checking?.cancel()
+            onClose()
+        },
         // Next to "Cancel Trade", "Cancel" would not say which of them it is.
         cancelText = stringResource(if (action == TradeAction.Cancel) Res.string.close else Res.string.cancel),
         content = {
@@ -451,6 +498,7 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
                     Problem(stringResource(if (syncState == SyncState.Expired) Res.string.account_expired else Res.string.trade_needs_connection))
                 }
                 Text(stringResource(explanation, trade.friendName))
+                if (action.needsCheck && !hasFailed) CheckResult(check, trade.friendName)
                 if (duplicates.isNotEmpty()) StateText(MazzoIcons.Warning, stringResource(Res.string.trade_may_be_duplicate))
                 DialogSides(trade)
                 duplicates.forEach {
@@ -461,10 +509,16 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
             }
         },
     ) {
-        DialogButton(stringResource(answer), isEnabled = !isBusy, isDestructive = action != TradeAction.Accept) {
+        val isReady = !isBusy && (!action.needsCheck || check != null || hasFailed)
+        DialogButton(stringResource(answer), isReady, isDestructive = !action.needsCheck) {
             isBusy = true
             hasFailed = false
             scope.launch {
+                // It could not be checked before. If something is wrong, the player sees it first.
+                if (action.needsCheck && check == null && runCheck(trade).let { it.result != AnswerResult.Done || it.problems.isNotEmpty() }) {
+                    isBusy = false
+                    return@launch
+                }
                 val result = mazzo.act(trade, action)
                 isBusy = false
                 hasFailed = result == AnswerResult.Failed
@@ -472,6 +526,26 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
                 if (!hasFailed) onClose()
             }
         }
+    }
+}
+
+/** The Copies that something is wrong with, one by one, or that it is still being checked if [check] is null. */
+@Composable
+private fun CheckResult(check: TradeCheck?, friend: String) {
+    Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (check == null) SmallText(stringResource(Res.string.checking_trade))
+        for (problem in check?.problems.orEmpty()) {
+            val card = with(problem.copies) { "${card.name} (${printing.idAndDetails})" }
+            if (problem.lacksCopies) {
+                val text = if (problem.isGiven) stringResource(Res.string.you_lack_copies, card) else stringResource(Res.string.friend_lacks_copies, friend, card)
+                StateText(MazzoIcons.Warning, text)
+            }
+            if (problem.isKept) {
+                val text = if (problem.isGiven) stringResource(Res.string.you_keep_now, card) else stringResource(Res.string.friend_keeps_now, friend, card)
+                StateText(MazzoIcons.Warning, text)
+            }
+        }
+        if (!check?.problems.isNullOrEmpty()) Text(stringResource(Res.string.go_on_anyway))
     }
 }
 

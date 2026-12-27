@@ -86,6 +86,12 @@ class SimulatedServer {
         /** Which version of its Copies it has. */
         var version = 1
 
+        /** Whether whoever has the turn said "Sounds good". */
+        var isAgreed = false
+
+        /** What each giver kept when this version was written, by whether it is the recorder. */
+        var wasKept = emptySet<Pair<Boolean, PrintingId>>()
+
         /** Those of the version before, as the recorder sees them. */
         var previous = emptyList<NewTradeCopies>()
 
@@ -293,6 +299,11 @@ class SimulatedServer {
 
         override suspend fun changeTrade(player: String, trade: String, version: Int, copies: List<NewTradeCopies>) =
             act { change(player, trade, version, copies) }.also { whileAnsweringTrade() }
+
+        override suspend fun checkTrade(player: String, trade: String, version: Int) = act { check(player, trade, version) }
+
+        override suspend fun agreeTrade(player: String, trade: String, version: Int) =
+            act { agree(player, trade, version) }.also { whileAnsweringTrade() }
 
         override suspend fun answerTrade(player: String, trade: String, version: Int, isAccepting: Boolean) =
             act { respond(player, trade, version, isAccepting) }.also { whileAnsweringTrade() }
@@ -608,7 +619,7 @@ class SimulatedServer {
                         val copies = trade.copies.map { it.copy(isGiven = it.isGiven == isMine) }
                         DownloadedTrade(
                             id, other, trade.names.getValue(other), isMine, trade.state, trade.undoSeenBy(player), trade.date, copies,
-                            trade.isProposed, trade.isTurnOf(player), isAgreed = false, trade.version,
+                            trade.isProposed, trade.isTurnOf(player), trade.isAgreed, trade.version,
                             trade.previous.map { it.copy(isGiven = it.isGiven == isMine) },
                         )
                     },
@@ -627,7 +638,7 @@ class SimulatedServer {
             trades[trade.id] = RecordedTrade(
                 player, trade.friend, names, trade.date, isProposed, versions,
                 trade.copies.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) },
-            )
+            ).also(::noteKept)
         }
 
         private fun propose(player: String, trade: NewTrade): ProposeResult {
@@ -683,6 +694,8 @@ class SimulatedServer {
             trade.copies = after.map { DownloadedTradeCopies(it.isGiven, it.language, it.printing, it.quantity, removed = null) }
             trade.version++
             trade.turn = other
+            trade.isAgreed = false
+            noteKept(trade)
             raiseVersions(trade)
             return ProposeResult.Done
         }
@@ -691,6 +704,41 @@ class SimulatedServer {
         private fun answered(player: String, id: String, version: Int, isTurn: Boolean): RecordedTrade? {
             player(player)
             return trades[id]?.takeIf { player in it.versions && it.isTurnOf(player) == isTurn && it.version == version }
+        }
+
+        private fun giver(trade: RecordedTrade, copies: DownloadedTradeCopies) =
+            players.getValue(if (copies.isGiven) trade.recorder else trade.friend)
+
+        private fun isKept(trade: RecordedTrade, copies: DownloadedTradeCopies) =
+            giver(trade, copies).kept[PrintingId(copies.language, copies.printing)]?.first == true
+
+        private fun noteKept(trade: RecordedTrade) {
+            trade.wasKept = trade.copies.filter { isKept(trade, it) }.map { it.isGiven to PrintingId(it.language, it.printing) }.toSet()
+        }
+
+        /** Null if it does not wait for this player any more. */
+        private fun check(player: String, id: String, version: Int): List<DownloadedProblem>? {
+            val trade = waitingFor(player, id, version) ?: return null
+            return trade.copies.map {
+                val printing = PrintingId(it.language, it.printing)
+                DownloadedProblem(
+                    isGiven = it.isGiven == (trade.recorder == player), it.language, it.printing,
+                    lacksCopies = (giver(trade, it).owned[printing]?.first ?: 0) < it.quantity,
+                    isKept = isKept(trade, it) && it.isGiven to printing !in trade.wasKept,
+                )
+            }.filter { it.lacksCopies || it.isKept }
+        }
+
+        /** False if it was recorded or does not wait for this player any more. */
+        private fun agree(player: String, id: String, version: Int): Boolean {
+            val trade = waitingFor(player, id, version)?.takeIf { it.isProposed } ?: return false
+            if (!trade.isAgreed) raiseVersions(trade)
+            trade.isAgreed = true
+            return true
+        }
+
+        private fun waitingFor(player: String, id: String, version: Int) = answered(player, id, version, isTurn = true)?.takeIf { trade ->
+            !trade.isRemoved && trade.state == TradeState.Pending && isFriend(player, trade.versions.keys.single { it != player })
         }
 
         /** False if it did not wait for this player any more, unless it had this answer. */

@@ -221,8 +221,10 @@
     <string name="ask_friend">Pedir a %1$s</string>
     <string name="buy_instead">Mejor comprarla</string>
     <string name="got_it">Ya la tengo</string>
-    <string name="request_trade">Pedir Intercambio</string>
-    <string name="request_trade_with_all">Pedir Intercambio con todas</string>
+    <string name="propose_to_all">Proponer a todos</string>
+    <string name="proposal_proposed">Propuesto</string>
+    <string name="proposal_agreed">Acordado</string>
+    <string name="proposal_declined">Rechazado</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
     <string name="whole_euros">%1$d\u00A0€</string>
@@ -366,7 +368,9 @@
     <string name="propose_trade">Proponer Intercambio</string>
     <string name="record_trade">Registrar Intercambio</string>
     <string name="no_trades">Aún no tienes ningún Intercambio</string>
-    <string name="pending_trades">Intercambios pendientes</string>
+    <string name="players_turn">Te toca a ti</string>
+    <string name="agreed">Acordados</string>
+    <string name="friends_turn">Le toca a la otra persona</string>
     <string name="trade_history">Historial</string>
     <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo</string>
     <string name="which_friend">¿Con qué Amigo?</string>
@@ -393,6 +397,16 @@
     <string name="accept_trade_explained">Cambia a la vez tu Colección y la de %1$s.</string>
     <string name="accept_proposed_explained">Acepta solo cuando os hayáis dado las cartas. Cambia las dos Colecciones.</string>
     <string name="trade_may_be_duplicate">Puede ser un Intercambio que ya tienes, el que aparece bajo la línea. Si lo es, sus cartas contarían dos veces. Puedes aceptarlo igualmente.</string>
+    <string name="sounds_good">Me parece bien</string>
+    <string name="trade_agreed">Acordado, falta daros las cartas</string>
+    <string name="agree_trade_title">¿Decir que te parece bien?</string>
+    <string name="agree_trade_explained">%1$s sabrá que estás de acuerdo. No cambia ninguna Colección ni se reservan Copias. Cuando os hayáis dado las cartas, acepta aquí el Intercambio.</string>
+    <string name="checking_trade">Comprobando las cartas…</string>
+    <string name="you_lack_copies">No tienes suficientes Copias de %1$s</string>
+    <string name="friend_lacks_copies">%1$s no tiene suficientes Copias de %2$s</string>
+    <string name="you_keep_now">Ahora guardas %1$s</string>
+    <string name="friend_keeps_now">%1$s ahora guarda %2$s</string>
+    <string name="go_on_anyway">Puedes seguir adelante igualmente.</string>
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
     <string name="trade_needs_connection">Para esto hace falta conexión. Comprueba la tuya e inténtalo de nuevo.</string>

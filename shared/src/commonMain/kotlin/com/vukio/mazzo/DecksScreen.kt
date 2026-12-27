@@ -109,8 +109,11 @@ import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.problems_title
 import com.vukio.mazzo.resources.rename
-import com.vukio.mazzo.resources.request_trade
-import com.vukio.mazzo.resources.request_trade_with_all
+import com.vukio.mazzo.resources.proposal_agreed
+import com.vukio.mazzo.resources.proposal_declined
+import com.vukio.mazzo.resources.proposal_proposed
+import com.vukio.mazzo.resources.propose_to_all
+import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.restricted
 import com.vukio.mazzo.resources.rule_changes
 import com.vukio.mazzo.resources.rule_changes_soon
@@ -415,6 +418,14 @@ private fun LazyGridScope.missingCards(
     onGotIt: (Card) -> Unit,
 ) {
     if (deck.missing == 0) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+    val proposals = deck.proposals
+    if (proposals.size > 1) {
+        fullWidth(movingKey = "propose to all") {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                RowButton(stringResource(Res.string.propose_to_all)) { mazzo.proposeTrades(proposals) }
+            }
+        }
+    }
     deck.toAsk.forEach { askedCards(deck.id, it, mazzo) }
     if (deck.toBuy.isNotEmpty()) shoppingList(deck, prices, mazzo, onCardmarket, onGotIt)
 }
@@ -429,9 +440,9 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(stringResource(Res.string.updated_on, dateText(friend.updated, stringResource(Res.string.language))))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // With a single Card, its own button does the same.
-                    if (toAsk.cards.size > 1) {
-                        RowButton(stringResource(Res.string.request_trade_with_all)) { mazzo.startTrade(toAsk.copies) }
+                    // Gone once everything is in a pending proposal, as the Cards say.
+                    toAsk.proposal?.let { proposal ->
+                        RowButton(stringResource(Res.string.propose_trade)) { mazzo.proposeTrades(listOf(proposal)) }
                     }
                     RowButton(stringResource(Res.string.share_list)) { share(toAsk.text) }
                 }
@@ -441,8 +452,7 @@ private fun LazyGridScope.askedCards(deck: String, toAsk: FriendToAsk, mazzo: Ma
     fullWidthItems(toAsk.cards, key = { "${friend.player} ${it.row.card.number}" }, isMoving = true) { asked ->
         val card = asked.row.card
         val warning = if (asked.copies.leavesDeckShort) stringResource(Res.string.friend_uses_in_deck, friend.name) else null
-        MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning) {
-            RowButton(stringResource(Res.string.request_trade)) { mazzo.startTrade(asked.copies) }
+        MissingCard(asked.row, asked.copies.quantity, mazzo, warning = warning, proposal = asked.copies.proposal) {
             RowButton(stringResource(Res.string.buy_instead)) { mazzo.buyInstead(deck, card, friend) }
             asked.others.forEach { other ->
                 RowButton(stringResource(Res.string.ask_friend, other.name)) { mazzo.switchFriend(deck, asked, other) }
@@ -491,7 +501,8 @@ private fun LazyGridScope.shoppingList(
 /** Some [copies] of a Missing card, that all come from the same place. */
 @Composable
 private fun MissingCard(
-    row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, warning: String? = null, buttons: @Composable () -> Unit,
+    row: DeckCard, copies: Int, mazzo: Mazzo, price: String? = null, warning: String? = null, proposal: ProposalState? = null,
+    buttons: @Composable () -> Unit,
 ) {
     val quantityLabel = stringResource(Res.string.copies, copies)
     CardRow(
@@ -503,6 +514,12 @@ private fun MissingCard(
             if (price != null) SmallText(price)
             row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
             if (warning != null) StateText(MazzoIcons.Warning, warning)
+            when (proposal) {
+                null -> {}
+                ProposalState.Proposed -> StateText(MazzoIcons.Info, stringResource(Res.string.proposal_proposed))
+                ProposalState.Agreed -> StateText(MazzoIcons.Check, stringResource(Res.string.proposal_agreed))
+                ProposalState.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.proposal_declined))
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
         },
     ) {

@@ -617,26 +617,25 @@ class Mazzo(
 
     /** Starts recording a Trade with [friend], or a proposal if [isProposed], who gives a Copy of [printing] if there is one. */
     fun startTrade(friend: Friend, printing: Printing? = null, isProposed: Boolean = false) {
-        startTrade(AskedCopies(friend, listOfNotNull(printing?.let { PrintingCopies(it, 1) })), isProposed)
+        val empty = TradeEntries(friend.player, isProposed)
+        startTrade(if (printing == null) empty else empty.change(isGiven = false, printing, 1))
     }
 
-    /**
-     * What "Request Trade" does with what a Deck [asked] a Friend for: starts recording a Trade where they give it, or
-     * a proposal if [isProposed]. It takes the place of the one being filled in, if any.
-     */
-    fun startTrade(asked: AskedCopies, isProposed: Boolean = false) {
-        val player = asked.friend.player
-        entries.value = asked.copies.fold(TradeEntries(player, isProposed)) { all, (printing, quantity) ->
-            all.change(isGiven = false, printing, quantity)
-        }
-        navigate { it.startTrade(OpenTrade(player)) }
+    /** Starts the first of the [proposals], from a Deck. Sending each one starts the next, and closing one leaves out the rest. */
+    fun proposeTrades(proposals: List<Proposal>) {
+        entriesOf(proposals)?.let(::startTrade)
     }
 
-    /** Starts changing a [trade] where it is the player's turn. It takes the place of the one being filled in, if any. */
+    /** It takes the place of the one being filled in, if any. */
+    private fun startTrade(new: TradeEntries) {
+        entries.value = new
+        navigate { it.startTrade(OpenTrade(new.friend)) }
+    }
+
+    /** Starts changing a [trade] where it is the player's turn. */
     fun startChange(trade: Trade) {
         if (!trade.waitsForPlayer) return
-        entries.value = TradeEntries(trade.friend, trade.isProposed, trade.quantities(), changing = trade)
-        navigate { it.startTrade(OpenTrade(trade.friend)) }
+        startTrade(TradeEntries(trade.friend, trade.isProposed, trade.quantities(), changing = trade))
     }
 
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
@@ -669,8 +668,9 @@ class Mazzo(
     }
 
     /**
-     * Sends the proposal being filled in, or the change of any Trade, and closes it if it worked. It needs a connection. Outside the caller's scope, so that
-     * rotating the phone does not leave it open after sending it.
+     * Sends the proposal being filled in, or the change of any Trade. If it worked, it closes it or goes on to the next one of
+     * [proposeTrades]. It needs a connection. Outside the caller's scope, so that rotating the phone does not leave it open
+     * after sending it.
      */
     suspend fun proposeTrade(): ProposeResult = scope.async {
         val sent = entries.value?.takeIf { (it.isProposed || it.changing != null) && it.quantities.isNotEmpty() }
@@ -678,8 +678,15 @@ class Mazzo(
         val result =
             if (sent.changing != null) sync.change(sent.changing, sent.copies())
             else sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
+        if (result != ProposeResult.Done) return@async result
+        // Someone may not be a Friend any more.
+        val next = entriesOf(sent.next.filter { proposal -> friendList.value.any { it.player == proposal.friend.player } })
         // The player may have left it and be filling in another one.
-        if (result == ProposeResult.Done && entries.compareAndSet(sent, null)) _navigation.update { it.close(OpenTrade(sent.friend)) }
+        if (entries.compareAndSet(sent, next)) {
+            _navigation.update {
+                if (next == null) it.close(OpenTrade(sent.friend)) else it.replaceTrade(OpenTrade(sent.friend), OpenTrade(next.friend))
+            }
+        }
         result
     }.await()
 
@@ -690,10 +697,16 @@ class Mazzo(
     }
 
     /**
+     * Which Copies in a [trade] that waits for the player their giver lacks, or keeps since after its version was written. To ask
+     * before accepting it or saying "Sounds good".
+     */
+    suspend fun checkTrade(trade: Trade): TradeCheck = scope.async { sync.check(trade) }.await()
+
+    /**
      * Accepting a [trade], or to undo it, changes both Collections. So does asking to undo it if the Friend had asked too.
-     * Nothing else changes any: after declining a Trade, only the Friend still sees it, and after cancelling or deleting it,
-     * nobody does. An undone one goes only for the player who deletes it. Outside the caller's scope, so that rotating the
-     * phone does not lose the answer.
+     * Nothing else changes any: "Sounds good" only makes a Trade Agreed, after declining one, only the Friend still sees it, and
+     * after cancelling or deleting it, nobody does. An undone one goes only for the player who deletes it. Outside the caller's
+     * scope, so that rotating the phone does not lose the answer.
      */
     suspend fun act(trade: Trade, action: TradeAction): AnswerResult = scope.async { sync.act(trade, action) }.await()
 
@@ -775,7 +788,7 @@ class Mazzo(
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
     private val holdings =
-        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), Catalogue::holdings)
+        combine(catalogue, database.copies().owned(), database.friends().friendsWithCopies(), trades.filterNotNull(), Catalogue::holdings)
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =

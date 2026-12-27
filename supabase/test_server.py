@@ -169,6 +169,18 @@ class Player:
         assert status == 200, body
         return body
 
+    def agree(self, sent, seen=1):
+        """Whether the Trade is Agreed."""
+        status, body = self.call("agree_trade_v2", trade=sent["id"], seen=seen)
+        assert status == 200, body
+        return body
+
+    def check(self, sent, seen=1):
+        """What is wrong now with the Copies in it, as (whether the player gives it, Printing, lacks Copies, is Kept), or None."""
+        status, body = self.call("check_trade_v2", trade=sent["id"], seen=seen)
+        assert status == 200, body
+        return body if body is None else [(row["isGiven"], row["printing"], row["lacksCopies"], row["isKept"]) for row in body]
+
     def undo(self, function, sent, **parameters):
         """Whether the undo is as this call wants it."""
         status, body = self.call(function, trade=sent["id"], **parameters)
@@ -1625,6 +1637,131 @@ class ChangesTest(TradesCase):
                     self.assertEqual(2 if other.result() and name == "an acceptance" else 3, self.ana.collection()["OP01-016"])
 
 
+class AgreedTest(TradesCase):
+    """Saying "Sounds good" to a Trade, and what is wrong with it before that and before accepting it."""
+
+    def propose(self, **options):
+        """Ana proposes it."""
+        sent = trade(self.luis, **options)
+        self.assertEqual("Done", self.ana.propose(sent))
+        return sent
+
+    def seen_by(self, who):
+        (row,) = who.trades()
+        return row["state"], row["isAgreed"], row["isTurn"], row["version"]
+
+    def test_it_makes_the_trade_agreed_and_the_turn_stays(self):
+        sent = self.propose(gives={"OP01-016": 2}, gets={"OP01-025": 1})
+        ana, luis = self.ana.sync()["version"], self.luis.sync()["version"]
+
+        # The second one is a retry.
+        for _ in range(2):
+            self.assertTrue(self.luis.agree(sent))
+
+        for who, since in ((self.ana, ana), (self.luis, luis)):
+            self.assertEqual([True], [row["isAgreed"] for row in who.sync(since=since)["trades"]])
+        self.assertEqual((("Pending", True, False, 1), ("Pending", True, True, 1)), (self.seen_by(self.ana), self.seen_by(self.luis)))
+        # It reserves nothing.
+        self.assert_collections({"OP01-016": 3}, {"OP01-025": 2})
+
+        self.assertFalse(self.ana.accept(sent))
+        self.assertTrue(self.luis.accept(sent))
+        self.assert_collections({"OP01-016": 1, "OP01-025": 1}, {"OP01-016": 2, "OP01-025": 1})
+
+    def test_an_agreed_trade_can_be_declined_cancelled_or_changed_which_ends_the_agreement(self):
+        declined, cancelled = (self.propose(gives={"OP01-016": 1}) for _ in range(2))
+        for sent in (declined, cancelled):
+            self.luis.agree(sent)
+        self.assertFalse(self.luis.cancel(cancelled))
+        self.assertTrue(self.ana.cancel(cancelled))
+        self.assertTrue(self.luis.decline(declined))
+        self.assertTrue(self.ana.remove(declined, True))
+        self.assert_states([], [])
+
+        sent = self.propose(gives={"OP01-016": 1})
+        self.luis.agree(sent)
+        self.assertEqual("Done", self.luis.change(sent, gets={"OP01-016": 2}))
+        self.assertEqual(("Pending", False, True, 2), self.seen_by(self.ana))
+        # Now it is the other one who can agree.
+        self.assertFalse(self.luis.agree(sent, 2))
+        self.assertTrue(self.ana.agree(sent, 2))
+        self.assertEqual(("Pending", True, False, 2), self.seen_by(self.luis))
+
+    def test_only_who_has_the_turn_agrees_to_the_version_that_they_saw(self):
+        sent, eve = self.propose(gives={"OP01-016": 1}), named_player("Eve")
+        for who in (self.ana, eve):
+            self.assertFalse(who.agree(sent))
+        for seen in (0, 2, None):
+            self.assertFalse(self.luis.agree(sent, seen))
+        self.assertEqual(("Pending", False, True, 1), self.seen_by(self.luis))
+
+        self.luis.accept(sent)
+        self.assertFalse(self.luis.agree(sent))
+
+    def test_a_recorded_trade_is_never_agreed(self):
+        sent = trade(self.luis, gives={"OP01-016": 1})
+        self.record(sent)
+        self.assertFalse(self.luis.agree(sent))
+        self.assertEqual(("Pending", False, True, 1), self.seen_by(self.luis))
+
+    def test_an_agreement_and_a_cancellation_at_the_same_time_leave_it_gone(self):
+        for _ in range(3):
+            sent = self.propose(gives={"OP01-016": 1})
+            with ThreadPoolExecutor(2) as pool:
+                pool.submit(self.luis.agree, sent)
+                cancelled = pool.submit(self.ana.cancel, sent)
+            self.assertTrue(cancelled.result())
+            self.assert_states([], [])
+
+    def test_the_check_names_the_printings_that_lack_copies_on_either_side(self):
+        sent = self.propose(gives={"OP01-016": 3, "OP01-001": 1}, gets={"OP01-025": 2})
+        # What someone offers is not checked when proposing it.
+        self.assertEqual([(False, "OP01-001", True, False)], self.luis.check(sent))
+
+        self.ana.sync(change("OP01-001", 1), change("OP01-016", -1))
+        self.luis.sync(change("OP01-025", -2))
+        self.assertCountEqual([(False, "OP01-016", True, False), (True, "OP01-025", True, False)], self.luis.check(sent))
+
+        # He can go on, and each giver stops at 0.
+        self.assertTrue(self.luis.agree(sent))
+        self.assertTrue(self.luis.accept(sent))
+        self.assert_collections({"OP01-025": 2}, {"OP01-016": 3, "OP01-001": 1})
+
+    def test_the_check_names_what_is_kept_now_and_was_not_when_the_version_was_written(self):
+        self.ana.sync(change("OP01-001", 1), marks=[mark("OP01-001", True)])
+        sent = self.propose(gives={"OP01-016": 1, "OP01-001": 1}, gets={"OP01-025": 1})
+        self.assertEqual([], self.luis.check(sent))
+
+        self.ana.sync(marks=[mark("OP01-016", True)])
+        self.luis.sync(marks=[mark("OP01-025", True)])
+        self.assertCountEqual([(False, "OP01-016", False, True), (True, "OP01-025", False, True)], self.luis.check(sent))
+        self.luis.sync(marks=[mark("OP01-025", False)])
+        self.assertEqual([(False, "OP01-016", False, True)], self.luis.check(sent))
+
+        # Another version is written knowing it.
+        self.luis.change(sent, gives={"OP01-025": 2}, gets={"OP01-016": 1})
+        self.assertEqual([], self.ana.check(sent, 2))
+        self.luis.sync(change("OP01-025", -1), marks=[mark("OP01-025", True)])
+        self.assertEqual([(False, "OP01-025", True, True)], self.ana.check(sent, 2))
+
+    def test_a_recorded_trade_is_checked_too(self):
+        sent = trade(self.luis, gives={"OP01-016": 4})
+        self.record(sent)
+        self.ana.sync(marks=[mark("OP01-016", True)])
+        self.assertEqual([(False, "OP01-016", True, True)], self.luis.check(sent))
+
+    def test_only_who_has_the_turn_checks_the_version_that_they_saw(self):
+        sent, eve = self.propose(gives={"OP01-001": 1}), named_player("Eve")
+        for who in (self.ana, eve):
+            self.assertIsNone(who.check(sent))
+        for seen in (0, 2, None):
+            self.assertIsNone(self.luis.check(sent, seen))
+        self.luis.agree(sent)
+        self.assertEqual(1, len(self.luis.check(sent)))
+        self.luis.decline(sent)
+        self.assertIsNone(self.luis.check(sent))
+
+
 class UndoTest(TradesCase):
     def setUp(self):
         super().setUp()
@@ -3000,6 +3137,8 @@ class TermsTest(TradesCase):
             "propose_trade_v2": {"new_trade": trade(self.luis, gives={"OP01-016": 1})},
             "answer_trade_v2": {"trade": waiting["id"], "seen": 1, "accepting": True},
             "change_trade_v2": {"trade": waiting["id"], "seen": 1, "new_copies": trade(self.luis, gets={"OP01-025": 2})["copies"]},
+            "agree_trade_v2": {"trade": waiting["id"], "seen": 1},
+            "check_trade_v2": {"trade": waiting["id"], "seen": 1},
             "remove_trade_v2": {"trade": waiting["id"], "seen": 1, "declined": False},
             "request_undo_v2": {"trade": asked["id"]},
             "withdraw_undo_v2": {"trade": asked["id"]},
@@ -3469,6 +3608,34 @@ class PushTest(unittest.TestCase):
         self.assertTrue(self.luis.accept(sent, seen=3))
         self.assertEqual([("TradeAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
 
+    def test_agreeing_to_a_trade_and_cancelling_an_agreed_one_notify_the_other_player_once(self):
+        make_friends(self.ana, self.luis)
+        sent = trade(self.luis, gives={"OP01-016": 1})
+        self.ana.propose(sent)
+        self.sent()
+
+        for _ in range(2):
+            self.assertTrue(self.luis.agree(sent))
+        self.assertEqual([("TradeAgreed", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+        self.assertEqual([sent["id"]], self.ids)
+
+        for _ in range(2):
+            self.assertTrue(self.ana.cancel(sent))
+        self.assertEqual([("TradeCancelled", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+        self.assertEqual([sent["id"]], self.ids)
+
+        # One changed since then is not Agreed any more, and deleting a declined one is not cancelling it.
+        changed, declined = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(2))
+        for other in (changed, declined):
+            self.ana.propose(other)
+            self.luis.agree(other)
+        self.assertEqual("Done", self.luis.change(changed, gives={"OP01-025": 1}))
+        self.luis.decline(declined)
+        self.sent()
+        self.assertTrue(self.luis.cancel(changed, 2))
+        self.assertTrue(self.ana.remove(declined, True))
+        self.assertEqual([], self.sent())
+
     def test_a_request_to_undo_a_trade_notifies_the_other_player_once_whoever_recorded_it(self):
         for asker, name, other in ((self.ana, "Ana", self.luis), (self.luis, "Luis", self.ana)):
             with self.subTest(asker=name):
@@ -3540,9 +3707,11 @@ class PushTest(unittest.TestCase):
         self.assertEqual(["UndoAccepted", "UndoRequested"], sorted(kind for kind, _, _ in self.sent()))
 
     def test_ending_a_friendship_with_trades_that_wait_notifies_nobody(self):
-        asked = self.friends_with_a_trade()
+        asked, agreed = self.friends_with_a_trade(), trade(self.luis, gives={"OP01-016": 1})
         self.ana.ask_undo(asked)
         self.record()
+        self.ana.propose(agreed)
+        self.luis.agree(agreed)
         self.sent()
 
         self.luis.call("end_friendship_v2", friend=self.ana.id)
@@ -3674,6 +3843,8 @@ class AccessTest(unittest.TestCase):
             "propose_trade_v2": {"new_trade": trade(self.ana, gives={"OP01-016": 1})},
             "answer_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1, "accepting": True},
             "change_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1, "new_copies": trade(self.ana, gives={"OP01-016": 1})["copies"]},
+            "agree_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1},
+            "check_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1},
             "remove_trade_v2": {"trade": str(uuid.uuid4()), "seen": 1, "declined": False},
             "request_undo_v2": {"trade": str(uuid.uuid4())},
             "withdraw_undo_v2": {"trade": str(uuid.uuid4())},

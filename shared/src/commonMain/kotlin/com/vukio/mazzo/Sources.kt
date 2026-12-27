@@ -1,9 +1,23 @@
 package com.vukio.mazzo
 
 /** Copies of a Card that a Deck counts on a [friend] for, and whether giving them [leavesDeckShort], one of the Friend's own. */
-data class AskedCopies(val friend: Friend, val copies: List<PrintingCopies>, val leavesDeckShort: Boolean = false) {
+data class AskedCopies(
+    val friend: Friend,
+    val copies: List<PrintingCopies>,
+    val leavesDeckShort: Boolean,
+    /** How asking the Friend for the Card stands, for whatever Deck, or null if it was not proposed. */
+    val proposal: ProposalState?,
+    /** What is left to ask for, because no pending proposal has it. Of other Printings than those, which cannot be asked for twice. */
+    val toPropose: List<PrintingCopies>,
+) {
     val quantity = copies.sumOf { it.quantity }
 }
+
+/** How the proposed Trades where a Friend gives a Card stand. It is [Agreed] if any of them is. */
+enum class ProposalState { Proposed, Agreed, Declined }
+
+/** Copies to propose a Trade for, where the [friend] gives them. */
+data class Proposal(val friend: Friend, val copies: List<PrintingCopies>)
 
 /** Where the Copies of a Card that the player lacks for a Deck can come from. The rest is to buy. */
 internal class Sources(
@@ -20,10 +34,36 @@ internal class FriendCards(
     val copies: Map<String, List<PrintingCopies>>,
     /** How many Copies they can give without leaving any of their Decks short. Only of the Cards in one. */
     val canGive: Map<String, Int>,
+    /** Those with the player, the last one first. */
+    private val trades: List<Trade>,
 ) {
     val player get() = friend.player
 
     fun quantity(card: String) = copies[card].orEmpty().sumOf { it.quantity }
+
+    /** As many as [quantity] Copies of the [card] to count on them for. */
+    fun asked(card: String, quantity: Int): AskedCopies {
+        val printings = copies.getValue(card).associate { it.printing to it.quantity }
+        val withCard = trades.filter { trade -> trade.received.any { it.card.number == card } }
+        val pending = withCard.filter { it.isProposed && it.state == TradeState.Pending }
+        val proposed = pending.flatMap { it.received }.filter { it.card.number == card }
+        val left = (quantity - proposed.sumOf { it.quantity }).coerceAtLeast(0)
+        return AskedCopies(
+            friend,
+            takeCopies(quantity, printings),
+            leavesDeckShort = canGive[card].let { it != null && quantity > it },
+            proposal = when {
+                pending.any { it.isAgreed } -> ProposalState.Agreed
+                pending.isNotEmpty() -> ProposalState.Proposed
+                // What was declined says nothing any more once a later Trade had the Card.
+                withCard.firstOrNull()?.let { it.isProposed && it.state == TradeState.Declined } == true -> ProposalState.Declined
+                else -> null
+            },
+            toPropose = takeCopies(left, printings - proposed.map { it.printing }.toSet()),
+        )
+    }
+
+    private fun takeCopies(quantity: Int, printings: Map<Printing, Int>) = take(quantity, printings).map { PrintingCopies(it.key, it.value) }
 }
 
 /**
@@ -60,15 +100,7 @@ internal fun sources(missing: Map<String, Int>, friends: List<FriendCards>, choi
         val order = need.chosen + group.sortedByDescending { need.available[it] ?: 0 }
         val asked = take(need.copies, order.associateWith { need.available[it] ?: 0 })
         Sources(
-            asked.map { (player, quantity) ->
-                val friend = friends.first { it.player == player }
-                val printings = friend.copies.getValue(card).associate { it.printing to it.quantity }
-                AskedCopies(
-                    friend.friend,
-                    take(quantity, printings).map { PrintingCopies(it.key, it.value) },
-                    leavesDeckShort = friend.canGive[card].let { it != null && quantity > it },
-                )
-            },
+            asked.map { (player, quantity) -> friends.first { it.player == player }.asked(card, quantity) },
             friends.filter { it.quantity(card) > (asked[it.player] ?: 0) }.map { it.friend },
         )
     }

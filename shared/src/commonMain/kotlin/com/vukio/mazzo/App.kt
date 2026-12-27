@@ -169,7 +169,7 @@ fun App(mazzo: Mazzo) {
                                 is OpenTournamentDeck -> TournamentDeckScreen(mazzo, screen, padding)
                                 Tab.Friends -> FriendsScreen(mazzo, padding, showMessage)
                                 is OpenFriend -> FriendCollectionScreen(mazzo, screen.player, padding)
-                                is OpenTrade -> TradeScreen(mazzo, padding)
+                                is OpenTrade -> TradeScreen(mazzo, screen.friend, padding)
                                 Tab.Profile -> ProfileScreen(mazzo, padding, showMessage)
                                 is OpenCommunity -> CommunityScreen(mazzo, screen.id, padding, showMessage)
                                 is OpenMember -> MemberScreen(mazzo, screen.player, padding)

@@ -221,8 +221,10 @@
     <string name="ask_friend">Ask %1$s</string>
     <string name="buy_instead">Buy instead</string>
     <string name="got_it">Got it</string>
-    <string name="request_trade">Request Trade</string>
-    <string name="request_trade_with_all">Request Trade with all</string>
+    <string name="propose_to_all">Propose to all</string>
+    <string name="proposal_proposed">Proposed</string>
+    <string name="proposal_agreed">Agreed</string>
+    <string name="proposal_declined">Declined</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>
     <string name="whole_euros">€%1$d</string>
@@ -366,7 +368,9 @@
     <string name="propose_trade">Propose Trade</string>
     <string name="record_trade">Record Trade</string>
     <string name="no_trades">You have no Trades yet</string>
-    <string name="pending_trades">Pending Trades</string>
+    <string name="players_turn">Your turn</string>
+    <string name="agreed">Agreed</string>
+    <string name="friends_turn">Waiting for the other player</string>
     <string name="trade_history">History</string>
     <string name="trades_need_friends">To record a Trade you need a Friend first</string>
     <string name="which_friend">With which Friend?</string>
@@ -393,6 +397,16 @@
     <string name="accept_trade_explained">It changes your Collection and that of %1$s at once.</string>
     <string name="accept_proposed_explained">Accept only once you have given each other the cards. It changes both Collections.</string>
     <string name="trade_may_be_duplicate">It may be a Trade that you already have, shown below the line. If so, its cards would count twice. You can accept it anyway.</string>
+    <string name="sounds_good">Sounds good</string>
+    <string name="trade_agreed">Agreed, cards still to be handed over</string>
+    <string name="agree_trade_title">Say that it sounds good?</string>
+    <string name="agree_trade_explained">%1$s will know that you agree. No Collection changes and no Copies are reserved. Once you have given each other the cards, accept the Trade here.</string>
+    <string name="checking_trade">Checking the cards…</string>
+    <string name="you_lack_copies">You do not have enough Copies of %1$s</string>
+    <string name="friend_lacks_copies">%1$s does not have enough Copies of %2$s</string>
+    <string name="you_keep_now">You now keep %1$s</string>
+    <string name="friend_keeps_now">%1$s now keeps %2$s</string>
+    <string name="go_on_anyway">You can go on anyway.</string>
     <string name="decline_trade_title">Decline this Trade?</string>
     <string name="decline_trade_explained">Neither Collection changes. You will not see it any more, and %1$s will see it as declined.</string>
     <string name="trade_needs_connection">This needs a connection. Check yours and try again.</string>
