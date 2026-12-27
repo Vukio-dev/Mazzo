@@ -35,7 +35,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Friend links. Android checks the domain in its assetlinks.json, and the rest of the site stays in the browser. -->
+            <!-- Friend links and Community links. Android checks the domain in its assetlinks.json, and the rest of the site stays in the browser. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -43,6 +43,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" android:host="mazzo.vukio.dev" android:pathPrefix="/add/" />
+                <data android:scheme="https" android:host="mazzo.vukio.dev" android:pathPrefix="/join/" />
             </intent-filter>
 
             <!-- oplaytcg.com shares a Deck as an image with a text. Not BROWSABLE, so that web pages cannot start it. -->

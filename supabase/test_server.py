@@ -2269,7 +2269,7 @@ class CommunitiesTest(unittest.TestCase):
     def test_before_joining_a_code_gives_only_the_name_the_number_and_whether_the_player_is_in_or_asked(self):
         code = self.shop["code"]
         seen = {"name": "Shop", "members": 1, "isMember": False, "hasAsked": False}
-        for typed in (code, code.lower(), code[3:], f"Join Shop in Mazzo with the code {code}", code.replace("0", "o").replace("1", "l")):
+        for typed in (code, code.lower(), code[3:], f"Join Shop in Mazzo: https://mazzo.vukio.dev/join/{code}", code.replace("0", "o").replace("1", "l")):
             with self.subTest(typed=typed):
                 self.assertEqual(seen, self.luis.ok("find_community_v2", typed_code=typed))
 
