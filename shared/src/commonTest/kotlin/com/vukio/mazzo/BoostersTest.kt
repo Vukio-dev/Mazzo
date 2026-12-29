@@ -67,7 +67,7 @@ class BoostersTest {
         assertEquals(listOf("OP-01: OP01-003, 0 rare"), boosters(mazzo, deck))
 
         val asked = decks(mazzo).single().toAsk.single()
-        mazzo.buyInstead(deck, asked.cards.single().row.card, asked.friend)
+        mazzo.buyInstead(deck, asked.cards.single().row.card, asked.giver)
         assertEquals(listOf("OP-01: OP01-002, OP01-003, 0 rare"), boosters(mazzo, deck))
     }
 

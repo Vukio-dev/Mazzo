@@ -23,11 +23,11 @@ data class Offer(val member: Member, val copies: Int)
  * [leavesDeckShort], one of the Friend's own.
  */
 data class AskedCopies(
-    val friend: Giver,
+    val giver: Giver,
     val copies: List<PrintingCopies>,
     val leavesDeckShort: Boolean,
     /** How asking the Friend for the Card stands, for whatever Deck, or null if it was not proposed. */
-    val proposal: ProposalState?,
+    val askingState: AskingState?,
     /** What is left to ask for, because no pending proposal has it. Of other Printings than those, which cannot be asked for twice. */
     val toPropose: List<PrintingCopies>,
 ) {
@@ -35,10 +35,10 @@ data class AskedCopies(
 }
 
 /** How the proposed Trades where a Friend gives a Card stand. It is [Agreed] if any of them is. */
-enum class ProposalState { Proposed, Agreed, Declined }
+enum class AskingState { Proposed, Agreed, Declined }
 
-/** Copies to propose a Trade for, where the [friend] gives them. */
-data class Proposal(val friend: Giver, val copies: List<PrintingCopies>)
+/** Copies to propose a Trade for, where the [giver] gives them. */
+data class TradeToPropose(val giver: Giver, val copies: List<PrintingCopies>)
 
 /** Where the Copies of a Card that the player lacks for a Deck can come from. The rest is to buy. */
 internal class Sources(
@@ -89,11 +89,11 @@ internal class GiverCards<T : Giver>(
             giver,
             takeCopies(quantity, printings),
             leavesDeckShort = canGive[card].let { it != null && quantity > it },
-            proposal = when {
-                pending.any { it.isAgreed } -> ProposalState.Agreed
-                pending.isNotEmpty() -> ProposalState.Proposed
+            askingState = when {
+                pending.any { it.isAgreed } -> AskingState.Agreed
+                pending.isNotEmpty() -> AskingState.Proposed
                 // What was declined says nothing any more once a later Trade had the Card.
-                withCard.firstOrNull()?.let { it.isProposed && it.state == TradeState.Declined } == true -> ProposalState.Declined
+                withCard.firstOrNull()?.let { it.isProposed && it.state == TradeState.Declined } == true -> AskingState.Declined
                 else -> null
             },
             toPropose = takeCopies(left, printings - proposed.map { it.printing }.toSet()),

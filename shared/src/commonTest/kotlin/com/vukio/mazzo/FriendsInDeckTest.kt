@@ -152,7 +152,7 @@ class FriendsInDeckTest {
         eva.sync()
         runCurrent()
         val row = decks(eva).single { it.id == deck }.toAsk.single().cards.first()
-        eva.switchFriend(deck, row, friend(eva, "Bea"))
+        eva.switchGiver(deck, row, friend(eva, "Bea"))
         listOf("Ana", "Bea").forEach { eva.buyInstead(deck, zoro, friend(eva, it)) }
         runCurrent()
         eva.sync()
@@ -211,11 +211,11 @@ class FriendsInDeckTest {
         put(eva, deck, "OP01-016" to 3)
         eva.sync()
 
-        eva.proposeTrades(decks(eva).single().proposals)
+        eva.proposeTrades(decks(eva).single().tradesToPropose)
         runCurrent()
 
         val draft = eva.tradeDraft.value!!
-        assertEquals("Ana", draft.friend.name)
+        assertEquals("Ana", draft.other.name)
         assertEquals(listOf("OP01-016 x1", "OP01-016_p1 x2"), draft.received.map { "${it.printing.id} x${it.quantity}" })
         assertEquals(emptyList(), draft.given)
         assertTrue(draft.isProposed)
@@ -231,7 +231,7 @@ class FriendsInDeckTest {
         put(eva, deck, "OP01-016" to 3, "OP01-025" to 1)
         eva.sync()
 
-        eva.proposeTrades(decks(eva).single().proposals)
+        eva.proposeTrades(decks(eva).single().tradesToPropose)
         runCurrent()
 
         val received = eva.tradeDraft.value!!.received.map { "${it.printing.id} x${it.quantity}" }
@@ -244,7 +244,7 @@ class FriendsInDeckTest {
         val deck = create(eva, "Zoro")
         put(eva, deck, "OP01-016" to 1)
         eva.sync()
-        val proposals = decks(eva).single().proposals
+        val tradesToPropose = decks(eva).single().tradesToPropose
 
         // With another Friend and with the same one.
         for (name in listOf("Luis", "Ana")) {
@@ -254,7 +254,7 @@ class FriendsInDeckTest {
             eva.stopNamingDeck()
             eva.open(OpenDeck(deck))
 
-            eva.proposeTrades(proposals)
+            eva.proposeTrades(tradesToPropose)
             assertEquals(OpenTrade(friend(eva, "Ana").player), eva.navigation.value.screen)
 
             eva.goBack()
@@ -291,11 +291,11 @@ class FriendsInDeckTest {
         put(eva, deck, "OP01-025" to 1)
 
         // One of the 3 is on its way. The same Printing cannot be asked for twice, so only the other one is left.
-        assertEquals(listOf("Ana: OP01-016_p1 x1, OP01-025 x1"), proposals(eva))
+        assertEquals(listOf("Ana: OP01-016_p1 x1, OP01-025 x1"), tradesToPropose(eva))
         assertEquals("OP01-016: 0 · Ana 3 · Buy 0", sources(eva).first())
 
         proposeAll(eva)
-        assertEquals(emptyList(), proposals(eva))
+        assertEquals(emptyList(), tradesToPropose(eva))
     }
 
     @Test
@@ -306,14 +306,14 @@ class FriendsInDeckTest {
         ana.changeTrade(isGiven = true, ana.search("OP01-016").first { it.printing.id == "OP01-016" }.printing, 1)
         assertEquals(ProposeResult.Done, ana.proposeTrade())
 
-        assertEquals(emptyList(), proposals(eva))
+        assertEquals(emptyList(), tradesToPropose(eva))
         assertEquals(listOf("Ana OP01-016 Proposed"), labels(eva))
     }
 
     @Test
     fun proposingToAllShowsEachProposalBeforeSendingIt() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
         val deck = askBoth(eva, ana, bea)
-        eva.proposeTrades(decks(eva).single().proposals)
+        eva.proposeTrades(decks(eva).single().tradesToPropose)
         runCurrent()
         assertEquals("Ana: OP01-016 x1", draft(eva))
         assertEquals(OpenTrade(friend(eva, "Ana").player), eva.navigation.value.screen)
@@ -337,29 +337,29 @@ class FriendsInDeckTest {
         runCurrent()
         assertEquals(OpenDeck(deck), eva.navigation.value.screen)
         assertEquals(setOf("Ana", "Bea"), eva.trades.value!!.map { it.friendName }.toSet())
-        assertEquals(emptyList(), proposals(eva))
+        assertEquals(emptyList(), tradesToPropose(eva))
     }
 
     @Test
     fun closingAProposalLeavesOutTheRest() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
         val deck = askBoth(eva, ana, bea)
-        eva.proposeTrades(decks(eva).single().proposals)
+        eva.proposeTrades(decks(eva).single().tradesToPropose)
         eva.goBack()
         assertEquals(OpenDeck(deck), eva.navigation.value.screen)
 
         // Also while the first one is on its way.
-        eva.proposeTrades(decks(eva).single().proposals)
+        eva.proposeTrades(decks(eva).single().tradesToPropose)
         server.whileAnsweringTrade = { eva.goBack() }
         assertEquals(ProposeResult.Done, eva.proposeTrade())
         runCurrent()
         assertEquals(OpenDeck(deck), eva.navigation.value.screen)
-        assertEquals(listOf("Bea: OP01-025 x1"), proposals(eva))
+        assertEquals(listOf("Bea: OP01-025 x1"), tradesToPropose(eva))
     }
 
     @Test
     fun proposingToAllSkipsWhoIsNoLongerAFriend() = deckTest("Ana", "Bea") { eva, (ana, bea) ->
         val deck = askBoth(eva, ana, bea)
-        eva.proposeTrades(decks(eva).single().proposals)
+        eva.proposeTrades(decks(eva).single().tradesToPropose)
         eva.endFriendship(friend(eva, "Bea"))
         runCurrent()
 
@@ -373,7 +373,7 @@ class FriendsInDeckTest {
         put(eva, create(eva, "Another"), "OP01-016" to 1)
         assertEquals(listOf("Ana OP01-016 null", "Ana OP01-016 null", "Bea OP01-025 null"), labels(eva))
 
-        eva.proposeTrades(decks(eva).last().proposals.take(1))
+        eva.proposeTrades(decks(eva).last().tradesToPropose.take(1))
         assertEquals(ProposeResult.Done, eva.proposeTrade())
         assertEquals(listOf("Ana OP01-016 Proposed", "Ana OP01-016 Proposed", "Bea OP01-025 null"), labels(eva))
 
@@ -387,9 +387,9 @@ class FriendsInDeckTest {
         assertEquals(listOf("Ana OP01-016 Declined", "Ana OP01-016 Declined", "Bea OP01-025 null"), labels(eva))
         // The Deck changes nothing by itself, and the player can try again.
         assertEquals(before, sources(eva, "Zoro"))
-        assertEquals("Ana: OP01-016 x1", proposals(eva, "Zoro").first())
+        assertEquals("Ana: OP01-016 x1", tradesToPropose(eva, "Zoro").first())
 
-        eva.proposeTrades(decks(eva).last().proposals.take(1))
+        eva.proposeTrades(decks(eva).last().tradesToPropose.take(1))
         assertEquals(ProposeResult.Done, eva.proposeTrade())
         assertEquals("Ana OP01-016 Proposed", labels(eva).first())
     }
@@ -434,7 +434,7 @@ class FriendsInDeckTest {
         ana.sync()
         put(eva, create(eva, "Zoro"), "OP01-016" to 2)
 
-        assertEquals(listOf("Ana: OP01-016_p1 x1"), proposals(eva))
+        assertEquals(listOf("Ana: OP01-016_p1 x1"), tradesToPropose(eva))
     }
 
     @Test
@@ -498,7 +498,7 @@ class FriendsInDeckTest {
         val deck = askBoth(eva, ana, bea)
         val page = OpenAsked(deck, player(eva, "Ana"))
         eva.open(page)
-        eva.proposeTrades(listOfNotNull(decks(eva).single().toAsk.first().proposal))
+        eva.proposeTrades(listOfNotNull(decks(eva).single().toAsk.first().tradeToPropose))
         assertEquals(OpenTrade(player(eva, "Ana")), eva.navigation.value.screen)
 
         assertEquals(ProposeResult.Done, eva.proposeTrade())
@@ -510,7 +510,7 @@ class FriendsInDeckTest {
     private fun player(eva: Mazzo, name: String) = friend(eva, name).player
 
     private fun TestScope.summary(eva: Mazzo) =
-        decks(eva).single().toAsk.map { "${it.friend.name}: ${it.cards.size} card, ${it.copies} Copies" }
+        decks(eva).single().toAsk.map { "${it.giver.name}: ${it.cards.size} card, ${it.copies} Copies" }
 
     /** A Deck that counts on Ana for a Nami and on Bea for a Zoro. */
     private suspend fun TestScope.askBoth(eva: Mazzo, ana: Mazzo, bea: Mazzo): String {
@@ -525,16 +525,16 @@ class FriendsInDeckTest {
 
     /** Sends every proposal of the only Deck as it is. */
     private suspend fun TestScope.proposeAll(eva: Mazzo) {
-        val proposals = decks(eva).single().proposals
-        eva.proposeTrades(proposals)
-        repeat(proposals.size) { assertEquals(ProposeResult.Done, eva.proposeTrade()) }
+        val tradesToPropose = decks(eva).single().tradesToPropose
+        eva.proposeTrades(tradesToPropose)
+        repeat(tradesToPropose.size) { assertEquals(ProposeResult.Done, eva.proposeTrade()) }
         runCurrent()
     }
 
-    private suspend fun TestScope.proposals(eva: Mazzo, deck: String = "Zoro"): List<String> {
+    private suspend fun TestScope.tradesToPropose(eva: Mazzo, deck: String = "Zoro"): List<String> {
         eva.sync()
-        return decks(eva).single { it.name == deck }.proposals.map { (friend, copies) ->
-            "${friend.name}: ${copies.joinToString { "${it.printing.id} x${it.quantity}" }}"
+        return decks(eva).single { it.name == deck }.tradesToPropose.map { (giver, copies) ->
+            "${giver.name}: ${copies.joinToString { "${it.printing.id} x${it.quantity}" }}"
         }
     }
 
@@ -542,10 +542,10 @@ class FriendsInDeckTest {
     private suspend fun TestScope.labels(eva: Mazzo): List<String> {
         eva.sync()
         return decks(eva).flatMap { it.toAsk }
-            .flatMap { asked -> asked.cards.map { "${asked.friend.name} ${it.row.card.number} ${it.copies.proposal}" } }.sorted()
+            .flatMap { asked -> asked.cards.map { "${asked.giver.name} ${it.row.card.number} ${it.copies.askingState}" } }.sorted()
     }
 
-    private fun draft(eva: Mazzo) = with(eva.tradeDraft.value!!) { "${friend.name}: ${received.joinToString { "${it.printing.id} x${it.quantity}" }}" }
+    private fun draft(eva: Mazzo) = with(eva.tradeDraft.value!!) { "${other.name}: ${received.joinToString { "${it.printing.id} x${it.quantity}" }}" }
 
     @Test
     fun withoutAConnectionTheFriendsCountAsLastDownloaded() = deckTest("Ana") { eva, (ana) ->
@@ -559,7 +559,7 @@ class FriendsInDeckTest {
         server.isReachable = false
 
         assertEquals(listOf("OP01-016: 0 · Ana 1 · Buy 1"), sources(eva))
-        assertEquals(updated, decks(eva).single().toAsk.single().friend.updated)
+        assertEquals(updated, decks(eva).single().toAsk.single().giver.updated)
     }
 
     private fun friend(eva: Mazzo, name: String) = eva.friendList.value.single { it.name == name }
@@ -569,7 +569,7 @@ class FriendsInDeckTest {
         // The one that the app does by itself may not have happened yet.
         eva.sync()
         val deck = decks(eva).single()
-        eva.switchFriend(deck.id, deck.toAsk.single { it.friend.name == from }.cards.first(), friend(eva, to))
+        eva.switchGiver(deck.id, deck.toAsk.single { it.giver.name == from }.cards.first(), friend(eva, to))
         runCurrent()
     }
 
@@ -578,7 +578,7 @@ class FriendsInDeckTest {
         eva.sync()
         return decks(eva).single().toAsk.map { toAsk ->
             val rows = toAsk.text.lines().zip(toAsk.cards) { line, row -> "$line, or ${row.others.joinToString { it.name }}" }
-            "${toAsk.friend.name}: ${rows.joinToString("; ")}"
+            "${toAsk.giver.name}: ${rows.joinToString("; ")}"
         }
     }
 
@@ -621,5 +621,5 @@ class FriendsInDeckTest {
     }
 
     private fun DeckCard.asText() =
-        (listOf("${card.number}: $owned") + asked.map { "${it.friend.name} ${it.quantity}" } + "Buy $toBuy").joinToString(" · ")
+        (listOf("${card.number}: $owned") + asked.map { "${it.giver.name} ${it.quantity}" } + "Buy $toBuy").joinToString(" · ")
 }

@@ -289,9 +289,9 @@ class KeptTest {
         put(eva, create(eva, "Nami"), "OP01-016" to 4)
 
         val row = decks(eva).single().main.single()
-        assertEquals(listOf("Ana: OP01-016 x1"), row.asked.map { asked -> "${asked.friend.name}: " + asked.copies.joinToString { it.asText() } })
+        assertEquals(listOf("Ana: OP01-016 x1"), row.asked.map { asked -> "${asked.giver.name}: " + asked.copies.joinToString { it.asText() } })
         assertEquals(listOf(1, 2), listOf(row.owned, row.toBuy))
-        assertEquals(listOf("Ana"), row.asked.map { it.friend.name } + row.otherFriends.map { it.name })
+        assertEquals(listOf("Ana"), row.asked.map { it.giver.name } + row.otherFriends.map { it.name })
     }
 
     @Test

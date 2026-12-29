@@ -71,7 +71,7 @@ class FriendDecksTest {
 
         val deck = decks(ana).single()
         val asked = deck.toAsk.single()
-        assertEquals("Dani", asked.friend.name)
+        assertEquals("Dani", asked.giver.name)
         assertEquals(
             listOf(Triple("OP01-016", 2, false), Triple("OP01-025", 2, true)),
             asked.cards.map { Triple(it.row.card.number, it.copies.quantity, it.copies.leavesDeckShort) },

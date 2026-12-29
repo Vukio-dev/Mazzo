@@ -527,7 +527,7 @@ fun CardStates(row: DeckCard) {
         if (row.card.isGone) return@States
         StateText(if (row.owned > 0) MazzoIcons.Check else MazzoIcons.Close, stringResource(Res.string.you_have, row.owned))
         row.asked.forEach {
-            StateText(MazzoIcons.Friends, stringResource(Res.string.friend_copies, shownName(it.friend.name), it.quantity), MaterialTheme.colorScheme.secondary)
+            StateText(MazzoIcons.Friends, stringResource(Res.string.friend_copies, shownName(it.giver.name), it.quantity), MaterialTheme.colorScheme.secondary)
         }
         if (row.toBuy > 0) StateText(MazzoIcons.Buy, stringResource(Res.string.buy_copies, row.toBuy), MaterialTheme.colorScheme.tertiary)
         if (row.alsoIn.isNotEmpty()) StateText(MazzoIcons.Decks, stringResource(Res.string.also_in, row.alsoIn.joinToString(", ")))

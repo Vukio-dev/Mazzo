@@ -145,7 +145,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
     // While this one leaves, the next one may be there already.
-    val draft = mazzo.tradeDraft.collectAsState().value?.takeIf { it.friend.player == friend } ?: return
+    val draft = mazzo.tradeDraft.collectAsState().value?.takeIf { it.other.player == friend } ?: return
     /** The side that the search is for, or null while it is closed. */
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
@@ -165,7 +165,7 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
             MainButton(stringResource(Res.string.done), mainButtonPlace, isEnabled = true) { isAddingToGiven = null }
             return@Column
         }
-        CloseRow(stringResource(Res.string.trade_with, shownName(draft.friend.name)), mazzo::goBack) { Avatar(draft.friend.player) }
+        CloseRow(stringResource(Res.string.trade_with, shownName(draft.other.name)), mazzo::goBack) { Avatar(draft.other.player) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             for (isGiven in listOf(true, false)) {
                 item {
@@ -183,7 +183,7 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
             MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = draft.canBeSent, onClick = mazzo::recordTrade)
             return@Column
         }
-        problem?.let { ProposeProblem(it, draft.friend, mazzo) }
+        problem?.let { ProposeProblem(it, draft.other, mazzo) }
         val send = if (draft.changing == null) Res.string.propose_trade else Res.string.send_change
         MainButton(stringResource(send), mainButtonPlace, isEnabled = draft.canBeSent && !isSending) {
             isSending = true
@@ -248,7 +248,7 @@ private fun DraftRow(
             SmallText(stringResource(if (draft.isWithMember && !isGiven) Res.string.up_to else Res.string.copies, copies.inCollection))
         }
         if (!isGiven && draft.leavesDeckShort(copies)) {
-            StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, shownName(draft.friend.name)))
+            StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, shownName(draft.other.name)))
         }
     }) {
         Stepper(

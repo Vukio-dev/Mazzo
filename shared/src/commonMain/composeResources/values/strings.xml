@@ -284,9 +284,9 @@
     <string name="whom_to_ask">Whom to ask</string>
     <string name="by_price">Most expensive</string>
     <string name="propose_to_all">Propose to all</string>
-    <string name="proposal_proposed">Proposed</string>
-    <string name="proposal_agreed">Agreed</string>
-    <string name="proposal_declined">Declined</string>
+    <string name="asking_proposed">Proposed</string>
+    <string name="asking_agreed">Agreed</string>
+    <string name="asking_declined">Declined</string>
     <!-- Euros and cents. -->
     <string name="euros">€%1$d.%2$s</string>
     <string name="whole_euros">€%1$d</string>

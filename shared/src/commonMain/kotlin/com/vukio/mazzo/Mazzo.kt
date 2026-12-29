@@ -708,9 +708,9 @@ class Mazzo(
         startTrade(if (printing == null) empty else empty.change(isGiven = false, printing, 1))
     }
 
-    /** Starts the first of the [proposals], from a Deck. Sending each one starts the next, and closing one leaves out the rest. */
-    fun proposeTrades(proposals: List<Proposal>) {
-        entriesOf(proposals)?.let(::startTrade)
+    /** Starts the first of the [tradesToPropose], from a Deck. Sending each one starts the next, and closing one leaves out the rest. */
+    fun proposeTrades(tradesToPropose: List<TradeToPropose>) {
+        entriesOf(tradesToPropose)?.let(::startTrade)
     }
 
     /** It takes the place of the one being filled in, if any. */
@@ -744,7 +744,7 @@ class Mazzo(
      */
     fun recordTrade() {
         // It may lag behind the last tap, even with another Friend.
-        val friend = tradeDraft.value?.friend ?: return
+        val friend = tradeDraft.value?.other ?: return
         fun isReady(entries: TradeEntries?) =
             entries?.friend == friend.player && !entries.isProposed && entries.changing == null && entries.quantities.isNotEmpty()
         // Null on a second tap.
@@ -769,7 +769,7 @@ class Mazzo(
         if (result != ProposeResult.Done) return@async result
         // Someone may not be a Friend or a member any more.
         val related = friendList.value.map { it.player } + database.communities().readMembers().map { it.player }
-        val next = entriesOf(sent.next.filter { it.friend.player in related })
+        val next = entriesOf(sent.next.filter { it.giver.player in related })
         // The player may have left it and be filling in another one.
         if (entries.compareAndSet(sent, next)) {
             _navigation.update {
@@ -1089,13 +1089,13 @@ class Mazzo(
     }
 
     /** Asks the Friend or the member [to] for the Copies that a Deck counts on another one for, which are [asked]. Only in that Deck. */
-    fun switchFriend(deck: String, asked: AskedCard, to: Giver) {
+    fun switchGiver(deck: String, asked: AskedCard, to: Giver) {
         // The rest who are asked for the Card go right after, or else one of them could leave instead.
-        val others = asked.row.asked.map { it.friend } - asked.copies.friend
+        val others = asked.row.asked.map { it.giver } - asked.copies.giver
         val friends = (listOf(to) + others).map { it.player }.distinct()
         // Any Friend goes before a member, so whoever could cover those Copies has to leave.
         val refused = if (to !is Member) emptyList() else {
-            (listOf(asked.copies.friend) + asked.row.otherFriends).filter { it is Friend && it !in others }.map { it.player }
+            (listOf(asked.copies.giver) + asked.row.otherFriends).filter { it is Friend && it !in others }.map { it.player }
         }
         scope.launch { database.decks().chooseFriends(deck, asked.row.card.number, friends, refused) }
     }
