@@ -1,4 +1,4 @@
--- Lets a Friend know that what they ask for would leave a Deck short, without the Deck, its name or how many Copies it uses.
+-- Lets a Friend know that what they ask for would leave a Deck short, without the Deck or its name.
 
 -- For each Card that `who` owns and uses in a Deck, how many Copies they can give without leaving the Deck that uses the most
 -- short. Every Deck counts, and so do the Kept Copies.

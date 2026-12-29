@@ -360,9 +360,10 @@ $$;
 create function public.withdraw_undo_v2(trade uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
-    asked constant public.trades := public.lock_accepted_trade(withdraw_undo_v2.trade);
+    asked public.trades;
 begin
     perform public.require_terms();
+    asked := public.lock_accepted_trade(withdraw_undo_v2.trade);
     if asked.id is null or asked.undone_by is not null or (asked.undo_asked_by = auth.uid() and asked.undo_declined) then
         return false;
     end if;
@@ -378,9 +379,10 @@ $$;
 create function public.answer_undo_v2(trade uuid, accepting boolean) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
-    asked constant public.trades := public.lock_accepted_trade(answer_undo_v2.trade);
+    asked public.trades;
 begin
     perform public.require_terms();
+    asked := public.lock_accepted_trade(answer_undo_v2.trade);
     if asked.undone_by is not null then
         return accepting;
     end if;

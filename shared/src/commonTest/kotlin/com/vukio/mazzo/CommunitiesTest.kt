@@ -731,7 +731,7 @@ class CommunitiesTest {
         // The two that he offers can be of any Printing.
         add(ana, "OP01-016_p1", isGiven = false)
         with(ana.tradeDraft.value!!) {
-            assertEquals("Luis", friend.name)
+            assertEquals("Luis", other.name)
             assertTrue(canBeSent)
             assertEquals(listOf(false, false), received.map { canAdd(it, isGiven = false) })
             assertEquals(listOf(false, false), received.map { isShort(it, isGiven = false) || leavesDeckShort(it) })

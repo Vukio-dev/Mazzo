@@ -32,12 +32,12 @@ Try it on the local Supabase first. It needs Docker. Work outside the repo, exce
 4. Restore it. Either all of it is applied or nothing is:
 
    ```sh
-   { echo 'delete from auth.users;' && gunzip -c 2026-12-24T0329.sql.gz && cat after.sql; } > restore.sql &&
+   { echo 'delete from public.trades; delete from public.reports; delete from public.communities; delete from public.notices; delete from public.latest_version; delete from auth.users;' && gunzip -c 2026-12-24T0329.sql.gz && cat after.sql; } > restore.sql &&
      docker run --rm -i --network host -e TARGET postgres:17 \
        sh -c 'psql "$TARGET" -q -v ON_ERROR_STOP=1 --single-transaction' < restore.sql > /dev/null
    ```
 
-   The first line deletes every account, and with them all their data, because the export cannot be added to accounts that already exist. Keep the `&&`: without them, a damaged export would delete everything and restore nothing. Delete the export and `restore.sql` from your computer when you no longer need them.
+   The first line empties Trades, Reports, Communities, Notices and the latest version, which deleting the accounts would leave behind, and then deletes every account with the rest of their data, because the export cannot be added over rows that already exist. A new table that no account takes away with it has to be added there. Keep the `&&`: without them, a damaged export would delete everything and restore nothing. Delete the export and `restore.sql` from your computer when you no longer need them.
 5. In a new project, run the **Catalogue** and **Prices** workflows by hand. Until the first one stores the copy limits, nobody offers Spares (see `server.md`).
 6. Compare the number of players, Copies and Trades with what you expect, and open the app as one of them.
 
@@ -45,4 +45,4 @@ An account deleted after the export comes back with it: ask whoever deleted thei
 
 What a player added after the export stays on their phone, but the server no longer has it.
 
-Tried on 2026-12-24 with the data of the server tests (3,732 players): every table came back the same, and a player could sign in and download their Collection and Decks.
+Tried on 2026-12-29 on the local Supabase with a few players: Copies, Decks, Kept marks, Trades, among them one whose players were both deleted from the dashboard, a Community with a request to join, Reports about a player and a Community, a Notice and a latest version. Restored over that data and into an emptied database, every exported table had the same rows with the same content, and new rows could be added.

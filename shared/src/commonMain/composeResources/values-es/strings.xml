@@ -49,9 +49,9 @@
     <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
     <string name="add_version">Añadir otra versión</string>
-    <string name="keep">Guardar</string>
-    <string name="kept">Guardada</string>
-    <string name="stop_keeping">Dejar de guardar</string>
+    <string name="keep">Mantener</string>
+    <string name="kept">Mantenida</string>
+    <string name="stop_keeping">Dejar de mantener</string>
     <string name="choose_several">Elegir varias</string>
     <string name="chosen">Elegidas: %1$d</string>
     <string name="version">Versión</string>
@@ -125,7 +125,7 @@
     <string name="accept_terms">Tengo 16 años o más y acepto los términos de uso</string>
     <string name="terms_not_accepted">Si no los aceptas, cierra sesión. Tus cartas y tus Mazos siguen en este teléfono, y Mazzo funciona sin cuenta.</string>
     <string name="delete_account_unjoined">Tu cuenta y todo lo que hay en ella se borran para siempre. Las cartas y los Mazos de este teléfono se quedan. No se puede deshacer.</string>
-    <string name="unofficial">Mazzo es un proyecto no oficial hecho por fans, sin afiliación con Bandai ni respaldo suyo. «One Piece Card Game» © Bandai Co., Ltd. «One Piece» © Eiichiro Oda / Shueisha, Toei Animation. Las imágenes, los textos y las marcas de las cartas pertenecen a sus respectivos dueños.</string>
+    <string name="unofficial">Mazzo es un proyecto no oficial hecho por fans, sin afiliación con Bandai ni respaldo suyo. «One Piece Card Game» © Bandai Co., Ltd. «One Piece» © Eiichiro Oda / Shueisha, Toei Animation. Las imágenes de cartas y productos, los textos y las marcas pertenecen a sus respectivos dueños.</string>
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
     <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>
@@ -284,9 +284,9 @@
     <string name="whom_to_ask">A quién pedírsela</string>
     <string name="by_price">Más caras</string>
     <string name="propose_to_all">Proponer a todos</string>
-    <string name="proposal_proposed">Propuesto</string>
-    <string name="proposal_agreed">Acordado</string>
-    <string name="proposal_declined">Rechazado</string>
+    <string name="asking_proposed">Propuesto</string>
+    <string name="asking_agreed">Acordado</string>
+    <string name="asking_declined">Rechazado</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
     <string name="euros">%1$d,%2$s\u00A0€</string>
     <string name="whole_euros">%1$d\u00A0€</string>
@@ -306,7 +306,7 @@
     <string name="value_title">Por cuánto se venden tus Copias</string>
     <string name="value_source">El precio medio de las ventas en Cardmarket en 30 días, a %1$s, para Copias en buen estado.</string>
     <string name="value_fees">Sin descontar comisiones de venta ni envío.</string>
-    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que guardas.</string>
+    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que mantienes.</string>
     <string name="value_estimated">Copias contadas como la versión más barata de su carta: %1$d</string>
     <string name="value_unknown">Copias sin contar, por falta de cifra: %1$d</string>
     <string name="your_code">Tu código</string>
@@ -364,7 +364,7 @@
     <string name="nobody_blocked">No has bloqueado a nadie.</string>
     <string name="communities">Comunidades</string>
     <!-- What the others see, before joining or creating a Community. -->
-    <string name="community_notice">Los miembros, también los que entren más tarde, verán tu nombre, tu Avatar y las cartas que te sobran y no están Guardadas. Si sois Amigos, ven tu Colección completa como siempre. Puedes salir cuando quieras.</string>
+    <string name="community_notice">Los miembros, también los que entren más tarde, verán tu nombre, tu Avatar y las cartas que te sobran y no están Mantenidas. Si sois Amigos, ven tu Colección completa como siempre. Puedes salir cuando quieras.</string>
     <string name="no_communities">Aún no estás en ninguna Comunidad</string>
     <string name="create_community">Crear una Comunidad</string>
     <string name="create_community_explained">Un grupo privado cuyos miembros ven lo que le sobra a cada uno. Tú decides quién entra.</string>
@@ -500,8 +500,8 @@
     <string name="checking_trade">Comprobando las cartas…</string>
     <string name="you_lack_copies">No tienes suficientes Copias de %1$s</string>
     <string name="friend_lacks_copies">%1$s no tiene suficientes Copias de %2$s</string>
-    <string name="you_keep_now">Ahora guardas %1$s</string>
-    <string name="friend_keeps_now">%1$s ahora guarda %2$s</string>
+    <string name="you_keep_now">Ahora mantienes %1$s</string>
+    <string name="friend_keeps_now">%1$s ahora mantiene %2$s</string>
     <string name="go_on_anyway">Puedes seguir adelante igualmente.</string>
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
@@ -520,7 +520,7 @@
     <string name="cancel_trade">Cancelar Intercambio</string>
     <string name="cancel_trade_title">¿Cancelar este Intercambio?</string>
     <string name="cancel_trade_explained">No cambia ninguna de las dos Colecciones. Ni tú ni %1$s lo veréis más.</string>
-    <string name="cancel_trade_changed">Tu Amigo acababa de responder o de cambiarlo, así que no se ha cancelado.</string>
+    <string name="cancel_trade_changed">Acababan de responderlo o cambiarlo, así que no se ha cancelado.</string>
     <string name="delete_trade_title">¿Borrar este Intercambio?</string>
     <string name="delete_trade_explained">Aún no se ha enviado, así que tu Amigo nunca lo verá.</string>
     <string name="delete_declined_explained">%1$s lo rechazó, así que no cambió ninguna de las dos Colecciones. Dejarás de verlo.</string>
@@ -538,7 +538,7 @@
     <string name="withdraw_undo">Retirar petición</string>
     <string name="withdraw_undo_title">¿Retirar tu petición de deshacerlo?</string>
     <string name="withdraw_undo_explained">El Intercambio sigue aceptado, y %1$s dejará de ver la petición.</string>
-    <string name="withdraw_undo_changed">Tu Amigo acababa de responder, así que no se ha retirado la petición.</string>
+    <string name="withdraw_undo_changed">Acababan de responder, así que no se ha retirado la petición.</string>
     <string name="undone_by_you">Deshecho por ti</string>
     <string name="undone_by">Deshecho por %1$s</string>
     <string name="trade_rejected_title">El Intercambio no se ha registrado</string>

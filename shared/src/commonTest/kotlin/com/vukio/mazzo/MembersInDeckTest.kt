@@ -86,7 +86,7 @@ class MembersInDeckTest {
         ana.sync()
         assertEquals(listOf("OP01-016: 0 · Ana 1 · Marta 2 · Buy 0"), sources(eva))
         // First the Friends, whatever their names.
-        assertEquals(listOf("Ana", "Marta"), decks(eva).single().toAsk.map { it.friend.name })
+        assertEquals(listOf("Ana", "Marta"), decks(eva).single().toAsk.map { it.giver.name })
         own(ana, "OP01-016" to 2)
         ana.sync()
         assertEquals(listOf("OP01-016: 0 · Ana 3 · Buy 0"), sources(eva))
@@ -108,13 +108,13 @@ class MembersInDeckTest {
         assertEquals(listOf("Marta 1 +0"), offers(eva, "OP01-016"))
         assertEquals(0, decks(eva).single().offeredToBuy)
 
-        eva.switchFriend(deck, row, member(eva, "Marta"))
+        eva.switchGiver(deck, row, member(eva, "Marta"))
         // Bea does not take Ana's place.
         assertEquals(listOf("OP01-016: 0 · Marta 1 · Buy 0"), sources(eva))
 
         val again = decks(eva).single().toAsk.single().cards.single()
         assertEquals(listOf("Ana", "Bea"), again.others.map { it.name })
-        eva.switchFriend(deck, again, eva.friendList.value.single { it.name == "Bea" })
+        eva.switchGiver(deck, again, eva.friendList.value.single { it.name == "Bea" })
         assertEquals(listOf("OP01-016: 0 · Bea 1 · Buy 0"), sources(eva))
     }
 
@@ -131,7 +131,7 @@ class MembersInDeckTest {
 
         befriend(eva, marta)
         assertEquals(listOf("OP01-016: 0 · Marta 1 · Buy 0"), sources(eva))
-        assertEquals("marta", (decks(eva).single().toAsk.single().friend as Friend).player)
+        assertEquals("marta", (decks(eva).single().toAsk.single().giver as Friend).player)
         assertEquals(emptyList(), offers(eva, "OP01-016"))
     }
 
@@ -167,8 +167,8 @@ class MembersInDeckTest {
         keep(marta, true)
         assertEquals(listOf("OP01-016: 0 · Marta 1 · Buy 1"), sources(eva))
         val asked = decks(eva).single().toAsk.single()
-        assertEquals(ProposalState.Proposed, asked.cards.single().copies.proposal)
-        assertEquals(null, asked.proposal)
+        assertEquals(AskingState.Proposed, asked.cards.single().copies.askingState)
+        assertEquals(null, asked.tradeToPropose)
 
         marta.sync()
         marta.declineTrade(marta.trades.value!!.single())
@@ -187,7 +187,7 @@ class MembersInDeckTest {
         choose(eva, "Marta", "OP01-025")
         eva.sync()
 
-        assertEquals(listOf("Ana", "Marta"), decks(eva).single().proposals.map { it.friend.name })
+        assertEquals(listOf("Ana", "Marta"), decks(eva).single().tradesToPropose.map { it.giver.name })
         proposeAll(eva)
 
         assertEquals(setOf("Ana gives OP01-016", "Marta gives OP01-025"), eva.trades.value!!.map { "${it.friendName} gives ${it.received.single().card.number}" }.toSet())
@@ -306,7 +306,7 @@ class MembersInDeckTest {
 
     /** Someone who offers some Card of the only Deck or is asked for one. */
     private fun TestScope.member(eva: Mazzo, name: String) =
-        decks(eva).single().main.flatMap { row -> row.offers.map { it.member } + row.asked.map { it.friend }.filterIsInstance<Member>() }
+        decks(eva).single().main.flatMap { row -> row.offers.map { it.member } + row.asked.map { it.giver }.filterIsInstance<Member>() }
             .first { it.name == name }
 
     /** Who offers a Card of the only Deck in the order of the list, as `Marta 2 +5` if they offer 5 more Cards of what is left to buy. */
@@ -315,10 +315,10 @@ class MembersInDeckTest {
 
     /** Sends every proposal of the only Deck as it is. */
     private suspend fun TestScope.proposeAll(eva: Mazzo) {
-        val proposals = decks(eva).single().proposals
-        eva.proposeTrades(proposals)
+        val tradesToPropose = decks(eva).single().tradesToPropose
+        eva.proposeTrades(tradesToPropose)
         runCurrent()
-        repeat(proposals.size) {
+        repeat(tradesToPropose.size) {
             assertEquals(ProposeResult.Done, eva.proposeTrade())
             runCurrent()
         }
@@ -331,5 +331,5 @@ class MembersInDeckTest {
     }
 
     private fun DeckCard.asText() =
-        (listOf("${card.number}: $owned") + asked.map { "${it.friend.name} ${it.quantity}" } + "Buy $toBuy").joinToString(" · ")
+        (listOf("${card.number}: $owned") + asked.map { "${it.giver.name} ${it.quantity}" } + "Buy $toBuy").joinToString(" · ")
 }

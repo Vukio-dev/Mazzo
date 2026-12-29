@@ -41,14 +41,14 @@ data class DeckCard(
 }
 
 /** What a Deck asks a [friend] for, who can be a member of a Community. */
-data class FriendToAsk(val friend: Giver, val cards: List<AskedCard>) {
+data class GiverToAsk(val giver: Giver, val cards: List<AskedCard>) {
     val copies get() = cards.sumOf { it.copies.quantity }
 
     /** How many of the [cards] are in an Agreed Trade. */
-    val agreed get() = cards.count { it.copies.proposal == ProposalState.Agreed }
+    val agreed get() = cards.count { it.copies.askingState == AskingState.Agreed }
 
     /** What is left to propose of every Card together, for a single Trade, or null if nothing is. */
-    val proposal get() = cards.flatMap { it.copies.toPropose }.takeIf { it.isNotEmpty() }?.let { Proposal(friend, it) }
+    val tradeToPropose get() = cards.flatMap { it.copies.toPropose }.takeIf { it.isNotEmpty() }?.let { TradeToPropose(giver, it) }
 
     /** To send in any chat. */
     val text get() = cards.joinToString("\n") { shoppingLine(it.copies.quantity, it.row.card) }
@@ -60,7 +60,7 @@ data class MemberOffer(val member: Member, val copies: Int, val otherCards: Int)
 /** The part of a [row] that a Friend or a chosen member covers with their [copies]. */
 data class AskedCard(val row: DeckCard, val copies: AskedCopies) {
     /** The other Friends that the player can switch to. */
-    val others = row.otherFriends.filter { it.player != copies.friend.player }
+    val others = row.otherFriends.filter { it.player != copies.giver.player }
 }
 
 /** Such as `2x Nico Robin (OP01-017)`. */
@@ -96,11 +96,11 @@ data class Deck(
 
     /** What to ask each Friend and then each chosen member for, by their name and with the Leader first. */
     val toAsk = (leaderRows + main).flatMap { row -> row.asked.map { AskedCard(row, it) } }
-        .groupBy { it.copies.friend }.map { (friend, cards) -> FriendToAsk(friend, cards) }
-        .sortedWith(compareBy({ it.friend is Member }, { it.friend.name.lowercase() }))
+        .groupBy { it.copies.giver }.map { (giver, cards) -> GiverToAsk(giver, cards) }
+        .sortedWith(compareBy({ it.giver is Member }, { it.giver.name.lowercase() }))
 
     /** What is left to propose to each Friend and each chosen member. */
-    val proposals get() = toAsk.mapNotNull { it.proposal }
+    val tradesToPropose get() = toAsk.mapNotNull { it.tradeToPropose }
 
     /** The Cards with Copies that neither the player, their Friends nor the chosen members have, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
@@ -131,7 +131,7 @@ data class Deck(
      * The page of each part of what it lacks: one for each Friend or member to ask, one to buy and one with what is Unreleased. With a
      * single one there is no summary.
      */
-    val parts: List<Screen> get() = toAsk.map { OpenAsked(id, it.friend.player) } +
+    val parts: List<Screen> get() = toAsk.map { OpenAsked(id, it.giver.player) } +
         listOfNotNull(OpenBuy(id).takeIf { toBuy.isNotEmpty() }, OpenUnreleased(id).takeIf { unreleased.isNotEmpty() })
 
     /** Every one that can be open while the Deck is as it is. */

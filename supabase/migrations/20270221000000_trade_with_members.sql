@@ -375,10 +375,11 @@ create or replace function public.request_undo_v2(trade uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
     me constant uuid := auth.uid();
-    asked constant public.trades := public.lock_accepted_trade(request_undo_v2.trade);
+    asked public.trades;
     other uuid;
 begin
     perform public.require_terms();
+    asked := public.lock_accepted_trade(request_undo_v2.trade);
     if asked.undone_by is not null or (asked.undo_asked_by = me and not asked.undo_declined) then
         return true;
     end if;

@@ -1777,7 +1777,7 @@ class TradesTest {
         copies.joinToString { "${it.printing.id} x${it.quantity}" + if (it.isShort) " of ${it.inCollection}" else "" }
 
     private fun draft(mazzo: Mazzo) =
-        mazzo.tradeDraft.value!!.let { "${it.friend.name}: gave ${text(it.given)}, got ${text(it.received)}" }
+        mazzo.tradeDraft.value!!.let { "${it.other.name}: gave ${text(it.given)}, got ${text(it.received)}" }
 
     private fun TestScope.rejection(mazzo: Mazzo): String? {
         runCurrent()

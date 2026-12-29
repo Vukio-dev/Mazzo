@@ -145,7 +145,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
     // While this one leaves, the next one may be there already.
-    val draft = mazzo.tradeDraft.collectAsState().value?.takeIf { it.friend.player == friend } ?: return
+    val draft = mazzo.tradeDraft.collectAsState().value?.takeIf { it.other.player == friend } ?: return
     /** The side that the search is for, or null while it is closed. */
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
@@ -165,17 +165,17 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
             MainButton(stringResource(Res.string.done), mainButtonPlace, isEnabled = true) { isAddingToGiven = null }
             return@Column
         }
-        CloseRow(stringResource(Res.string.trade_with, shownName(draft.friend.name)), mazzo::goBack) { Avatar(draft.friend.player) }
+        CloseRow(stringResource(Res.string.trade_with, shownName(draft.other.name)), mazzo::goBack) { Avatar(draft.other.player) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             for (isGiven in listOf(true, false)) {
                 item {
                     SectionTitle(stringResource(if (isGiven) Res.string.you_give else Res.string.you_receive))
                     Column(Modifier.padding(horizontal = 20.dp)) {
-                        RowButton(stringResource(Res.string.add_cards)) { isAddingToGiven = isGiven }
+                        RowButton(stringResource(Res.string.add_cards), { isAddingToGiven = isGiven }.takeUnless { isSending })
                     }
                 }
                 items(if (isGiven) draft.given else draft.received, key = { "$isGiven ${it.printing.key}" }) {
-                    DraftRow(it, isGiven, draft, mazzo)
+                    DraftRow(it, isGiven, draft, mazzo, isEnabled = !isSending)
                 }
             }
         }
@@ -183,7 +183,7 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
             MainButton(stringResource(Res.string.record_trade), mainButtonPlace, isEnabled = draft.canBeSent, onClick = mazzo::recordTrade)
             return@Column
         }
-        problem?.let { ProposeProblem(it, draft.friend, mazzo) }
+        problem?.let { ProposeProblem(it, draft.other, mazzo) }
         val send = if (draft.changing == null) Res.string.propose_trade else Res.string.send_change
         MainButton(stringResource(send), mainButtonPlace, isEnabled = draft.canBeSent && !isSending) {
             isSending = true
@@ -234,7 +234,9 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
 
 /** Copies that can be changed, with a warning if the giver has fewer or the Friend uses them in a Deck. */
 @Composable
-private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
+private fun DraftRow(
+    copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false, isEnabled: Boolean = true,
+) {
     TradedRow(copies, mazzo, below = {
         val shortText = when {
             !draft.allows(copies, isGiven) -> stringResource(Res.string.only_can_be_given, draft.most(copies, isGiven))
@@ -246,14 +248,14 @@ private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, 
             SmallText(stringResource(if (draft.isWithMember && !isGiven) Res.string.up_to else Res.string.copies, copies.inCollection))
         }
         if (!isGiven && draft.leavesDeckShort(copies)) {
-            StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, shownName(draft.friend.name)))
+            StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, shownName(draft.other.name)))
         }
     }) {
         Stepper(
             "${copies.card.name}, ${copies.printing.id}",
             copies.quantity,
-            onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { copies.quantity > 0 },
-            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { draft.canAdd(copies, isGiven) },
+            onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { isEnabled && copies.quantity > 0 },
+            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { isEnabled && draft.canAdd(copies, isGiven) },
         )
     }
 }
@@ -432,9 +434,12 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
     }
 }
 
-/** Asks before the [action] on a [trade], unless it is null, and says it if it did not work. */
+/**
+ * Asks before the [action] on a [trade], unless it is null, and says it if it did not work, or if a newer version took the
+ * place of the one asked about.
+ */
 @Composable
-fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClose: () -> Unit) {
+fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNewVersion: Boolean, onClose: () -> Unit) {
     // Here and not in the question, which goes as soon as the Trade changes.
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
@@ -454,6 +459,12 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
     LaunchedEffect(trade?.id, trade?.version, action) {
         // Apart, because the Trade goes if it changed meanwhile, and the player has to know.
         if (trade != null && action.needsCheck) checking = scope.launch { runCheck(trade) }
+    }
+    LaunchedEffect(hasNewVersion) {
+        if (hasNewVersion) {
+            hasChanged = true
+            onClose()
+        }
     }
     if (hasChanged) {
         AlertDialog(

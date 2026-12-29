@@ -2,7 +2,9 @@ package com.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -65,6 +67,32 @@ class KeptTest {
         mazzo.browse(Browsing(text = "zoro", isKept = true))
         mazzo.browse(Browsing(isKept = true))
         assertEquals(listOf("OP01-025 x1 Kept"), printings(mazzo))
+    }
+
+    @Test
+    fun theFilterStillShowsAKeptPrintingWithoutCopiesAfterReopening() = keptTest {
+        val database = database()
+        val mazzo = mazzo(database)
+        own(mazzo, "OP01-016" to 1)
+        keep(mazzo, "OP01-016")
+        mazzo.removeOne(copies(mazzo, "OP01-016"))
+        runCurrent()
+        assertTrue(copies(mazzo, "OP01-016").isJustRemoved)
+
+        val reopened = mazzo(database)
+        assertEquals(emptyList(), printings(reopened))
+        assertTrue(reopened.hasKept.first())
+        reopened.browse(Browsing(isKept = true))
+        assertEquals(listOf("OP01-016 x0 Kept"), printings(reopened))
+        assertEquals(listOf("0/4"), reopened.collection.value!!.map { it.total })
+        assertEquals(listOf(1), reopened.collection.value!!.map { it.printings })
+        assertFalse(copies(reopened, "OP01-016").isJustRemoved)
+
+        keep(reopened, "OP01-016", isKept = false)
+        reopened.browse(Browsing())
+        reopened.browse(Browsing(isKept = true))
+        assertEquals(emptyList(), printings(reopened))
+        assertFalse(reopened.hasKept.first())
     }
 
     @Test
@@ -264,9 +292,9 @@ class KeptTest {
         put(eva, create(eva, "Nami"), "OP01-016" to 4)
 
         val row = decks(eva).single().main.single()
-        assertEquals(listOf("Ana: OP01-016 x1"), row.asked.map { asked -> "${asked.friend.name}: " + asked.copies.joinToString { it.asText() } })
+        assertEquals(listOf("Ana: OP01-016 x1"), row.asked.map { asked -> "${asked.giver.name}: " + asked.copies.joinToString { it.asText() } })
         assertEquals(listOf(1, 2), listOf(row.owned, row.toBuy))
-        assertEquals(listOf("Ana"), row.asked.map { it.friend.name } + row.otherFriends.map { it.name })
+        assertEquals(listOf("Ana"), row.asked.map { it.giver.name } + row.otherFriends.map { it.name })
     }
 
     @Test

@@ -47,7 +47,7 @@ WITH YOUR FRIENDS
 • Share a link to add each other and see both collections.
 • Propose a trade, change it in turns until it suits you both, and accept it once you have handed over the cards. Both collections change by themselves.
 • Record the trades you have already made.
-• Get a notification when a friend sends you a request or a trade.
+• Get a notification when a friend sends you a request or a trade, or when something happens with your communities.
 
 IN COMMUNITIES
 • Create a private group for your shop or your club, and choose who gets in.
@@ -60,7 +60,7 @@ Your collection and decks work without an account and without a connection. Sign
 
 No ads and no purchases.
 
-Mazzo is an unofficial fan-made project, not affiliated with or endorsed by Bandai. "One Piece Card Game" © Bandai Co., Ltd. "One Piece" © Eiichiro Oda / Shueisha, Toei Animation. Card pictures, texts and trademarks belong to their respective owners.
+Mazzo is an unofficial fan-made project, not affiliated with or endorsed by Bandai. "One Piece Card Game" © Bandai Co., Ltd. "One Piece" © Eiichiro Oda / Shueisha, Toei Animation. Pictures of cards and products, texts and trademarks belong to their respective owners.
 ```
 
 ### Spanish
@@ -88,7 +88,7 @@ TU COLECCIÓN
 • Escanea cartas con la cámara o búscalas por nombre o número.
 • Guarda por separado cada versión de una carta y mira cuántas copias tienes.
 • Mira cuánto vale tu colección, más o menos.
-• Marca las cartas que te quedas, para que nadie te las pida.
+• Marca las cartas que mantienes, para que nadie te las pida.
 
 TUS MAZOS
 • Mira qué cartas tienes, cuáles tienen tus amigos y cuáles te faltan, con un precio orientativo.
@@ -101,12 +101,12 @@ CON TUS AMIGOS
 • Comparte un enlace para añadiros y ver la colección del otro.
 • Propón un intercambio, cambiadlo por turnos hasta que os convenga a los dos y aceptadlo cuando os hayáis dado las cartas. Las dos colecciones cambian solas.
 • Registra los intercambios que ya habéis hecho.
-• Recibe una notificación cuando un amigo te envíe una solicitud o un intercambio.
+• Recibe una notificación cuando un amigo te envíe una solicitud o un intercambio, o cuando pase algo en tus comunidades.
 
 EN COMUNIDADES
 • Crea un grupo privado para tu tienda o tu club y decide quién entra.
 • Mira las cartas de sobra que ofrecen los demás miembros, también desde tus mazos, y proponles un intercambio.
-• Los miembros solo ven tu nombre, tu avatar y las cartas de sobra que no hayas marcado para quedártelas, nunca toda tu colección si no sois amigos.
+• Los miembros solo ven tu nombre, tu avatar y las cartas de sobra que no hayas marcado para mantenerlas, nunca toda tu colección si no sois amigos.
 • Denuncia o bloquea a quien te moleste.
 
 CON CUENTA O SIN ELLA
@@ -114,7 +114,7 @@ Tu colección y tus mazos funcionan sin cuenta y sin conexión. Si inicias sesi�
 
 Sin anuncios ni compras.
 
-Mazzo es un proyecto no oficial hecho por fans, sin afiliación con Bandai ni respaldo suyo. «One Piece Card Game» © Bandai Co., Ltd. «One Piece» © Eiichiro Oda / Shueisha, Toei Animation. Las imágenes, los textos y las marcas de las cartas pertenecen a sus respectivos dueños.
+Mazzo es un proyecto no oficial hecho por fans, sin afiliación con Bandai ni respaldo suyo. «One Piece Card Game» © Bandai Co., Ltd. «One Piece» © Eiichiro Oda / Shueisha, Toei Animation. Las imágenes de cartas y productos, los textos y las marcas pertenecen a sus respectivos dueños.
 ```
 
 ## Data safety

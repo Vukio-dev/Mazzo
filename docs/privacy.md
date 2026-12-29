@@ -19,13 +19,13 @@ The legal bases are our reading, not legal advice.
 | Friend code, Friends and requests to be Friends | The code, whoever the player gives it to. The rest, the two players | The account of either is deleted. The code, also until it is replaced; the friendship, until either ends it; the request, until it is answered or cancelled | Contract |
 | Collection and Kept marks | Friends | The account is deleted | Contract |
 | Spares that are not Kept | Members of shared Communities | The player leaves, is expelled or deletes the account | Contract |
-| Decks | Nobody. Friends can learn that a Card is in one, never which | The Deck or the account is deleted | Contract |
+| Decks | Nobody. For each Card that the player owns and uses in a Deck, Friends' phones get how many Copies they can give without leaving the Deck that uses the most short. With the Collection, that can say how many Copies that Deck uses, never which Deck or its name. The app shows only the warning | The Deck or the account is deleted | Contract |
 | Community: name, members, roles and requests to join | Members. With the code, only its name and number of members | The last member leaves, or it is deleted. Each membership, until the player leaves | Contract |
 | Trades, also proposed and Agreed | The two players | See [Trades](#trades). Deleting either account removes them for both | Contract |
 | Version of the terms accepted, and when | Nobody | The account is deleted | Legitimate interest |
 | Blocks | Nobody, and the blocked player is not told | They are undone, or either account is deleted | Legitimate interest |
 | Reports, with their text and the reported name | Nobody | 1 year after the review, or the reported player deletes the account. If the reporter deletes theirs, it stays without saying who sent it | Legitimate interest |
-| Suspension and its reason | The suspended player | The account is deleted | Legitimate interest |
+| Suspension and its reason | The suspended player | It is lifted, or the account is deleted | Legitimate interest |
 | Count of failed tries of a code | Nobody | The account is deleted, at the latest | Legitimate interest |
 | Id of the phone for notifications | Google | The player deletes the account, signs out with a connection or turns notifications off. Google can take up to 180 days more. After signing out offline or uninstalling, it can stay for longer | Consent, withdrawn by turning them off |
 | ML Kit's diagnostics | Google | Google decides | Legitimate interest |
@@ -46,7 +46,7 @@ The legitimate interests are to keep players safe and the terms respected (accep
 Besides the table:
 
 - **Who Mazzo is for**: anyone aged 16 or over who installs it, no longer a small group of friends.
-- **Decks**: "They do not see your decks" is no longer true. Friends can learn that a Card is in one of them: Mazzo warns them when asking for it would leave a Deck short. It never says which Deck.
+- **Decks**: "They do not see your decks" is no longer true. For each Card that the player owns and uses in a Deck, Friends' phones get how many Copies they can give without leaving the Deck that uses the most short. With the Collection, that can say how many Copies that Deck uses, never which Deck or its name. The app shows only a warning when asking for the Card would leave a Deck short.
 - **Communities**: members, also those who join later, see the display name, the Avatar and the Spares that are not Kept. They never receive the Collection, the Kept marks, the Decks, the email or the Friend code, unless they are also Friends, who see the whole Collection as always. Leaving hides the Spares at once.
 - **Blocked and reported players**: the Owner and the Admins of a Community still see in its list, with name and Avatar only, the members they blocked and those who blocked them. A reported player is never told.
 - **Notifications**: Google receives what happened, the display name of the other player, the name of the Community and a random id of the Trade or the Community. It may process them outside the player's country.

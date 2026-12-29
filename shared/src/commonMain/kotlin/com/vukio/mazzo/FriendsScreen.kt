@@ -107,9 +107,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     var answeredVersion by rememberSaveable { mutableStateOf(0) }
     var tradeAction by rememberSaveable { mutableStateOf(TradeAction.Accept) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    /** The id and the name, which Android can restore. */
-    var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
-    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var blocking by rememberSaveable(stateSaver = otherPlayerSaver) { mutableStateOf<OtherPlayer?>(null) }
+    var reporting by rememberSaveable(stateSaver = otherPlayerSaver) { mutableStateOf<OtherPlayer?>(null) }
     val news by mazzo.friendNews.collectAsState()
     val canHaveFriends = account?.canHaveFriends == true
     val isSuspended = account?.suspension != null
@@ -183,8 +182,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                         tradeAction = action
                     },
                     onDelete = { deleting = it.id },
-                    onBlock = { blocking = it.player to it.name },
-                    onReport = { reporting = it.player to it.name },
+                    onBlock = { blocking = it },
+                    onReport = { reporting = it },
                 )
                 return@Page
             }
@@ -202,8 +201,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                         }) {
                             MoreMenu(
                                 listOf(
-                                    stringResource(Res.string.report) to { reporting = from.player to from.name },
-                                    stringResource(Res.string.block) to { blocking = from.player to from.name },
+                                    stringResource(Res.string.report) to { reporting = from },
+                                    stringResource(Res.string.block) to { blocking = from },
                                 ),
                             )
                         }
@@ -248,8 +247,10 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     // Only over the Trades, because a Friend link that needs a sign-in goes to the other part, which they would cover.
     val shownTrades = trades.takeIf { isShowingTrades }
     if (isChoosingFriend && isShowingTrades) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })
+    val answered = shownTrades?.find { it.id == answering }
     AnswerTradeQuestion(
-        mazzo, shownTrades?.find { it.id == answering && it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
+        mazzo, answered?.takeIf { it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
+        hasNewVersion = answered != null && answered.version != answeredVersion,
         onClose = { answering = null },
     )
     shownTrades?.find { it.id == deleting && !it.isSent }?.let { trade ->
@@ -273,8 +274,8 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
             }
         }
     }
-    blocking?.let { (id, name) -> BlockQuestion(mazzo, OtherPlayer(id, name), onClose = { blocking = null }) }
-    reporting?.let { (id, name) -> ReportDialog(mazzo, OtherPlayer(id, name), onClose = { reporting = null }) }
+    blocking?.let { BlockQuestion(mazzo, it, onClose = { blocking = null }) }
+    reporting?.let { ReportDialog(mazzo, it, onClose = { reporting = null }) }
     // Outside the list, where the rows that a request adds could take it off the screen and close it.
     finding?.let { looked -> CodeDialog(mazzo, looked, isLink = false, onClose = { finding = null }, onSent = { code = "" }) }
 }

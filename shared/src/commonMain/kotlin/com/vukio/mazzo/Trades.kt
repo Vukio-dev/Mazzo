@@ -28,7 +28,7 @@ data class TradedCopies(
  */
 data class TradeDraft(
     /** Or a member of a Community, to whom the player can only propose. */
-    val friend: OtherPlayer,
+    val other: OtherPlayer,
     val isProposed: Boolean,
     val given: List<TradedCopies>,
     val received: List<TradedCopies>,
@@ -218,10 +218,10 @@ enum class ProposeResult {
     Failed,
 }
 
-/** The first of [proposals] to fill in, with the rest after it, or null without any. */
-internal fun entriesOf(proposals: List<Proposal>): TradeEntries? = proposals.firstOrNull()?.let { (friend, copies) ->
+/** The first of [tradesToPropose] to fill in, with the rest after it, or null without any. */
+internal fun entriesOf(tradesToPropose: List<TradeToPropose>): TradeEntries? = tradesToPropose.firstOrNull()?.let { (giver, copies) ->
     val quantities = copies.associate { (false to it.printing.identity) to it.quantity }
-    TradeEntries(friend.player, isProposed = true, quantities, next = proposals.drop(1))
+    TradeEntries(giver.player, isProposed = true, quantities, next = tradesToPropose.drop(1))
 }
 
 /** What the player has put in a Trade so far: how many Copies of each Printing, by whether they give it. */
@@ -234,7 +234,7 @@ internal data class TradeEntries(
     /** The Trade that they change, as the player saw it, or null if it is another one. */
     val changing: Trade? = null,
     /** What to propose to others once this is sent. */
-    val next: List<Proposal> = emptyList(),
+    val next: List<TradeToPropose> = emptyList(),
 ) {
     fun change(isGiven: Boolean, printing: Printing, change: Int): TradeEntries {
         val key = isGiven to printing.identity
