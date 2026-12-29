@@ -105,7 +105,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Takes a member out of a Community, however it happens. It gives the role of Owner to the next one, and deletes the Community
--- when nobody is left.
+-- when there is none.
 create function public.take_out(community uuid, who uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -121,7 +121,7 @@ begin
     end if;
     delete from public.communities as c
     where c.id = take_out.community
-        and not exists (select from public.community_members as m where m.community = take_out.community);
+        and not exists (select from public.community_members as m where m.community = take_out.community and m.role = 'Owner');
 end
 $$;
 

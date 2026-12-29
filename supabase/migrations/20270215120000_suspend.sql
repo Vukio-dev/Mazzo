@@ -421,12 +421,12 @@ begin
 end
 $$;
 
--- As before, and a Suspended player only if there is nobody else.
+-- As before, and never a Suspended player.
 create or replace function public.next_owner(community uuid) returns uuid
 language sql stable security definer set search_path = '' as $$
     select m.player from public.community_members as m
-    where m.community = next_owner.community and m.role <> 'Owner'
-    order by public.is_suspended(m.player), m.role = 'Admin' desc, m.position limit 1;
+    where m.community = next_owner.community and m.role <> 'Owner' and not public.is_suspended(m.player)
+    order by m.role = 'Admin' desc, m.position limit 1;
 $$;
 
 create or replace function public.get_communities_v2() returns jsonb

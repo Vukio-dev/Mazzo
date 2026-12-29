@@ -349,6 +349,24 @@ class CommunitiesTest {
     }
 
     @Test
+    fun itGoesWithItsOwnerWhenOnlySuspendedMembersAreLeft() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        join(ana, eva)
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        server.suspend("luis", "Insults")
+        server.suspend("eva", "Insults")
+        seen(ana)
+        assertNull(shop(ana).nextOwner)
+
+        assertEquals(CommunityResult.Done, ana.leaveCommunity(shop(ana)))
+
+        server.suspend("luis", null)
+        server.suspend("eva", null)
+        for (mazzo in listOf(ana, luis, eva)) assertEquals("", seen(mazzo))
+    }
+
+    @Test
     fun deletingTheAccountOfTheOwnerPassesItOn() = communitiesTest { ana, luis, eva ->
         ana.createCommunity("Shop")
         join(ana, luis)

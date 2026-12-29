@@ -585,7 +585,7 @@ class Mazzo(
     suspend fun answerJoinRequest(community: Community, other: OtherPlayer, isAccepting: Boolean) =
         changeCommunities { answerJoinRequest(it, community.id, other.player, isAccepting) }
 
-    /** If the player is its Owner, it passes to [Community.nextOwner]. Without any other member, it is deleted. */
+    /** If the player is its Owner, it passes to [Community.nextOwner]. Without one, it is deleted. */
     suspend fun leaveCommunity(community: Community) = changeCommunities(leaving = community) {
         leaveCommunity(it, community.id)
         CommunityResult.Done

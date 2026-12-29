@@ -2477,6 +2477,25 @@ class CommunitiesTest(unittest.TestCase):
         self.assertEqual([], self.asked(self.luis))
         self.assertIsNone(self.luis.find_community(self.shop))
 
+    def test_it_goes_with_the_owner_when_only_suspended_members_are_left(self):
+        for go in ("leave", "delete_account"):
+            with self.subTest(go=go):
+                self.setUp()
+                join(self.ana, self.shop, self.luis, self.eva)
+                self.assertEqual("Done", self.ana.set_admin(self.shop, self.luis))
+                for one, other in ((self.ana, self.luis), (self.luis, self.eva)):
+                    self.assertEqual("Done", one.propose(trade(other, gives={"OP01-016": 1})))
+                suspend(self.luis)
+                suspend(self.eva)
+
+                self.ana.leave(self.shop) if go == "leave" else self.ana.ok("delete_account_v2")
+
+                self.assertEqual("0", sql(f"select count(*) from public.communities where id = '{self.shop['id']}'"))
+                for player in (self.luis, self.eva):
+                    lift(player)
+                    self.assertEqual({}, player.communities())
+                    self.assertEqual([], player.trades())
+
     def test_deleting_the_account_passes_it_on_and_deletes_memberships_and_requests(self):
         join(self.ana, self.shop, self.luis)
         alone, club = self.ana.create_community("Alone"), self.eva.create_community("Club")

@@ -20,7 +20,7 @@ The legal bases are our reading, not legal advice.
 | Collection and Kept marks | Friends | The account is deleted | Contract |
 | Spares that are not Kept | Members of shared Communities | The player leaves, is expelled or deletes the account | Contract |
 | Decks | Nobody. For each Card that the player owns and uses in a Deck, Friends' phones get how many Copies they can give without leaving the Deck that uses the most short. With the Collection, that can say how many Copies that Deck uses, never which Deck or its name. The app shows only the warning | The Deck or the account is deleted | Contract |
-| Community: name, members, roles and requests to join | Members. With the code, only its name and number of members | The last member leaves, or it is deleted. Each membership, until the player leaves | Contract |
+| Community: name, members, roles and requests to join | Members. With the code, only its name and number of members | Its Owner leaves and only Suspended members, or nobody, would remain, or it is deleted. Each membership, until the player leaves | Contract |
 | Trades, also proposed and Agreed | The two players | See [Trades](#trades). Deleting either account removes them for both | Contract |
 | Version of the terms accepted, and when | Nobody | The account is deleted | Legitimate interest |
 | Blocks | Nobody, and the blocked player is not told | They are undone, or either account is deleted | Legitimate interest |
