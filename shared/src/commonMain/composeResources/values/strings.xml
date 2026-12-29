@@ -143,7 +143,7 @@
     <string name="almost_build">Decks you can almost build</string>
     <string name="looking_for_tournament_decks">Looking for Tournament Decks…</string>
     <string name="tournament_decks_unreachable">Tournament Decks need a connection. Check yours and try again.</string>
-    <string name="no_tournament_decks">No tournament Decks right now</string>
+    <string name="no_tournament_decks">No Tournament Decks right now</string>
     <string name="nothing_is_close">Nothing is close yet. These are the nearest</string>
     <string name="add_cards_to_be_close">Add your cards to see which Decks you are close to</string>
     <string name="no_tournament_decks_of_colour">No Tournament Decks of that colour</string>
@@ -520,7 +520,7 @@
     <string name="cancel_trade">Cancel Trade</string>
     <string name="cancel_trade_title">Cancel this Trade?</string>
     <string name="cancel_trade_explained">Neither Collection changes. Neither you nor %1$s will see it any more.</string>
-    <string name="cancel_trade_changed">Your Friend had just answered or changed it, so it was not cancelled.</string>
+    <string name="cancel_trade_changed">It had just been answered or changed, so it was not cancelled.</string>
     <string name="delete_trade_title">Delete this Trade?</string>
     <string name="delete_trade_explained">It has not been sent yet, so your Friend will never see it.</string>
     <string name="delete_declined_explained">%1$s declined it, so neither Collection changed. You will not see it any more.</string>
@@ -538,7 +538,7 @@
     <string name="withdraw_undo">Withdraw request</string>
     <string name="withdraw_undo_title">Withdraw your request to undo?</string>
     <string name="withdraw_undo_explained">The Trade stays accepted, and %1$s will not see the request any more.</string>
-    <string name="withdraw_undo_changed">Your Friend had just answered it, so the request was not withdrawn.</string>
+    <string name="withdraw_undo_changed">It had just been answered, so the request was not withdrawn.</string>
     <string name="undone_by_you">Undone by you</string>
     <string name="undone_by">Undone by %1$s</string>
     <string name="trade_rejected_title">The Trade was not recorded</string>
@@ -550,7 +550,7 @@
     <string name="update">Update</string>
     <string name="new_requests">New requests</string>
     <string name="accepted_requests">Requests accepted</string>
-    <string name="new_trades">Trade updates from Friends</string>
+    <string name="new_trades">Updates on your Trades</string>
     <!-- The language of this file, for the dates and Cardmarket. -->
     <string name="language">en</string>
     <string name="suspended">Your account is suspended. Other players do not see you, and you cannot use Friends, Trades or Communities. Your Collection and Decks are still backed up, and you can delete the account.</string>
