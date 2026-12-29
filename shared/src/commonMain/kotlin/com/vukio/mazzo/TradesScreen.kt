@@ -434,9 +434,12 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
     }
 }
 
-/** Asks before the [action] on a [trade], unless it is null, and says it if it did not work. */
+/**
+ * Asks before the [action] on a [trade], unless it is null, and says it if it did not work, or if a newer version took the
+ * place of the one asked about.
+ */
 @Composable
-fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClose: () -> Unit) {
+fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNewVersion: Boolean, onClose: () -> Unit) {
     // Here and not in the question, which goes as soon as the Trade changes.
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
@@ -456,6 +459,12 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, onClos
     LaunchedEffect(trade?.id, trade?.version, action) {
         // Apart, because the Trade goes if it changed meanwhile, and the player has to know.
         if (trade != null && action.needsCheck) checking = scope.launch { runCheck(trade) }
+    }
+    LaunchedEffect(hasNewVersion) {
+        if (hasNewVersion) {
+            hasChanged = true
+            onClose()
+        }
     }
     if (hasChanged) {
         AlertDialog(

@@ -248,8 +248,10 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     // Only over the Trades, because a Friend link that needs a sign-in goes to the other part, which they would cover.
     val shownTrades = trades.takeIf { isShowingTrades }
     if (isChoosingFriend && isShowingTrades) FriendPicker(friendList, onChoose = { mazzo.startTrade(it) }, onClose = { isChoosingFriend = false })
+    val answered = shownTrades?.find { it.id == answering }
     AnswerTradeQuestion(
-        mazzo, shownTrades?.find { it.id == answering && it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
+        mazzo, answered?.takeIf { it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
+        hasNewVersion = answered != null && answered.version != answeredVersion,
         onClose = { answering = null },
     )
     shownTrades?.find { it.id == deleting && !it.isSent }?.let { trade ->
