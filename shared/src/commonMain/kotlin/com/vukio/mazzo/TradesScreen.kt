@@ -171,11 +171,11 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
                 item {
                     SectionTitle(stringResource(if (isGiven) Res.string.you_give else Res.string.you_receive))
                     Column(Modifier.padding(horizontal = 20.dp)) {
-                        RowButton(stringResource(Res.string.add_cards)) { isAddingToGiven = isGiven }
+                        RowButton(stringResource(Res.string.add_cards), { isAddingToGiven = isGiven }.takeUnless { isSending })
                     }
                 }
                 items(if (isGiven) draft.given else draft.received, key = { "$isGiven ${it.printing.key}" }) {
-                    DraftRow(it, isGiven, draft, mazzo)
+                    DraftRow(it, isGiven, draft, mazzo, isEnabled = !isSending)
                 }
             }
         }
@@ -234,7 +234,9 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
 
 /** Copies that can be changed, with a warning if the giver has fewer or the Friend uses them in a Deck. */
 @Composable
-private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false) {
+private fun DraftRow(
+    copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, mazzo: Mazzo, isInSearch: Boolean = false, isEnabled: Boolean = true,
+) {
     TradedRow(copies, mazzo, below = {
         val shortText = when {
             !draft.allows(copies, isGiven) -> stringResource(Res.string.only_can_be_given, draft.most(copies, isGiven))
@@ -252,8 +254,8 @@ private fun DraftRow(copies: TradedCopies, isGiven: Boolean, draft: TradeDraft, 
         Stepper(
             "${copies.card.name}, ${copies.printing.id}",
             copies.quantity,
-            onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { copies.quantity > 0 },
-            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { draft.canAdd(copies, isGiven) },
+            onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { isEnabled && copies.quantity > 0 },
+            onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { isEnabled && draft.canAdd(copies, isGiven) },
         )
     }
 }
