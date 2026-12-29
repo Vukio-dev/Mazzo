@@ -634,9 +634,12 @@ class Mazzo(
     private fun savedTrades(which: (SavedTrade) -> Boolean) = combine(
         catalogue, database.trades().trades(), database.friends().friends(), members, communities,
     ) { catalogue, trades, friends, members, communities ->
-        val shared = members.mapValues { (player) -> communities?.communities.orEmpty().filter { it.roleOf(player) != null }.map { it.name } }
+        val shared = members.mapValues { (player) -> communities.with(player).map { it.name } }
         catalogue.trades(trades.filter { which(it.trade) }, friends, shared)
     }
+
+    /** The Communities of the player where [player] is a member too. */
+    private fun Communities?.with(player: String) = this?.communities.orEmpty().filter { it.roleOf(player) != null }
 
     /**
      * How many pending Trades of the player go if they are no longer in [community]: those with its members who are not Friends and
@@ -882,7 +885,7 @@ class Mazzo(
     /** The members of the player's Communities with what each one offers, the Friends among them too for a moment. */
     private val offering = combine(members, communities) { members, communities ->
         members.values.mapNotNull { (member, spares) ->
-            val shared = communities?.communities.orEmpty().filter { it.roleOf(member.player) != null }
+            val shared = communities.with(member.player)
             val name = shared.firstOrNull()?.members?.find { it.player == member.player }?.name ?: return@mapNotNull null
             Member(member.player, name, member.updated, shared.map { it.name }) to spares
         }

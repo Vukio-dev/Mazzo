@@ -1,5 +1,6 @@
 package com.vukio.mazzo
 
+import androidx.compose.runtime.saveable.listSaver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,12 @@ data class Friends(
 /** A Friend, or someone with a request, a Trade or Blocked. The [player] is Mazzo's own id. */
 @Serializable
 data class OtherPlayer(val player: String, val name: String)
+
+/** So that Android can restore the one that a dialog is about. */
+val otherPlayerSaver = listSaver<OtherPlayer?, String>(
+    save = { listOfNotNull(it?.player, it?.name) },
+    restore = { if (it.isEmpty()) null else OtherPlayer(it[0], it[1]) },
+)
 
 /** The Collection of the Friend with that [player]. */
 data class OpenFriend(val player: String) : Screen

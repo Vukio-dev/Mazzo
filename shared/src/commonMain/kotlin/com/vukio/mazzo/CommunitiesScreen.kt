@@ -112,8 +112,8 @@ fun CommunitiesPart(mazzo: Mazzo) {
     var code by rememberSaveable { mutableStateOf("") }
     var finding by rememberSaveable { mutableStateOf<String?>(null) }
     /** Who to report or block, by id and name, which can be saved. */
-    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
-    var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var reporting by rememberSaveable(stateSaver = otherPlayerSaver) { mutableStateOf<OtherPlayer?>(null) }
+    var blocking by rememberSaveable(stateSaver = otherPlayerSaver) { mutableStateOf<OtherPlayer?>(null) }
     LaunchedEffect(mazzo) { mazzo.sync() }
 
     Column {
@@ -134,8 +134,8 @@ fun CommunitiesPart(mazzo: Mazzo) {
                 }) {
                     MoreMenu(
                         listOf(
-                            stringResource(Res.string.report) to { reporting = from.player to from.name },
-                            stringResource(Res.string.block) to { blocking = from.player to from.name },
+                            stringResource(Res.string.report) to { reporting = from },
+                            stringResource(Res.string.block) to { blocking = from },
                         ),
                     )
                 }
@@ -190,9 +190,9 @@ fun CommunitiesPart(mazzo: Mazzo) {
 
 /** Reports or blocks one of them, by id and name, if there is any. */
 @Composable
-private fun PlayerDialogs(mazzo: Mazzo, reporting: Pair<String, String>?, blocking: Pair<String, String>?, onClose: () -> Unit) {
-    reporting?.let { (id, name) -> ReportDialog(mazzo, OtherPlayer(id, name), onClose) }
-    blocking?.let { (id, name) -> BlockQuestion(mazzo, OtherPlayer(id, name), onClose) }
+private fun PlayerDialogs(mazzo: Mazzo, reporting: OtherPlayer?, blocking: OtherPlayer?, onClose: () -> Unit) {
+    reporting?.let { ReportDialog(mazzo, it, onClose) }
+    blocking?.let { BlockQuestion(mazzo, it, onClose) }
 }
 
 /** The name of a Community, which is empty while it has none because the maintainer removed it. */
@@ -215,8 +215,8 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
     /** The member that it is about, by id. */
     var about by rememberSaveable { mutableStateOf<String?>(null) }
     /** Who to report or block, by id and name: whoever is expelled first is no longer among the members. */
-    var reporting by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
-    var blocking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
+    var reporting by rememberSaveable(stateSaver = otherPlayerSaver) { mutableStateOf<OtherPlayer?>(null) }
+    var blocking by rememberSaveable(stateSaver = otherPlayerSaver) { mutableStateOf<OtherPlayer?>(null) }
     val blocked = mazzo.friends.collectAsState().value?.blocked.orEmpty()
     val name = shownCommunity(community.name)
     val role = community.roleOf(account?.player)
@@ -282,9 +282,9 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                                         asking = action
                                     }
                                 } + listOfNotNull(
-                                    stringResource(Res.string.report) to { reporting = member.player to member.name },
+                                    stringResource(Res.string.report) to { reporting = OtherPlayer(member.player, member.name) },
                                     // Whoever runs it still sees those that they blocked.
-                                    (stringResource(Res.string.block) to { blocking = member.player to member.name })
+                                    (stringResource(Res.string.block) to { blocking = OtherPlayer(member.player, member.name) })
                                         .takeIf { blocked.none { it.player == member.player } },
                                 ),
                             )
