@@ -570,7 +570,8 @@ class Mazzo(
 
     // All of these need a connection, and then sync.
 
-    suspend fun createCommunity(name: String) = changeCommunities { createCommunity(it, name.trim()) }
+    /** Trying again with the same [id] after a lost answer creates no other one. */
+    suspend fun createCommunity(id: String, name: String) = changeCommunities { createCommunity(it, id, name.trim()) }
 
     /** Whoever runs the Community with that [code] has to accept, and until then nobody there sees more than the name and the Avatar. */
     suspend fun askToJoin(code: String) = changeCommunities { askToJoin(it, communityCodeIn(code)) ?: CommunityResult.Nobody }

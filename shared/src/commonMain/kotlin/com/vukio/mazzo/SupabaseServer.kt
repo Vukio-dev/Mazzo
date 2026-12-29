@@ -217,8 +217,8 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
     override suspend fun findCommunity(player: String, code: String): FoundCommunity? =
         call(player, "find_community_v2", "typed_code" to code).orNull()?.decodeAs()
 
-    override suspend fun createCommunity(player: String, name: String): CommunityResult =
-        call(player, "create_community_v2", "new_name" to name).decodeAs()
+    override suspend fun createCommunity(player: String, id: String, name: String): CommunityResult =
+        call(player, "create_community_v2", "new_id" to id, "new_name" to name).decodeAs()
 
     override suspend fun askToJoin(player: String, code: String): CommunityResult? =
         call(player, "ask_to_join_v2", "typed_code" to code).orNull()?.decodeAs()

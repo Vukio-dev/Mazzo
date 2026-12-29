@@ -1,6 +1,10 @@
 package com.vukio.mazzo
 
 import kotlin.time.Clock
+import kotlin.uuid.Uuid
+
+/** For the tests that do not care about the id, which the dialog makes in the app. */
+suspend fun Mazzo.createCommunity(name: String) = createCommunity(Uuid.random().toString(), name)
 
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases, also those for 1.0.x. */
 class SimulatedServer {
@@ -592,13 +596,25 @@ class SimulatedServer {
             }
         }
 
-        override suspend fun createCommunity(player: String, name: String) = act {
-            if (!hasRoomForCommunity(player)) return@act CommunityResult.TooMany
+        override suspend fun createCommunity(player: String, id: String, name: String) = act {
+            val hasRoom = hasRoomForCommunity(player)
             check(name.trim().length in 1..40) { "The name is empty or too long" }
-            val number = "${++codes}"
-            communities["community $number"] = StoredCommunity(name.trim(), communityCode(number))
-                .also { it.members[player] = CommunityRole.Owner }
-            CommunityResult.Done
+            val existing = communities[id]
+            val result = when {
+                existing?.members?.get(player) == CommunityRole.Owner -> {
+                    existing.name = name.trim()
+                    CommunityResult.Done
+                }
+                !hasRoom -> CommunityResult.TooMany
+                else -> {
+                    check(existing == null) { "There is a Community with that id" }
+                    communities[id] = StoredCommunity(name.trim(), communityCode("${++codes}"))
+                        .also { it.members[player] = CommunityRole.Owner }
+                    CommunityResult.Done
+                }
+            }
+            check(!losesAnswers) { "The connection was lost" }
+            result
         }
 
         override suspend fun askToJoin(player: String, code: String) = act {

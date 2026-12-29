@@ -244,7 +244,7 @@ class Player:
 
     def create_community(self, name):
         """The new Community, as its Owner sees it."""
-        assert self.ok("create_community_v2", new_name=name) == "Done"
+        assert self.ok("create_community_v2", new_id=str(uuid.uuid4()), new_name=name) == "Done"
         return self.communities()[name]
 
     def find_community(self, community):
@@ -2283,20 +2283,52 @@ class CommunitiesTest(unittest.TestCase):
             self.shop,
         )
 
+    def test_a_retry_creates_no_other_one_and_gives_it_the_last_name(self):
+        new_id = str(uuid.uuid4())
+        create = lambda name: self.luis.ok("create_community_v2", new_id=new_id, new_name=name)
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(["Done", "Done"], list(pool.map(create, ("Club", "Club"))))
+        self.assertEqual(["Club"], list(self.luis.communities()))
+
+        self.assertEqual("Done", create(" School "))
+
+        self.assertEqual(["School"], list(self.luis.communities()))
+        self.assertEqual(new_id, self.luis.communities()["School"]["id"])
+
+    def test_retrying_the_10th_one_is_not_too_many(self):
+        for number in range(9):
+            self.luis.create_community(f"Club {number}")
+        new_id = str(uuid.uuid4())
+
+        for _ in range(2):
+            self.assertEqual("Done", self.luis.ok("create_community_v2", new_id=new_id, new_name="Last"))
+
+        self.assertEqual(10, len(self.luis.communities()))
+
+    def test_the_id_of_the_community_of_someone_else_changes_nothing_there(self):
+        join(self.ana, self.shop, self.luis)
+
+        for player in (self.luis, self.eva):
+            self.assertEqual(409, player.call("create_community_v2", new_id=self.shop["id"], new_name="Mine")[0])
+
+        self.assertEqual(["Shop"], list(self.ana.communities()))
+        self.assertEqual([("Ana", "Owner"), ("Luis", "Member")], self.members(self.ana))
+        self.assertEqual({}, self.eva.communities())
+
     def test_two_can_have_the_same_name_and_never_the_same_code(self):
         self.luis.create_community("Shop")
         self.assertNotEqual(self.shop["code"], self.luis.communities()["Shop"]["code"])
 
     def test_a_name_has_between_1_and_40_characters(self):
-        self.assertEqual("Done", self.ana.ok("create_community_v2", new_name=f" {'a' * 40} "))
+        self.assertEqual("Done", self.ana.ok("create_community_v2", new_id=str(uuid.uuid4()), new_name=f" {'a' * 40} "))
         self.assertIn("a" * 40, self.ana.communities())
         for name in ("", "  ", "a" * 41):
             with self.subTest(name=name):
-                self.assertEqual(400, self.ana.call("create_community_v2", new_name=name)[0])
+                self.assertEqual(400, self.ana.call("create_community_v2", new_id=str(uuid.uuid4()), new_name=name)[0])
 
     def test_a_player_without_a_name_can_neither_create_nor_join(self):
         nameless = new_player()
-        self.assertEqual(400, nameless.call("create_community_v2", new_name="Club")[0])
+        self.assertEqual(400, nameless.call("create_community_v2", new_id=str(uuid.uuid4()), new_name="Club")[0])
         self.assertEqual(400, nameless.call("ask_to_join_v2", typed_code=self.shop["code"])[0])
         self.assertEqual({"communities": [], "asked": []}, nameless.ok("get_communities_v2"))
 
@@ -2406,13 +2438,13 @@ class CommunitiesTest(unittest.TestCase):
 
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(["Done", "TooMany"], sorted(pool.map(self.luis.ask_to_join, (other, third))))
-        self.assertEqual("TooMany", self.luis.ok("create_community_v2", new_name="One more"))
+        self.assertEqual("TooMany", self.luis.ok("create_community_v2", new_id=str(uuid.uuid4()), new_name="One more"))
         # Being accepted takes the place of the request.
         self.assertEqual("Done", self.ana.answer_join(self.shop, self.luis))
-        self.assertEqual("TooMany", self.luis.ok("create_community_v2", new_name="One more"))
+        self.assertEqual("TooMany", self.luis.ok("create_community_v2", new_id=str(uuid.uuid4()), new_name="One more"))
 
         self.luis.leave(self.shop)
-        self.assertEqual("Done", self.luis.ok("create_community_v2", new_name="One more"))
+        self.assertEqual("Done", self.luis.ok("create_community_v2", new_id=str(uuid.uuid4()), new_name="One more"))
 
     def test_whoever_leaves_sees_nothing_more_and_can_ask_again(self):
         join(self.ana, self.shop, self.luis)
@@ -3704,7 +3736,7 @@ class SuspendedTest(TradesCase):
         self.assertIsNone(self.luis.find_community(shop))
         self.assertIsNone(self.luis.ask_to_join(school))
         self.assertEqual("Changed", self.luis.answer_join(club, leo))
-        self.assertEqual(400, self.luis.call("create_community_v2", new_name="Mine")[0])
+        self.assertEqual(400, self.luis.call("create_community_v2", new_id=str(uuid.uuid4()), new_name="Mine")[0])
         for answer in (self.luis.rename(club, "Mine"), self.luis.set_admin(club, self.ana), self.luis.delete_community(club)):
             self.assertEqual("Changed", answer)
         self.luis.leave(shop)
@@ -4194,7 +4226,7 @@ class TermsTest(TradesCase):
             "get_communities_v2": {},
             "get_spares_v2": {"versions": {}},
             "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
-            "create_community_v2": {"new_name": "Shop"},
+            "create_community_v2": {"new_id": str(uuid.uuid4()), "new_name": "Shop"},
             "ask_to_join_v2": {"typed_code": NO_COMMUNITYS_CODE},
             "cancel_join_request_v2": {"community": str(uuid.uuid4())},
             "answer_join_request_v2": {"community": str(uuid.uuid4()), "other": self.luis.id, "accepting": True},
@@ -5024,7 +5056,7 @@ class AccessTest(unittest.TestCase):
             "get_communities_v2": {},
             "get_spares_v2": {"versions": {}},
             "find_community_v2": {"typed_code": NO_COMMUNITYS_CODE},
-            "create_community_v2": {"new_name": "Shop"},
+            "create_community_v2": {"new_id": str(uuid.uuid4()), "new_name": "Shop"},
             "ask_to_join_v2": {"typed_code": NO_COMMUNITYS_CODE},
             "cancel_join_request_v2": {"community": str(uuid.uuid4())},
             "answer_join_request_v2": {"community": str(uuid.uuid4()), "other": self.ana.id, "accepting": True},

@@ -200,7 +200,7 @@ interface Server {
     suspend fun findCommunity(player: String, code: String): FoundCommunity?
 
     /** Makes the player its Owner. [CommunityResult.Done] or [CommunityResult.TooMany]. Fails as [sync] does. */
-    suspend fun createCommunity(player: String, name: String): CommunityResult
+    suspend fun createCommunity(player: String, id: String, name: String): CommunityResult
 
     /**
      * Asks to join the Community with that [code]. As [createCommunity], and null if there is none. Doing it again, or being in

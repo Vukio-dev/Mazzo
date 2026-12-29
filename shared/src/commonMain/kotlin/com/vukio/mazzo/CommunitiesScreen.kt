@@ -97,6 +97,7 @@ import com.vukio.mazzo.resources.try_again
 import com.vukio.mazzo.resources.waiting_for_answer
 import com.vukio.mazzo.resources.wants_to_join
 import kotlinx.coroutines.CoroutineScope
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -176,10 +177,12 @@ fun CommunitiesPart(mazzo: Mazzo) {
         }
     }
     if (isCreating) {
+        // Trying again in the same dialog sends the same one, and opening it again sends another.
+        val newId = rememberSaveable { Uuid.random().toString() }
         CommunityNameDialog(
             mazzo, Res.string.create_community, Res.string.create, current = "", Res.string.community_notice,
-            onClose = { isCreating = false }, mazzo::createCommunity,
-        )
+            onClose = { isCreating = false },
+        ) { mazzo.createCommunity(newId, it) }
     }
     PlayerDialogs(mazzo, reporting, blocking, onClose = {
         reporting = null
