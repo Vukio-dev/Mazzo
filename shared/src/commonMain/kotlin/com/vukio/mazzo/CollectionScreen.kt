@@ -631,7 +631,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
                             }
-                            if (copies.quantity == 0) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
+                            if (copies.isJustRemoved) RowButton(stringResource(Res.string.undo)) { mazzo.undoRemoving(copies) }
                         }
                     }
                 },

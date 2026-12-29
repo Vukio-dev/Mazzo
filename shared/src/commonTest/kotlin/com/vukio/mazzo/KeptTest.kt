@@ -77,6 +77,7 @@ class KeptTest {
         keep(mazzo, "OP01-016")
         mazzo.removeOne(copies(mazzo, "OP01-016"))
         runCurrent()
+        assertTrue(copies(mazzo, "OP01-016").isJustRemoved)
 
         val reopened = mazzo(database)
         assertEquals(emptyList(), printings(reopened))
@@ -84,6 +85,8 @@ class KeptTest {
         reopened.browse(Browsing(isKept = true))
         assertEquals(listOf("OP01-016 x0 Kept"), printings(reopened))
         assertEquals(listOf("0/4"), reopened.collection.value!!.map { it.total })
+        assertEquals(listOf(1), reopened.collection.value!!.map { it.printings })
+        assertFalse(copies(reopened, "OP01-016").isJustRemoved)
 
         keep(reopened, "OP01-016", isKept = false)
         reopened.browse(Browsing())
