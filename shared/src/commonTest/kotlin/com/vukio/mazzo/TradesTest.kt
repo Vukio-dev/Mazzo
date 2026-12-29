@@ -10,7 +10,9 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -1052,6 +1054,36 @@ class TradesTest {
         assertEquals(2, history(old).size)
         assertEquals(listOf("OP01-016 x1"), collection(old))
         database.close()
+    }
+
+    @Test
+    fun aTradeIsBeingSentUntilTheServerAnswersAlsoIfItFails() = tradeTest { ana, luis ->
+        ana.startTrade(ana.friendList.value.single(), isProposed = true)
+        give(ana, "OP01-016", 1)
+        server.isReachable = false
+        assertEquals(ProposeResult.Failed, ana.proposeTrade())
+        assertFalse(ana.isSending.value)
+        assertEquals(ProposeResult.Failed, ana.sendProblem.value)
+
+        server.isReachable = true
+        val answer = CompletableDeferred<Unit>()
+        server.whileAnsweringTrade = { answer.await() }
+        val first = async { ana.proposeTrade() }
+        runCurrent()
+        assertTrue(ana.isSending.value)
+        assertNull(ana.sendProblem.value)
+        // A second call sends nothing.
+        val second = async { ana.proposeTrade() }
+        runCurrent()
+        assertTrue(second.isCompleted)
+        assertTrue(ana.isSending.value)
+
+        answer.complete(Unit)
+        assertEquals(ProposeResult.Done, first.await())
+        assertFalse(ana.isSending.value)
+        assertNull(ana.sendProblem.value)
+        syncAll(luis)
+        assertEquals(1, history(luis).size)
     }
 
     @Test

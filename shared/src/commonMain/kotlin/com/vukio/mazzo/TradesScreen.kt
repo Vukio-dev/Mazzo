@@ -149,9 +149,8 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
     /** The side that the search is for, or null while it is closed. */
     var isAddingToGiven by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
-    var isSending by remember { mutableStateOf(false) }
-    /** Why the last try to send it failed, or null. */
-    var problem by rememberSaveable { mutableStateOf<ProposeResult?>(null) }
+    val isSending by mazzo.isSending.collectAsState()
+    val problem by mazzo.sendProblem.collectAsState()
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = isAddingToGiven != null,
@@ -186,12 +185,7 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
         problem?.let { ProposeProblem(it, draft.other, mazzo) }
         val send = if (draft.changing == null) Res.string.propose_trade else Res.string.send_change
         MainButton(stringResource(send), mainButtonPlace, isEnabled = draft.canBeSent && !isSending) {
-            isSending = true
-            problem = null
-            scope.launch {
-                problem = mazzo.proposeTrade().takeIf { it != ProposeResult.Done }
-                isSending = false
-            }
+            scope.launch { mazzo.proposeTrade() }
         }
     }
 }

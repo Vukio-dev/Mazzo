@@ -720,6 +720,7 @@ class Mazzo(
     /** It takes the place of the one being filled in, if any. */
     private fun startTrade(new: TradeEntries) {
         if (askForName()) return
+        _sendProblem.value = null
         entries.value = new
         navigate { it.startTrade(OpenTrade(new.friend)) }
     }
@@ -759,18 +760,40 @@ class Mazzo(
         }
     }
 
+    private val _isSending = MutableStateFlow(false)
+
+    /** Whether [proposeTrade] is running, during which the Trade being filled in must not change. */
+    val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
+
+    private val _sendProblem = MutableStateFlow<ProposeResult?>(null)
+
+    /** Why the last [proposeTrade] failed, or null. Here because the screen that called it may be gone by then. */
+    val sendProblem: StateFlow<ProposeResult?> = _sendProblem.asStateFlow()
+
     /**
      * Sends the proposal being filled in, or the change of any Trade. If it worked, it closes it or goes on to the next one of
      * [proposeTrades]. It needs a connection. Outside the caller's scope, so that rotating the phone does not leave it open
-     * after sending it.
+     * after sending it. Calling it again meanwhile sends nothing.
      */
-    suspend fun proposeTrade(): ProposeResult = scope.async {
-        val sent = entries.value?.takeIf { (it.isProposed || it.changing != null) && it.quantities.isNotEmpty() }
-            ?: return@async ProposeResult.Failed
+    suspend fun proposeTrade(): ProposeResult {
+        if (!_isSending.compareAndSet(expect = false, update = true)) return ProposeResult.Failed
+        _sendProblem.value = null
+        return scope.async {
+            try {
+                val sent = entries.value?.takeIf { (it.isProposed || it.changing != null) && it.quantities.isNotEmpty() }
+                    ?: return@async ProposeResult.Failed
+                send(sent).also { if (it != ProposeResult.Done && entries.value == sent) _sendProblem.value = it }
+            } finally {
+                _isSending.value = false
+            }
+        }.await()
+    }
+
+    private suspend fun send(sent: TradeEntries): ProposeResult {
         val result =
             if (sent.changing != null) sync.change(sent.changing, sent.copies())
             else sync.propose(sent.toNewTrade(clock.now().toEpochMilliseconds()))
-        if (result != ProposeResult.Done) return@async result
+        if (result != ProposeResult.Done) return result
         // Someone may not be a Friend or a member any more.
         val related = friendList.value.map { it.player } + database.communities().readMembers().map { it.player }
         val next = entriesOf(sent.next.filter { it.giver.player in related })
@@ -780,8 +803,8 @@ class Mazzo(
                 if (next == null) it.close(OpenTrade(sent.friend)) else it.replaceTrade(OpenTrade(sent.friend), OpenTrade(next.friend))
             }
         }
-        result
-    }.await()
+        return result
+    }
 
     /** The Trades that may be the same as [trade], which the player is about to accept. */
     fun duplicatesOf(trade: Trade): List<Trade> {
