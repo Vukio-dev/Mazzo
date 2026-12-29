@@ -105,7 +105,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Takes a member out of a Community, however it happens. It gives the role of Owner to the next one, and deletes the Community
--- when nobody is left.
+-- when there is none.
 create function public.take_out(community uuid, who uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -121,7 +121,7 @@ begin
     end if;
     delete from public.communities as c
     where c.id = take_out.community
-        and not exists (select from public.community_members as m where m.community = take_out.community);
+        and not exists (select from public.community_members as m where m.community = take_out.community and m.role = 'Owner');
 end
 $$;
 
@@ -183,18 +183,31 @@ begin
 end
 $$;
 
--- Done, or TooMany if the caller has as many as they can.
-create function public.create_community_v2(new_name text) returns text
+-- Done, or TooMany if the caller has as many as they can. The app chooses the id, so that trying again after the answer was
+-- lost creates no other one: it gives the Community the name of the last try.
+create function public.create_community_v2(new_id uuid, new_name text) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
-    made uuid;
+    has_room boolean;
 begin
     perform public.require_terms();
-    if not public.has_room_for_community() then
+    -- Before the player, as everything that changes a Community does.
+    perform from public.communities as c where c.id = new_id for update;
+    -- It also locks the player, so that two tries wait for each other.
+    has_room := public.has_room_for_community();
+    -- Before the limit, which the first try may have reached.
+    if exists (
+        select from public.community_members as m where m.community = new_id and m.player = auth.uid() and m.role = 'Owner'
+    ) then
+        -- The maintainer may have removed the first name meanwhile.
+        update public.communities as c set name = btrim(new_name), is_name_removed = false where c.id = new_id;
+        return 'Done';
+    end if;
+    if not has_room then
         return 'TooMany';
     end if;
-    insert into public.communities (name) values (btrim(new_name)) returning id into made;
-    insert into public.community_members (community, player, role) values (made, auth.uid(), 'Owner');
+    insert into public.communities (id, name) values (new_id, btrim(new_name));
+    insert into public.community_members (community, player, role) values (new_id, auth.uid(), 'Owner');
     return 'Done';
 end
 $$;

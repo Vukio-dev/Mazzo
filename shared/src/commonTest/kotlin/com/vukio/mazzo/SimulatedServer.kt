@@ -1,6 +1,10 @@
 package com.vukio.mazzo
 
 import kotlin.time.Clock
+import kotlin.uuid.Uuid
+
+/** For the tests that do not care about the id, which the dialog makes in the app. */
+suspend fun Mazzo.createCommunity(name: String) = createCommunity(Uuid.random().toString(), name)
 
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases, also those for 1.0.x. */
 class SimulatedServer {
@@ -138,11 +142,11 @@ class SimulatedServer {
         }
     }
 
-    /** The role of Owner passes to the first Admin or else to the first member, and the Community goes with its last member. */
+    /** The role of Owner passes to the first Admin or else to the first member, and without either the Community goes. */
     private fun takeOut(id: String, player: String) {
         val community = communities[id] ?: return
         if (community.members.remove(player) == CommunityRole.Owner) nextOwner(community)?.let { community.members[it] = CommunityRole.Owner }
-        if (community.members.isEmpty()) communities -= id
+        if (CommunityRole.Owner !in community.members.values) communities -= id
         endTradesOfTheUnrelated()
     }
 
@@ -190,15 +194,15 @@ class SimulatedServer {
         raiseVersions(trade)
     }
 
-    /** An Admin before the rest, and a Suspended player only if there is nobody else. */
+    /** An Admin before the rest, and never a Suspended player. */
     private fun nextOwner(community: StoredCommunity) = community.members.entries.filter { it.value != CommunityRole.Owner }
-        .sortedBy { it.value != CommunityRole.Admin }.minByOrNull { isSuspended(it.key) }?.key
+        .filterNot { isSuspended(it.key) }.minByOrNull { it.value != CommunityRole.Admin }?.key
 
     /** Takes their role from the Suspended members. The Owner keeps it while everybody else is Suspended too. */
     private fun passOnRole(community: StoredCommunity) {
         val members = community.members
         members.entries.filter { it.value == CommunityRole.Admin && isSuspended(it.key) }.forEach { it.setValue(CommunityRole.Member) }
-        val next = nextOwner(community)?.takeIf { !isSuspended(it) } ?: return
+        val next = nextOwner(community) ?: return
         val owner = members.entries.single { it.value == CommunityRole.Owner }.takeIf { isSuspended(it.key) } ?: return
         owner.setValue(CommunityRole.Member)
         members[next] = CommunityRole.Owner
@@ -592,13 +596,25 @@ class SimulatedServer {
             }
         }
 
-        override suspend fun createCommunity(player: String, name: String) = act {
-            if (!hasRoomForCommunity(player)) return@act CommunityResult.TooMany
+        override suspend fun createCommunity(player: String, id: String, name: String) = act {
+            val hasRoom = hasRoomForCommunity(player)
             check(name.trim().length in 1..40) { "The name is empty or too long" }
-            val number = "${++codes}"
-            communities["community $number"] = StoredCommunity(name.trim(), communityCode(number))
-                .also { it.members[player] = CommunityRole.Owner }
-            CommunityResult.Done
+            val existing = communities[id]
+            val result = when {
+                existing?.members?.get(player) == CommunityRole.Owner -> {
+                    existing.name = name.trim()
+                    CommunityResult.Done
+                }
+                !hasRoom -> CommunityResult.TooMany
+                else -> {
+                    check(existing == null) { "There is a Community with that id" }
+                    communities[id] = StoredCommunity(name.trim(), communityCode("${++codes}"))
+                        .also { it.members[player] = CommunityRole.Owner }
+                    CommunityResult.Done
+                }
+            }
+            check(!losesAnswers) { "The connection was lost" }
+            result
         }
 
         override suspend fun askToJoin(player: String, code: String) = act {

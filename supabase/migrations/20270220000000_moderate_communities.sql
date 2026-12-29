@@ -181,7 +181,7 @@ begin
     update public.community_members as m set role = 'Member'
     where m.community = pass_on_role.community and m.role = 'Admin' and public.is_suspended(m.player);
     chosen := public.next_owner(community);
-    if chosen is null or public.is_suspended(chosen) then
+    if chosen is null then
         return;
     end if;
     update public.community_members as m set role = 'Member'

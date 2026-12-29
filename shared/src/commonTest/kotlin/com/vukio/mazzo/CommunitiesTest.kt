@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -12,13 +13,16 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 
-/** The id that the simulated server gives to the first Community, after the codes of three players. */
-private const val SHOP = "community 4"
+/** The id that the tests give to their first Community with the name "Shop". */
+private const val SHOP = "shop"
 
 /** Communities between the phones of several players, at the app seam, with a simulated server. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CommunitiesTest {
     private var server = SimulatedServer()
+
+    private suspend fun Mazzo.createCommunity(name: String) =
+        createCommunity(if (name.trim() == "Shop") SHOP else Uuid.random().toString(), name)
 
     @Test
     fun whoeverCreatesOneIsItsOwnerAndOthersFindItByItsCode() = communitiesTest { ana, luis, _ ->
@@ -28,6 +32,17 @@ class CommunitiesTest {
         assertEquals("", seen(luis))
         assertEquals(found(members = 1), luis.findCommunity(codeOfShop(ana)))
         assertEquals(CommunitySearch.Nobody, luis.findCommunity("MC-UUUUUUUU"))
+    }
+
+    @Test
+    fun tryingAgainAfterTheAnswerWasLostCreatesItOnceWithTheLastName() = communitiesTest { ana, _, _ ->
+        server.losesAnswers = true
+        assertEquals(CommunityResult.Failed, ana.createCommunity(SHOP, "Shop"))
+        server.losesAnswers = false
+
+        assertEquals(CommunityResult.Done, ana.createCommunity(SHOP, "Club"))
+
+        assertEquals("Club: Ana Owner", seen(ana))
     }
 
     @Test
@@ -331,6 +346,24 @@ class CommunitiesTest {
 
         assertEquals("", seen(luis))
         assertEquals(CommunitySearch.Nobody, luis.findCommunity(code))
+    }
+
+    @Test
+    fun itGoesWithItsOwnerWhenOnlySuspendedMembersAreLeft() = communitiesTest { ana, luis, eva ->
+        ana.createCommunity("Shop")
+        join(ana, luis)
+        join(ana, eva)
+        ana.setAdmin(shop(ana), member(ana, "Luis"), isAdmin = true)
+        server.suspend("luis", "Insults")
+        server.suspend("eva", "Insults")
+        seen(ana)
+        assertNull(shop(ana).nextOwner)
+
+        assertEquals(CommunityResult.Done, ana.leaveCommunity(shop(ana)))
+
+        server.suspend("luis", null)
+        server.suspend("eva", null)
+        for (mazzo in listOf(ana, luis, eva)) assertEquals("", seen(mazzo))
     }
 
     @Test
