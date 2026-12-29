@@ -32,7 +32,7 @@ A new limit reaches the phones by itself: `store_copy_limits` raises the version
 
 ## Terms of use
 
-Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms, to forget a phone and to delete the account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
+Until a player accepts the version of the terms that `required_terms()` gives, every function that ends in `_v2` for a player fails with status 428, except the ones to read and accept the terms, to forget a phone and to delete the account, and `get_prices_v2`, which needs no account. Each new function has to start with `require_terms()`. The versions of the app before 1.1.0 are not asked.
 
 `players.terms_version` and `players.terms_accepted` keep which version each player accepted last, and when.
 
