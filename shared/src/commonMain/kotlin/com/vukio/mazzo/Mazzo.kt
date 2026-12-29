@@ -862,6 +862,9 @@ class Mazzo(
         values?.takeIf { it.isRecent(now) }?.of(collection.orEmpty(), browsing)
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** Whether the player keeps any Printing, even without Copies. */
+    val hasKept: Flow<Boolean> = database.copies().kept().map { it.isNotEmpty() }
+
     /** Every Set in the Collection, whatever [browsing] says, except that it can add those of the Friends. */
     val ownedSets: Flow<List<String>> = sets(
         combine(database.copies().owned(), shownOfFriends) { owned, ofFriends ->

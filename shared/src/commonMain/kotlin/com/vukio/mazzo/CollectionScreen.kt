@@ -224,6 +224,7 @@ private fun Cards(
     // Never in the cards of another player.
     val chosen by mazzo.chosenToKeep.collectAsState()
     val value by mazzo.collectionValue.collectAsState()
+    val hasKept by mazzo.hasKept.collectAsState(false)
 
     fun browse(change: Browsing) {
         onBrowse(change)
@@ -269,6 +270,12 @@ private fun Cards(
                         SyncNotice(syncState)
                         SecondaryText(stringResource(Res.string.collection_is_empty))
                         MainButton(stringResource(Res.string.add_cards), mainButtonPlace, isEnabled = true, onClick = mazzo::startAdding)
+                        // The only way to the Kept Printings without Copies, to remove their mark.
+                        if (hasKept) {
+                            Column(Modifier.padding(horizontal = 20.dp)) {
+                                RowButton(stringResource(Res.string.filter_and_sort)) { isFiltering = true }
+                            }
+                        }
                     }
                     return@LazyVerticalGrid
                 }

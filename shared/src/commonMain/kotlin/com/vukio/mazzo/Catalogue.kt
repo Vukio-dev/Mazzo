@@ -288,7 +288,9 @@ class Catalogue(
         ofFriends: Map<PrintingId, List<CopiesOfFriend>> = emptyMap(),
     ): List<OwnedCard> {
         val words = words(browsing.text)
-        val cards = ownedCards(owned, corrected.keys, kept.toSet(), ofFriends)
+        // A mark can outlive the Copies, and only the Kept filter still has to show it, to remove it.
+        val shown = if (browsing.isKept) corrected.keys + kept else corrected.keys
+        val cards = ownedCards(owned, shown, kept.toSet(), ofFriends)
         val copies = cards.associate { row ->
             row.card.number to row.copiesByPrinting.sumOf { corrected[it.printing.identity] ?: it.quantity }
         }

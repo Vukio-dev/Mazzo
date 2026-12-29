@@ -89,7 +89,7 @@ class FriendsInCollectionTest {
     @Test
     fun thePlaysetFiltersAndKeptLookOnlyAtThePlayers() = groupTest { ana, (dani) ->
         own(ana, "OP01-016" to 5, "OP01-025" to 4, "OP02-024" to 1)
-        // The mark stays after her last Copy, but there is nothing of hers to show.
+        // The mark stays after her last Copy, and only the Kept filter still shows it.
         own(ana, "OP02-068" to 1)
         ana.keep(listOf("OP01-025", "OP02-068").map { PrintingId("en", it) }.toSet(), isKept = true)
         runCurrent()
@@ -101,7 +101,7 @@ class FriendsInCollectionTest {
         ana.browse(withFriends.copy(playset = PlaysetFilter.Incomplete))
         assertEquals(listOf("OP01-040", "OP02-024", "OP02-068"), numbers(ana))
         ana.browse(withFriends.copy(isKept = true))
-        assertEquals(listOf("OP01-025"), numbers(ana))
+        assertEquals(listOf("OP01-025", "OP02-068"), numbers(ana))
     }
 
     @Test
