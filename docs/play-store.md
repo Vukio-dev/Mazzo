@@ -88,7 +88,7 @@ TU COLECCIÓN
 • Escanea cartas con la cámara o búscalas por nombre o número.
 • Guarda por separado cada versión de una carta y mira cuántas copias tienes.
 • Mira cuánto vale tu colección, más o menos.
-• Marca las cartas que te quedas, para que nadie te las pida.
+• Marca las cartas que mantienes, para que nadie te las pida.
 
 TUS MAZOS
 • Mira qué cartas tienes, cuáles tienen tus amigos y cuáles te faltan, con un precio orientativo.
@@ -106,7 +106,7 @@ CON TUS AMIGOS
 EN COMUNIDADES
 • Crea un grupo privado para tu tienda o tu club y decide quién entra.
 • Mira las cartas de sobra que ofrecen los demás miembros, también desde tus mazos, y proponles un intercambio.
-• Los miembros solo ven tu nombre, tu avatar y las cartas de sobra que no hayas marcado para quedártelas, nunca toda tu colección si no sois amigos.
+• Los miembros solo ven tu nombre, tu avatar y las cartas de sobra que no hayas marcado para mantenerlas, nunca toda tu colección si no sois amigos.
 • Denuncia o bloquea a quien te moleste.
 
 CON CUENTA O SIN ELLA
