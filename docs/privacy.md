@@ -75,7 +75,6 @@ Besides the table:
 
 ## To confirm before publishing the policy
 
-- **The region of the database**: Ireland comes from its network address (`eu-west-1`). Confirm it in the Supabase dashboard.
 - **GitHub**: the policy names it, because the daily job that makes the backup runs on its machines and the export, emails included, passes through one before it is stored in Supabase. If the job moves elsewhere, remove it from there.
 - **Bandai and Data safety**: the form says that nothing is shared. The full-size pictures download by themselves from Bandai's website, which can see the IP address and, from the pictures, which Printings are owned. Decide whether that counts as sharing for Google. If it does, change the form and `play-store.md`, or stop the automatic download.
 - **Suggestions**: the policy describes the form. If 1.1.0 goes out without it (#165), remove that section.
