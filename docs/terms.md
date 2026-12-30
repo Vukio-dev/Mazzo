@@ -1,19 +1,14 @@
 # Terms of use
 
-> **Draft for the maintainer to review.** An agent wrote it from what was decided in #122 and #128. It is not published and it is not legal advice. Once reviewed, publish both languages at https://mazzo.vukio.dev/terms.html, on a page apart from the privacy policy, on release day and before the migrations. Then remove this notice.
+> **Reviewed by the maintainer, and not published yet.** An agent wrote it from what was decided in #122 and #128. It is not legal advice. Publish both languages at https://mazzo.vukio.dev/terms.html, on a page apart from the privacy policy, on release day and before the migrations. If that is not 30 December 2026, correct the date in both. Then remove this notice.
 
 When a change to the published terms matters, ask everybody to accept them again, as `server.md` explains.
-
-To decide while reviewing:
-
-- **Date**: the day of publication, in both languages.
-- **Governing law** is not mentioned, because no ticket decided it.
 
 ## Español
 
 # Términos de uso de Mazzo
 
-Versión 1. En vigor desde el [fecha].
+Versión 1. En vigor desde el 30 de diciembre de 2026.
 
 Mazzo es una aplicación gratuita para gestionar tu colección de cartas, tus mazos y tus intercambios con otros jugadores. La hace y mantiene Darío Martínez Kostyuk. Es un proyecto no oficial hecho por fans, sin afiliación con Bandai.
 
@@ -33,7 +28,7 @@ Para tener una cuenta tienes que haber cumplido 16 años.
 
 ### Denunciar y bloquear
 
-Puedes denunciar a un jugador desde Mazzo: abre «Más acciones» en un Amigo, en una solicitud recibida, en un intercambio o en un miembro de una Comunidad, y elige «Denunciar». También puedes denunciar una Comunidad. Cada denuncia se revisa en un plazo de 14 días. Después, Mazzo te dice si se tomaron medidas. No le dice al jugador denunciado quién lo denunció, ni que lo han denunciado.
+Puedes denunciar a un jugador desde Mazzo: abre «Más acciones» en un Amigo, en una solicitud recibida, en un intercambio o en un miembro de una Comunidad, y elige «Denunciar». También puedes denunciar una Comunidad. Cada denuncia se revisa en un plazo de 14 días. Las denuncias las revisa una persona, nunca un sistema automático. Después, Mazzo te dice si se tomaron medidas. No le dice al jugador denunciado quién lo denunció, ni que lo han denunciado.
 
 Ahí mismo puedes bloquear a un jugador. Ninguno de los dos podrá ver, encontrar ni enviar nada al otro. Si compartís una Comunidad, quienes la administran siguen viéndoos a los dos en su lista.
 
@@ -67,7 +62,7 @@ Para cualquier duda, denuncia o reclamación, escribe a [mazzo@vukio.dev](mailto
 
 # Mazzo terms of use
 
-Version 1. In force since [date].
+Version 1. In force since 30 December 2026.
 
 Mazzo is a free app to manage your card collection, your decks and your trades with other players. Darío Martínez Kostyuk makes and maintains it. It is an unofficial fan-made project, not affiliated with Bandai.
 
@@ -87,7 +82,7 @@ You have to be 16 or over to have an account.
 
 ### Reporting and blocking
 
-You can report a player from inside Mazzo: open "More actions" on a Friend, on a request that you received, on a trade or on a member of a Community, and choose "Report". You can report a Community too. Each report is reviewed within 14 days. Mazzo then tells you whether action was taken. It never tells the reported player who reported them, or that anyone did.
+You can report a player from inside Mazzo: open "More actions" on a Friend, on a request that you received, on a trade or on a member of a Community, and choose "Report". You can report a Community too. Each report is reviewed within 14 days. A person reviews the reports, never an automated system. Mazzo then tells you whether action was taken. It never tells the reported player who reported them, or that anyone did.
 
 You can block a player in the same place. Neither of you will be able to see, find or send anything to the other. If you share a Community, those who run it still see both of you in its list.
 
