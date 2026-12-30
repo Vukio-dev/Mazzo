@@ -1,6 +1,6 @@
 # Terms of use
 
-> **Reviewed by the maintainer, and not published yet.** An agent wrote it from what was decided in #122 and #128. It is not legal advice. Publish both languages at https://mazzo.vukio.dev/terms.html, on a page apart from the privacy policy, on release day and before the migrations. If that is not 30 December 2026, correct the date in both. Then remove this notice.
+Published at https://mazzo.vukio.dev/terms.html, from `mazzo/site.yaml` in the private `charts` repo. It is not legal advice. Change both together.
 
 When a change to the published terms matters, ask everybody to accept them again, as `server.md` explains.
 

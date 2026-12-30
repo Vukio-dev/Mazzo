@@ -1,10 +1,8 @@
 # The page of a Community link
 
-> **Ready in the private `charts` repo, and not published yet (#131).** It was made from the page and the rule of `/add/`, and `join.html` is a copy of it. Remove this notice once published.
+The page and its rule are published from `mazzo/site.yaml` in the private `charts` repo, and [`join.html`](join.html) is a copy. Change both together.
 
 `https://mazzo.vukio.dev/join/MC-…` opens Mazzo. Whoever does not have it sees [`join.html`](join.html), one page for every code. It never says the name of the Community, who shared the link or whether the code works, because it never asks the server.
-
-Publish it before the first release that accepts these links.
 
 ## Page
 

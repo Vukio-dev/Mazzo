@@ -4,7 +4,7 @@ What Mazzo 1.1.0 stores about players, who sees it, for how long and why. The [p
 
 The legal bases are our reading, not legal advice.
 
-The text of the policy is in [`privacy-policy.html`](privacy-policy.html), which the maintainer reviewed and publishes on release day (#121).
+The text of the policy is in [`privacy-policy.html`](privacy-policy.html), a copy of the page published from `mazzo/site.yaml` in the private `charts` repo. Change both together.
 
 - **Responsible**: Darío Martínez Kostyuk, `mazzo@vukio.dev`.
 - **Whose data**: players with an account, aged 16 or over. Mazzo does not check the age.
@@ -73,9 +73,8 @@ Besides the table:
 - The 1.1.0 changelog says that Friends now see Kept Printings and can learn that a Card is in a Deck.
 - Later changes that matter use a Notice.
 
-## To confirm before publishing the policy
+## When to correct the policy
 
 - **GitHub**: the policy names it, because the daily job that makes the backup runs on its machines and the export, emails included, passes through one before it is stored in Supabase. If the job moves elsewhere, remove it from there.
 - **The website's logs**: the policy says that visits are not logged. nginx and Traefik no longer do it for this site (`mazzo/site.yaml` in `charts`). Check in the cluster that it was applied, and that no proxy or router in front keeps the IP addresses.
 - **Emails**: the policy names ImprovMX and Gmail, and says that they are kept for as long as it takes to deal with them. Correct it if either changes.
-- **The terms**: the policy links to `terms.html`, so publish them together.
