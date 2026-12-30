@@ -4,13 +4,15 @@
 
 **Never store or print player names or countries**, not even in a test or an issue. The job reads only the columns that `tournaments.json` names.
 
-## Before the first run
+## Permission
 
-The job is off until the site agrees: its `robots.txt` allows reading those pages, but nothing on it allows publishing its lists elsewhere. Ask through its [contact form](https://onepiecetopdecks.com/contact-us/). If the answer is no, the job has to read Limitless instead.
+The site has not given it yet. Its `robots.txt` allows reading those pages, but nothing on it allows publishing its lists elsewhere. On 2026-12-30 the maintainer chose to publish them meanwhile, with credit and a link, and to remove them if the site asks: see the end of this page. Its [contact form](https://onepiecetopdecks.com/contact-us/) is the way to ask.
+
+## Running it
 
 On 2026-12-26 the site closed the connection to an automated request, even for `robots.txt`. On 2026-12-30 it answered normally, and the job's reader found 1,795 Decks in the pages that `catalogue/tournaments.json` names. That was from a home connection, so GitHub's may still be refused. If it refuses again, do not work around that.
 
-Once it agrees:
+To start it:
 
 1. Run the **Tournament Decks** workflow by hand. It says how many lists it read from each page.
 2. Turn on its `schedule`. The site was told that it would be read at most once a day, so do not also run it by hand on a day when it has run.
