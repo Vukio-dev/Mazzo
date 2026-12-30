@@ -35,7 +35,7 @@ The text of the policy is drafted in [`privacy-policy.html`](privacy-policy.html
 | IP address and the pictures asked for, which are of the Printings that the player and their Friends own, or that the player sees large | Bandai, whose website has the full-size pictures | Bandai decides | Legitimate interest |
 | Sign-ins, with the IP address and the type of device | Nobody | The account is deleted, at the latest | Legitimate interest |
 | Emails to `mazzo@vukio.dev` | ImprovMX, which forwards them, and Google, which keeps them in Gmail | They have been dealt with | Legitimate interest |
-| Server logs, with the IP address | Nobody | 1 day on Supabase's free plan | Legitimate interest |
+| Server logs, with the IP address | Nobody | 1 day on Supabase's free plan, as long as the audit log is not written to the database | Legitimate interest |
 
 The legitimate interests are to keep players safe and the terms respected (acceptance, blocks, Reports, suspensions and failed tries), to recover from a mistake (backups), to keep the server secure (logs), to read cards with the camera (ML Kit), and to show the cards (pictures). ML Kit is the weakest, because it cannot be turned off.
 
@@ -81,6 +81,5 @@ Besides the table:
 - **The website's logs**: the policy says that the server may log the IP address, but not for how long, because nobody has checked it. Article 13 asks for the time or how it is decided.
 - **Trades that are gone**: the policy admits that the server keeps the cancelled and deleted ones. To promise more, `supabase/daily.sql` would have to delete them, and phones that have not synced since would still have to learn that they are gone.
 - **Downloaded backups**: the policy says 30 days, but `backup.md` advises to download one now and then. Delete those too after 30 days, or change the policy.
-- **Sign-ins**: Supabase keeps each one with its IP address and device, and signing out only forgets it on the phone. Its audit log may also have emails and IP addresses for longer than one day. Check both in the dashboard.
 - **Emails**: the policy names ImprovMX and Gmail, and says that they are kept for as long as it takes to deal with them. Correct it if either changes.
 - **The terms**: the policy links to `terms.html`, so publish them together.
