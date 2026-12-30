@@ -4,7 +4,7 @@ What Mazzo 1.1.0 stores about players, who sees it, for how long and why. The [p
 
 The legal bases are our reading, not legal advice.
 
-The text of the policy is drafted in [`privacy-policy.html`](privacy-policy.html), which the maintainer reviews and publishes (#121).
+The text of the policy is in [`privacy-policy.html`](privacy-policy.html), which the maintainer reviewed and publishes on release day (#121).
 
 - **Responsible**: Darío Martínez Kostyuk, `mazzo@vukio.dev`.
 - **Whose data**: players with an account, aged 16 or over. Mazzo does not check the age.
