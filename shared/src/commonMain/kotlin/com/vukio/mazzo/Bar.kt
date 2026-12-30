@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vukio.mazzo.resources.Res
@@ -80,7 +82,7 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () 
             BarTab(Tab.Collection, MazzoIcons.Collection, stringResource(Res.string.collection), selected, onTab)
             BarTab(Tab.Decks, MazzoIcons.Decks, stringResource(Res.string.decks), selected, onTab)
             BadgedBox(
-                badge = { TrayBadge(waiting) },
+                badge = { WithoutLargeText { TrayBadge(waiting) } },
                 Modifier.weight(1f).wrapContentWidth(),
             ) {
                 Box(
@@ -103,6 +105,13 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () 
             BarTab(Tab.Profile, MazzoIcons.Profile, stringResource(Res.string.profile), selected, onTab)
         }
     }
+}
+
+/** For the badges of the bar, which cuts those that grow with the system font. */
+@Composable
+private fun WithoutLargeText(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, 1f)), content = content)
 }
 
 /** Pops up when Undo brings the Copies back to the tray. */
@@ -146,7 +155,7 @@ private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        BadgedBox(badge = { NewsBadge(news) }) {
+        BadgedBox(badge = { WithoutLargeText { NewsBadge(news) } }) {
             Icon(if (isSelected) icon.filled else icon.outline, contentDescription = null, tint = color)
         }
         // Up to 13 dp every word fits, so a large system font leaves them all the same size.
@@ -154,9 +163,13 @@ private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: 
         val smallest = with(LocalDensity.current) { 6.dp.toSp() }
         Text(
             label,
+            // The rounded corners of the tab would cut a word as wide as it.
+            Modifier.padding(horizontal = 4.dp),
             color = color,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            // A taller line would push the badge above the icon out of the tab, which cuts it.
+            lineHeight = with(LocalDensity.current) { 16.dp.toSp() },
             maxLines = 1,
             // Shrinks only where the screen is too narrow for the word.
             autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = size),
