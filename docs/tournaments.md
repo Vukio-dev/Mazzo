@@ -1,6 +1,6 @@
 # Tournament Decks
 
-`.github/workflows/tournaments.yml` reads the pages of One Piece Top Decks that `catalogue/tournaments.json` names and publishes one public file, `tournaments.json`, beside the Catalogue. It keeps the lists of the last 6 months with a Leader and 50 cards, with their event, placing and date. If something fails, the last file stays and GitHub reports it.
+`.github/workflows/tournaments.yml` reads the newest pages of Tournament Decks of One Piece Top Decks and publishes one public file, `tournaments.json`, beside the Catalogue. It keeps the lists of the last 6 months with a Leader and 50 cards, with their event, placing and date. If something fails, the last file stays and GitHub reports it.
 
 **Never store or print player names or countries**, not even in a test or an issue. The job reads only the columns that `tournaments.json` names.
 
@@ -14,11 +14,16 @@ It runs once a day since 2026-12-30, when a first run by hand published 1,795 De
 
 On 2026-12-26 the site closed the connection to an automated request, even for `robots.txt`. If it refuses again, do not work around that.
 
-`catalogue/tournaments.json` has the address of each page, one per Set and region, the exact heading of the columns with the date, the placing and the event, and how the dates are written. The column with the lists, such as `1nOP18-001a4nOP13-016`, needs no heading, because the site sometimes leaves it out.
+`catalogue/tournaments.json` has the address of the index of the source (`link`), how the addresses of the pages of each region start (`pages`), the exact heading of the columns with the date, the placing and the event, and how the dates are written. The column with the lists, such as `1nOP18-001a4nOP13-016`, needs no heading, because the site sometimes leaves it out.
 
-## For each new Set
+## New Sets
 
-Add its English and Japanese pages to `pages`, and remove those whose lists are all older than 6 months.
+They are found by themselves. Each run reads the index and then the first 4 pages of each region that it links, which are the newest. It skips a page without lists, such as that of a Set that has just come out. The job fails, and the last file stays, if:
+
+- the index or a page cannot be downloaded;
+- the index links fewer than 4 pages of a region;
+- a page has lists but none can be read;
+- no list is from the last 30 days, because then the index probably no longer gives the newest pages.
 
 ## If the source changes or refuses
 

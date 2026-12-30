@@ -1,5 +1,7 @@
-"""The daily job seam: the pages of the source go in, and the file of Tournament Decks (or its absence) is checked."""
+"""The daily job seam: the pages of the source go in, and the file of Tournament Decks (or its absence) is checked.
+Also the choice of those pages from the index of the source."""
 
+import html
 import json
 import subprocess
 import sys
@@ -13,6 +15,8 @@ TODAY = date.today()
 COLUMNS = {"date": "Date", "placing": "Place", "event": "Tournament"}
 # 50 cards and the Leader.
 MAIN = {**{f"OP01-{n:03}": 4 for n in range(10, 22)}, "ST01-011": 2}
+ENGLISH = "https://example.com/deck-list/english-"
+JAPAN = "https://example.com/deck-list/japan-"
 
 
 def text(leader="OP01-001", main=MAIN):
@@ -36,8 +40,8 @@ class TournamentsTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def run_job(self, *pages, listed=None):
-        """Runs the job. Returns the file to publish, or None. [listed] is how many pages the repo names."""
+    def run_job(self, *pages):
+        """Runs the job. Returns the file to publish, or None."""
         downloads = self.folder / "pages"
         downloads.mkdir(exist_ok=True)
         for old in downloads.iterdir():
@@ -46,7 +50,6 @@ class TournamentsTest(unittest.TestCase):
             (downloads / f"{index}.html").write_text(content)
         source = {
             "name": "A Site", "link": "https://example.com/decks", "columns": COLUMNS, "dateFormat": "%m/%d/%Y",
-            "pages": [f"https://example.com/{n}" for n in range(len(pages) if listed is None else listed)],
         }
         (self.folder / "source.json").write_text(json.dumps(source))
         output = self.folder / "tournaments.json"
@@ -105,16 +108,64 @@ class TournamentsTest(unittest.TestCase):
     def test_nothing_is_published_if_a_page_cannot_be_read(self):
         good = page(row())
         broken = {
-            "no page listed": ([], None),
-            "a page that was not downloaded": ([good], 2),
-            "a page without a table": ([good, "<html>Come back later</html>"], None),
-            "a table with other columns": ([good, page(row(), header=("Deck", "Day", "Country", "Player", "Place", "Tournament"))], None),
-            "a page without any list that can be read": ([good, page(row("4 Nami"))], None),
-            "only old lists": ([page(row(days_ago=300))], None),
+            "no page downloaded": [],
+            "only pages without lists": ["<html>Come back later</html>"],
+            "a table with other columns": [good, page(row(), header=("Deck", "Day", "Country", "Player", "Place", "Tournament"))],
+            "a page without any list that can be read": [good, page(row(text(main={"OP01-010": 4})))],
+            "no list from the last 30 days": [page(row(days_ago=40)), page(row(text("OP01-002"), days_ago=300))],
         }
-        for what, (pages, listed) in broken.items():
+        for what, pages in broken.items():
             with self.subTest(what):
-                self.assertIsNone(self.run_job(*pages, listed=listed))
+                self.assertIsNone(self.run_job(*pages))
+
+    def test_the_page_of_a_new_set_without_lists_yet_is_skipped(self):
+        for what, new in {"no table": "<html>Coming soon</html>", "an empty table": page()}.items():
+            with self.subTest(what):
+                self.assertEqual(len(self.run_job(new, page(row()))["decks"]), 1)
+
+    def test_one_recent_list_is_enough_to_keep_those_of_6_months(self):
+        published = self.run_job(page(row(days_ago=29, event="Recent"), row(text("OP01-002"), days_ago=170, event="Old")))
+
+        self.assertEqual([deck["event"] for deck in published["decks"]], ["Recent", "Old"])
+
+    def find_pages(self, *links):
+        """Returns the addresses found in an index with those links, and the run."""
+        source = {"pages": [ENGLISH, JAPAN]}
+        (self.folder / "source.json").write_text(json.dumps(source))
+        anchors = "".join(f'<a href="{html.escape(link)}"><img src="set.png"></a>' for link in links)
+        (self.folder / "index.html").write_text(f"<p>Lists</p>{anchors}")
+        result = subprocess.run(
+            [sys.executable, HERE / "tournament_pages.py", self.folder / "source.json", self.folder / "index.html"],
+            capture_output=True, text=True,
+        )
+        return result.stdout.splitlines(), result
+
+    def test_the_newest_4_pages_of_each_region_are_found_once_each(self):
+        japan = [f"{JAPAN}op{n}-a-set/" for n in (17, 16, 15, 14, 13)]
+        english = [f"{ENGLISH}op{n}-a-set/" for n in (17, 16, 15, 14, 13)]
+        odd = [
+            "https://example.com/deck-list/",
+            "https://example.com/about/",
+            "https://example.com/deck-list/japanese-op08-a-set/",
+            "https://example.com/deck-list/en-format-op05-a-set/",
+            "https://example.org/deck-list/english-op99/",
+            f'{ENGLISH}op99"quote/',
+            f"{ENGLISH}op99 space/",
+            f"{ENGLISH}op99\n",
+            f"{ENGLISH}op99/?page=2",
+            f"{ENGLISH}op99/more/",
+            ENGLISH,
+        ]
+
+        found, result = self.find_pages(*odd, japan[0], japan[0], *japan[1:], english[0], english[0], *english[1:])
+
+        self.assertEqual(found, english[:4] + japan[:4], result.stderr)
+
+    def test_no_address_is_given_if_a_region_has_fewer_than_4(self):
+        found, result = self.find_pages(*(f"{ENGLISH}{n}/" for n in range(4)), *(f"{JAPAN}{n}/" for n in range(3)))
+
+        self.assertEqual((result.returncode, found), (1, []))
+        self.assertIn(f"3 pages start with {JAPAN}", result.stderr)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-"""Makes the file of Tournament Decks that the app downloads, from the pages of the source that tournaments.json names.
+"""Makes the file of Tournament Decks that the app downloads, from the downloaded pages of the source.
 
 It keeps the complete lists of the last 6 months, and identical ones once, with the most recent. The pages also have the
 names and countries of the players, which must never reach the file nor the logs: only the listed columns are read.
-It writes nothing and exits with an error if a page is missing or cannot be read.
+It writes nothing and exits with an error if there is no page, one cannot be read or no list is from the last 30 days.
 
 Usage: tournaments.py <tournaments.json> <pages folder> <decks.json>
 """
@@ -18,6 +18,7 @@ from pathlib import Path
 LIST = re.compile(r"[1-9]\d?n[A-Z]+\d*-\d{3}(a[1-9]\d?n[A-Z]+\d*-\d{3})+")
 MAIN_SIZE = 50
 KEPT = timedelta(days=183)
+FRESH = timedelta(days=30)
 
 
 class Tables(HTMLParser):
@@ -67,10 +68,13 @@ def read_deck(cells, places, date_format):
 
 
 def read_page(file, source):
-    if not file.exists():
-        sys.exit(f"{file.name} was not downloaded")
+    content = file.read_text(errors="replace")
+    # The source may link the page of a new Set before it has any.
+    if not LIST.search(content):
+        print(f"{file.name}: no lists yet")
+        return []
     tables = Tables()
-    tables.feed(file.read_text(errors="replace"))
+    tables.feed(content)
     rows = [[" ".join(cell.split()) for cell in row] for row in tables.rows]
     columns = source["columns"]
     header = next((index for index, row in enumerate(rows) if set(columns.values()) <= set(row)), None)
@@ -87,17 +91,19 @@ def read_page(file, source):
 if __name__ == "__main__":
     source_file, pages, output = map(Path, sys.argv[1:])
     source = json.loads(source_file.read_text())
-    if not source["pages"]:
-        sys.exit(f"{source_file.name} names no page")
-    decks = [deck for index in range(len(source["pages"])) for deck in read_page(pages / f"{index}.html", source)]
+    files = sorted(pages.glob("*.html"))
+    if not files:
+        sys.exit("No page was downloaded")
+    decks = [deck for file in files for deck in read_page(file, source)]
     # Japan is a day ahead for some hours.
     first, last = (date.today() - KEPT).isoformat(), (date.today() + timedelta(days=1)).isoformat()
     recent = sorted((deck for deck in decks if first <= deck["date"] <= last), key=lambda deck: deck["date"], reverse=True)
     different = {}
     for deck in recent:
         different.setdefault((deck["leader"], frozenset(deck["cards"].items())), deck)
-    if not different:
-        sys.exit("No list is from the last 6 months: add the page of the current Set")
+    # Sorted, so the first is the newest.
+    if not recent or recent[0]["date"] < (date.today() - FRESH).isoformat():
+        sys.exit("No list is from the last 30 days: the index of the source may no longer give the newest pages")
     published = {"source": {"name": source["name"], "link": source["link"]}, "decks": list(different.values())}
     output.write_text(json.dumps(published, ensure_ascii=False, separators=(",", ":")))
     print(f"{len(different)} Tournament Decks in {output.stat().st_size} bytes")

@@ -24,7 +24,9 @@ jobs:
         # One at a time and without retries: the source was told that it is read at most once a day.
         run: |
           mkdir pages
-          jq -r '.pages[]' catalogue/tournaments.json > addresses.txt
+          curl -sSL --fail --max-time 60 -o index.html "$(jq -r .link catalogue/tournaments.json)"
+          sleep 5
+          python3 catalogue/tournament_pages.py catalogue/tournaments.json index.html > addresses.txt
           index=0
           while read -r address; do
             curl -sSL --fail --max-time 60 -o "pages/$index.html" "$address"
