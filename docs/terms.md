@@ -7,7 +7,6 @@ When a change to the published terms matters, ask everybody to accept them again
 To decide while reviewing:
 
 - **Date**: the day of publication, in both languages.
-- **`mazzo@vukio.dev`** has to exist and forward to the maintainer before publishing.
 - **Governing law** is not mentioned, because no ticket decided it.
 
 ## Español
