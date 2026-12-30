@@ -1,4 +1,5 @@
-"""The daily job seam: the card pages of the source go in, and the file of Unreleased cards (or its absence) is checked."""
+"""The daily job seam: what the source and the published Catalogue say goes in, and the sets to read, or the file of
+Unreleased cards (or its absence), are checked."""
 
 import json
 import subprocess
@@ -132,6 +133,71 @@ class UnreleasedTest(unittest.TestCase):
         written = self.run_job(page(card(), card("EB06-001", type="Leader", cost=None, life=4, trigger="Draw.")))
 
         self.assertEqual(list(read_unreleased(written, [])), ["EB06-012", "EB06-001"])
+
+
+def a_set(code="EB-06", released="2020-01-01"):
+    """One as the source gives it. It is on sale by default, which must not matter."""
+    return {"code": code, "releasedAt": released}
+
+
+class UnlistedSetsTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def run_job(self, sets, *products):
+        """Runs the job on these sets and a published Catalogue with a Printing in each product. Returns the result."""
+        source, previous = self.folder / "sets.json", self.folder / "previous.json"
+        source.write_text(sets if isinstance(sets, str) else json.dumps(sets))
+        previous.write_text(json.dumps({"printings": [{"id": "EB06-012_p1", "product": name} for name in products]}))
+        return subprocess.run(
+            [sys.executable, HERE / "unlisted_sets.py", source, previous], capture_output=True, text=True,
+        )
+
+    def codes(self, sets, *products):
+        result = self.run_job(sets, *products)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.splitlines()
+
+    def test_a_set_is_read_until_bandai_lists_it_even_after_its_release(self):
+        sets = [a_set(), a_set("OP-19", "2099-01-01")]
+
+        self.assertEqual(self.codes(sets, "BOOSTER PACK -ROMANCE DAWN- [OP-01]"), ["EB-06", "OP-19"])
+        self.assertEqual(self.codes(sets, "EXTRA BOOSTER -EAST BLUE- [EB-06]"), ["OP-19"])
+
+    def test_a_product_with_two_sets_lists_both(self):
+        sets = [a_set("EB-04"), a_set("OP-14"), a_set("OP-15")]
+
+        self.assertEqual(self.codes(sets, "BOOSTER PACK -THE AZURE SEA'S SEVEN- [OP14-EB04]"), ["OP-15"])
+
+    def test_a_promo_with_the_number_of_a_set_does_not_list_it(self):
+        self.assertEqual(self.codes([a_set()], "Promotion card"), ["EB-06"])
+
+    def test_a_set_without_a_date_is_not_read(self):
+        self.assertEqual(self.codes([a_set("P", None), a_set()]), ["EB-06"])
+
+    def test_no_code_is_printed_if_the_format_changed(self):
+        broken = {
+            "not JSON": "<html>",
+            "not a list": {"data": [a_set()]},
+            "no sets": [],
+            "a set that is not an object": [a_set(), "OP-19"],
+            "no set with a date": [a_set(released=None)],
+            "a date that is not one": [a_set(), a_set("OP-19", "March 2027")],
+            "a date with a time": [a_set(released="2027-01-29T00:00:00Z")],
+            "a date as a number": [a_set(released=2027)],
+            "a code that leaves the folder": [a_set(), a_set("../OP-19")],
+            "a code with a new line": [a_set("OP-19\n")],
+            "no code": [{"releasedAt": "2027-01-29"}],
+        }
+        for what, sets in broken.items():
+            with self.subTest(what):
+                result = self.run_job(sets)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                # A message of its own, not a crash.
+                self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":
