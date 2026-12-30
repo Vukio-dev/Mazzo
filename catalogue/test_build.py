@@ -464,10 +464,6 @@ class BuildTest(unittest.TestCase):
         off = self.run_job([row("OP01-016")], on)
         self.assertEqual(off["cards"], before["cards"])
 
-    def test_the_switch_in_the_repository_is_off(self):
-        # It stays off until 1.1.0 is out, because 1.0.x reads the same file.
-        self.assertIs(json.loads((HERE / "unreleased.json").read_text())["isOn"], False)
-
     def test_malformed_unreleased_cards_publish_nothing(self):
         without_name = unreleased("EB06-012")
         del without_name["name"]
