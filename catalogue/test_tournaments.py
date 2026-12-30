@@ -10,7 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 TODAY = date.today()
-COLUMNS = {"list": "Deck", "date": "Date", "placing": "Place", "event": "Tournament"}
+COLUMNS = {"date": "Date", "placing": "Place", "event": "Tournament"}
 # 50 cards and the Leader.
 MAIN = {**{f"OP01-{n:03}": 4 for n in range(10, 22)}, "ST01-011": 2}
 
@@ -96,6 +96,11 @@ class TournamentsTest(unittest.TestCase):
         )
 
         self.assertEqual([deck["event"] for deck in published["decks"]], ["Last", "Another Leader"])
+
+    def test_the_column_with_the_lists_needs_no_heading(self):
+        published = self.run_job(page(row(), header=("", "Date", "Country", "Player", "Place", "Tournament")))
+
+        self.assertEqual([deck["cards"] for deck in published["decks"]], [MAIN])
 
     def test_nothing_is_published_if_a_page_cannot_be_read(self):
         good = page(row())

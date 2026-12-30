@@ -48,8 +48,10 @@ def read_deck(cells, places, date_format):
     """The Deck in a row, or None if it is not a complete one with a date."""
     if len(cells) <= max(places.values()):
         return None
-    listed, day, placing, event = (cells[places[what]] for what in ("list", "date", "placing", "event"))
-    if not LIST.fullmatch(listed):
+    day, placing, event = (cells[places[what]] for what in ("date", "placing", "event"))
+    # By its form, because the source sometimes leaves that column without its heading.
+    listed = next(filter(LIST.fullmatch, cells), None)
+    if listed is None:
         return None
     try:
         played = datetime.strptime(day, date_format).date()

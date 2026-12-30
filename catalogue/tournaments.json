@@ -1,7 +1,14 @@
 {
   "name": "One Piece Top Decks",
   "link": "https://onepiecetopdecks.com/deck-list/",
-  "columns": {"list": "", "date": "", "placing": "", "event": ""},
-  "dateFormat": "",
-  "pages": []
+  "columns": {"date": "Date", "placing": "Placement", "event": "Tournament"},
+  "dateFormat": "%m/%d/%Y",
+  "pages": [
+    "https://onepiecetopdecks.com/deck-list/english-eb05op18-deck-list-heroines-and-the-dominance-of-god/",
+    "https://onepiecetopdecks.com/deck-list/english-op17-deck-list-the-worlds-strongest-warriors/",
+    "https://onepiecetopdecks.com/deck-list/english-op16-deck-list-the-time-of-battle/",
+    "https://onepiecetopdecks.com/deck-list/japan-eb05op18-deck-list-heroines-and-the-dominance-of-god/",
+    "https://onepiecetopdecks.com/deck-list/japan-op17-deck-list-the-worlds-strongest-warriors/",
+    "https://onepiecetopdecks.com/deck-list/japan-op16-deck-list-the-time-of-battle/"
+  ]
 }

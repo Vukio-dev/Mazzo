@@ -6,16 +6,16 @@
 
 ## Before the first run
 
-The job is off, because the site refused an automated request on 2026-12-26: it closed the connection, even for `robots.txt`. Do not work around that. Settle it with the site first, through its [contact form](https://onepiecetopdecks.com/contact-us/). If the answer is no, the job has to read Limitless instead.
+The job is off until the site agrees: its `robots.txt` allows reading those pages, but nothing on it allows publishing its lists elsewhere. Ask through its [contact form](https://onepiecetopdecks.com/contact-us/). If the answer is no, the job has to read Limitless instead.
 
-Then:
+On 2026-12-26 the site closed the connection to an automated request, even for `robots.txt`. On 2026-12-30 it answered normally, and the job's reader found 1,795 Decks in the pages that `catalogue/tournaments.json` names. That was from a home connection, so GitHub's may still be refused. If it refuses again, do not work around that.
 
-1. Open one page of the source in a browser and fill in `catalogue/tournaments.json`:
-   - `pages`: the address of each page, one per Set and region, for the last 6 months.
-   - `columns`: the exact heading of the columns with the list, the date, the placing and the event. The list looks like `1nOP18-001a4nOP13-016`.
-   - `dateFormat`: how the dates are written, such as `%m/%d/%Y`. Check it against a day above 12.
-2. Commit it, push it and run the **Tournament Decks** workflow by hand. It says how many lists it read from each page.
-3. Turn on its `schedule`. The site was told that it would be read at most once a day, so do not also run it by hand on a day when it has run.
+Once it agrees:
+
+1. Run the **Tournament Decks** workflow by hand. It says how many lists it read from each page.
+2. Turn on its `schedule`. The site was told that it would be read at most once a day, so do not also run it by hand on a day when it has run.
+
+`catalogue/tournaments.json` has the address of each page, one per Set and region, the exact heading of the columns with the date, the placing and the event, and how the dates are written. The column with the lists, such as `1nOP18-001a4nOP13-016`, needs no heading, because the site sometimes leaves it out.
 
 ## For each new Set
 
