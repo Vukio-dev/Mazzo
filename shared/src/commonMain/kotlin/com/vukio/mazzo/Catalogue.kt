@@ -201,6 +201,9 @@ class Catalogue(
     /** Those of [held] that are not here. */
     fun lacking(held: Set<PrintingId>) = held - byIdentity.keys
 
+    /** Those of [wanted] that are not here. */
+    internal fun lacking(wanted: Wanted) = Wanted(lacking(wanted.printings), wanted.cards - cardsByNumber.keys)
+
     /** Those of [held] that have a picture on the internet, in the same order. */
     fun withPicture(held: List<PrintingId>): List<Printing> = held.mapNotNull(byIdentity::get).filter { it.picture.isNotEmpty() }
 

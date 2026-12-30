@@ -37,7 +37,12 @@ internal class LatestCatalogue(
         owned.map { it.identity }.toSet() + tray.mapNotNull { it.identity } + ofFriends + traded + offered
     }
 
-    private val unknown = combine(latest.filterNotNull(), held, Catalogue::lacking)
+    /** And the numbers of every Card in the player's Decks. */
+    private val wanted = combine(held, database.decks().decks()) { printings, decks ->
+        Wanted(printings, decks.flatMap { it.cards }.filter { it.quantity > 0 }.map { it.card }.toSet())
+    }
+
+    private val unknown = combine(latest.filterNotNull(), wanted, Catalogue::lacking)
 
     /** The Catalogue to show, which stands in for the Printings it does not know yet. */
     val shown: Flow<Catalogue> = combine(
@@ -56,8 +61,11 @@ internal class LatestCatalogue(
     private val checking = Mutex()
 
     // shortcut: forgotten when the app closes, so one that stays unknown is looked for each time it starts. Store it if that happens.
-    /** The unknown Printings already looked for in the published file. */
-    private val lookedFor = mutableSetOf<PrintingId>()
+    /** Those already looked for in a published file that could be read, and not found. */
+    private val lookedFor = MutableStateFlow(Wanted())
+
+    /** Those of [lookedFor] that the Catalogue still lacks. */
+    val gone: Flow<Wanted> = combine(latest.filterNotNull(), lookedFor, Catalogue::lacking)
 
     init {
         scope.launch {
@@ -66,26 +74,27 @@ internal class LatestCatalogue(
             latest.value = downloaded.await()?.takeIf { it.published > shipped.published } ?: shipped
         }
         scope.launch {
-            unknown.distinctUntilChanged().collect { if (it.isNotEmpty()) check(isOpening = false) }
+            unknown.distinctUntilChanged().collect { if (it != Wanted()) check(isOpening = false) }
         }
     }
 
     /**
-     * Downloads the published Catalogue if today's check is due or if a Printing or any of [cards], by number, is unknown,
-     * and keeps it if it is newer.
+     * Downloads the published Catalogue if today's check is due or if a Printing, a Card of a Deck or any of [cards], by
+     * number, is unknown, and keeps it if it is newer.
      */
     suspend fun check(isOpening: Boolean, cards: Set<String> = emptySet()) = checking.withLock {
         val current = newest()
         val unknown = unknown.first()
         val today = clock.now().epochSeconds / (24 * 60 * 60)
         val isDue = isOpening && dao.checkedOn() != today
-        if (!isDue && lookedFor.containsAll(unknown) && current.hasCards(cards)) return@withLock
+        if (!isDue && unknown in lookedFor.value && current.hasCards(cards)) return@withLock
         try {
             val file = download()
             val published = parseOrNull(file)
-            // A bad file says nothing about them, so they are looked for again.
-            if (published != null) lookedFor += unknown
             val newer = published?.takeIf { it.published > current.published }
+            // A bad file says nothing about them, so they are looked for again. Also those that this one takes out, so that it
+            // is not downloaded twice.
+            if (published != null) lookedFor.value += (newer ?: current).lacking(wanted.first())
             dao.save(today, file.takeIf { newer != null })
             if (newer != null) latest.value = newer
         } catch (e: CancellationException) {
@@ -94,6 +103,13 @@ internal class LatestCatalogue(
             // Without a file, or without room for it, the day does not count and the next opening tries again.
         }
     }
+}
+
+/** Printings, and Cards by number, that the player needs the Catalogue to have. */
+internal data class Wanted(val printings: Set<PrintingId> = emptySet(), val cards: Set<String> = emptySet()) {
+    operator fun plus(other: Wanted) = Wanted(printings + other.printings, cards + other.cards)
+
+    operator fun contains(other: Wanted) = printings.containsAll(other.printings) && cards.containsAll(other.cards)
 }
 
 /** Null if [file] is malformed, or no longer readable after an app update. */

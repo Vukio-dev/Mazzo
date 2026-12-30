@@ -59,6 +59,10 @@ data class SeenVersion(val version: String, @PrimaryKey val row: Int = 0)
 @Entity(tableName = "closed_notices")
 data class ClosedNotice(@PrimaryKey val id: Long)
 
+/** A Card of the Decks, without a [language], or an owned Printing that the player was told that Mazzo no longer has. */
+@Entity(tableName = "closed_gone", primaryKeys = ["language", "id"])
+data class ClosedGone(val language: String, val id: String)
+
 /** The last version whose line the player closed on this phone. A single row. */
 @Entity(tableName = "closed_version")
 data class ClosedVersion(val version: String, @PrimaryKey val row: Int = 0)
@@ -389,6 +393,12 @@ interface VersionsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun close(version: ClosedVersion)
+
+    @Query("SELECT * FROM closed_gone")
+    fun closedGone(): Flow<List<ClosedGone>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun close(gone: List<ClosedGone>)
 }
 
 /** The Copies the player owns and the ones waiting in the tray. */
@@ -1298,9 +1308,9 @@ private fun pending(language: String, printing: String, change: Int) =
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
         SavedMember::class, SavedSpares::class,
-        CommunityNews::class,
+        CommunityNews::class, ClosedGone::class,
     ],
-    version = 25,
+    version = 26,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1313,7 +1323,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 19, to = 20, spec = TakeTurns::class),
         AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
-        AutoMigration(from = 24, to = 25),
+        AutoMigration(from = 24, to = 25), AutoMigration(from = 25, to = 26),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

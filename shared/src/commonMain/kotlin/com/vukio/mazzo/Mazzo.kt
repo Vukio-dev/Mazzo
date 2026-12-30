@@ -127,6 +127,29 @@ class Mazzo(
         }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /**
+     * The Cards of the player's Decks and the Printings of their Collection that Mazzo no longer has, by number, until
+     * [closeGoneNews]. The terms of use and What's new go first.
+     */
+    val goneNews: StateFlow<List<GoneNews>> = combine(
+        latestCatalogue.gone, database.copies().owned(), database.decks().decks(), database.versions().closedGone(),
+        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending },
+    ) { gone, owned, decks, closed, isItsTurn ->
+        if (!isItsTurn) return@combine emptyList()
+        val inDecks = decks.flatMap { (deck, cards) ->
+            cards.filter { it.quantity > 0 && it.card in gone.cards }.map { it.card }.toSet().map { it to deck.name }
+        }.groupBy({ it.first }, { it.second }).map { (number, names) -> GoneNews("", number, names) }
+        val inCollection = owned.filter { it.quantity > 0 && it.identity in gone.printings }
+            .map { GoneNews(it.language, it.printing, emptyList()) }
+        (inDecks + inCollection).filter { ClosedGone(it.language, it.id) !in closed }.sortedBy { it.id }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The player has seen them, and this phone does not tell them again. */
+    fun closeGoneNews() {
+        val seen = goneNews.value.map { ClosedGone(it.language, it.id) }
+        scope.launch { database.versions().close(seen) }
+    }
+
     init {
         scope.launch {
             val all = loadChangelog()

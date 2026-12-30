@@ -178,6 +178,7 @@ class UnreleasedTest {
         // What was open is not true any more.
         assertNull(mazzo.largeUnreleased.value)
         assertEquals(listOf("EB06-002"), mazzo.search("eb06").map { it.printing.id })
+        assertEquals(emptyList(), mazzo.goneNews.value)
     }
 
     @Test

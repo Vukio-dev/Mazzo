@@ -200,6 +200,9 @@
     <string name="banned_pair">Prohibida junto con %1$s</string>
     <string name="not_in_standard">Su bloque no está en Standard</string>
     <string name="card_gone">Mazzo ya no tiene esta carta</string>
+    <string name="gone_news">Algunas cartas ya no están en Mazzo</string>
+    <string name="gone_news_explained">Siguen en tus Mazos y en tu Colección, con su número. Si Mazzo vuelve a tenerlas, reaparecen solas.</string>
+    <string name="your_collection">Tu Colección</string>
     <string name="not_released_yet">Todavía sin publicar</string>
     <string name="unreleased">Sin publicar</string>
     <string name="unofficial_text">Texto no oficial, puede tener errores</string>

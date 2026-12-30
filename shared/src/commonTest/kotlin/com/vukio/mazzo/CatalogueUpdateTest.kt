@@ -300,14 +300,150 @@ class CatalogueUpdateTest {
         assertEquals("OP01-001", decks(mazzo).single().leader?.card?.number)
     }
 
+    @Test
+    fun aCardThatLeavesIsToldOnceWithItsDecks() = updateTest { database ->
+        published = catalogue("2026-12-23", newCard, otherCard)
+        val mazzo = open(database)
+        val zoro = create(mazzo, "Zoro")
+        put(mazzo, zoro, "OP99-001" to 4, "OP99-002" to 1)
+        put(mazzo, create(mazzo, "Shiki"), "OP99-001" to 2)
+
+        published = catalogue("2026-12-24", otherCard)
+        now += 24.hours
+        mazzo.opened()
+
+        assertEquals(listOf("OP99-001: Shiki, Zoro"), told(mazzo))
+        // The day's check, and no other for what that file already lacks.
+        assertEquals(2, downloads)
+        fun inZoro() = decks(mazzo).single { it.id == zoro }.main.map { "${it.card.number} x${it.quantity}" }
+        assertEquals(listOf("OP99-001 x4", "OP99-002 x1"), inZoro())
+
+        mazzo.closeGoneNews()
+        assertEquals(emptyList(), told(mazzo))
+        assertEquals(listOf("OP99-001 x4", "OP99-002 x1"), inZoro())
+        val again = open(database)
+        assertEquals(emptyList(), told(again))
+        // Once for this start of the app.
+        assertEquals(3, downloads)
+
+        published = catalogue("2026-12-25")
+        now += 24.hours
+        again.opened()
+        assertEquals(listOf("OP99-002: Zoro"), told(again))
+        assertEquals(4, downloads)
+    }
+
+    @Test
+    fun aCardOfADeckThatThisPhoneDoesNotKnowYetIsLookedForAtOnce() = updateTest { database ->
+        published = catalogue("2026-12-22")
+        val mazzo = open(database)
+        val deck = create(mazzo, "Shiki")
+        published = catalogue("2026-12-23", newCard)
+
+        // As a Deck from a phone with a newer Catalogue arrives.
+        database.decks().changeCard(deck, Section.Main, "OP99-001", 2)
+
+        assertEquals(emptyList(), told(mazzo))
+        assertEquals("Shiki", decks(mazzo).single().main.single().card.name)
+        assertEquals(2, downloads)
+    }
+
+    @Test
+    fun aGoneCardIsOnlyToldAfterAFileThatCouldBeRead() = updateTest { database ->
+        published = catalogue("2026-12-22")
+        val mazzo = open(database)
+        val deck = create(mazzo, "Shiki")
+        published = null
+        database.decks().changeCard(deck, Section.Main, "OP99-001", 2)
+        assertEquals(emptyList(), told(mazzo))
+
+        published = "<html>"
+        mazzo.opened()
+        assertEquals(emptyList(), told(mazzo))
+        assertEquals(2, downloads)
+
+        published = catalogue("2026-12-23")
+        mazzo.opened()
+        assertEquals(listOf("OP99-001: Shiki"), told(mazzo))
+        mazzo.opened()
+        runCurrent()
+        assertEquals(3, downloads)
+
+        // It comes back while the player has not closed it.
+        published = catalogue("2026-12-24", newCard)
+        now += 24.hours
+        mazzo.opened()
+        assertEquals(emptyList(), told(mazzo))
+    }
+
+    @Test
+    fun anOwnedPrintingThatLeavesIsToldAsInTheCollection() = updateTest { database ->
+        published = catalogue("2026-12-23", newCard)
+        val mazzo = open(database)
+        database.copies().changeOwned("en", "OP99-001_p1", 2)
+        // Neither the tray nor a Friend's Copies are in the Collection.
+        database.copies().changeTray("OP99-001", "en", "OP99-001", 1)
+
+        published = catalogue("2026-12-24")
+        now += 24.hours
+        mazzo.opened()
+
+        assertEquals(listOf("OP99-001_p1: Collection"), told(mazzo))
+        assertEquals(listOf("OP99-001 2: OP99-001_p1"), rows(mazzo))
+        mazzo.closeGoneNews()
+        assertEquals(emptyList(), told(open(database)))
+        assertEquals(listOf("OP99-001 2: OP99-001_p1"), rows(mazzo))
+    }
+
+    @Test
+    fun goneCardsAreToldAfterWhatsNew() = updateTest { database ->
+        database.versions().noteFirst(SeenVersion("1.0.13"))
+        database.decks().create(SavedDeck("deck", "Shiki"), listOf(SavedDeckCard("deck", Section.Main, "OP99-001", 2)))
+        published = catalogue("2026-12-23")
+        val mazzo = open(database, changelog = listOf(VersionNews("1.1.0", "", ""), VersionNews("1.0.13", "", "")))
+
+        assertEquals(listOf("1.1.0"), mazzo.whatsNew.value.map { it.version })
+        assertEquals(emptyList(), told(mazzo))
+
+        mazzo.closeWhatsNew()
+        assertEquals(listOf("OP99-001: Shiki"), told(mazzo))
+    }
+
+    @Test
+    fun goneCardsAreToldAfterTheTerms() = updateTest { database ->
+        published = catalogue("2026-12-23")
+        val server = SimulatedServer().also { it.requiredTerms = 0 }
+        val mazzo = signIn(open(database, server = server.device()), "Ana")
+        server.requiredTerms = 1
+        mazzo.sync()
+        val deck = create(mazzo, "Shiki")
+        database.decks().changeCard(deck, Section.Main, "OP99-001", 2)
+
+        assertEquals(1, mazzo.termsToAccept.value)
+        assertEquals(emptyList(), told(mazzo))
+
+        mazzo.acceptTerms()
+        assertEquals(listOf("OP99-001: Shiki"), told(mazzo))
+    }
+
     private fun updateTest(test: suspend TestScope.(MazzoDatabase) -> Unit) = runTest {
         val database = testDatabase()
         test(database)
         database.close()
     }
 
-    private fun TestScope.open(database: MazzoDatabase, shipped: String = testCatalogue): Mazzo {
-        val mazzo = mazzo(database, parseCatalogue(shipped), clock) {
+    private fun TestScope.told(mazzo: Mazzo): List<String> {
+        runCurrent()
+        return mazzo.goneNews.value.map { "${it.id}: ${it.decks.joinToString().ifEmpty { "Collection" }}" }
+    }
+
+    private fun TestScope.open(
+        database: MazzoDatabase,
+        shipped: String = testCatalogue,
+        server: Server = SimulatedServer().device(),
+        changelog: List<VersionNews> = listOf(VersionNews("1.1.0", es = "", en = "")),
+    ): Mazzo {
+        val mazzo = mazzo(database, parseCatalogue(shipped), clock, server, changelog = changelog) {
             published?.also { downloads++ } ?: error("No connection")
         }
         mazzo.opened()
@@ -324,16 +460,21 @@ class CatalogueUpdateTest {
         "${row.card.name} ${row.total}: ${row.copiesByPrinting.joinToString(" ") { it.printing.id }}"
     }
 
-    /** The test Catalogue as published on [date], perhaps with one more Card. */
-    private fun catalogue(date: String, more: Pair<String, String>? = null) = testCatalogue
+    /** The test Catalogue as published on [date], perhaps with [more] Cards. */
+    private fun catalogue(date: String, vararg more: Pair<String, String>) = testCatalogue
         .replaceFirst("{", """{"published": "$date",""")
-        .let { if (more == null) it else it.replace(""""cards": [""", """"cards": [${more.first},""") }
-        .let { if (more == null) it else it.replace(""""printings": [""", """"printings": [${more.second},""") }
+        .let { file -> more.fold(file) { all, card -> all.replace(""""cards": [""", """"cards": [${card.first},""") } }
+        .let { file -> more.fold(file) { all, card -> all.replace(""""printings": [""", """"printings": [${card.second},""") } }
 
     private val newCard = Pair(
         """{"number": "OP99-001", "name": "Shiki", "category": "Character", "colors": ["Blue"], "cost": 9, "copyLimit": 4}""",
         listOf("OP99-001" to false, "OP99-001_p1" to true).joinToString { (id, isRetired) ->
             """{"language": "en", "id": "$id", "card": "OP99-001", "product": "NEW", "rarity": "Rare", "picture": "", "retired": $isRetired}"""
         },
+    )
+
+    private val otherCard = Pair(
+        """{"number": "OP99-002", "name": "Kaido", "category": "Character", "colors": ["Blue"], "cost": 10, "copyLimit": 4}""",
+        """{"language": "en", "id": "OP99-002", "card": "OP99-002", "product": "NEW", "rarity": "Rare", "picture": "", "retired": false}""",
     )
 }
