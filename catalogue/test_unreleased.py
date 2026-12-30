@@ -110,6 +110,12 @@ class UnreleasedTest(unittest.TestCase):
             with self.subTest(what):
                 self.assertEqual(self.run_job(*pages), [])
 
+    def test_a_set_with_only_cards_of_tcgplayer_is_no_failure(self):
+        written = self.run_job(page(card(sourceUrl="https://www.tcgplayer.com/product/1")))
+
+        self.assertEqual(written, [])
+        self.assertNotIn("Koby", self.result.stdout)
+
     def test_nothing_is_written_if_the_format_changed(self):
         broken = {
             "not JSON": [page(card()), "<html>"],

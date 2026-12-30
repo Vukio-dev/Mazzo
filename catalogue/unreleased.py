@@ -2,7 +2,7 @@
 (optcgrecords.com/api-docs).
 
 A card that cannot be used is skipped alone. It writes nothing and exits with an error if a page cannot be read, or if
-there are cards but none can be used.
+all its cards are malformed.
 
 Usage: unreleased.py <pages folder> <output.json>
 """
@@ -26,12 +26,16 @@ def read_page(file):
     return cards
 
 
+def is_from_elsewhere(card):
+    """The source took some cards from TCGplayer, whose terms forbid reusing them (issue #124)."""
+    url = card.get("sourceUrl") if isinstance(card, dict) else None
+    return isinstance(url, str) and not url.startswith(BANDAI)
+
+
 def read_card(card):
-    """The card with the fields of the Catalogue, or None if it cannot be used."""
+    """The card with the fields of the Catalogue, or None if it is malformed."""
     try:
-        url = card["sourceUrl"]
-        # The source took some cards from TCGplayer, whose terms forbid reusing them (issue #124).
-        if url is not None and not (isinstance(url, str) and url.startswith(BANDAI)):
+        if not (card["sourceUrl"] is None or isinstance(card["sourceUrl"], str)):
             return None
         effect, trigger = card["effectText"], card["trigger"]
         # Bandai's data has the prefix.
@@ -60,14 +64,15 @@ def read_card(card):
 if __name__ == "__main__":
     pages, output = map(Path, sys.argv[1:])
     given = [card for file in sorted(pages.glob("*.json")) for card in read_page(file)]
+    usable = [card for card in given if not is_from_elsewhere(card)]
     cards = []
     for card in given:
-        if mapped := read_card(card):
+        if card in usable and (mapped := read_card(card)):
             cards.append(mapped)
         else:
-            # As JSON, so that no text of the source starts a line of the log.
-            print(f"Skipped {json.dumps(card)}")
-    if given and not cards:
-        sys.exit("None of the cards of the source can be used")
+            # Only the number, because the log is public. As JSON, so that it cannot start a line.
+            print(f"Skipped {json.dumps(card.get('code') if isinstance(card, dict) else card)}")
+    if usable and not cards:
+        sys.exit("All the cards of the source are malformed")
     output.write_text(json.dumps(cards, ensure_ascii=False))
     print(f"{len(cards)} Unreleased cards, {len(given) - len(cards)} skipped")
