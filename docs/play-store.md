@@ -145,7 +145,7 @@ Leave these out:
 - **Photos and videos**: the camera's images never leave the phone.
 - **Location**: Mazzo does not ask for it or work it out from the IP address.
 - **Search history**: searches happen on the phone.
-- **Sharing**: Supabase and Firebase work on our behalf. Other players see a name when they are given its code or get a request or a Trade, the Collection once both accept to be Friends, and the name and the Spares after joining a Community, where a notice says so first. They are actions of the player and the form does not count them. ML Kit says that it passes nothing on to third parties.
+- **Sharing**: Supabase, Firebase and GitHub, which makes the backup, work on our behalf. Other players see a name when they are given its code or get a request or a Trade, the Collection once both accept to be Friends, and the name and the Spares after joining a Community, where a notice says so first. They are actions of the player and the form does not count them. ML Kit says that it passes nothing on to third parties.
 - **Messages**: a Report has a text, but only the maintainer reads it, and players cannot write to each other. It goes under user-generated content.
 - **Suggestions**: the form belongs to Google and opens in the browser, outside Mazzo. Google's text does not cover this case explicitly.
 
