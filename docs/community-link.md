@@ -1,6 +1,6 @@
 # The page of a Community link
 
-> **Draft for the maintainer to publish (#131).** An agent wrote it from the decisions about Friend links (#72) and the research about Android links (#59). The real page and rule of `/add/` are in the private `charts` repo, so nobody has compared them with this. Where they differ, follow those of `/add/`. Remove this notice once published.
+> **Ready in the private `charts` repo, and not published yet (#131).** It was made from the page and the rule of `/add/`, and `join.html` is a copy of it. Remove this notice once published.
 
 `https://mazzo.vukio.dev/join/MC-…` opens Mazzo. Whoever does not have it sees [`join.html`](join.html), one page for every code. It never says the name of the Community, who shared the link or whether the code works, because it never asks the server.
 
@@ -17,11 +17,12 @@ Beside the one of `/add/`, and then restart nginx:
 ```nginx
 location /join/ {
     access_log off;
+    add_header Referrer-Policy no-referrer;
     try_files /join.html =404;
 }
 ```
 
-The proxy in front of nginx may keep its own log, and needs for `/join/` whatever it has for `/add/`. The page also sends no `Referer`, because the browser would otherwise put the code in the log of the next request to the site, such as the one for its icon. Check that the page of `/add/` does the same.
+The proxy in front of nginx may keep its own log, and needs for `/join/` whatever it has for `/add/`. The header stops the browser from sending the address, with its code, in the `Referer` of the next request, such as the one for the icon.
 
 ## Android link
 

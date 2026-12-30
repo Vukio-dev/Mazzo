@@ -1,106 +1,71 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The address has the code: no other request may carry it, nor search engines keep it. -->
-<meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>Mazzo</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
-  :root { color-scheme: light dark; }
-  body { max-width: 32rem; margin: 0 auto; padding: 2rem 1rem; font: 1.125rem/1.5 system-ui, sans-serif; }
-  h1 { font-size: 1.5rem; line-height: 1.25; }
-  #code { font: 600 1.75rem ui-monospace, monospace; user-select: all; }
-  a.button, button {
-    display: block; box-sizing: border-box; width: 100%; min-height: 3rem; margin: 0.75rem 0; padding: 0.75rem 1rem;
-    border: 1px solid currentColor; border-radius: 0.75rem; background: none; color: inherit; font: inherit;
-    text-align: center; text-decoration: none; cursor: pointer;
-  }
-  a.main { border-color: CanvasText; background: CanvasText; color: Canvas; }
-  [hidden] { display: none !important; }
+  :root { color-scheme: light dark; --bg: #FFF7EA; --fg: #33111C; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #33111C; --fg: #FFF7EA; } }
+  body { background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.6; }
+  a { color: inherit; }
+  svg { width: 5rem; height: 5rem; }
+  .button { display: inline-block; box-sizing: border-box; min-height: 3rem; padding: .6rem 1.2rem; border: 2px solid var(--fg); border-radius: .75rem; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+  .main { background: #FFAE1F; border-color: #FFAE1F; color: #33111C; font-weight: bold; }
+  #code { font-size: 2rem; font-weight: bold; margin-right: 1rem; white-space: nowrap; }
+  [hidden] { display: none; }
 </style>
 </head>
 <body>
-<main>
-  <h1 id="title">Mazzo</h1>
-  <noscript>
-    <p lang="es">Esta página necesita JavaScript. El código es el final de su dirección, desde MC-.</p>
-    <p>This page needs JavaScript. The code is the end of its address, from MC-.</p>
-  </noscript>
-  <p id="where"></p>
-  <a id="open" class="button main" hidden></a>
-  <a id="download" class="button" href="https://github.com/Vukio-dev/Mazzo/releases/latest/download/mazzo.apk" hidden></a>
-  <div id="withCode" hidden>
-    <p id="label"></p>
-    <p id="code"></p>
-    <button id="copy" type="button"></button>
-    <p id="copied" role="status"></p>
-  </div>
-  <p id="after" hidden></p>
-  <p id="nothing" hidden></p>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img"><title>Mazzo</title><rect x="0" y="0" width="256" height="256" rx="52" fill="#FFAE1F"/><path fill="#33111C" transform="translate(10.24 10.24) scale(0.92)" d="M22.12 187.95A15 15 0 0 1 13.15 168.72L54.88 54.08A15 15 0 0 1 74.10 45.11L95.00 52.72A5 5 0 0 1 96.97 60.80A33 33 0 0 0 90.24 94.44L91.34 97.47A3 3 0 0 1 88.52 101.50L81.00 101.50A3 3 0 0 0 78.00 104.50L78.00 127.50A3 3 0 0 0 81.00 130.50L128.26 130.50A3 3 0 0 1 130.13 135.84L79.13 176.60A3 3 0 0 0 78.00 178.94L78.00 204.00A3 3 0 0 1 73.97 206.82ZM114.06 101.50A3 3 0 0 1 111.25 99.53L107.15 88.28A15 15 0 0 1 116.12 69.05L181.90 45.11A15 15 0 0 1 201.12 54.08L242.85 168.72A15 15 0 0 1 233.88 187.95L182.03 206.82A3 3 0 0 1 178.00 204.00L178.00 180.50A3 3 0 0 0 175.00 177.50L127.74 177.50A3 3 0 0 1 125.87 172.16L176.87 131.40A3 3 0 0 0 178.00 129.06L178.00 104.50A3 3 0 0 0 175.00 101.50Z"/></svg>
+<h1>Mazzo</h1>
+<noscript>
+<p lang="es">Activa JavaScript para ver el código de este enlace.</p>
+<p>Turn on JavaScript to see the code in this link.</p>
+</noscript>
+<main hidden>
+<p data-for="android computer iphone" data-es="Otro jugador comparte contigo una Comunidad de Mazzo.">Another player shares a Community in Mazzo with you.</p>
+<p data-for="computer" data-es="Abre este enlace en tu móvil Android.">Open this link on your Android phone.</p>
+<p data-for="iphone" data-es="Por ahora Mazzo es solo para Android.">Mazzo is only for Android for now.</p>
+<p data-for="broken" data-es="Este enlace está incompleto. Pídelo otra vez.">This link is incomplete. Ask for it again.</p>
+<p data-for="android"><a class="button main" id="open" data-es="Abrir en Mazzo">Open in Mazzo</a></p>
+<p data-for="android broken"><a class="button" href="https://github.com/Vukio-dev/Mazzo/releases/latest/download/mazzo.apk" data-es="Descargar Mazzo">Download Mazzo</a></p>
+<p data-for="android" data-es="Después de instalar Mazzo, vuelve aquí y toca «Abrir en Mazzo».">After installing Mazzo, come back here and tap "Open in Mazzo".</p>
+<p data-for="android computer iphone"><span data-es="Código de la Comunidad:">Community code:</span><br><span id="code"></span> <button class="button" id="copy" data-for="android" data-es="Copiar código">Copy code</button> <span id="copied" role="status"></span></p>
+<p data-for="android" data-es="Si no pasa nada, abre esta página en el navegador.">If nothing happens, open this page in your browser.</p>
 </main>
 <script>
-  const texts = {
-    es: {
-      title: "Otro jugador comparte contigo una Comunidad de Mazzo",
-      incomplete: "Este enlace está incompleto. Pídelo de nuevo.",
-      computer: "Abre este enlace en tu teléfono Android.",
-      iphone: "De momento, Mazzo es solo para Android.",
-      open: "Abrir en Mazzo", download: "Descargar Mazzo",
-      label: "Código de la Comunidad", copy: "Copiar código", copied: "Código copiado",
-      after: "Después de instalar Mazzo, vuelve aquí y toca «Abrir en Mazzo».",
-      nothing: "Si no pasa nada, abre esta página en tu navegador.",
-    },
-    en: {
-      title: "Another player shares a Community in Mazzo with you",
-      incomplete: "This link is incomplete. Ask for it again.",
-      computer: "Open this link on your Android phone.",
-      iphone: "Mazzo is only for Android for now.",
-      open: "Open in Mazzo", download: "Download Mazzo",
-      label: "Code of the Community", copy: "Copy code", copied: "Code copied",
-      after: "After installing Mazzo, come back here and tap “Open in Mazzo”.",
-      nothing: "If nothing happens, open this page in your browser.",
-    },
-  };
-  const language = navigator.language.toLowerCase().startsWith("es") ? "es" : "en";
-  const text = texts[language];
-  const at = id => document.getElementById(id);
-  const show = (id, words) => { at(id).textContent = words; at(id).hidden = false; };
-  document.documentElement.lang = language;
+  // Anyone can write anything in the address, so only a well-formed code is shown.
+  const code = location.pathname.match(/^\/join\/(MC-[0-9A-HJKMNP-TV-Z]{8})$/)?.[1];
+  const spanish = navigator.languages.find(it => /^(es|en)\b/i.test(it))?.toLowerCase().startsWith('es');
+  // An iPad says that it is a Mac, but no Mac has a touch screen.
+  const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const place = !code ? 'broken' : /Android/.test(navigator.userAgent) ? 'android' : isApple ? 'iphone' : 'computer';
 
-  // The same form that Mazzo accepts. It never asks the server whether some Community has the code.
-  const code = /^\/join\/(MC-[0-9A-HJKMNP-TV-Z]{8})$/.exec(location.pathname)?.[1];
-  const isAndroid = /Android/.test(navigator.userAgent);
-  if (!code) {
-    show("title", text.incomplete);
-    show("download", text.download);
-  } else {
-    show("title", text.title);
-    at("withCode").hidden = false;
-    show("label", text.label);
-    show("code", code);
-    show("copy", text.copy);
-    at("copy").onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(code);
-        at("copied").textContent = text.copied;
-      } catch {
-        // Some browsers inside other apps do not allow it.
-        getSelection().selectAllChildren(at("code"));
-      }
-    };
-    if (isAndroid) {
-      // It names the app, so it works even if Android did not verify the link.
-      at("open").href = `intent://mazzo.vukio.dev/join/${code}#Intent;scheme=https;package=com.vukio.mazzo;end`;
-      show("open", text.open);
-      show("download", text.download);
-      show("after", text.after);
-      show("nothing", text.nothing);
-    } else {
-      show("where", /iPhone|iPad|iPod/.test(navigator.userAgent) ? text.iphone : text.computer);
-    }
+  document.querySelectorAll('[data-for]').forEach(it => { it.hidden = !it.dataset.for.split(' ').includes(place); });
+  if (spanish) {
+    document.documentElement.lang = 'es';
+    document.querySelectorAll('[data-es]').forEach(it => { it.textContent = it.dataset.es; });
   }
+  if (code) {
+    document.getElementById('code').textContent = code;
+    // Naming the app opens it even if Android did not verify the link.
+    document.getElementById('open').href = `intent://mazzo.vukio.dev/join/${code}#Intent;scheme=https;package=com.vukio.mazzo;end`;
+  }
+  document.getElementById('copy').onclick = async () => {
+    const copied = document.getElementById('copied');
+    try {
+      await navigator.clipboard.writeText(code);
+      copied.textContent = spanish ? 'Copiado' : 'Copied';
+    } catch {
+      // Some apps' inner browsers forbid copying: leave the code selected to copy by hand.
+      getSelection().selectAllChildren(document.getElementById('code'));
+      copied.textContent = spanish ? 'Cópialo a mano' : 'Copy it by hand';
+    }
+  };
+  document.querySelector('main').hidden = false;
 </script>
 </body>
 </html>
