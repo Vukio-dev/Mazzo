@@ -65,12 +65,9 @@ import okio.FileSystem
 import org.jetbrains.compose.resources.MissingResourceException
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Loads the full-size picture of a [Printing] from the phone if [mazzo] has it there, or else from the internet, of which
- * it keeps up to 100 MB.
- */
-fun pictureLoader(context: PlatformContext, mazzo: Mazzo) = ImageLoader.Builder(context)
-    .components { add(Mapper<Printing, Any> { printing, _ -> mazzo.keptPicture(printing) ?: printing.picture }) }
+/** Loads the full-size picture of a [Printing] from the internet, and keeps up to 100 MB of them on the phone. */
+fun pictureLoader(context: PlatformContext) = ImageLoader.Builder(context)
+    .components { add(Mapper<Printing, String> { printing, _ -> printing.picture }) }
     .diskCache {
         DiskCache.Builder()
             .directory(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pictures")

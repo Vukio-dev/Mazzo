@@ -204,9 +204,6 @@ class Catalogue(
     /** Those of [wanted] that are not here. */
     internal fun lacking(wanted: Wanted) = Wanted(lacking(wanted.printings), wanted.cards - cardsByNumber.keys)
 
-    /** Those of [held] that have a picture on the internet, in the same order. */
-    fun withPicture(held: List<PrintingId>): List<Printing> = held.mapNotNull(byIdentity::get).filter { it.picture.isNotEmpty() }
-
     /** This Catalogue with something to show for each of the [unknown] Printings: its number. */
     fun withStandIns(unknown: Set<PrintingId>): Catalogue {
         if (unknown.isEmpty()) return this

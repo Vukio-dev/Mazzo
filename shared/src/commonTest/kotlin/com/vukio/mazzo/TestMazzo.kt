@@ -9,8 +9,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import okio.FileSystem
-import okio.SYSTEM
 
 expect fun inMemoryDatabase(): RoomDatabase.Builder<MazzoDatabase>
 
@@ -23,10 +21,6 @@ fun mazzoTest(test: suspend TestScope.(Mazzo) -> Unit) = runTest {
 fun TestScope.testDatabase() =
     inMemoryDatabase().open(StandardTestDispatcher(testScheduler))
 
-/** Never downloads any, so it writes nothing. */
-private val noPictures =
-    KeptPictures(FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "no-pictures", FileSystem.SYSTEM, freeSpace = { 0 }) { error("No connection") }
-
 /** The app as it opens over [database], so a second one stands for closing and opening the app. */
 fun TestScope.mazzo(
     database: MazzoDatabase,
@@ -34,7 +28,6 @@ fun TestScope.mazzo(
     clock: Clock = Clock.System,
     server: Server = SimulatedServer().device(),
     connection: Flow<Connection> = emptyFlow(),
-    pictures: KeptPictures = noPictures,
     notifications: Notifications? = null,
     downloadTournamentDecks: suspend () -> String? = { error("No connection") },
     downloadValues: suspend () -> String = { error("No connection") },
@@ -42,7 +35,7 @@ fun TestScope.mazzo(
     isFromGooglePlay: Boolean = false,
     download: suspend () -> String = { error("No connection") },
 ) = Mazzo(
-    database, backgroundScope, download, downloadTournamentDecks, downloadValues, server, connection, pictures, notifications, clock, isFromGooglePlay,
+    database, backgroundScope, download, downloadTournamentDecks, downloadValues, server, connection, notifications, clock, isFromGooglePlay,
     { changelog },
 ) { shipped }
 

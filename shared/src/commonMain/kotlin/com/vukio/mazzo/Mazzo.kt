@@ -5,7 +5,6 @@ import com.vukio.mazzo.resources.Res
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.get
-import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -44,9 +43,6 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import okio.FileSystem
-import okio.Path
-import okio.SYSTEM
 
 /** Everything the screens can show and do. Screens and tests both go through this. */
 class Mazzo(
@@ -61,7 +57,6 @@ class Mazzo(
     private val server: Server,
     /** Starting with how it is now. */
     connection: Flow<Connection>,
-    private val pictures: KeptPictures,
     /** Null on a phone or in a build without them. */
     private val notifications: Notifications?,
     private val clock: Clock = Clock.System,
@@ -85,8 +80,8 @@ class Mazzo(
     private var activitiesInFront = 0
 
     /**
-     * The app came to the front. Applies the Deck rules of the day, syncs, downloads missing pictures on Wi-Fi, and looks
-     * for a newer Catalogue at most once a day.
+     * The app came to the front. Applies the Deck rules of the day, syncs, and looks for a newer Catalogue at most once a
+     * day.
      */
     fun opened() {
         now.value = clock.now()
@@ -218,25 +213,6 @@ class Mazzo(
     val updateAddress =
         if (isFromGooglePlay) "https://play.google.com/store/apps/details?id=com.vukio.mazzo"
         else "https://github.com/Vukio-dev/Mazzo/releases/latest"
-
-    init {
-        // Those of the player go first.
-        val held = combine(database.copies().owned(), database.friends().friendPrintings()) { owned, ofFriends ->
-            (owned.map { it.identity } + ofFriends).distinct()
-        }
-        val canDownload = combine(sync.isInFront, connection) { isInFront, connection -> isInFront && connection == Connection.WiFi }
-        scope.launch {
-            combine(catalogue, held, canDownload) { catalogue, held, canDownload ->
-                held to if (canDownload) catalogue.withPicture(held) else emptyList()
-            }.distinctUntilChanged().collectLatest { (held, toDownload) ->
-                pictures.keepOnly(held)
-                pictures.download(toDownload)
-            }
-        }
-    }
-
-    /** The file with the full-size picture of [printing], or null if it is not on the phone. */
-    fun keptPicture(printing: Printing): Path? = pictures.find(printing)
 
     /** The account of the player, or null without one. */
     val account: StateFlow<Account?> = sync.account
@@ -1608,12 +1584,6 @@ private suspend fun publishedFile(name: String) =
 internal fun openMazzo(
     database: RoomDatabase.Builder<MazzoDatabase>,
     connection: Flow<Connection>,
-    /** Where full-size pictures stay, with nothing else there. */
-    pictures: Path,
-    /** How many bytes are left on the phone. */
-    freeSpace: () -> Long,
-    /** Makes a picture take about 100 KB, or fails if it is not one. */
-    compress: (ByteArray) -> ByteArray,
     notifications: Notifications?,
     isFromGooglePlay: Boolean,
 ): Mazzo {
@@ -1624,7 +1594,6 @@ internal fun openMazzo(
         scope,
         server = SupabaseServer(scope),
         connection = connection,
-        pictures = KeptPictures(pictures, FileSystem.SYSTEM, freeSpace) { compress(internet.get(it).bodyAsBytes()) },
         notifications = notifications,
         isFromGooglePlay = isFromGooglePlay,
         downloadCatalogue = { internet.get(publishedFile("catalogue.json")).bodyAsText() },

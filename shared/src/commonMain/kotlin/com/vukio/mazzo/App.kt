@@ -102,7 +102,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun App(mazzo: Mazzo) {
-    setSingletonImageLoaderFactory { pictureLoader(it, mazzo) }
+    setSingletonImageLoaderFactory { pictureLoader(it) }
     val navigation by mazzo.navigation.collectAsState()
     val chosenToKeep by mazzo.chosenToKeep.collectAsState()
     val tray by mazzo.tray.collectAsState()
