@@ -138,15 +138,20 @@ Mark these types as **collected**, **not shared** and **not ephemeral**:
 | App info and performance: Diagnostics | Required | Analytics | What ML Kit, which reads the cards, sends to Google |
 | Device or other IDs | Required | App functionality, Analytics | Firebase's id of the installation, for the notifications, and ML Kit's |
 
-Optional means that Mazzo works without it, because the account is optional. ML Kit cannot be turned off, so its two are required.
+Mark this one as **collected**, **shared** and **not ephemeral**:
+
+| Type | Required? | Purposes | What it is |
+| --- | --- | --- | --- |
+| App activity: App interactions | Required | App functionality | Which pictures Bandai's website is asked for, with the IP address: when the player opens one, scans a card, sees the Leader of a Deck or there is no small one. Bandai does not work on our behalf, and the player may not expect it, so none of Google's exemptions clearly applies |
+
+Optional means that Mazzo works without it, because the account is optional. Neither ML Kit nor the pictures can be turned off, so those three are required.
 
 Leave these out:
 
 - **Photos and videos**: the camera's images never leave the phone.
 - **Location**: Mazzo does not ask for it or work it out from the IP address.
 - **Search history**: searches happen on the phone.
-- **Sharing**: Supabase, Firebase and GitHub, which makes the backup, work on our behalf. Other players see a name when they are given its code or get a request or a Trade, the Collection once both accept to be Friends, and the name and the Spares after joining a Community, where a notice says so first. They are actions of the player and the form does not count them. ML Kit says that it passes nothing on to third parties.
-- **Pictures**: Bandai's website gets the IP address and which pictures are asked for, only when the player opens one, scans a card, sees the Leader of a Deck or there is no small one. The app never downloads in advance those of what a player owns. That is why it is not declared as sharing (#121).
+- **Any other sharing**: Supabase, Firebase and GitHub, which makes the backup, work on our behalf. Other players see a name when they are given its code or get a request or a Trade, the Collection once both accept to be Friends, and the name and the Spares after joining a Community, where a notice says so first. They are actions of the player and the form does not count them. ML Kit says that it passes nothing on to third parties.
 - **Messages**: a Report has a text, but only the maintainer reads it, and players cannot write to each other. It goes under user-generated content.
 - **Suggestions**: the form belongs to Google and opens in the browser, outside Mazzo. Google's text does not cover this case explicitly.
 
