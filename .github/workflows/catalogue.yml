@@ -58,10 +58,40 @@ jobs:
               sleep 2
             done
           done
+      - name: Download the Unreleased cards
+        id: unreleased
+        # After a failure yesterday's stay, and the last step of this job reports it.
+        continue-on-error: true
+        run: |
+          on=$(jq .isOn catalogue/unreleased.json)
+          [ "$on" = true ] || exit 0
+          # Yesterday's first, so that any failure below leaves them there.
+          echo '[]' > unreleased-cards.json
+          if [ -f previous.json ]; then
+            jq '[.cards[] | select(.unreleased)]' previous.json > unreleased-cards.json
+          fi
+          api=https://optcgrecords.com/api
+          curl -sSL --fail --retry 3 --max-time 60 -o sets.json "$api/sets"
+          # A code goes into an address and a file name. Assigned first, or -e would miss a failure of jq.
+          codes=$(jq -r --arg today "$(date -u +%F)" \
+            'if length == 0 or any(.[]; has("releasedAt") | not) then error("Not a list of sets") else .[] end
+            | select(.releasedAt != null and .releasedAt > $today) | .code | select(test("^[A-Z0-9-]+$"))' sets.json)
+          mkdir unreleased-pages
+          for code in $codes; do
+            for ((page = 1; page <= 20; page++)); do
+              file="unreleased-pages/$code-$page.json"
+              sleep 2
+              curl -sSL --fail --retry 3 --max-time 60 -o "$file" \
+                "$api/sets/$code/cards?variant=none&limit=100&page=$page"
+              total=$(jq -e '.meta.total | numbers' "$file")
+              ((page * 100 < total)) || break
+            done
+          done
+          python3 catalogue/unreleased.py unreleased-pages unreleased-cards.json
       - name: Build the new one
         run: >
           python3 catalogue/build.py
-          punk-records/english catalogue/corrections.json previous.json catalogue/unreleased.json products catalogue.json limits.json
+          punk-records/english catalogue/corrections.json previous.json catalogue/unreleased.json products catalogue.json limits.json unreleased-cards.json
       - name: Publish it
         run: |
           curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" \
@@ -72,6 +102,12 @@ jobs:
         run: >
           curl -sS --fail-with-body --retry 3 -H "apikey: $SUPABASE_SECRET_KEY" --json @limits.json
           "${{ vars.SUPABASE_URL }}/rest/v1/rpc/store_copy_limits"
+      # The step goes on after a failure, so that everything is published first.
+      - name: Report that the Unreleased cards could not be updated
+        if: ${{ steps.unreleased.outcome == 'failure' }}
+        run: |
+          echo "::error::The Unreleased cards could not be updated, so yesterday's stayed"
+          exit 1
 
   watch:
     name: Tell the maintainer when rules may have changed

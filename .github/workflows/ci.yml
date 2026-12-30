@@ -32,6 +32,7 @@ jobs:
       - run: python3 catalogue/test_values.py
       - run: python3 catalogue/test_check_apk.py
       - run: python3 catalogue/test_tournaments.py
+      - run: python3 catalogue/test_unreleased.py
       - run: python3 catalogue/test_changelog.py
 
   server:

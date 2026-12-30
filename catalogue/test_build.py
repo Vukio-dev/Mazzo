@@ -432,6 +432,16 @@ class BuildTest(unittest.TestCase):
         # Or phones would never drop it.
         self.assertGreater(second["published"], first["published"])
 
+    def test_yesterdays_unreleased_cards_given_again_change_nothing(self):
+        # What the job does when the source of the Unreleased cards fails.
+        self.unreleased = [unreleased("EB06-012")]
+        first = self.run_job([row("OP01-016")])
+        self.unreleased = [card for card in first["cards"] if card.get("unreleased")]
+
+        second = self.run_job([row("OP01-016")], first)
+
+        self.assertEqual(second, first)
+
     def test_an_excluded_unreleased_card_does_not_enter(self):
         self.unreleased = [unreleased("EB06-012"), unreleased("EB06-013")]
         first = self.run_job([row("OP01-016")])
