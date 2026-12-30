@@ -76,7 +76,6 @@ Besides the table:
 ## To confirm before publishing the policy
 
 - **GitHub**: the policy names it, because the daily job that makes the backup runs on its machines and the export, emails included, passes through one before it is stored in Supabase. If the job moves elsewhere, remove it from there.
-- **Suggestions**: the policy describes the form. If 1.1.0 goes out without it (#165), remove that section.
 - **The website's logs**: the policy says that visits are not logged. nginx and Traefik no longer do it for this site (`mazzo/site.yaml` in `charts`). Check in the cluster that it was applied, and that no proxy or router in front keeps the IP addresses.
 - **Emails**: the policy names ImprovMX and Gmail, and says that they are kept for as long as it takes to deal with them. Correct it if either changes.
 - **The terms**: the policy links to `terms.html`, so publish them together.

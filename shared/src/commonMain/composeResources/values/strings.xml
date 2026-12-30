@@ -120,6 +120,7 @@
     <string name="notifications">Notifications</string>
     <string name="notifications_explained">Turn them on or off in your phone's settings</string>
     <string name="whats_new">What's new</string>
+    <string name="send_suggestions">Send suggestions</string>
     <string name="terms_of_use">Terms of use</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="accept_terms">I am 16 or over and accept the terms of use</string>

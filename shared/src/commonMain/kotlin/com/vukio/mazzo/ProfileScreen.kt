@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +59,7 @@ import com.vukio.mazzo.resources.other_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
 import com.vukio.mazzo.resources.save
+import com.vukio.mazzo.resources.send_suggestions
 import com.vukio.mazzo.resources.sign_in_failed
 import com.vukio.mazzo.resources.sign_in_with_google
 import com.vukio.mazzo.resources.sign_out
@@ -87,10 +89,14 @@ private object LastAtBottom : Arrangement.Vertical {
     }
 }
 
+private const val SUGGESTIONS_FORM =
+    "https://docs.google.com/forms/d/e/1FAIpQLSdAX0V30AuyYSSE5_fDSM4f4HuoJ3GoZoJjia7-qyprunoEeA/viewform"
+
 @Composable
 fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> Unit) {
     val account by mazzo.account.collectAsState()
     val syncState by mazzo.syncState.collectAsState()
+    val browser = LocalUriHandler.current
     Page(stringResource(Res.string.profile), padding, LastAtBottom) {
         item {
             when (val account = account) {
@@ -121,6 +127,7 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
             }
         }
         item { CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew) {} }
+        item { CardRow(stringResource(Res.string.send_suggestions), details = null, onClick = { browser.openUri(SUGGESTIONS_FORM) }) {} }
         item { LegalLinks() }
         item {
             Text(
