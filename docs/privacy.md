@@ -32,7 +32,7 @@ The text of the policy is drafted in [`privacy-policy.html`](privacy-policy.html
 | Id of the phone for notifications | Google | The player deletes the account, signs out with a connection or turns notifications off. Google can take up to 180 days more. After signing out offline or uninstalling, it can stay for longer | Consent, withdrawn by turning them off |
 | ML Kit's diagnostics | Google | Google decides | Legitimate interest |
 | Backups of all of the above, except the ids of the phones and ML Kit's diagnostics | Nobody | 30 days | Legitimate interest |
-| IP address and the pictures asked for, which are of the Printings that the player and their Friends own, or that the player sees large | Bandai, whose website has the full-size pictures | Bandai decides | Legitimate interest |
+| IP address and the pictures asked for, which are those that the player sees large, the Leaders of Decks and those without a small one | Bandai, whose website has the full-size pictures | Bandai decides | Legitimate interest |
 | Sign-ins, with the IP address and the type of device | Nobody | The account is deleted, at the latest | Legitimate interest |
 | Emails to `mazzo@vukio.dev` | ImprovMX, which forwards them, and Google, which keeps them in Gmail | They have been dealt with | Legitimate interest |
 | Server logs, with the IP address | Nobody | 1 day on Supabase's free plan, as long as the audit log is not written to the database | Legitimate interest |
@@ -58,7 +58,7 @@ Besides the table:
 - **Blocked and reported players**: the Owner and the Admins of a Community still see in its list, with name and Avatar only, the members they blocked and those who blocked them. A reported player is never told.
 - **Notifications**: Google receives what happened, the display name of the other player, the name of the Community a random id of the Trade or the Community, and another of the sign-in. It may process them outside the player's country.
 - **Camera**: the images never leave the phone. ML Kit, from Google, sends diagnostics and cannot be turned off. The policy says so openly.
-- **Pictures**: the small ones come with the app. The full-size ones are downloaded from Bandai's website, with or without an account: when the player opens one, sees the Leader of a Deck or there is no small one, and, on Wi-Fi, by themselves for every Printing that the player or a Friend owns.
+- **Pictures**: the small ones come with the app. The full-size ones are downloaded from Bandai's website, with or without an account: when the player opens one, sees the Leader of a Deck or there is no small one. Never by themselves for what a player owns.
 - **Android's backup**: if the player has it on, it includes Mazzo's database on the phone, in their own Google account. The maintainer cannot see it.
 - **Without an account**: the Collection and the Decks stay on the phone. The app asks Mazzo's server for the Catalogue, Prices, Values, Tournament Decks, Notices and the latest version. The server sees the IP address and, for Prices, card numbers. Values are downloaded whole, so they say nothing about the Collection. None of it is linked to a player. Tournament Decks, Unreleased cards and Notices store nothing about anyone.
 - **Suggestions**: the form belongs to Google and opens in the browser. It asks for no sign-in or email, and says not to write personal data. Answers are deleted after 1 year at most.
@@ -76,10 +76,7 @@ Besides the table:
 ## To confirm before publishing the policy
 
 - **GitHub**: the policy names it, because the daily job that makes the backup runs on its machines and the export, emails included, passes through one before it is stored in Supabase. If the job moves elsewhere, remove it from there.
-- **Bandai and Data safety**: the form says that nothing is shared. The full-size pictures download by themselves from Bandai's website, which can see the IP address and, from the pictures, which Printings are owned. Decide whether that counts as sharing for Google. If it does, change the form and `play-store.md`, or stop the automatic download.
 - **Suggestions**: the policy describes the form. If 1.1.0 goes out without it (#165), remove that section.
 - **The website's logs**: the policy says that the server may log the IP address, but not for how long, because nobody has checked it. Article 13 asks for the time or how it is decided.
-- **Trades that are gone**: the policy admits that the server keeps the cancelled and deleted ones. To promise more, `supabase/daily.sql` would have to delete them, and phones that have not synced since would still have to learn that they are gone.
-- **Downloaded backups**: the policy says 30 days, but `backup.md` advises to download one now and then. Delete those too after 30 days, or change the policy.
 - **Emails**: the policy names ImprovMX and Gmail, and says that they are kept for as long as it takes to deal with them. Correct it if either changes.
 - **The terms**: the policy links to `terms.html`, so publish them together.

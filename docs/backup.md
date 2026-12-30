@@ -4,7 +4,7 @@ Supabase's free plan pauses a project after about a week of low activity and mak
 
 - **What an export has**: every table of `public` except the prices and the copy limits of the Cards, which their own jobs store again, and the phones that get notifications, which register again when Mazzo opens. Also who each account belongs to, emails included. It has no sessions, so after a restore into another project the players have to sign in again.
 - **Never put an export in this repo, in a CI artifact or in a log.** The repo is public.
-- **The exports live in the same project as the data.** They help after a mistake or a bad migration, but they would be lost with the project. Download one now and then, and keep it somewhere private.
+- **The exports live in the same project as the data.** They help after a mistake or a bad migration, but they would be lost with the project. Download one now and then, keep it somewhere private, and **delete it within 30 days**, as the privacy policy promises.
 - **If the query or the export fails**, the workflow fails and GitHub emails whoever last edited its schedule, if their [notifications](https://github.com/settings/notifications) for Actions are on. Old exports are only deleted after a new one is stored.
 - **GitHub stops scheduled workflows** in a public repo after 60 days without activity in it. `gh workflow enable backup.yml` starts this one again.
 
