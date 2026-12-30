@@ -447,7 +447,7 @@
     <string name="report_text_length">%1$d of %2$d characters</string>
     <string name="send_report">Send report</string>
     <string name="report_sent">Your report arrived</string>
-    <string name="report_sent_explained">It will be reviewed within 7 days, and Mazzo will tell you the outcome.</string>
+    <string name="report_sent_explained">It will be reviewed within 14 days, and Mazzo will tell you the outcome.</string>
     <string name="already_reported">You already reported %1$s</string>
     <string name="already_reported_explained">That report has not been reviewed yet. You can send another one after that.</string>
     <string name="too_many_reports">You can send 10 reports a day. Try again tomorrow.</string>

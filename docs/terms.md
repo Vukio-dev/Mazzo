@@ -33,7 +33,7 @@ Para tener una cuenta tienes que haber cumplido 16 años.
 
 ### Denunciar y bloquear
 
-Puedes denunciar a un jugador desde Mazzo: abre «Más acciones» en un Amigo, en una solicitud recibida, en un intercambio o en un miembro de una Comunidad, y elige «Denunciar». También puedes denunciar una Comunidad. Cada denuncia se revisa en un plazo de 7 días. Después, Mazzo te dice si se tomaron medidas. No le dice al jugador denunciado quién lo denunció, ni que lo han denunciado.
+Puedes denunciar a un jugador desde Mazzo: abre «Más acciones» en un Amigo, en una solicitud recibida, en un intercambio o en un miembro de una Comunidad, y elige «Denunciar». También puedes denunciar una Comunidad. Cada denuncia se revisa en un plazo de 14 días. Después, Mazzo te dice si se tomaron medidas. No le dice al jugador denunciado quién lo denunció, ni que lo han denunciado.
 
 Ahí mismo puedes bloquear a un jugador. Ninguno de los dos podrá ver, encontrar ni enviar nada al otro. Si compartís una Comunidad, quienes la administran siguen viéndoos a los dos en su lista.
 
@@ -87,7 +87,7 @@ You have to be 16 or over to have an account.
 
 ### Reporting and blocking
 
-You can report a player from inside Mazzo: open "More actions" on a Friend, on a request that you received, on a trade or on a member of a Community, and choose "Report". You can report a Community too. Each report is reviewed within 7 days. Mazzo then tells you whether action was taken. It never tells the reported player who reported them, or that anyone did.
+You can report a player from inside Mazzo: open "More actions" on a Friend, on a request that you received, on a trade or on a member of a Community, and choose "Report". You can report a Community too. Each report is reviewed within 14 days. Mazzo then tells you whether action was taken. It never tells the reported player who reported them, or that anyone did.
 
 You can block a player in the same place. Neither of you will be able to see, find or send anything to the other. If you share a Community, those who run it still see both of you in its list.
 

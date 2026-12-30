@@ -47,7 +47,7 @@ $$;
 
 ## Reports
 
-A Report is what a player tells the maintainer about another one or about a Community. It changes nothing by itself, and only the dashboard can read it or close it. The terms of use promise a review within 7 days.
+A Report is what a player tells the maintainer about another one or about a Community. It changes nothing by itself, and only the dashboard can read it or close it. The terms of use promise a review within 14 days.
 
 1. Read those that wait, in the **SQL Editor**: `select id, created, name, reason, explanation, reported, community from public.reports where reviewed is null order by id;`
 

@@ -447,7 +447,7 @@
     <string name="report_text_length">%1$d de %2$d caracteres</string>
     <string name="send_report">Enviar denuncia</string>
     <string name="report_sent">Tu denuncia ha llegado</string>
-    <string name="report_sent_explained">Se revisará en un plazo de 7 días, y Mazzo te dirá el resultado.</string>
+    <string name="report_sent_explained">Se revisará en un plazo de 14 días, y Mazzo te dirá el resultado.</string>
     <string name="already_reported">Ya has denunciado a %1$s</string>
     <string name="already_reported_explained">Esa denuncia aún no se ha revisado. Después podrás enviar otra.</string>
     <string name="too_many_reports">Puedes enviar 10 denuncias al día. Inténtalo de nuevo mañana.</string>
