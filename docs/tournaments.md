@@ -10,12 +10,9 @@ The site has not given it yet. Its `robots.txt` allows reading those pages, but 
 
 ## Running it
 
-On 2026-12-26 the site closed the connection to an automated request, even for `robots.txt`. On 2026-12-30 it answered normally, and the job's reader found 1,795 Decks in the pages that `catalogue/tournaments.json` names. That was from a home connection, so GitHub's may still be refused. If it refuses again, do not work around that.
+It runs once a day since 2026-12-30, when a first run by hand published 1,795 Decks. The site was told that it would be read at most once a day, so do not also run it by hand on a day when it has run.
 
-To start it:
-
-1. Run the **Tournament Decks** workflow by hand. It says how many lists it read from each page.
-2. Turn on its `schedule`. The site was told that it would be read at most once a day, so do not also run it by hand on a day when it has run.
+On 2026-12-26 the site closed the connection to an automated request, even for `robots.txt`. If it refuses again, do not work around that.
 
 `catalogue/tournaments.json` has the address of each page, one per Set and region, the exact heading of the columns with the date, the placing and the event, and how the dates are written. The column with the lists, such as `1nOP18-001a4nOP13-016`, needs no heading, because the site sometimes leaves it out.
 

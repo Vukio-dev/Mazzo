@@ -1,9 +1,8 @@
 name: Tournament Decks
 
 on:
-  # Off until tournaments.json names the pages and one run by hand has worked: see docs/tournaments.md.
-  # schedule:
-  #   - cron: "37 6 * * *"
+  schedule:
+    - cron: "37 6 * * *"
   workflow_dispatch:
 
 permissions:
