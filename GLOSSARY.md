@@ -42,6 +42,10 @@ _Avoid_: Price (what buying a Card costs)
 One physical card that a player owns, always of a specific Printing. Copies of the same Printing are interchangeable.
 _Avoid_: Unit, item
 
+**On the way**:
+Said of a quantity of a Printing that a player has bought but not received yet. They are not Copies until they arrive, so they belong to no Collection, and only that player sees them.
+_Avoid_: Ordered (one can be bought in person), pending, incoming, Agreed (what a Trade will bring)
+
 **Playset**:
 The maximum number of Copies of a Card that a Deck may contain under the Card's own limit, counted across all its Printings. Bans and restrictions do not change it. A Card with no maximum has no Playset.
 _Avoid_: Full set, complete set
@@ -143,5 +147,5 @@ Said of a finished Deck that follows every rule of its Format. A Deck that still
 _Avoid_: Valid, allowed
 
 **Missing card**:
-A Card for which the player owns fewer Copies than a Deck needs. A Friend may own it, or a member of a Community may offer it as a Spare; otherwise it has to be bought.
+A Card for which the player owns fewer Copies than a Deck needs. It may be on the way already, a Friend may own it, or a member of a Community may offer it as a Spare; otherwise it has to be bought.
 _Avoid_: Needed card, wishlist item
