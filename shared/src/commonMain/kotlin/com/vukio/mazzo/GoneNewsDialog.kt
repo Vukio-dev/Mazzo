@@ -18,7 +18,7 @@ import com.vukio.mazzo.resources.your_collection
 import org.jetbrains.compose.resources.stringResource
 
 /** A Card of a Deck, with the names of the Decks, or else a Printing of the Collection, that Mazzo no longer has. */
-data class GoneNews(val language: String, val id: String, val decks: List<String>)
+data class GoneNews(val language: String, val id: String, val decks: List<String>, val printing: Printing? = null)
 
 /** Tells once what left Mazzo, which stays where the player had it. */
 @Composable
@@ -31,7 +31,10 @@ fun GoneNewsDialog(mazzo: Mazzo) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(Res.string.gone_news_explained))
-                gone.forEach { Text("${it.id}: ${it.decks.joinToString().ifEmpty { collection }}") }
+                gone.forEach {
+                    val name = it.printing?.let { printing -> printingName(printing) } ?: it.id
+                    Text("$name: ${it.decks.joinToString().ifEmpty { collection }}")
+                }
             }
         },
         confirmButton = { DialogButton(stringResource(Res.string.close), onClick = mazzo::closeGoneNews) },

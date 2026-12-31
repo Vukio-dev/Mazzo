@@ -260,7 +260,7 @@ private fun DraftRow(
         }
     }) {
         Stepper(
-            "${copies.card.name}, ${copies.printing.id}",
+            "${copies.card.name}, ${copies.printing.idAndDetails}",
             copies.quantity,
             onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { isEnabled && copies.quantity > 0 },
             onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { isEnabled && draft.canAdd(copies, isGiven) },
@@ -326,6 +326,7 @@ private fun LazyListScope.tradeGroup(
                     val other = OtherPlayer(trade.friend, trade.friendName)
                     val isBlocked = friends?.blocked.orEmpty().any { it.player == other.player }
                     MoreMenu(
+                        shownName(trade.friendName),
                         listOfNotNull(
                             stringResource(Res.string.report) to { onReport(other) },
                             if (isBlocked) null else stringResource(Res.string.block) to { onBlock(other) },

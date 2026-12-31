@@ -200,6 +200,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                             }
                         }) {
                             MoreMenu(
+                                shownName(from.name),
                                 listOf(
                                     stringResource(Res.string.report) to { reporting = from },
                                     stringResource(Res.string.block) to { blocking = from },

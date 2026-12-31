@@ -424,7 +424,7 @@ private fun PrintingRow(
     ) {
         if (!isReplacing) {
             Stepper(
-                "${card.name}, ${printing.id}",
+                "${card.name}, ${printing.idAndDetails}",
                 quantity,
                 // Never off: a tap on it would reach the row, which adds a Copy.
                 onLess = { inTray?.let(mazzo::removeOne) },
@@ -438,7 +438,11 @@ private fun PrintingRow(
 
 /** Empty while the Catalogue does not know the Printing. */
 val Printing.details get() = if (rarity.isEmpty()) productName else "$rarityName · $productName"
-val Printing.idAndDetails get() = if (details.isEmpty()) id else "$id · $details"
+val Printing.idAndDetails: String
+    @Composable get() {
+        val name = printingName(this, withProduct = false)
+        return if (details.isEmpty()) name else "$name · $details"
+    }
 
 val Printing.rarityName get() = rarity.replace(wordStart, " ")
 
@@ -487,10 +491,12 @@ private fun WaitingRow(
             if (row.printing == null) RowButton(stringResource(Res.string.choose_version), onChoose)
         },
     ) {
+        val name = "${row.card.name}, ${row.printing?.idAndDetails ?: row.card.number}"
         val changeVersion = stringResource(Res.string.change_version) to onChoose
         val completePlayset = stringResource(Res.string.complete_playset, row.lacking) to { mazzo.completePlayset(row) }
         Column(horizontalAlignment = Alignment.End) {
             MoreMenu(
+                name,
                 listOfNotNull(
                     changeVersion.takeIf { row.printing != null && printings > 1 },
                     completePlayset.takeIf { row.lacking > 0 },
@@ -498,7 +504,7 @@ private fun WaitingRow(
                 )
             )
             Stepper(
-                "${row.card.name}, ${row.printing?.id ?: row.card.number}",
+                name,
                 row.quantity,
                 onLess = { mazzo.removeOne(row) },
                 onMore = { mazzo.addOne(row) },
@@ -626,7 +632,7 @@ fun PrintingPicker(
             if (onNotSure != null) item { NotSureButton { choose { onNotSure(copies) } } }
             items(printings, key = { it.key }) { printing ->
                 CardRow(
-                    name = printing.id,
+                    name = printingName(printing, withProduct = false),
                     details = printing.details,
                     picture = CardPrinting(card, printing),
                     onEnlarge = onEnlarge,
@@ -687,7 +693,7 @@ private fun TrayPicker(choosing: Choosing, trayCopies: Int, mazzo: Mazzo) {
                 val isChosen = printing in given || printing == row.printing && ofThis > 0
                 val copiesLabel = stringResource(Res.string.copies, ofThis)
                 CardRow(
-                    name = printing.id,
+                    name = printingName(printing, withProduct = false),
                     details = printing.details,
                     Modifier.semantics { selected = isChosen },
                     picture = CardPrinting(row.card, printing),
