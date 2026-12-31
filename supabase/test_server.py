@@ -5137,6 +5137,93 @@ class LimitsTest(TradesCase):
         self.assertEqual((400, "23514"), (status, body["code"]))
 
 
+class LimitRequestsTest(unittest.TestCase):
+    """How much each player can ask of the server."""
+
+    def setUp(self):
+        self.ana = self.player()
+
+    def player(self, taken=()):
+        """A named player whose bucket is none of `taken`, and is emptied afterwards: others can get it."""
+        while self.bucket(player := named_player("Ana")) in taken:
+            pass
+        self.addCleanup(self.empty, player)
+        return player
+
+    def bucket(self, player):
+        return sql(f"select 'limits.bucket_' || (hashtextextended('{player.id}', 0) & 511)")
+
+    def empty(self, player):
+        sql(f"select setval('{self.bucket(player)}', 1)")
+
+    def owed(self, player):
+        """The milliseconds that the player is ahead of now."""
+        return int(sql(f"select last_value - (extract(epoch from now()) * 1000)::bigint from {self.bucket(player)}"))
+
+    def fill(self, player):
+        sql(f"select setval('{self.bucket(player)}', (extract(epoch from now()) * 1000)::bigint + 120000)")
+
+    def fail(self, player):
+        """A call that is refused and saves nothing."""
+        return player.call("change_name_v2", new_name="a" * 99)
+
+    def sync_status(self, decks=(), trades=()):
+        return self.ana.call(
+            "sync_account_v2", new_changes=[], new_decks=list(decks), new_trades=list(trades), new_marks=[], since=0,
+            joining=False,
+        )[0]
+
+    def test_too_many_failing_calls_are_refused_for_a_while(self):
+        luis = self.player(taken=[self.bucket(self.ana)])
+
+        for _ in range(500):
+            status, body = self.fail(self.ana)
+            if status == 429:
+                break
+            self.assertEqual(400, status, body)
+
+        self.assertEqual((429, "PT429", "Too many requests"), (status, body["code"], body["message"]))
+        self.assertEqual(400, self.fail(luis)[0])
+        self.fill(self.ana)
+        owed = self.owed(self.ana)
+        self.assertEqual(429, self.fail(self.ana)[0])
+        # A refused call is not charged.
+        self.assertLessEqual(self.owed(self.ana), owed)
+        self.empty(self.ana)
+        self.assertEqual(400, self.fail(self.ana)[0])
+
+    def test_a_big_sync_gets_in_and_leaves_the_player_waiting(self):
+        # To someone who is no Friend, so it is rejected and nothing of it is stored. 7 MB are 70 seconds.
+        big = trade(Player(id=str(uuid.uuid4())), gives={"X" * 7_000_000: 1})
+
+        self.assertEqual(200, self.sync_status(trades=[big]))
+
+        self.assertEqual(429, self.sync_status())
+
+    def test_a_big_sync_that_fails_counts_too(self):
+        self.assertEqual(400, self.sync_status(decks=[deck("a" * 7_000_000, str(uuid.uuid4()))]))
+
+        self.assertEqual(429, self.sync_status())
+
+    def test_what_only_reads_and_what_needs_no_account_still_answer(self):
+        self.fill(self.ana)
+        self.assertEqual(429, self.fail(self.ana)[0])
+
+        self.assertEqual(200, self.ana.call("get_communities_v2")[0])
+        self.assertEqual(200, Player().call("get_notices")[0])
+        self.assertEqual(200, Player().call("get_prices_v2", cards=["OP01-016"])[0])
+
+    def test_the_versions_from_before_count_too(self):
+        self.empty(self.ana)
+
+        self.ana.old_sync(change("OP01-016", 1))
+
+        self.assertGreater(self.owed(self.ana), 0)
+        self.fill(self.ana)
+        status, _ = self.ana.call("sync_collection", new_changes=[], since=0, joining=False, new_decks=[], new_trades=[])
+        self.assertEqual(429, status)
+
+
 class AccessTest(unittest.TestCase):
     """No other player, and nobody without an account, reads or changes a Collection or a Deck. A Friend neither, except to
     read the Collection, which has its own function."""

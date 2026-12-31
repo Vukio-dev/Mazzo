@@ -20,11 +20,23 @@ What one player can store and send, so that the server stays usable for everyone
 | 30000 Kept marks | The sync, or accepting a Trade, does not finish |
 | 200000 changes to the Collection, Decks and marks, in the life of the account | The sync, or accepting a Trade, does not finish |
 | 5000000 bytes of Decks | The sync, or accepting a Trade, does not finish |
-| 1000 rows of Copies in a Trade | The Trade is rejected, and changing one does not finish |
+| 1000 rows of Copies in a Trade | The Trade is rejected, and changing one fails |
 | 50 pending Trades recorded with the same Friend | The Trade is rejected |
 | 50000 rows of Copies in all the Trades that the player recorded | The Trade is rejected |
 
 `keep_limits` fails what goes over those of the Collection, the marks, the changes and the Decks, and saves nothing of that call. A sync that only downloads still works. `change_owned` stops the quantity, and `record_trade` rejects a Trade, so that the rest of the sync is saved. A proposal that it rejects fails instead.
+
+How much each player can ask is limited too:
+
+| Limit | After |
+| --- | --- |
+| 4 requests a second | 240 at once |
+| 100 KB sent in syncs a second | About 6 MB at once |
+
+Over it, the answer is HTTP 429, and the app syncs again later. Calls that only read, and calls without an account, are not counted. A call that fails counts too. PostgREST runs `limits.check_request` before each request because of a setting of the role `authenticator`, and the count is in the sequences `limits.bucket_*`, one of which each player shares with any other whose id falls in it.
+
+- **Turn it off** in an emergency, in the **SQL Editor**: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
+- **Let a player in** before: `select setval(('limits.bucket_' || (hashtextextended('<id>', 0) & 511))::regclass, 1);`
 
 ## Who sees whom
 
