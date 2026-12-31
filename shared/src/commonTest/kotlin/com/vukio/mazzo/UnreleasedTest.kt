@@ -294,9 +294,8 @@ class UnreleasedTest {
             decks(mazzo).single().main.single().let { "${it.card.name}, owned ${it.owned}, ${it.picture?.printing?.id}" },
         )
         assertEquals(listOf("Zoro the Hunter 2/4", "Zoro the Hunter x1", "Zoro the Hunter, owned 2, EB06-002"), shown())
-        suspend fun stored() = database.copies().owned().first() to database.copies().onTheWay().first()
-        val before = stored()
-        assertEquals("EB06-002", before.first.single().printing)
+        fun stored() = server.collection("ana") to server.onTheWay("ana")
+        assertEquals(listOf("EB06-002 x2") to listOf("EB06-002 x1"), stored())
 
         published = catalogue(
             "2026-12-24",
@@ -307,7 +306,7 @@ class UnreleasedTest {
 
         assertEquals(listOf("Roronoa Zoro 2/4", "Roronoa Zoro x1", "Roronoa Zoro, owned 2, EB06-002"), shown())
         assertEquals("EAST BLUE", mazzo.collection.value!!.single().copiesByPrinting.single().printing.product)
-        assertEquals(before, stored())
+        assertEquals(listOf("EB06-002 x2") to listOf("EB06-002 x1"), stored())
         assertEquals(emptyList(), mazzo.goneNews.value)
         database.close()
     }
