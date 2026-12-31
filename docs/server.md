@@ -150,7 +150,7 @@ select decrypted_secret from vault.decrypted_secrets where name = 'suspension_ke
 
 While it is not there, accounts are deleted as always and no suspension is kept; the database logs a warning. Changing it makes the kept records useless.
 
-To delete the account of a Suspended player yourself, such as when they ask by email, run `select public.keep_suspension('<id>');` before deleting it in the dashboard.
+[Deleting the account of a Suspended player by hand](#deleted-accounts) keeps the suspension too.
 
 Each phone shows the change the next time that it syncs, which happens when Mazzo opens. To see who is Suspended: `select id, name, suspension from public.players where suspension is not null;`
 
