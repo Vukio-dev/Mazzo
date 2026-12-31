@@ -257,6 +257,9 @@ class Catalogue(
         return traits + sets
     }
 
+    /** Those of every Card that the search of cards for a Deck can find. */
+    val allFilters by lazy { filterOptions(cards.filter { it.isUnreleased || offered(it).isNotEmpty() }) }
+
     private fun isGone(number: String) = cardsByNumber[number]?.isGone != false
 
     /** The Card with this [number] in a [section] of a Deck, even if it is gone. */
@@ -614,12 +617,13 @@ class Catalogue(
         deckCards.sortedBy { it.card }.associate { cardInDeck(it.card, it.section) to it.quantity }
 
     /**
-     * The Cards that [query] finds, as they are in [deck], which is one of the [saved], with the Unreleased ones last. Once
+     * The Cards that the text and the filters of [browsing] find, none without either, as they are in [deck], which is one of
+     * the [saved], with the Unreleased ones last. Once
      * it has a Leader, the other Leaders and those that would not be Legal in it, for more than being Unreleased, are there
      * only [withIllegal].
      */
     internal fun searchForDeck(
-        query: String,
+        browsing: Browsing,
         withIllegal: Boolean,
         deck: String,
         saved: List<SavedDeckWithCards>,
@@ -633,9 +637,11 @@ class Catalogue(
         fun problems(card: Card, quantity: Int) = checker.problems(card, quantity, quantities.keys, open.deck.format, now)
         // With one Copy, so that a Card does not go when the player puts too many.
         fun fits(card: Card) = (card.section != Section.Leader || card in quantities) && problems(card, 1).all { it.reason == Reason.Unreleased }
-        val words = words(query)
-        val unreleased = if (words.isEmpty()) emptyList() else cards.filter { it.isUnreleased && matches(it, words) }
-        return (search(query).map { it.card }.distinct() + unreleased)
+        val words = words(browsing.text)
+        if (words.isEmpty() && browsing.filters == 0) return emptyList()
+        fun isFound(card: Card) = browsing.lets(card) && matches(card, words)
+        val released = cardPrintings.filter { !it.printing.isRetired && isFound(it.card) }.map { it.card }.distinct()
+        return (released + cards.filter { it.isUnreleased && isFound(it) })
             .filter { withIllegal || !hasLeader || fits(it) }
             .map { deckCard(it, it.section, deck, saved, holdings, sources, problems(it, quantities[it] ?: 1)) }
     }

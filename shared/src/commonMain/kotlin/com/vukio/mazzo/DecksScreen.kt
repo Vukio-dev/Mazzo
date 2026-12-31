@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +66,7 @@ import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_copies
 import com.vukio.mazzo.resources.card_gone
 import com.vukio.mazzo.resources.cards_without_price
+import com.vukio.mazzo.resources.clear_filters
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.copy_list
 import com.vukio.mazzo.resources.copy_list_explained
@@ -78,6 +80,8 @@ import com.vukio.mazzo.resources.delete_deck_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.export
+import com.vukio.mazzo.resources.filter
+import com.vukio.mazzo.resources.filter_on
 import com.vukio.mazzo.resources.friend_copies
 import com.vukio.mazzo.resources.from_day
 import com.vukio.mazzo.resources.get
@@ -195,7 +199,10 @@ private fun DeckSummary(deck: Deck) {
 fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (String) -> Unit) {
     val decks by mazzo.decks.collectAsState()
     val deck = decks?.find { it.id == id } ?: return
-    var query by rememberSaveable { mutableStateOf("") }
+    /** The text and the filters of the search of cards to add. */
+    var search by rememberSaveable(stateSaver = searchSaver) { mutableStateOf(Browsing()) }
+    var isFiltering by rememberSaveable { mutableStateOf(false) }
+    val options by mazzo.catalogueFilters.collectAsState(emptyList())
     var isGetting by rememberSaveable { mutableStateOf(false) }
     var isGrid by rememberSaveable { mutableStateOf(false) }
     var isRenaming by rememberSaveable { mutableStateOf(false) }
@@ -204,14 +211,20 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     var isShowingProblems by rememberSaveable { mutableStateOf(false) }
     var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
-    val isSearching = query.isNotBlank()
+    val isSearching = search.text.isNotBlank() || search.filters > 0
+    val suggested = options.suggested(search.text, search)
+
+    fun browse(change: Browsing) {
+        search = change
+        gridState.requestScrollToItem(0)
+    }
     val focus = LocalFocusManager.current
     /** Whether the search finds nothing only because it leaves out what is not Legal. */
     var hasHidden by remember { mutableStateOf(false) }
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
-    val results by produceState<List<DeckCard>?>(null, query, withIllegal) {
-        if (isSearching) mazzo.searchForDeck(id, query, withIllegal).collect {
-            hasHidden = it.isEmpty() && !withIllegal && mazzo.searchForDeck(id, query, withIllegal = true).first().isNotEmpty()
+    val results by produceState<List<DeckCard>?>(null, search, withIllegal) {
+        if (isSearching) mazzo.searchForDeck(id, search, withIllegal).collect {
+            hasHidden = it.isEmpty() && !withIllegal && mazzo.searchForDeck(id, search, withIllegal = true).first().isNotEmpty()
             value = it
         } else value = null
     }
@@ -219,7 +232,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = isSearching,
-        onBackCompleted = { query = "" },
+        onBackCompleted = { search = Browsing() },
     )
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
@@ -274,18 +287,21 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                     }
                     if (isGetting) return@Column
                     SearchField(
-                        query,
-                        onQuery = {
-                            query = it
-                            gridState.requestScrollToItem(0)
-                        },
+                        search.text,
+                        onQuery = { browse(search.copy(text = it)) },
                         label = stringResource(Res.string.search_to_add),
                     )
+                    ChosenFilters(search, ::browse, onMore = { isFiltering = true })
+                    Suggestions(suggested) { browse(search.choose(it)) }
                     FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RowButton(
+                            if (search.filters == 0) stringResource(Res.string.filter)
+                            else stringResource(Res.string.filter_on, search.filters),
+                        ) { isFiltering = true }
                         if (isSearching) {
                             RowButton(stringResource(Res.string.done)) {
                                 focus.clearFocus()
-                                query = ""
+                                search = Browsing()
                             }
                             if (deck.leader != null) {
                                 RowButton(stringResource(if (withIllegal) Res.string.hide_not_legal else Res.string.show_not_legal)) {
@@ -303,7 +319,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
             if (isGetting) {
                 missingCards(deck, buying, mazzo)
             } else if (isSearching) {
-                if (results?.isEmpty() == true) {
+                if (results?.isEmpty() == true && suggested.isEmpty()) {
                     fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
                 }
                 rows(results.orEmpty(), id, mazzo)
@@ -315,6 +331,13 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         }
     }
     BuyingSheets(deck, buying, mazzo)
+    if (isFiltering) {
+        FilterPanel(search, ::browse, options, onClose = { isFiltering = false }) { traitAndSetRows ->
+            traitAndSetRows()
+            ColourAndTypeChoices(search, ::browse)
+            if (search.filters > 0) RowButton(stringResource(Res.string.clear_filters)) { browse(Browsing(text = search.text)) }
+        }
+    }
     if (isExporting) ExportSheet(deck, onMessage, onClose = { isExporting = false })
     if (isShowingProblems) ProblemsSheet(deck, onClose = { isShowingProblems = false })
     if (isRenaming) {
@@ -336,6 +359,14 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         }
     }
 }
+
+private val searchSaver = listSaver<Browsing, Any>(
+    save = { listOf(it.text, ArrayList(it.colours), ArrayList(it.types), ArrayList(it.sets), ArrayList(it.traits)) },
+    restore = { saved ->
+        fun set(index: Int) = (saved[index] as List<*>).filterIsInstance<String>().toSet()
+        Browsing(saved[0] as String, set(1), set(2), set(3), set(4))
+    },
+)
 
 /** Tabs with these [names] at the top of a screen, each with a badge if it has [news]. */
 @OptIn(ExperimentalMaterial3Api::class)

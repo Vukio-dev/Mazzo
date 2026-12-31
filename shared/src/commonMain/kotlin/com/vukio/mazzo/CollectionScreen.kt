@@ -856,10 +856,7 @@ private fun BrowsingSheet(
                 browse(browsing.copy(withFriends = !browsing.withFriends))
             }
         }
-        ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
-        Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
-            browse(browsing.copy(types = browsing.types.toggle(it)))
-        }
+        ColourAndTypeChoices(browsing, browse)
         Choices(
             Res.string.playset,
             playsetNames.keys,
@@ -878,6 +875,14 @@ private fun BrowsingSheet(
                 browse(Browsing(text = browsing.text, order = browsing.order))
             }
         }
+    }
+}
+
+@Composable
+fun ColourAndTypeChoices(browsing: Browsing, browse: (Browsing) -> Unit) {
+    ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
+    Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
+        browse(browsing.copy(types = browsing.types.toggle(it)))
     }
 }
 

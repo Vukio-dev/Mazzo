@@ -66,6 +66,8 @@
     <string name="see_as_list">See as list</string>
     <string name="filter_and_sort">Filter and sort</string>
     <string name="filters_on">Filter and sort (%1$d)</string>
+    <string name="filter">Filter</string>
+    <string name="filter_on">Filter (%1$d)</string>
     <string name="clear_filters">Clear filters</string>
     <string name="with_friends_cards">With my Friends' cards</string>
     <string name="from_your_friends">From your Friends: %1$d</string>
