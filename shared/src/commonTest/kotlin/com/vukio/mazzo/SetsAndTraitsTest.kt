@@ -75,6 +75,30 @@ class SetsAndTraitsTest {
         assertEquals(Browsing(), chosen.toggle(op14).toggle(navy))
     }
 
+    @Test
+    fun theSearchFieldSuggestsUpToThreeAndNoneBeforeTyping() = withCards { mazzo ->
+        val options = mazzo.ownedFilters.first()
+        fun suggested(query: String) = options.suggested(query, Browsing()).map { it.value }
+
+        for (query in listOf("", " - ")) assertEquals(emptyList(), suggested(query), query)
+        // Those that begin with what is typed go first, and then those with more Cards.
+        assertEquals(listOf("P", "Whitebeard Pirates", "ST05"), suggested("p"))
+        assertEquals(listOf("OP05", "OP14", "OP01"), suggested("o"))
+    }
+
+    @Test
+    fun aSuggestionIsTheSameChoiceAsInThePanelAndEmptiesTheText() = withCards { mazzo ->
+        val options = mazzo.ownedFilters.first()
+        val navy = options.suggested("n", Browsing()).first()
+
+        val chosen = Browsing(text = "n").choose(navy)
+
+        assertEquals(Browsing(traits = setOf("Navy")), chosen)
+        assertEquals(Browsing().toggle(navy), chosen)
+        // Already chosen, so only the other one that "n" finds is left.
+        assertEquals(listOf("OP05"), options.suggested("n", chosen).map { it.value })
+    }
+
     private fun withCards(test: suspend TestScope.(Mazzo) -> Unit) = runTest {
         val database = testDatabase()
         val mazzo = mazzo(database, shipped = parseCatalogue(catalogue))

@@ -1,5 +1,6 @@
 package com.vukio.mazzo
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -96,8 +97,6 @@ fun FilterPanel(
 
 private val FilterKind.title get() = if (this == FilterKind.Trait) Res.string.card_trait else Res.string.card_set
 
-private fun Browsing.chosen(kind: FilterKind) = if (kind == FilterKind.Trait) traits else sets
-
 /** A chosen one that is no longer among the [options] has only its value. */
 private fun List<FilterOption>.labelOf(kind: FilterKind, value: String) = find { it.kind == kind && it.value == value }?.label ?: value
 
@@ -193,6 +192,31 @@ private val groupNames = mapOf(
     SetGroup.StarterDecks to Res.string.starter_decks,
     SetGroup.Others to Res.string.other_sets,
 )
+
+/** What the search field suggests, above the cards. */
+@Composable
+fun Suggestions(suggested: List<FilterOption>, onChoose: (FilterOption) -> Unit) {
+    Column(Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) {
+        suggested.forEach { option ->
+            val count = pluralStringResource(Res.plurals.cards_count, option.cards, option.cards)
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onChoose(option) }
+                    .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val icon = if (option.kind == FilterKind.Trait) MazzoIcons.Trait else MazzoIcons.Collection
+                Icon(icon.outline, contentDescription = null, Modifier.size(20.dp))
+                Text("${stringResource(option.kind.title)} · ${option.label}", Modifier.weight(1f))
+                Text(
+                    "${option.cards}",
+                    Modifier.semantics { contentDescription = count },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun FilterOptionRow(option: FilterOption, isChosen: Boolean, onToggle: () -> Unit) {

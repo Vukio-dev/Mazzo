@@ -40,6 +40,7 @@ object MazzoIcons {
     val Warning = MazzoIcon("M12 4l9 16H3zM12 10v5M12 17.5v.01")
     val Buy = MazzoIcon("M5 8h14l1 13H4zM8.5 11V7a3.5 3.5 0 0 1 7 0v4")
     val Check = MazzoIcon("M5 13l4 4L19 7")
+    val Trait = MazzoIcon("M3 3h8l10 10-8 8L3 11zM7.5 7.5v.01")
     val Kept = MazzoIcon("M7 4h10v16l-5-4-5 4z")
     val Previous = MazzoIcon("M15 5l-7 7 7 7")
     val Next = MazzoIcon("M9 5l7 7-7 7")
