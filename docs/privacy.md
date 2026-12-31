@@ -1,6 +1,6 @@
 # Privacy
 
-What Mazzo 1.1.0 stores about players, who sees it, for how long and why. The [privacy policy](https://mazzo.vukio.dev/privacy.html) and the Data safety answers in `play-store.md` are written from here, and this is also the internal record that article 30 of the GDPR asks for. When Mazzo starts or stops storing or showing something, update the three together.
+What Mazzo 1.2.0 stores about players, who sees it, for how long and why. The [privacy policy](https://mazzo.vukio.dev/privacy.html) and the Data safety answers in `play-store.md` are written from here, and this is also the internal record that article 30 of the GDPR asks for. When Mazzo starts or stops storing or showing something, update the three together.
 
 The legal bases are our reading, not legal advice.
 
@@ -20,6 +20,7 @@ The text of the policy is in [`privacy-policy.html`](privacy-policy.html), a cop
 | Display name and Avatar | Friends, members of shared Communities, whoever has the Friend code, whoever gets a request or Trade from the player, and whoever answers a request to join | The account is deleted | Contract |
 | Friend code, Friends and requests to be Friends | The code, whoever the player gives it to. The rest, the two players | The account of either is deleted. The code, also until it is replaced; the friendship, until either ends it; the request, until it is answered or cancelled | Contract |
 | Collection and Kept marks | Friends | The account is deleted | Contract |
+| Cards on the way: a Printing and a quantity. Without an account they stay on the phone | Nobody | The account is deleted | Contract |
 | Spares that are not Kept | Members of shared Communities | The player leaves, is expelled or deletes the account | Contract |
 | Decks | Nobody. For each Card that the player owns and uses in a Deck, Friends' phones get how many Copies they can give without leaving the Deck that uses the most short. With the Collection, that can say how many Copies that Deck uses, never which Deck or its name. The app shows only the warning | The Deck or the account is deleted | Contract |
 | Community: name, members, roles and requests to join | Members. With the code, only its name and number of members | Its Owner leaves and only Suspended members, or nobody, would remain, or it is deleted. Each membership, until the player leaves | Contract |
@@ -63,7 +64,10 @@ Besides the table:
 - **Camera**: the images never leave the phone. ML Kit, from Google, sends diagnostics and cannot be turned off. The policy says so openly.
 - **Pictures**: the small ones of cards, boosters and starter decks come with the app. The full-size ones are downloaded from Bandai's website, with or without an account: when the player opens one, scans a card, sees the Leader of a Deck or there is no small one. The app never downloads in advance those of what a player owns.
 - **Android's backup**: if the player has it on, it includes Mazzo's database on the phone, in their own Google account. The maintainer cannot see it.
-- **Without an account**: the Collection and the Decks stay on the phone. The app asks Mazzo's server for the Catalogue, Prices, Values, Tournament Decks, Notices and the latest version. The server sees the IP address and, for Prices, card numbers. Values are downloaded whole, so they say nothing about the Collection. None of it is linked to a player. Tournament Decks, Unreleased cards and Notices store nothing about anyone.
+- **Cards on the way**: a Printing and a quantity, stored in the account, seen by nobody else and deleted with it.
+- **Google Play**: "If you install Mazzo from Google Play, Google handles that data under its own policy, and shows us statistics and error reports that do not say who you are."
+- **Closed test**: "If you join the closed test, we use your email only to invite you, and delete it when the test ends."
+- **Without an account**: the Collection, the cards on the way and the Decks stay on the phone. The app asks Mazzo's server for the Catalogue, Prices, Values, Tournament Decks, Notices and the latest version. The server sees the IP address and, for Prices, card numbers. Values are downloaded whole, so they say nothing about the Collection. None of it is linked to a player. Tournament Decks, Unreleased cards and Notices store nothing about anyone.
 - **Suggestions**: the form belongs to Google and opens in the browser. It asks for no sign-in or email, and says not to write personal data. Answers are deleted after 1 year at most.
 - **Where**: the database is in Ireland, and Supabase's data processing agreement includes the EU's standard contractual clauses.
 - **How long**: unused accounts are never deleted automatically. Deleting the account, from Profile or by email, deletes what the table says, and the backups that already exist go after 30 days. A Community that the player owned passes to another member. Friends keep the cards of their own Collection.
@@ -72,8 +76,8 @@ Besides the table:
 
 ## Telling current players
 
-- The policy is published on release day, before the migrations. The screen for accepting the terms links to it, with nothing extra to accept.
-- The 1.1.0 changelog says that Friends now see Kept Printings and can learn that a Card is in a Deck.
+- The policy is published on release day, before the migrations, with that day as its "Last updated" date. The screen for accepting the terms links to it, with nothing extra to accept.
+- A short Notice that day says what changes. Its draft is in [`server.md`](server.md#notices).
 - Later changes that matter use a Notice.
 
 ## When to correct the policy

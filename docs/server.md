@@ -154,6 +154,11 @@ A Notice is a message for players, which shows as a card at the top of the first
 - To take one back, delete its row or bring `ends` forward. A corrected text does not come back to those who closed it: for that, write another one.
 - A Notice never blocks Mazzo. If an old version can damage shared data, the server has to reject its changes.
 
+Draft for the release day of 1.2.0, to write once the new privacy policy is published, with no `highest_version` nor `has_update`:
+
+- `es`: Con Mazzo 1.2.0 cambia la política de privacidad: podrás apuntar las cartas en camino, que solo verás tú, y explica lo de Google Play y la prueba cerrada. Léela en https://mazzo.vukio.dev/privacy.html
+- `en`: Mazzo 1.2.0 changes the privacy policy: you will be able to note cards on the way, which only you see, and it covers Google Play and the closed test. Read it at https://mazzo.vukio.dev/privacy.html
+
 The table `latest_version` is not for writing by hand. `.github/workflows/announce.yml` fills it when the draft of a release is published, and phones that did not install Mazzo from Google Play then see that there is a new version.
 
 ## Notifications

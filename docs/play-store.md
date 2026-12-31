@@ -28,7 +28,7 @@ Track your cards, build decks and see which ones your friends already have.
 ```text
 Know what you own, what your friends own and what you still need to buy.
 
-Mazzo is a free, unofficial app for people who collect and play the One Piece card game. It covers the English printings.
+Mazzo is a free, unofficial app for people who collect and play the One Piece card game. It covers the English cards.
 
 YOUR COLLECTION
 • Scan cards with the camera, or search by name or number.
@@ -38,6 +38,7 @@ YOUR COLLECTION
 
 YOUR DECKS
 • See which cards you own, which ones your friends have and which ones are missing, with a rough price.
+• Note the cards you have bought and are waiting for, so that you do not buy them twice.
 • Discover decks that you can almost build with your cards and your friends'.
 • Find out which boosters and starter decks can bring the cards you lack.
 • Get a warning when a deck breaks the rules of its format.
@@ -82,16 +83,17 @@ Organiza tus cartas, crea mazos y mira cuáles tienen ya tus amigos.
 ```text
 Descubre qué tienes, qué tienen tus amigos y qué te falta por comprar.
 
-Mazzo es una app gratuita y no oficial para quienes coleccionan y juegan al juego de cartas de One Piece. Incluye las ediciones en inglés.
+Mazzo es una app gratuita y no oficial para quienes coleccionan y juegan al juego de cartas de One Piece. Incluye las cartas en inglés.
 
 TU COLECCIÓN
 • Escanea cartas con la cámara o búscalas por nombre o número.
 • Guarda por separado cada versión de una carta y mira cuántas copias tienes.
 • Mira cuánto vale tu colección, más o menos.
-• Marca las cartas que mantienes, para que nadie te las pida.
+• Marca las cartas que no quieres dar, para que nadie te las pida.
 
 TUS MAZOS
 • Mira qué cartas tienes, cuáles tienen tus amigos y cuáles te faltan, con un precio orientativo.
+• Apunta las cartas que has comprado y aún no te han llegado, para no comprarlas dos veces.
 • Descubre mazos que casi puedes montar con tus cartas y las de tus amigos.
 • Averigua en qué sobres y mazos de inicio pueden salir las cartas que te faltan.
 • Recibe un aviso si un mazo incumple las reglas de su formato.
@@ -106,7 +108,7 @@ CON TUS AMIGOS
 EN COMUNIDADES
 • Crea un grupo privado para tu tienda o tu club y decide quién entra.
 • Mira las cartas de sobra que ofrecen los demás miembros, también desde tus mazos, y proponles un intercambio.
-• Los miembros solo ven tu nombre, tu avatar y las cartas de sobra que no hayas marcado para mantenerlas, nunca toda tu colección si no sois amigos.
+• Los miembros solo ven tu nombre, tu avatar y tus cartas de sobra, menos las que hayas marcado para no darlas, nunca toda tu colección si no sois amigos.
 • Denuncia o bloquea a quien te moleste.
 
 CON CUENTA O SIN ELLA
@@ -134,7 +136,7 @@ Mark these types as **collected**, **not shared** and **not ephemeral**:
 | Personal info: User IDs | Optional | App functionality, Account management, Fraud prevention, security, and compliance | The id of the account and the Friend code |
 | Personal info: Other info | Optional | Account management, Fraud prevention, security, and compliance | The address of the Google profile picture, which comes with the sign-in, and which version of the terms was accepted and when |
 | Contacts: Contacts | Optional | App functionality, Fraud prevention, security, and compliance | The Friends in Mazzo, the members of Communities and the blocked players. The definition includes the social graph. It never reads the phone's contacts |
-| App activity: Other user-generated content | Optional | App functionality, Fraud prevention, security, and compliance | Collection with its Kept marks, Decks, Trades, also proposed ones, Communities, and Reports with their text |
+| App activity: Other user-generated content | Optional | App functionality, Fraud prevention, security, and compliance | Collection with its Kept marks, cards on the way, Decks, Trades, also proposed ones, Communities, and Reports with their text |
 | App info and performance: Diagnostics | Required | Analytics | What ML Kit, which reads the cards, sends to Google |
 | Device or other IDs | Required | App functionality, Analytics | Firebase's id of the installation, for the notifications, and ML Kit's |
 
@@ -148,6 +150,7 @@ Optional means that Mazzo works without it, because the account is optional. Nei
 
 Leave these out:
 
+- **Purchase history**: Google defines it as "Information about purchases or transactions a user has made". The cards on the way go under user-generated content instead, like the Collection: the player types a card and a quantity, and Mazzo stores no shop, price, date or order. The definition is broad, so this is our reading.
 - **Photos and videos**: the camera's images never leave the phone.
 - **Location**: Mazzo does not ask for it or work it out from the IP address.
 - **Search history**: searches happen on the phone.
