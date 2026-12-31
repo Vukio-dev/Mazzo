@@ -37,6 +37,7 @@ The text of the policy is in [`privacy-policy.html`](privacy-policy.html), a cop
 | IP address and the pictures asked for, which are those that the player sees large, the scanned cards, the Leaders of Decks and those without a small one | Bandai, whose website has the full-size pictures | Bandai decides | Legitimate interest |
 | Sign-ins, with the IP address and the type of device | Nobody | The account is deleted, at the latest | Legitimate interest |
 | Emails to `mazzo@vukio.dev` | ImprovMX, which forwards them, and Google, which keeps them in Gmail | They have been dealt with | Legitimate interest |
+| Email of whoever joins the closed test on Google Play | Google, in the list of testers of Play Console | The test ends, or the tester asks | Consent, withdrawn by writing to `mazzo@vukio.dev` |
 | Server logs, with the IP address | Nobody | 1 day on Supabase's free plan, as long as the audit log is not written to the database | Legitimate interest |
 
 The legitimate interests are to keep players safe and the terms respected (acceptance, blocks, Reports, suspensions, failed tries and the limit on notifications), to recover from a mistake (backups), to keep the server secure (logs), to read cards with the camera (ML Kit), and to show the cards and products (pictures). ML Kit is the weakest, because it cannot be turned off.
@@ -64,13 +65,13 @@ Besides the table:
 - **Camera**: the images never leave the phone. ML Kit, from Google, sends diagnostics and cannot be turned off. The policy says so openly.
 - **Pictures**: the small ones of cards, boosters and starter decks come with the app. The full-size ones are downloaded from Bandai's website, with or without an account: when the player opens one, scans a card, sees the Leader of a Deck or there is no small one. The app never downloads in advance those of what a player owns.
 - **Android's backup**: if the player has it on, it includes Mazzo's database on the phone, in their own Google account. The maintainer cannot see it.
-- **Google Play**: "If you install Mazzo from Google Play, Google handles that data under its own policy, and shows us statistics and error reports that do not say who you are."
-- **Closed test**: "If you join the closed test, we use your email only to invite you, and delete it when the test ends."
+- **Google Play**: "If you install Mazzo from Google Play, Google handles the data about the installation under its own policy, and shows us statistics and error reports that do not say who you are."
+- **Closed test**: "If you join the closed test, we use your email only to invite you, by adding it to the list of testers on Google Play, and delete it when the test ends, or sooner if you ask us."
 - **Without an account**: the Collection, the cards on the way and the Decks stay on the phone. The app asks Mazzo's server for the Catalogue, Prices, Values, Tournament Decks, Notices and the latest version. The server sees the IP address and, for Prices, card numbers. Values are downloaded whole, so they say nothing about the Collection. None of it is linked to a player. Tournament Decks, Unreleased cards and Notices store nothing about anyone.
 - **Suggestions**: the form belongs to Google and opens in the browser. It asks for no sign-in or email, and says not to write personal data. Answers are deleted after 1 year at most.
 - **Where**: the database is in Ireland, and Supabase's data processing agreement includes the EU's standard contractual clauses.
 - **How long**: unused accounts are never deleted automatically. Deleting the account, from Profile or by email, deletes what the table says, and the backups that already exist go after 30 days. A Community that the player owned passes to another member. Friends keep the cards of their own Collection.
-- **Rights**: to access, correct, delete, restrict and take away the data, to object to what rests on a legitimate interest, and to withdraw the consent to notifications. They are used by writing to `mazzo@vukio.dev`. Anyone can also complain to the [AEPD](https://www.aepd.es), the Spanish authority.
+- **Rights**: to access, correct, delete, restrict and take away the data, to object to what rests on a legitimate interest, and to withdraw the consent to notifications or to the closed test. They are used by writing to `mazzo@vukio.dev`. Anyone can also complain to the [AEPD](https://www.aepd.es), the Spanish authority.
 - **What Mazzo does not do**: sell the data, or use it for ads or to train AI models. What it receives from Google follows Google's API Services User Data Policy, including its Limited Use requirements.
 
 ## Telling current players
