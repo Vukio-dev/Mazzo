@@ -54,10 +54,10 @@ class OnTheWayTest {
 
     @Test
     fun theySyncBetweenPhonesAndALostAnswerNeverCountsTwice() = syncTest { phone ->
-        val first = phone()
+        val first = phone(false)
         order(first, "OP01-016" to 2)
         signIn(first, "Ana")
-        val second = signIn(phone(), "Ana")
+        val second = signIn(phone(false), "Ana")
         assertEquals(listOf("OP01-016 x2"), onTheWay(second))
 
         server.losesAnswers = true
@@ -76,10 +76,10 @@ class OnTheWayTest {
 
     @Test
     fun theyRaiseTheQuestionAboutDataInBothPlacesAndAddingSumsThem() = syncTest { phone ->
-        val first = signIn(phone(), "Ana")
+        val first = signIn(phone(false), "Ana")
         order(first, "OP01-016" to 2)
         first.sync()
-        val second = phone()
+        val second = phone(false)
         order(second, "OP01-016" to 1)
 
         second.signIn { GoogleToken("ana", "") }
@@ -94,10 +94,10 @@ class OnTheWayTest {
 
     @Test
     fun keepingOnlyTheAccountRemovesThoseOfThePhone() = syncTest { phone ->
-        val first = signIn(phone(), "Ana")
+        val first = signIn(phone(false), "Ana")
         own(first, "OP01-025" to 1)
         first.sync()
-        val second = phone()
+        val second = phone(false)
         order(second, "OP01-016" to 1)
         second.signIn { GoogleToken("ana", "") }
         runCurrent()
@@ -112,14 +112,14 @@ class OnTheWayTest {
 
     @Test
     fun signingOutRemovesThemOnlyIfTheyWerePartOfTheAccount() = syncTest { phone ->
-        val joined = signIn(phone(), "Ana")
+        val joined = signIn(phone(false), "Ana")
         order(joined, "OP01-016" to 1)
         joined.sync()
         joined.signOut()
         runCurrent()
         assertEquals(emptyList(), onTheWay(joined))
 
-        val unjoined = phone()
+        val unjoined = phone(false)
         order(unjoined, "OP01-025" to 1)
         unjoined.signIn { GoogleToken("ana", "") }
         runCurrent()
@@ -127,6 +127,153 @@ class OnTheWayTest {
         runCurrent()
         assertEquals(listOf("OP01-025 x1"), onTheWay(unjoined))
         assertNull(unjoined.account.value)
+    }
+
+    @Test
+    fun partOfAQuantityAllOfItOrTheWholeListArrives() = mazzoTest { mazzo ->
+        order(mazzo, "OP01-016" to 3, "OP01-025" to 2)
+
+        mazzo.arrive(printing(mazzo, "OP01-016"), 2)
+        assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), onTheWay(mazzo))
+        assertEquals(listOf("OP01-016 x2"), collection(mazzo))
+        // Never more than is on the way.
+        mazzo.arrive(printing(mazzo, "OP01-016"), 9)
+        assertEquals(listOf("OP01-025 x2"), onTheWay(mazzo))
+        order(mazzo, "OP01-016" to 1)
+        mazzo.arriveAll()
+
+        assertEquals(emptyList(), onTheWay(mazzo))
+        assertEquals(listOf("OP01-016 x4", "OP01-025 x2"), collection(mazzo).sorted())
+    }
+
+    @Test
+    fun twoPhonesThatMarkTheSameOnesGetThemOnce() = syncTest { phone ->
+        val (first, second) = twoPhones(phone, "OP01-016" to 4)
+
+        first.arrive(printing(first, "OP01-016"), 4)
+        second.arriveAll()
+        runCurrent()
+        listOf(first, second, first).forEach { it.sync() }
+
+        assertEquals(listOf("OP01-016 x4"), server.collection("ana"))
+        assertEquals(emptyList(), server.onTheWay("ana"))
+        for (mazzo in listOf(first, second)) {
+            assertEquals(listOf("OP01-016 x4"), collection(mazzo))
+            assertEquals(emptyList(), onTheWay(mazzo))
+        }
+    }
+
+    @Test
+    fun aLostAnswerNeverCountsAnArrivalTwice() = syncTest { phone ->
+        val (first, second) = twoPhones(phone, "OP01-016" to 4)
+
+        server.losesAnswers = true
+        first.arrive(printing(first, "OP01-016"), 3)
+        runCurrent()
+        first.sync()
+        server.losesAnswers = false
+        repeat(2) { listOf(first, second).forEach { it.sync() } }
+
+        assertEquals(listOf("OP01-016 x3"), server.collection("ana"))
+        assertEquals(listOf("OP01-016 x1"), server.onTheWay("ana"))
+        for (mazzo in listOf(first, second)) {
+            assertEquals(listOf("OP01-016 x3"), collection(mazzo))
+            assertEquals(listOf("OP01-016 x1"), onTheWay(mazzo))
+        }
+    }
+
+    @Test
+    fun whatTheAccountHasNoRoomForStaysOnTheWayOnThePhoneToo() = syncTest { phone ->
+        val (first) = twoPhones(phone, "OP01-016" to 2)
+        server.mostPrintings = 0
+
+        first.arriveAll()
+        runCurrent()
+        first.sync()
+
+        assertEquals(emptyList(), server.collection("ana"))
+        assertEquals(listOf("OP01-016 x2"), server.onTheWay("ana"))
+        assertEquals(listOf("OP01-016 x2"), onTheWay(first))
+        assertEquals(emptyList(), collection(first).filterNot { it.endsWith("x0") })
+    }
+
+    @Test
+    fun anArrivalMarkedDuringASyncMovesOnlyWhatTheOtherPhoneLeft() = syncTest { phone ->
+        val (first, second) = twoPhones(phone, "OP01-016" to 4)
+        first.arrive(printing(first, "OP01-016"), 3)
+        runCurrent()
+        first.sync()
+
+        whileSecondSyncs(second) { second.arriveAll() }
+
+        assertEquals(listOf("OP01-016 x4"), collection(second))
+        assertEquals(emptyList(), onTheWay(second))
+    }
+
+    @Test
+    fun anArrivalMarkedDuringASyncFitsWhatIsNowOnTheWay() = syncTest { phone ->
+        val (first, second) = twoPhones(phone, "OP01-016" to 4)
+        // Only what is on the way changes in the account.
+        first.changeOnTheWay(printing(first, "OP01-016"), -3)
+        runCurrent()
+        first.sync()
+
+        whileSecondSyncs(second) { second.arriveAll() }
+
+        assertEquals(listOf("OP01-016 x1"), collection(second))
+        assertEquals(emptyList(), onTheWay(second))
+    }
+
+    @Test
+    fun anArrivalMarkedDuringASyncStaysOverTheCopiesOfTheOtherPhone() = syncTest { phone ->
+        val (first, second) = twoPhones(phone, "OP01-016" to 4)
+        // Only the Copies change in the account.
+        own(first, "OP01-016" to 2)
+        first.sync()
+
+        whileSecondSyncs(second) {
+            second.arrive(printing(second, "OP01-016"), 3)
+        }
+
+        assertEquals(listOf("OP01-016 x5"), collection(second))
+        assertEquals(listOf("OP01-016 x1"), onTheWay(second))
+        second.sync()
+        assertEquals(listOf("OP01-016 x5"), server.collection("ana"))
+        assertEquals(listOf("OP01-016 x5"), collection(second))
+    }
+
+    @Test
+    fun theOldVersionGetsWhatArrivesAsCopies() = syncTest { phone ->
+        val (first) = twoPhones(phone, "OP01-016" to 2)
+        val old = signIn(phone(true), "Ana")
+
+        first.arriveAll()
+        runCurrent()
+        first.sync()
+        old.sync()
+
+        assertEquals(listOf("OP01-016 x2"), collection(old))
+    }
+
+    /** Both in Ana's account, with those on the way. */
+    private suspend fun TestScope.twoPhones(phone: (Boolean) -> Mazzo, vararg coming: Pair<String, Int>): List<Mazzo> {
+        val first = phone(false)
+        order(first, *coming)
+        signIn(first, "Ana")
+        return listOf(first, signIn(phone(false), "Ana"))
+    }
+
+    /** What the player does on a phone before the answer of its sync arrives, after which it loses the connection. */
+    private suspend fun TestScope.whileSecondSyncs(mazzo: Mazzo, act: suspend () -> Unit) {
+        server.whileAnswering = {
+            server.whileAnswering = {}
+            act()
+            runCurrent()
+            server.isReachable = false
+        }
+        mazzo.sync()
+        runCurrent()
+        server.isReachable = true
     }
 
     private suspend fun cardPrinting(mazzo: Mazzo, id: String) =
@@ -141,9 +288,9 @@ class OnTheWayTest {
 
     private fun text(cards: List<OwnedCard>) = cards.flatMap { it.copiesByPrinting }.map { "${it.printing.id} x${it.quantity}" }
 
-    private fun syncTest(test: suspend TestScope.(() -> Mazzo) -> Unit) = runTest {
+    private fun syncTest(test: suspend TestScope.((isOld: Boolean) -> Mazzo) -> Unit) = runTest {
         val databases = mutableListOf<MazzoDatabase>()
-        test { mazzo(testDatabase().also { databases += it }, server = server.device()) }
+        test { mazzo(testDatabase().also { databases += it }, server = server.device(it)) }
         databases.forEach { it.close() }
     }
 }
