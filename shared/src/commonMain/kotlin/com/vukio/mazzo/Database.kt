@@ -622,7 +622,7 @@ interface CopiesDao {
      * does nothing.
      */
     @Transaction
-    suspend fun addTrayToOwned(onTheWay: Boolean = false): List<WaitingCopies> {
+    suspend fun emptyTray(onTheWay: Boolean = false): List<WaitingCopies> {
         val waiting = readTray()
         if (waiting.any { it.printing.isEmpty() }) return emptyList()
         waiting.forEach {
