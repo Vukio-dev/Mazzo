@@ -4985,6 +4985,158 @@ class PushTest(unittest.TestCase):
         self.assertEqual("0", sql(f"select count(*) from public.phones where fid = '{self.phones[self.luis]}'"))
 
 
+class LimitsTest(TradesCase):
+    """What one player can store and send, on top of the Trades of `TradesCase`."""
+
+    def sync_status(self, changes=(), decks=(), marks=()):
+        return self.ana.call(
+            "sync_account_v2", new_changes=list(changes), new_decks=list(decks), new_trades=[], new_marks=list(marks), since=0,
+            joining=False,
+        )[0]
+
+    def stored(self):
+        """How many rows and bytes Ana has, and her version."""
+        mine = f"where player = '{self.ana.id}'"
+        return sql(
+            f"select (select count(*) from public.owned {mine}), (select count(*) from public.kept {mine}),"
+            f" (select count(*) from public.collection_changes {mine}), (select count(*) from public.decks {mine}),"
+            f" (select version from public.players where id = '{self.ana.id}')"
+        )
+
+    def fill_owned(self, rows):
+        """Adds rows until Ana has that many."""
+        sql(
+            "insert into public.owned (player, language, printing, quantity, version)"
+            f" select '{self.ana.id}', 'en', 'X' || n, 1, 1 from generate_series(1,"
+            f" {rows} - (select count(*) from public.owned where player = '{self.ana.id}')) as n"
+        )
+
+    def assert_full(self, **more):
+        """Sending `more` fails and saves nothing, and Ana still downloads."""
+        before = self.stored()
+        self.assertEqual(400, self.sync_status(**more))
+        self.assertEqual(before, self.stored())
+        self.assertEqual(200, self.sync_status())
+
+    def test_a_quantity_stops_at_10000(self):
+        for copies in (20000, 2147483647, 2147483647):
+            self.ana.sync(change("OP01-016", copies))
+            self.assertEqual(10000, self.ana.collection()["OP01-016"])
+        self.ana.sync(change("OP01-016", -1))
+        self.assertEqual(9999, self.ana.collection()["OP01-016"])
+
+    def test_the_fullest_card_stops_neither_friends_nor_members(self):
+        store_copy_limits(**SparesTest.LIMITS)
+        self.ana.sync(
+            change("OP01-016", 2147483647), change("OP01-016_p1", 2147483647),
+            decks=[deck("Zoro", str(uuid.uuid4()))],
+        )
+
+        downloaded = self.luis.friend_collections()["Ana"]
+        self.assertEqual([{"card": "OP01-016", "canGive": 19996}], downloaded["inDecks"])
+
+        member = named_player("Eva")
+        join(self.ana, self.ana.create_community("Shop"), member)
+        spares = member.spares()[self.ana.id]["spares"]
+        self.assertEqual({(19996, 10000)}, {(row["offered"], row["most"]) for row in spares})
+
+    def test_no_more_than_30000_printings_owned(self):
+        self.fill_owned(29999)
+        self.assertEqual(200, self.sync_status([change("OP01-025", 1)]))
+
+        self.assert_full(changes=[change("OP01-001", 1)])
+
+    def test_no_more_than_30000_kept_marks(self):
+        sql(
+            "insert into public.kept (player, language, printing, is_kept, version)"
+            f" select '{self.ana.id}', 'en', 'X' || n, true, 1 from generate_series(1, 29999) as n"
+        )
+        self.assertEqual(200, self.sync_status(marks=[mark("OP01-016", True)]))
+
+        self.assert_full(marks=[mark("OP01-025", True)])
+
+    def test_no_more_than_200000_changes(self):
+        # One was counted before.
+        sql(
+            "insert into public.collection_changes (player, id)"
+            f" select '{self.ana.id}', gen_random_uuid() from generate_series(1, 199998)"
+        )
+        self.assertEqual(200, self.sync_status([change("OP01-016", 1)]))
+
+        self.assert_full(changes=[change("OP01-016", 1)])
+
+    def test_no_more_than_5000000_bytes_of_decks(self):
+        # Each takes 100000 bytes, the most that one can.
+        sql(
+            "insert into public.decks (player, id, content, version)"
+            f" select '{self.ana.id}', gen_random_uuid(), jsonb_build_object('name', repeat('a', 99988)), 1"
+            " from generate_series(1, 50)"
+        )
+        self.assertEqual(200, self.sync_status([change("OP01-016", 1)]))
+
+        self.assert_full(decks=[deck("Zoro", str(uuid.uuid4()))])
+
+    def test_a_trade_with_more_than_1000_rows_is_rejected_and_the_rest_is_saved(self):
+        most = trade(self.luis, gives={f"X{n}": 1 for n in range(1000)})
+        more = trade(self.luis, gives={f"X{n}": 1 for n in range(1001)})
+
+        answer = self.ana.sync(change("OP01-001", 1), trades=[most, more])
+
+        self.assertEqual([more["id"]], answer["rejected"])
+        self.assertEqual([most["id"]], [row["id"] for row in answer["trades"]])
+        self.assertEqual(1, self.ana.collection()["OP01-001"])
+        # It is Luis's turn.
+        status, body = self.luis.call("change_trade_v2", trade=most["id"], seen=1, new_copies=more["copies"])
+        self.assertEqual((400, "A Trade has more rows of Copies than the limit"), (status, body["message"]))
+        self.assertEqual(1000, len(self.ana.trades()[0]["copies"]))
+
+    def test_no_more_than_50_pending_trades_with_a_friend(self):
+        sent = [trade(self.luis, gives={"OP01-016": 1}) for _ in range(51)]
+        self.record(*sent[:50])
+
+        self.assertEqual([sent[50]["id"]], self.ana.sync(trades=[sent[50]])["rejected"])
+        # Recorded before, so sending it again is no new one.
+        self.record(sent[0])
+        self.assertEqual(50, len(self.ana.trades()))
+
+    def test_no_more_than_50000_rows_in_all_the_trades_of_a_player(self):
+        first = trade(self.luis, gives={"OP01-016": 1})
+        self.record(first)
+        # 49 more of 1000 rows, declined so that they are not pending: 49001 rows.
+        sql(
+            "create temporary table added on commit drop as select (jsonb_populate_record(t, jsonb_build_object("
+            "'id', gen_random_uuid(), 'state', 'Declined'))).* from public.trades as t, generate_series(1, 49)"
+            f" where t.id = '{first['id']}';"
+            "insert into public.trades select * from added;"
+            "insert into public.trade_copies (trade, is_given, language, printing, quantity)"
+            " select id, true, 'en', 'X' || n, 1 from added, generate_series(1, 1000) as n"
+        )
+        fits = trade(self.luis, gives={f"X{n}": 1 for n in range(999)})
+        over = trade(self.luis, gives={"OP01-016": 1})
+
+        self.assertEqual([over["id"]], self.ana.sync(trades=[fits, over])["rejected"])
+
+    def test_accepting_a_trade_over_a_limit_changes_neither_collection(self):
+        sent = trade(self.ana, gives={"OP01-025": 1})
+        self.assertEqual([], self.luis.sync(trades=[sent])["rejected"])
+        self.fill_owned(30000)
+        before = (self.stored(), self.luis.collection())
+
+        status, body = self.ana.call("answer_trade_v2", trade=sent["id"], seen=1, accepting=True)
+
+        self.assertEqual((400, "The player stores more than the limit"), (status, body["message"]))
+        self.assertEqual(before, (self.stored(), self.luis.collection()))
+        self.assertEqual(["Pending"], [row["state"] for row in self.luis.trades()])
+
+    def test_a_trade_takes_no_longer_text_than_a_collection(self):
+        status, body = self.ana.call(
+            "sync_account_v2", new_changes=[], new_decks=[], new_trades=[trade(self.luis, gives={"X" * 41: 1})], since=0,
+            joining=False,
+        )
+
+        self.assertEqual((400, "23514"), (status, body["code"]))
+
+
 class AccessTest(unittest.TestCase):
     """No other player, and nobody without an account, reads or changes a Collection or a Deck. A Friend neither, except to
     read the Collection, which has its own function."""
@@ -5135,6 +5287,7 @@ class AccessTest(unittest.TestCase):
             for function, parameters in {
                 "refuses_to_join": {"who": ana, "new_changes": [], "new_decks": []},
                 "record_trade": {"new_trade": trade_of_ana, "new_version": 9, "proposed": True},
+                "keep_limits": {"who": ana},
                 "can_be_asked": {"giver": ana, "asked": [], "whole": []},
                 "has_turn": {"trade": {}, "who": ana},
                 "count_changes": {"new_changes": [self.change], "new_version": 9},

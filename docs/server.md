@@ -9,6 +9,23 @@ The tables, functions and access rules live in `supabase/migrations`, and the Ed
 - **Codes**: every function that takes a code calls `limit_tries` before it answers. After 20 failed tries in an hour, a player gets HTTP 429 for any code until an hour after the first one. To let someone try again before that: `delete from public.failed_tries where player = '<id>';`
 - **Back up and restore**: see `backup.md`.
 
+## Limits
+
+What one player can store and send, so that the server stays usable for everyone. No honest player gets near them.
+
+| Limit | At the limit |
+| --- | --- |
+| 10000 Copies of a Printing | The quantity stays at 10000 |
+| 30000 Printings in the Collection | The sync, or accepting a Trade, does not finish |
+| 30000 Kept marks | The sync, or accepting a Trade, does not finish |
+| 200000 changes to the Collection, Decks and marks, in the life of the account | The sync, or accepting a Trade, does not finish |
+| 5000000 bytes of Decks | The sync, or accepting a Trade, does not finish |
+| 1000 rows of Copies in a Trade | The Trade is rejected, and changing one does not finish |
+| 50 pending Trades recorded with the same Friend | The Trade is rejected |
+| 50000 rows of Copies in all the Trades that the player recorded | The Trade is rejected |
+
+`keep_limits` fails what goes over those of the Collection, the marks, the changes and the Decks, and saves nothing of that call. A sync that only downloads still works. `change_owned` stops the quantity, and `record_trade` rejects a Trade, so that the rest of the sync is saved. A proposal that it rejects fails instead.
+
 ## Who sees whom
 
 `can_see(other)` says whether the caller and another player may see each other, which a block by either of them, or either of them being Suspended, prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. `can_see_other(trade)` asks it about the other player of a Trade, to hide it while it is pending. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
