@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #179): how does a player find and choose Sets and traits by typing, and how does it fit in "Filter and sort"?
+     Four variants, ?variant=A|B|C|D (or the bottom bar, or the arrow keys): A field in the sheet, B own page, C from the search field,
+     D (default, the chosen mix) B's sheet and pages plus C's suggestions in the search field.
+     Also: dark=1, small=1, large=1. To open a state: sheet=1, q=<text> (the variant's trait field in the Collection; C and D: the search field),
+     set=OP05,OP09, trait=Whitebeard Pirates, dq=<text> (the same in the Deck), page=trait|set (B and D: that page in the Collection sheet)
+     Real Catalogue, invented Collection, Deck and Values, in memory only. Run: python3 serve.py  then http://localhost:8025/?variant=D -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: type to filter</title>
+<style>
+@font-face{font-family:Gabarito;src:url(/gabarito.ttf);font-weight:400 900}
+*{box-sizing:border-box}body{margin:0;background:#cfc8c2;color:#222;font:400 16px/1.3 Gabarito,system-ui,sans-serif;padding:14px 14px 90px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}button:focus-visible{outline:3px solid #1b6ef3;outline-offset:-2px}
+h1,h2,h3,p{margin:0}
+#ctl{max-width:900px;margin:0 auto 14px;font-size:15px;text-align:center}#ctl b{font-size:18px}#ctl button{text-decoration:underline;margin:0 8px;min-height:44px}
+#board{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start}figure{margin:0}figcaption{font-size:13px;margin:0 0 5px 14px}
+.phone{--t:1;--bg:#FFF7EA;--fg:#33111C;--mute:#7a5a60;--line:#33111c22;--soft:#33111c0f;--sel:#33111c1f;width:392px;height:800px;border:8px solid #120609;border-radius:38px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font-size:calc(16px*var(--t))}
+.dark .phone{--bg:#1f0a11;--fg:#FFF7EA;--mute:#c5a9a5;--line:#fff7ea26;--soft:#fff7ea14;--sel:#fff7ea1f}
+.small .phone{width:320px}.large .phone{--t:1.6}
+.area{flex:1;min-height:0;position:relative;overflow:hidden}.scroll{height:100%;overflow:auto;scrollbar-width:none;padding-bottom:100px}
+.typing .scroll{padding-bottom:460px}
+h1{font-size:calc(32px*var(--t));font-weight:800;letter-spacing:-.02em;padding:24px 20px 6px;overflow-wrap:anywhere}
+h3{font-size:calc(16px*var(--t));font-weight:700;padding:14px 0 6px}
+.pad{padding:0 20px}.grey{color:var(--mute);font-size:calc(14px*var(--t))}p.grey{padding-block:8px 4px}
+textarea{field-sizing:content;resize:none;display:block;width:100%;min-height:52px;max-height:130px;padding:14px 14px 12px;font:inherit;color:inherit;background:var(--soft);border:0;border-bottom:2px solid var(--mute);border-radius:8px 8px 0 0;scrollbar-width:none;margin-top:8px}textarea::placeholder{color:var(--mute)}textarea:focus{outline:0;border-color:#E0592A}
+.btns,.chips{display:flex;flex-wrap:wrap;gap:8px}.btns{padding-top:10px;align-items:flex-start}.chips:not(:empty){padding-top:8px}
+.btn,.chip{border:1px solid var(--mute);min-height:44px;padding:8px 12px;text-align:center;max-width:100%}.btn{border-radius:12px;font-weight:500}.chip{border-radius:8px;text-align:left}.chip.on{background:var(--sel)}
+.back{min-height:44px;padding:8px 20px 0;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line)}.g{flex:1 1 5.5em;min-width:0;overflow-wrap:anywhere}.g .grey{overflow-wrap:break-word}
+.num{font-size:calc(22px*var(--t));font-weight:700;margin-left:auto}
+.step{display:flex;align-items:center;margin-left:auto}.step button{width:44px;height:44px;border:1px solid var(--mute);border-radius:50%;text-align:center;font-size:calc(20px*var(--t))}.step b{min-width:2em;text-align:center}
+.card{display:block;width:56px;aspect-ratio:600/838;flex:none}.card img,.blank{width:100%;height:100%;border-radius:5%;display:block}.card img{object-fit:cover;background:var(--soft)}.blank{border:1px solid var(--line);background:var(--soft)}
+/* suggestions */
+.sug{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}.sug .t{flex:1;min-width:0}.sug b{font-weight:800}.sug .t{font-weight:400}.sug .c{color:var(--mute);font-size:calc(14px*var(--t))}
+.sug.tint{background:var(--sel);padding:6px 20px}.ic{width:20px;height:20px;flex:none}
+.box{width:20px;height:20px;border:2px solid var(--mute);border-radius:4px;flex:none;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1}[aria-checked=true] .box{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.nav{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 0;text-align:left}.nav .g{flex:1}.nav>b{font-size:calc(22px*var(--t))}
+/* sheet */
+.scrim{position:absolute;inset:0;background:#0008;z-index:3}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:90%;display:flex;flex-direction:column;background:var(--bg);border-radius:28px 28px 0 0;z-index:4}.dark .sheet{background:#2c121a}.sheet.full{height:90%}
+.sheet::before{content:'';width:32px;height:4px;border-radius:2px;background:var(--mute);margin:12px auto 6px;flex:none}
+.body{overflow:auto;scrollbar-width:none;padding:0 20px 24px;min-height:0;flex:1 1 auto}.typing .body{padding-bottom:460px}.typing .full .body{padding-bottom:24px}
+.head{padding:0 20px 8px;flex:none}.head .title{display:flex;align-items:center;gap:8px}.head .title button{width:44px;height:44px;margin-left:-12px;text-align:center;font-size:calc(24px*var(--t));flex:none}
+.wrap{position:relative}.menu{position:absolute;top:100%;left:0;z-index:2;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px #0005;white-space:nowrap;padding:4px 0}.menu button{display:block;width:100%;min-height:44px;padding:8px 16px}
+.bar{position:absolute;left:12px;right:12px;bottom:12px;background:#33111C;color:#FFF7EA;outline:1px solid #fff2;border-radius:99px;display:flex;align-items:center;justify-content:space-around;height:64px;font-size:12px}.bar i{font-style:normal;width:48px;height:48px;border-radius:50%;background:#E0592A;display:flex;align-items:center;justify-content:center;font-size:28px}
+.kb{height:280px;flex:none;background:#d5d8dc;padding:40px 4px 30px;display:flex;flex-direction:column;gap:10px}.dark .kb{background:#2b2d31}.kb div{display:flex;gap:5px;justify-content:center;flex:1}.kb span{flex:1;max-width:34px;background:#fff;color:#222;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:18px}.dark .kb span{background:#54565b;color:#fff}
+#sw{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;padding:5px;box-shadow:0 4px 18px #0007;z-index:9;white-space:nowrap}#sw button{width:44px;height:44px;text-align:center}#sw span{min-width:250px;text-align:center}
+</style></head><body>
+<div id="ctl"></div><div id="board"></div><div id="sw"></div>
+<script>
+const NAMES={A:'Campo en el panel',B:'Página propia',C:'Desde el buscador',D:'Panel y buscador'}
+const COLORS={Rojo:'Red',Verde:'Green',Azul:'Blue',Morado:'Purple',Negro:'Black',Amarillo:'Yellow'}
+const SORTS={set:'Set y número',name:'Nombre',cost:'Coste',copies:'Más Copias',valDown:'Más valiosas',valUp:'Menos valiosas'}
+const P=new URLSearchParams(location.search)
+const list=k=>(P.get(k)||'').split(',').filter(Boolean)
+const filters=()=>({color:[],type:[],playset:[],ver:[],set:[],trait:[]})
+const screen=()=>({f:filters(),q:'',pq:{set:'',trait:''},sheet:false,page:null,menu:false})
+const S={v:NAMES[P.get('variant')]?P.get('variant'):'D',dark:P.get('dark')=='1',small:P.get('small')=='1',large:P.get('large')=='1',col:{...screen(),sort:'set'},deck:screen()}
+const hasPages=()=>S.v=='B'||S.v=='D', fromField=()=>S.v=='C'||S.v=='D'
+const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`)
+
+/* ---- matching ---- */
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f'’]/g,'').toLowerCase()
+const split=s=>plain(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const tokens=q=>split(plain(q).replace(/\b(op|eb|st|prb)[\s-]*(?=\d)/g,'$1'))
+const codeWords=c=>{const m=c.match(/^([a-z]+)(\d+)$/i);return m?[plain(c),plain(m[1])+ +m[2],m[2],String(+m[2])]:[plain(c)]}
+const matches=(words,t)=>t.every(x=>words.some(w=>w.startsWith(x)))
+function mark(text,t){return text.split(/([\p{L}\p{N}'’]+)/u).map(w=>{
+ const p=plain(w), hit=t.filter(x=>p.startsWith(x)).sort((a,b)=>b.length-a.length)[0]
+ if(hit){let n=0,i=0;while(n<hit.length&&i<w.length)n+=plain(w[i++]).length;return `<b>${esc(w.slice(0,i))}</b>${esc(w.slice(i))}`}
+ const m=w.match(/^([A-Z]+)(0*)(\d+)$/), d=m&&t.find(x=>(m[2]+m[3]).startsWith(x)||m[3].startsWith(x))
+ if(d){const from=(m[2]+m[3]).startsWith(d)?m[1].length:m[1].length+m[2].length;return `${w.slice(0,from)}<b>${w.slice(from,from+d.length)}</b>${w.slice(from+d.length)}`}
+ return esc(w)}).join('')}
+
+/* ---- data ---- */
+let CARDS=[],SET={},TRAIT={},OWN={},DECK={},BAD=new Set()
+const setOf=n=>n.split('-')[0]
+function setName(code,products){
+ if(code=='P')return 'Promos'
+ const p=products.find(p=>p.code.replace(/-/g,'')==code)||products.filter(p=>p.code.split('-').includes(code)).sort((a,b)=>a.released.localeCompare(b.released))[0]
+ if(!p)return {name:'',released:'9999'}
+ let n=p.name.includes('ONE PIECE FILM edition')?'One Piece Film edition':(p.name.match(/ -(.*)-\s*[\[【]/)||[,p.name])[1]
+ n=n.split(' ').map((w,i)=>/\p{Ll}|\d/u.test(w)?w:i&&/^(AND|EXCEPT|IN|OF|ON|THE)$/.test(w)?w.toLowerCase():w[0]+w.slice(1).toLowerCase()).join(' ')
+ return {name:n,released:p.released}}
+let seed=179;const rnd=()=>(seed=seed*16807%2147483647)/2147483647
+function load({cards,products}){
+ const canon={}
+ CARDS=cards.map(c=>{const types=[...new Set(c.types.filter(t=>t!='?').map(t=>t=='音楽'?'Music':t).map(t=>canon[t.toLowerCase()]||=t))]
+  return {...c,types,set:setOf(c.number),words:[...split(c.name),...codeWords(setOf(c.number)),...split(c.number.split('-')[1]),String(+c.number.split('-')[1])]}})
+ for(const c of CARDS){
+  if(!SET[c.set]){const i=setName(c.set,products), name=i.name??i;SET[c.set]={k:c.set,name,released:i.released||'',label:name?`${c.set} · ${name}`:c.set,words:[...codeWords(c.set),...split(name)],n:0}}
+  SET[c.set].n++
+  for(const t of c.types){(TRAIT[t]||={k:t,name:t,label:t,words:split(t),n:0}).n++}}
+ const fav={OP05:8,OP01:6,OP09:4,ST10:5,EB01:2,OP02:2}
+ CARDS.map(c=>[rnd()**(1/(fav[c.set]||.6)),c]).sort((a,b)=>b[0]-a[0]).slice(0,450).forEach(([,c])=>OWN[c.number]={copies:1+Math.floor(rnd()*rnd()*6),value:+(.05+rnd()**5*59.95).toFixed(2)})
+ const seen=new Set
+ CARDS.filter(c=>c.set=='OP01'&&c.category!='Leader'&&c.colors.includes('Red')&&!seen.has(c.name)&&seen.add(c.name)).slice(0,8).forEach(c=>DECK[c.number]=4)
+ check()}
+function check(){
+ const find=(q,o)=>Object.values(o).filter(x=>matches(x.words,tokens(q))).map(x=>x.k)
+ for(const [q,k] of [['op-05','OP05'],['op 05','OP05'],['op5','OP05'],['awak','OP05'],['5','EB05'],['05','ST05']])console.assert(find(q,SET).includes(k),q,k)
+ console.assert(find('white pi',TRAIT).includes('Whitebeard Pirates'),'white pi')
+ console.assert(SET.OP03.name=='Pillars of Strength'&&SET.OP14.name&&SET.EB04.name==SET.OP14.name&&SET.EB06.label=='EB06','names')}
+
+/* ---- filtering ---- */
+const any=(sel,test)=>!sel.length||sel.some(test)
+function passes(c,f){const o=OWN[c.number],full=c.category=='Leader'?1:4
+ return any(f.color,x=>c.colors.includes(COLORS[x]))&&any(f.type,x=>c.category==x)&&any(f.playset,x=>x=='Playset incompleto'?o?.copies<full:o?.copies>full)&&any(f.set,x=>c.set==x)&&any(f.trait,x=>c.types.includes(x))}
+const byText=(c,q)=>matches(c.words,tokens(q))
+const nFilters=f=>Object.values(f).reduce((s,a)=>s+a.length,0)
+function results(p){const st=S[p],t=st.q
+ if(p=='deck')return !t.trim()&&!nFilters(st.f)?CARDS.filter(c=>DECK[c.number]>0):CARDS.filter(c=>passes(c,st.f)&&byText(c,t))
+ const v=c=>OWN[c.number].value
+ const by={set:()=>0,name:(a,b)=>a.name.localeCompare(b.name),cost:(a,b)=>(a.cost??99)-(b.cost??99),copies:(a,b)=>OWN[b.number].copies-OWN[a.number].copies,valDown:(a,b)=>v(b)-v(a),valUp:(a,b)=>v(a)-v(b)}[st.sort]
+ return CARDS.filter(c=>OWN[c.number]&&passes(c,st.f)&&byText(c,t)).sort((a,b)=>by(a,b)||a.number.localeCompare(b.number))}
+// Sets or traits offered on a phone, with their counts: the Collection's own in Colección, the whole Catalogue's in the Deck
+let ownCounts
+function offered(p,g){const all=Object.values(g=='set'?SET:TRAIT)
+ if(p=='deck')return all
+ if(!ownCounts){ownCounts={set:{},trait:{}};for(const c of CARDS)if(OWN[c.number]){ownCounts.set[c.set]=(ownCounts.set[c.set]||0)+1;for(const t of c.types)ownCounts.trait[t]=(ownCounts.trait[t]||0)+1}}
+ return all.filter(x=>ownCounts[g][x.k]).map(x=>({...x,n:ownCounts[g][x.k]}))}
+function rank(items,q){const t=tokens(q),s=t.join(' ')
+ const first=x=>x.words[0].startsWith(s)||split(x.name).join(' ').startsWith(s)?1:0
+ return items.filter(x=>matches(x.words,t)).sort((a,b)=>(s?first(b)-first(a):0)||b.n-a.n||a.label.localeCompare(b.label))}
+const NONE={trait:'Ningún rasgo coincide',set:'Ningún Set coincide'}
+const HINT={trait:'Buscar rasgo',set:'Buscar Set por código o nombre'}
+
+/* ---- pieces ---- */
+const field=(p,k,hint,value)=>`<textarea rows="1" data-k="${p}-${k}" data-p="${p}" data-i="${k}" placeholder="${hint}" aria-label="${hint}" spellcheck="false">${esc(value)}</textarea>`
+const chip=(p,g,v,label,on)=>`<button class="chip ${on?'on':''}" data-keep data-a="toggle" data-p="${p}" data-g="${g}" data-v="${esc(v)}" aria-pressed="${on}">${on?'✓ ':''}${esc(label)}</button>`
+const chosen=(p,...groups)=>`<div class="chips">${groups.flatMap(g=>S[p].f[g].map(k=>{const l=(g=='set'?SET:TRAIT)[k]?.label||k
+ return `<button class="chip on" data-keep data-a="toggle" data-p="${p}" data-g="${g}" data-v="${esc(k)}" aria-label="Quitar ${esc(l)}">${esc(l)} ✕</button>`})).join('')}</div>`
+const sug=(p,g,x,q,cls='',pre='')=>`<button class="sug ${cls}" data-keep data-a="choose" data-p="${p}" data-g="${g}" data-v="${esc(x.k)}">${pre}<span class="t">${pre?`<span class="grey">${g=='set'?'Set':'Rasgo'} ·</span> `:''}${mark(pre?(g=='set'?`${x.k} ${x.name}`:x.label):x.label,tokens(q))}</span><span class="c">${x.n}</span></button>`
+const picture=c=>`<span class="card">${BAD.has(c.number)?'<span class="blank"></span>':`<img src="/img/${c.number}.png" alt="" loading="lazy" data-id="${c.number}">`}</span>`
+function cardRow(p,c){const o=OWN[c.number], max=c.copyLimit||4, n=DECK[c.number]||0
+ return `<div class="row" data-k="${c.number}">${picture(c)}<div class="g"><div>${esc(c.name).replace(/\./g,'.<wbr>')}</div><div class="grey">${c.number}${p=='col'?SET[c.set].name?' · '+esc(SET[c.set].name):'':o?` · Tienes ${o.copies}`:''}</div></div>${
+  p=='col'?`<span class="num">${o.copies}</span>`:`<div class="step"><button data-keep data-a="step" data-v="-1" data-c="${c.number}" aria-label="Quitar uno">−</button><b>${n}</b><button data-keep data-a="step" data-v="1" data-c="${c.number}" data-max="${max}" aria-label="Añadir uno">+</button></div>`}</div>`}
+const rows=(p,rs)=>rs.length?rs.slice(0,40).map(c=>cardRow(p,c)).join(''):'<p class="grey pad">No se encontraron cartas</p>'
+
+// A: field with suggestions in place
+function inPlace(p,g){const q=S[p].pq[g], focus=document.activeElement?.dataset.k==`${p}-${g}`
+ let out=''
+ if(focus){const items=rank(offered(p,g).filter(x=>!S[p].f[g].includes(x.k)),q).slice(0,5)
+  out=(q.trim()?'':`<p class="grey">${p=='col'?'Los que más tienes':'Los más comunes'}</p>`)+(items.length?items.map(x=>sug(p,g,x,q)).join(''):`<p class="grey">${NONE[g]}</p>`)}
+ return `<div>${field(p,g,HINT[g],q)}<div>${out}</div>${chosen(p,g)}</div>`}
+// B: row that opens a page inside the sheet
+const navRow=(p,g,title)=>`<button class="nav" data-a="page" data-p="${p}" data-v="${g}"><span class="g"><h3 style="padding:0">${title}</h3><span class="grey">${S[p].f[g].map(k=>esc(g=='set'?SET[k]?.label||k:k)).join(', ')||'Todos'}</span></span><b>›</b></button>`
+function page(p){const g=S[p].page,q=S[p].pq[g],t=tokens(q)
+ const found=rank(offered(p,g),q)
+ const check=x=>{const on=S[p].f[g].includes(x.k);return `<button class="sug" role="checkbox" aria-checked="${on}" data-keep data-a="toggle" data-p="${p}" data-g="${g}" data-v="${esc(x.k)}"><span class="box">${on?'✓':''}</span><span class="t">${mark(x.label,t)}</span><span class="c">${x.n}</span></button>`}
+ let out
+ if(!found.length)out=`<p class="grey">${NONE[g]}</p>`
+ else if(g=='trait')out=found.map(check).join('')
+ else out=[['Boosters',/^OP/],['Extra Boosters',/^EB/],['Starter Decks',/^ST/],['Otros',/^P/]].map(([h,re])=>{const xs=found.filter(x=>re.test(x.k)).sort((a,b)=>b.released.localeCompare(a.released)||b.k.localeCompare(a.k));return xs.length?`<h3>${h}</h3>${xs.map(check).join('')}`:''}).join('')
+ return `<div class="head" data-k="head-${g}"><div class="title"><button data-a="page" data-p="${p}" data-v="" aria-label="Volver">←</button><h3>${g=='set'?'Set':'Rasgo'}</h3></div>${field(p,g,HINT[g],q)}</div><div class="body" data-k="page-${g}">${chosen(p,g)}<div>${out}</div></div>`}
+
+function sheet(p){const st=S[p]; if(!st.sheet)return '<div></div>'
+ const sec=(title,g,values)=>`<h3>${title}</h3><div class="chips">${values.map(v=>chip(p,g,v,v,st.f[g].includes(v))).join('')}</div>`
+ const order=(k,label=SORTS[k],on=st.sort==k)=>`<button class="chip ${on?'on':''}" data-keep data-a="sort" data-v="${k}" aria-pressed="${on}">${on?'✓ ':''}${label}</button>`
+ const col=p=='col'
+ let body
+ if(hasPages()&&st.page)return `<div><div class="scrim" data-a="close" data-p="${p}"></div><div class="sheet full" role="dialog">${page(p)}</div></div>`
+ body=(col&&S.v!='C'?`<h3>Ordenar por</h3><div class="chips">${['set','name','cost','copies'].map(k=>order(k)).join('')}${S.v!='B'?order('valDown')+order('valUp'):order(st.sort=='valDown'?'valUp':'valDown',st.sort=='valDown'?'Valor ↓':st.sort=='valUp'?'Valor ↑':'Valor',st.sort.startsWith('val'))}</div>`:'')+(S.v=='D'?navRow(p,'trait','Rasgo')+navRow(p,'set','Set'):'')
+  +sec('Color','color',Object.keys(COLORS))+sec('Tipo','type',['Leader','Character','Event','Stage'])
+  +(col?sec('Playset','playset',['Playset incompleto','Más de un Playset'])+sec('Versión','ver',['Mantenida']):'')
+  +(S.v=='A'?`<h3>Rasgo</h3>${inPlace(p,'trait')}<h3>Set</h3>${inPlace(p,'set')}`
+   :S.v=='D'?'':hasPages()?navRow(p,'trait','Rasgo')+navRow(p,'set','Set')
+   :['trait','set'].map(g=>st.f[g].length?`<h3>${g=='set'?'Set':'Rasgo'}</h3>${chosen(p,g)}`:'').join(''))
+  +(nFilters(st.f)?`<div class="btns" style="padding-top:18px"><button class="btn" data-keep data-a="clear" data-p="${p}">Quitar filtros</button></div>`:'')
+ return `<div><div class="scrim" data-a="close" data-p="${p}"></div><div class="sheet" role="dialog" aria-label="Filtrar y ordenar"><div class="body" data-k="main">${body}</div></div></div>`}
+
+// C and D: Sets and traits suggested under the search field
+function suggested(p){const q=S[p].q
+ if(!fromField()||!q.trim())return []
+ const t=tokens(q).join(' '), first=x=>x.words[0].startsWith(t)||split(x.name).join(' ').startsWith(t)?1:0
+ return ['set','trait'].flatMap(g=>rank(offered(p,g).filter(x=>!S[p].f[g].includes(x.k)),q).map(x=>({...x,g}))).sort((a,b)=>first(b)-first(a)||b.n-a.n).slice(0,S.v=='D'?3:4)}
+function fromSearch(p,found){
+ const icon=g=>`<svg class="ic" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${g=='set'?'<rect x="3" y="5" width="10" height="13" rx="1"/><path d="M7 2h10v13"/>':'<path d="M2 2h7l9 9-7 7-9-9ZM6 6v.1"/>'}</svg>`
+ return found.length?`<div style="padding-top:4px">${found.map(x=>sug(p,x.g,x,S[p].q,'tint',icon(x.g))).join('')}</div>`:'<div></div>'}
+// D: the chips outside the sheet; fit() keeps them to two lines
+const outside=p=>chosen(p,'set','trait').replace(/>([A-Z]+\d*) · [^<✕]*/g,'>$1 ').replace(/<\/div>$/,`<button class="chip" data-a="open" data-p="${p}" data-more hidden></button></div>`)
+function fit(){for(const more of document.querySelectorAll('[data-more]')){const chips=[...more.parentNode.children].slice(0,-1);let n=0
+ const lines=()=>new Set([...more.parentNode.children].filter(c=>!c.hidden).map(c=>c.offsetTop)).size
+ while(lines()>2&&n<chips.length){chips[chips.length-++n].hidden=true;more.hidden=false;more.textContent=`+${n}`;more.setAttribute('aria-label',`${n} más, ver filtros`)}}}
+
+function colScreen(){const st=S.col,rs=results('col'),n=nFilters(st.f),found=suggested('col'),bare=S.v=='D'&&found.length&&!rs.length
+ return `<h1>Colección</h1><div class="pad">${field('col','q',S.v=='C'?'Nombre, número, Set o rasgo':'Nombre o número',st.q)}${S.v=='C'?chosen('col','set','trait'):S.v=='D'?outside('col'):''}</div>${fromSearch('col',found)}<div class="pad btns"><button class="btn" data-a="open" data-p="col">${S.v=='C'?'Filtrar':'Filtrar y ordenar'}${n?` (${n})`:''}</button>${
+  S.v=='C'?`<span class="wrap"><button class="btn" data-a="menu" aria-expanded="${st.menu}">Orden: ${SORTS[st.sort]} ▾</button>${st.menu?`<div class="menu" role="menu">${Object.entries(SORTS).map(([k,l])=>`<button role="menuitemradio" aria-checked="${st.sort==k}" data-a="sort" data-v="${k}">${st.sort==k?'✓ ':''}${l}</button>`).join('')}</div>`:''}</span>`:''
+  }<button class="btn">Ver en cuadrícula</button></div>${bare?'':`<p class="grey pad">${rs.length} carta${rs.length==1?'':'s'}</p><div>${rows('col',rs)}</div>`}`}
+function deckScreen(){const st=S.deck,n=nFilters(st.f),busy=st.q.trim()||n,found=suggested('deck'),rs=results('deck')
+ const filter=`<button class="btn" data-a="open" data-p="deck">Filtrar${n?` (${n})`:''}</button>`,done=busy?'<button class="btn" data-a="done">Listo</button>':''
+ return `<button class="back">‹ Mazos</button><h1>Luffy rojo</h1><div class="pad">${field('deck','q',S.v=='C'?'Añadir por nombre, número, Set o rasgo':'Añadir por nombre o número',st.q)}${
+  S.v=='A'?inPlace('deck','trait'):S.v=='B'?`<div class="btns">${filter}</div>`:S.v=='C'?chosen('deck','set','trait'):outside('deck')}</div>${fromSearch('deck',found)}<div class="pad btns">${S.v=='D'?filter:''}${done}</div>${
+  S.v=='D'&&found.length&&!rs.length?'':`<div style="padding-top:6px">${rows('deck',rs)}</div>`}`}
+
+/* ---- render: patch the DOM in place, so focus, caret and scroll survive ---- */
+function morph(a,b){
+ const x=[...a.childNodes],y=[...b.childNodes]
+ y.forEach((n,i)=>{const o=x[i]
+  if(!o)return a.append(n)
+  if(o.nodeName!=n.nodeName||o.dataset?.k!==n.dataset?.k)return o.replaceWith(n)
+  if(o.nodeType==3){if(o.data!=n.data)o.data=n.data;return}
+  if(o.nodeType!=1)return
+  for(const {name} of [...o.attributes])if(!n.hasAttribute(name)&&name!='style')o.removeAttribute(name)
+  for(const {name,value} of n.attributes)if(o.getAttribute(name)!=value)o.setAttribute(name,value)
+  if(o.nodeName=='TEXTAREA'){if(o.value!=n.value)o.value=n.value}else morph(o,n)})
+ x.slice(y.length).forEach(o=>o.remove())}
+const patch=(el,html)=>{const t=document.createElement(el.tagName);t.innerHTML=html;morph(el,t)}
+const KEYS=['qwertyuiop','asdfghjkl','zxcvbnm'].map(r=>`<div>${[...r].map(k=>`<span>${k}</span>`).join('')}</div>`).join('')
+let busy=false
+function render(){
+ if(busy)return;busy=true
+ document.body.className=['dark','small','large'].filter(k=>S[k]).join(' ')
+ patch(ctl,`<b>${S.v}. ${NAMES[S.v]}</b><br>${[['dark','dark'],['small','small phone'],['large','large text']].map(([k,n])=>`<button data-f="${k}" aria-pressed="${S[k]}">${S[k]?'✓ ':''}${n}</button>`).join('')}`)
+ const kbFor=document.activeElement?.tagName=='TEXTAREA'?document.activeElement.dataset.p:null
+ patch(board,[['col','Collection',colScreen],['deck','Add to a Deck',deckScreen]].map(([p,cap,f])=>`<figure data-k="${p}"><figcaption>${cap}</figcaption><div class="phone ${kbFor==p?'typing':''}" data-phone="${p}"><div class="area"><div class="scroll">${f()}</div>${
+  p=='col'&&kbFor!=p?'<div class="bar" data-k="bar"><span>Colección</span><span>Mazos</span><i>+</i><span>Amigos</span><span>Perfil</span></div>':'<div data-k="nobar"></div>'}${sheet(p)}</div>${kbFor==p?`<div class="kb" aria-hidden="true">${KEYS}</div>`:''}</div></figure>`).join(''))
+ patch(sw,`<button data-d="-1" aria-label="Previous">←</button><span>${S.v} (${NAMES[S.v]})</span><button data-d="1" aria-label="Next">→</button>`)
+ fit();busy=false}
+// the focused field goes to the top of its scroll area, so that it and its suggestions stay above the keyboard
+function lift(el){const sc=el.closest('.body,.scroll');if(sc)sc.scrollTop+=el.getBoundingClientRect().top-sc.getBoundingClientRect().top-8}
+const input=(p,k)=>document.querySelector(`textarea[data-k="${p}-${k}"]`)
+const focus=(p,k)=>{const el=input(p,k);if(el){el.focus({preventScroll:true});el.setSelectionRange(el.value.length,el.value.length)}}
+function go(d){const k=Object.keys(NAMES);document.activeElement.blur();S.v=k[(k.indexOf(S.v)+d+k.length)%k.length]
+ for(const s of [S.col,S.deck])Object.assign(s,{page:null,menu:false,q:'',pq:{set:'',trait:''}})
+ const u=new URL(location);u.searchParams.set('variant',S.v);history.replaceState(0,'',u);render()}
+const toggle=(a,v)=>{const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1)}
+// nothing but a field takes the focus on press: the layout must not move under the finger before the click
+let pressed
+document.onmousedown=e=>{pressed=e.target;if(e.target.closest('.phone')&&e.target.tagName!='TEXTAREA')e.preventDefault()}
+document.onclick=e=>{const onField=pressed?.tagName=='TEXTAREA';pressed=null
+ if(onField)return  // the field moved on focus, so the release landed elsewhere
+ const b=e.target.closest('[data-a],button,textarea,.kb')
+ if(b?.matches('textarea,.kb'))return
+ const d=b?.dataset||{}, p=d.p||'col', st=S[p]
+ if(d.d)return go(+d.d)
+ if(d.f)S[d.f]=!S[d.f]
+ if(d.a!='menu')S.col.menu=false
+ if(d.a=='menu')st.menu=!st.menu
+ if(d.a=='toggle'){toggle(st.f[d.g],d.v);if(S.v=='D'&&b.getAttribute('role')=='checkbox'&&st.f[d.g].includes(d.v))st.pq[d.g]=''}
+ if(d.a=='choose'){st.f[d.g].push(d.v);if(fromField())st.q='';else st.pq[d.g]=''}
+ if(d.a=='sort')S.col.sort=d.v
+ if(d.a=='clear')st.f=filters()
+ if(d.a=='done'){S.deck.f=filters();S.deck.q='';S.deck.pq={set:'',trait:''}}
+ if(d.a=='step'){const n=(DECK[d.c]||0)+ +d.v;DECK[d.c]=Math.max(0,Math.min(n,+d.max||99))}
+ if(d.a=='open')st.sheet=true
+ if(d.a=='close'){st.sheet=false;st.page=null}
+ if(d.a=='page'){st.page=d.v||null;st.pq={set:'',trait:''}}
+ if(!('keep' in d))document.activeElement.blur?.()
+ render()
+ if(d.a=='page'&&d.v&&S.v=='B')focus(p,d.v)}
+document.addEventListener('input',e=>{const el=e.target,{p,i}=el.dataset
+ if(i=='q')S[p].q=el.value;else S[p].pq[i]=el.value
+ render();if(S[p].page)el.closest('.sheet').querySelector('.body').scrollTop=0;else lift(el)})
+document.addEventListener('focusin',e=>{if(e.target.tagName=='TEXTAREA'){render();if(!S[e.target.dataset.p].page)lift(e.target)}})
+document.addEventListener('focusout',e=>{if(e.target.tagName=='TEXTAREA')setTimeout(render)})
+document.onkeydown=e=>{const typing=document.activeElement.tagName=='TEXTAREA'
+ if(e.key=='Escape'){document.activeElement.blur();S.col.menu=false;return render()}
+ if(typing){if(e.key=='Enter')e.preventDefault();return}
+ if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1)}
+// a picture that does not load becomes a blank card shape
+document.addEventListener('error',e=>{if(e.target.dataset?.id){BAD.add(e.target.dataset.id);e.target.outerHTML='<span class="blank"></span>'}},true)
+
+fetch('/catalogue.json').then(r=>r.json()).then(d=>{load(d)
+ const f=S.col.f;f.set=list('set').filter(k=>SET[k]);f.trait=list('trait').filter(k=>TRAIT[k])
+ const q=P.get('q'),dq=P.get('dq'),pg=hasPages()&&['set','trait'].find(g=>g==P.get('page'))
+ S.col.sheet=P.get('sheet')=='1'||!!pg||(q!=null&&!fromField())
+ S.deck.sheet=dq!=null&&S.v=='B'
+ if(pg)S.col.page=pg
+ for(const [p,text] of [['col',q],['deck',dq]])if(text!=null){if(fromField())S[p].q=text;else{S[p].pq.trait=text;if(S.v=='B')S[p].page='trait'}}
+ render()
+ for(const [p,text] of [['col',q],['deck',dq]])if(text!=null)focus(p,fromField()?'q':'trait')
+ document.fonts.ready.then(render)})  // fit() measures chips, and the font changes their width
+</script></body></html>
