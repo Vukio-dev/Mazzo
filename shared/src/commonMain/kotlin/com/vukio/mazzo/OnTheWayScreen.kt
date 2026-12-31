@@ -34,15 +34,16 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
     val title = stringResource(Res.string.on_the_way)
     val quantity = cards.sumOf { it.copies }
     val gridState = rememberLazyGridState()
+    var isAskingAll by rememberSaveable { mutableStateOf(false) }
+    val count = pluralStringResource(Res.plurals.cards_on_the_way, quantity, quantity)
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
-        val count = pluralStringResource(Res.plurals.cards_on_the_way, quantity, quantity)
         BackRow(mazzo::goBack, actions = emptyList(), title, count, gridState.isTitleGone())
         LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
             fullWidth { PageTitle(title) }
             if (rows.isNotEmpty()) {
                 fullWidth {
                     ButtonLine(Modifier.padding(horizontal = 20.dp)) {
-                        RowButton(stringResource(Res.string.everything_has_arrived), mazzo::arriveAll)
+                        RowButton(stringResource(Res.string.everything_has_arrived)) { isAskingAll = true }
                     }
                 }
             }
@@ -67,6 +68,16 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
                         )
                     }
                 }
+            }
+        }
+    }
+    if (isAskingAll) {
+        // Nothing moves them back at once.
+        val everything = stringResource(Res.string.everything_has_arrived)
+        Question(everything, count, onCancel = { isAskingAll = false }) {
+            DialogButton(everything) {
+                isAskingAll = false
+                mazzo.arriveAll()
             }
         }
     }
