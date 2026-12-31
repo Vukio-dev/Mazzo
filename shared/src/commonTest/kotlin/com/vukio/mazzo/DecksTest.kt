@@ -183,6 +183,26 @@ class DecksTest {
         assertEquals(list, decks(mazzo).single().list)
     }
 
+    @Test
+    fun aDeckIsReadyOnlyWithItsLeaderAllItsCardsAndNoneMissing() = mazzoTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        own(mazzo, "OP01-001" to 1, "OP01-016" to 50)
+        fun isReady() = decks(mazzo).single().isReady
+        assertEquals(false, isReady())
+
+        put(mazzo, deck, "OP01-016" to 50)
+        // Without a Leader.
+        assertEquals(false, isReady())
+        put(mazzo, deck, "OP01-001" to 1)
+        assertEquals(true, isReady())
+
+        mazzo.takeFromDeck(deck, decks(mazzo).single().main.single().card)
+        assertEquals(false, isReady())
+        put(mazzo, deck, "OP01-025" to 1)
+        // Finished, but its OP01-025 is missing.
+        assertEquals(false, isReady())
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun aCardLeavesTheShoppingListOnceItsCopiesAreInTheCollection() = mazzoTest { mazzo ->

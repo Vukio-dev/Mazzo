@@ -83,7 +83,10 @@ import org.jetbrains.compose.resources.stringResource
 /** The Get tab: a line for each part of what the Deck lacks, which opens its page, or the cards of the only part. */
 fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
     val parts = deck.parts
-    if (parts.isEmpty()) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+    if (parts.isEmpty()) {
+        if (!deck.isEmpty) fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+        return
+    }
     if (parts.size == 1) {
         deck.toAsk.forEach { toAsk ->
             fullWidth { SectionTitle(shownName(toAsk.giver.name), MaterialTheme.colorScheme.secondary) { Avatar(toAsk.giver.player) } }
