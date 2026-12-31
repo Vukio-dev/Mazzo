@@ -945,6 +945,9 @@ class Mazzo(
         catalogue.filterOptions(catalogue.ownedCards(owned).map { it.card })
     }
 
+    /** The Traits and Sets of the whole Catalogue, to search cards for a Deck. */
+    val catalogueFilters: Flow<List<FilterOption>> = catalogue.map { it.allFilters }.flowOn(Dispatchers.Default)
+
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
@@ -972,13 +975,13 @@ class Mazzo(
             .flowOn(Dispatchers.Default)
 
     /**
-     * The Cards that match [query], as in [search] and then the Unreleased ones, with what each one has in [deck] as it
-     * changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
+     * The Cards that match the text and the filters of [browsing], the released ones and then the Unreleased, with what each
+     * one has in [deck] as it changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
      * Unreleased, are there only [withIllegal].
      */
-    fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
+    fun searchForDeck(deck: String, browsing: Browsing, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
-            catalogue.searchForDeck(query, withIllegal, deck, decks, holdings, now)
+            catalogue.searchForDeck(browsing, withIllegal, deck, decks, holdings, now)
         }.flowOn(Dispatchers.Default)
 
     /** Goes to Decks and asks for the name of a new one, which [createDeck] creates. */

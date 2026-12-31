@@ -128,7 +128,7 @@ class DecksTest {
         put(mazzo, deck, "OP01-016" to 2)
         put(mazzo, create(mazzo, "Another"), "OP01-025" to 1)
 
-        suspend fun found(query: String) = mazzo.searchForDeck(deck, query).first()
+        suspend fun found(query: String) = mazzo.searchForDeck(deck, Browsing(query)).first()
             .map { "${it.card.number} x${it.quantity}, owned ${it.owned}, ${it.picture?.printing?.id} ${it.alsoIn}" }
 
         assertEquals(listOf("OP01-016 x2, owned 1, OP01-016 []"), found("nami"))
