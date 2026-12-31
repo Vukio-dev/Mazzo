@@ -21,16 +21,17 @@
 <p>El responsable de los datos es Darío Martínez Kostyuk. Para cualquier cosa sobre ellos, escribe a <a href="mailto:mazzo@vukio.dev">mazzo@vukio.dev</a>.</p>
 
 <h2>Sin cuenta</h2>
-<p>Tu colección y tus mazos se guardan en tu teléfono, y Mazzo no los envía a su servidor.</p>
+<p>Tu colección, tus mazos y las cartas en camino se guardan en tu teléfono, y Mazzo no los envía a su servidor.</p>
 <p>Si tienes activada la copia de seguridad de Android, lo que Mazzo guarda en el teléfono, con cuenta o sin ella, va también a la copia de tu cuenta de Google. La controlas tú en los ajustes del teléfono.</p>
-<p>La app descarga del servidor de Mazzo las cartas, sus precios y valores, los mazos de torneos, los avisos y el número de la última versión. El servidor recibe tu dirección IP y, al pedir precios, los números de las cartas. No los relacionamos con ningún jugador.</p>
+<p>La app descarga del servidor de Mazzo las cartas, sus precios y valores, los mazos de torneo, los avisos y el número de la última versión. El servidor recibe tu dirección IP y, al pedir precios, los números de las cartas. No los relacionamos con ningún jugador.</p>
 
 <h2>Con cuenta</h2>
 <p>Al iniciar sesión, Google nos da tu nombre, tu correo y la dirección de tu foto de perfil. Mazzo no pide acceso a nada más de tu cuenta de Google. Sirven para crear tu cuenta, reconocerte al volver y proponerte un nombre visible, que puedes cambiar. Los demás jugadores nunca ven tu correo ni tu foto.</p>
 <p>También guardamos:</p>
 <ul>
-<li>Tu nombre visible, tu avatar y tu código de Amigo.</li>
-<li>Tu colección, tus mazos y las cartas que marcas para mantenerlas, que nadie puede pedirte.</li>
+<li>Tu nombre visible, tu avatar y tu código de amigo.</li>
+<li>Tu colección, tus mazos y las cartas que marcas para no darlas, que nadie puede pedirte.</li>
+<li>Las cartas en camino que apuntas: qué versión de cada carta y cuántas. Nadie más las ve.</li>
 <li>Tus amigos, solicitudes, intercambios y comunidades.</li>
 <li>Los jugadores que bloqueas.</li>
 <li>Las denuncias que envías y las que otros envían sobre ti, con su texto y el nombre denunciado.</li>
@@ -44,11 +45,11 @@
 
 <h2>Quién puede verlo</h2>
 <ul>
-<li><strong>Tus amigos</strong> ven tu nombre visible, tu avatar y toda tu colección, con las cartas que mantienes. No ven tus mazos, pero la app les avisa si pedirte una carta dejaría incompleto uno de ellos. Para eso, su teléfono recibe cuántas copias de cada carta puedes dar. Con ese dato y tu colección se puede deducir que usas la carta en un mazo y cuántas copias lleva, pero nunca en cuál ni cómo se llama. Si termináis la amistad, dejan de tener acceso a tu colección y a esos avisos. Tu nombre y las cartas de los intercambios aceptados siguen en su historial, y si compartís una comunidad ven lo mismo que los demás miembros.</li>
-<li><strong>Los miembros de tus comunidades</strong>, también los que entren más tarde, ven tu nombre visible, tu avatar, tu papel en ella (propietario, administrador o miembro) y las cartas que te sobran y no mantienes. No reciben el resto de tu colección, tus mazos, tu correo ni tu código de Amigo, salvo lo que ya vean por ser también tus amigos. Cuando sales, dejan de ver tus cartas al momento.</li>
+<li><strong>Tus amigos</strong> ven tu nombre visible, tu avatar y toda tu colección, con las cartas que no das. No ven tus mazos, pero la app les avisa si pedirte una carta dejaría incompleto uno de ellos. Para eso, su teléfono recibe cuántas copias de cada carta puedes dar. Con ese dato y tu colección se puede deducir que usas la carta en un mazo y cuántas copias lleva, pero nunca en cuál ni cómo se llama. Si termináis la amistad, dejan de tener acceso a tu colección y a esos avisos. Tu nombre y las cartas de los intercambios aceptados siguen en su historial, y si compartís una comunidad ven lo mismo que los demás miembros.</li>
+<li><strong>Los miembros de tus comunidades</strong>, también los que entren más tarde, ven tu nombre visible, tu avatar, tu papel en ella (propietario, administrador o miembro) y tus cartas de sobra, menos las que hayas marcado para no darlas. No reciben el resto de tu colección, tus mazos, tu correo ni tu código de amigo, salvo lo que ya vean por ser también tus amigos. Cuando sales, dejan de ver tus cartas al momento.</li>
 <li><strong>Quien reciba una solicitud o un intercambio tuyo</strong>, y quien decida si entras en una comunidad, ve tu nombre visible y tu avatar.</li>
-<li><strong>Quien intercambia contigo</strong> ve las cartas de ese intercambio. Mientras esté pendiente, también puede saber cuáles de las que darías ya no tienes o has empezado a mantener.</li>
-<li><strong>Quien tenga tu código de Amigo</strong> ve tu nombre visible y tu avatar. Quien tenga el código de una comunidad solo ve su nombre y cuántos miembros tiene.</li>
+<li><strong>Quien intercambia contigo</strong> ve las cartas de ese intercambio. Mientras esté pendiente, también puede saber cuáles de las que darías ya no tienes o has marcado para no darlas.</li>
+<li><strong>Quien tenga tu código de amigo</strong> ve tu nombre visible y tu avatar. Quien tenga el código de una comunidad solo ve su nombre y cuántos miembros tiene.</li>
 <li><strong>Quien mantiene Mazzo</strong> puede acceder a los datos del servidor para mantenerlo y para revisar las denuncias. Es la única persona que las lee.</li>
 </ul>
 <p>Si bloqueas o denuncias a un jugador, no se lo decimos. Si compartís una comunidad, su propietario y sus administradores siguen viendo en la lista a los miembros con los que tienen un bloqueo, solo con nombre y avatar.</p>
@@ -58,18 +59,22 @@
 <p>Para leer el texto usamos <a href="https://developers.google.com/ml-kit/android-data-disclosure">ML Kit</a>, de Google. Google recibe datos técnicos de diagnóstico, como el modelo del teléfono, la versión de Android y de la app, el rendimiento, los errores y un identificador de esta instalación, pero nunca las imágenes ni el texto de las cartas. Google decide cuánto tiempo los guarda. Este envío no se puede desactivar, ni con cuenta ni sin ella.</p>
 
 <h2>Imágenes de las cartas y los productos</h2>
-<p>La app incluye imágenes pequeñas de las cartas y de los sobres y mazos de inicio. Las grandes se descargan de <a href="https://en.onepiece-cardgame.com/">la web oficial del juego</a>, de Bandai: cuando abres una, cuando escaneas una carta, cuando ves el líder de un mazo y cuando la app no trae la pequeña. Esa web recibe tu dirección IP y qué imágenes pides, pero no quién eres en Mazzo. Bandai decide cuánto tiempo guarda esos datos, y puede tratarlos fuera de la Unión Europea.</p>
+<p>La app incluye imágenes pequeñas de las cartas y de los sobres y mazos de inicio. Las grandes se descargan de <a href="https://en.onepiece-cardgame.com/">la web oficial del juego</a>, de Bandai: cuando abres una, cuando escaneas una carta, cuando ves el Leader de un mazo y cuando la app no trae la pequeña. Esa web recibe tu dirección IP y qué imágenes pides, pero no quién eres en Mazzo. Bandai decide cuánto tiempo guarda esos datos, y puede tratarlos fuera de la Unión Europea.</p>
 
 <h2>Notificaciones</h2>
-<p>Si inicias sesión y permites las notificaciones, Mazzo las envía con <a href="https://firebase.google.com/support/privacy">Firebase Cloud Messaging</a>, de Google. Google recibe un identificador de esta instalación de la app, datos técnicos como el modelo de tu teléfono, la versión de Android y la dirección IP, y el contenido de cada notificación: qué ha pasado, el nombre visible del otro jugador, el nombre de la comunidad y dos identificadores aleatorios, uno del intercambio o de la comunidad y otro de tu inicio de sesión. Por esta vía nunca recibe tus cartas, tu correo ni tu código de Amigo.</p>
+<p>Si inicias sesión y permites las notificaciones, Mazzo las envía con <a href="https://firebase.google.com/support/privacy">Firebase Cloud Messaging</a>, de Google. Google recibe un identificador de esta instalación de la app, datos técnicos como el modelo de tu teléfono, la versión de Android y la dirección IP, y el contenido de cada notificación: qué ha pasado, el nombre visible del otro jugador, el nombre de la comunidad y dos identificadores aleatorios, uno del intercambio o de la comunidad y otro de tu inicio de sesión. Por esta vía nunca recibe tus cartas, tu correo ni tu código de amigo.</p>
 <p>Puedes desactivarlas cuando quieras en los ajustes del teléfono.</p>
 
 <h2>Sugerencias</h2>
 <p>El formulario de sugerencias es de Google y se abre en el navegador. No pide iniciar sesión ni tu correo. No escribas en él datos personales. Borramos las respuestas al cabo de un año como máximo.</p>
 
+<h2>Google Play y la prueba cerrada</h2>
+<p>Si instalas Mazzo desde Google Play, Google trata esos datos según su propia política, y nos muestra estadísticas e informes de errores que no dicen quién eres.</p>
+<p>Si te apuntas a la prueba cerrada, usamos tu correo solo para invitarte, y lo borramos cuando termina la prueba.</p>
+
 <h2>Para qué usamos los datos y con qué base legal</h2>
 <ul>
-<li><strong>Para darte lo que pides al usar tu cuenta</strong>: guardar tu colección y tus mazos, y que funcionen los amigos, los intercambios y las comunidades. La base es el contrato, que son los <a href="/terms.html">términos de uso</a>.</li>
+<li><strong>Para darte lo que pides al usar tu cuenta</strong>: guardar tu colección, tus mazos y las cartas en camino, y que funcionen los amigos, los intercambios y las comunidades. La base es el contrato, que son los <a href="/terms.html">términos de uso</a>.</li>
 <li><strong>Para enviarte notificaciones</strong>. La base es tu consentimiento, que retiras al desactivarlas.</li>
 <li><strong>Por interés legítimo</strong>:
 <ul>
@@ -110,7 +115,7 @@
 
 <h2 id="eliminar">Eliminar tu cuenta</h2>
 <p>Abre Perfil en la app y toca «Eliminar cuenta». Si ya no tienes la app, pídelo en <a href="mailto:mazzo@vukio.dev">mazzo@vukio.dev</a> desde la dirección con la que inicias sesión.</p>
-<p>Se borran tu nombre, tu correo, tu foto, tu código de Amigo, tu colección, tus mazos, tus amistades, tus bloqueos y tus intercambios, también del historial de los demás. Ellos conservan las cartas de su colección. Sales de tus comunidades, y las que eran tuyas pasan a otro miembro o, si no queda nadie que pueda llevarlas, se eliminan. Las denuncias sobre ti se borran, y las que enviaste se quedan sin decir que fuiste tú. Las copias de seguridad que ya existan se borran al cabo de 30 días.</p>
+<p>Se borran tu nombre, tu correo, tu foto, tu código de amigo, tu colección, tus cartas en camino, tus mazos, tus amistades, tus bloqueos y tus intercambios, también del historial de los demás. Ellos conservan las cartas de su colección. Sales de tus comunidades, y las que eran tuyas pasan a otro miembro o, si no queda nadie que pueda llevarlas, se eliminan. Las denuncias sobre ti se borran, y las que enviaste se quedan sin decir que fuiste tú. Las copias de seguridad que ya existan se borran al cabo de 30 días.</p>
 <p>También puedes retirar el acceso de Mazzo desde <a href="https://myaccount.google.com/connections">tu cuenta de Google</a>.</p>
 
 <h2>Tus derechos</h2>
@@ -141,7 +146,7 @@
 <p>The data controller is Darío Martínez Kostyuk. For anything about your data, write to <a href="mailto:mazzo@vukio.dev">mazzo@vukio.dev</a>.</p>
 
 <h2>Without an account</h2>
-<p>Your collection and decks are stored on your phone, and Mazzo does not send them to its server.</p>
+<p>Your collection, decks and cards on the way are stored on your phone, and Mazzo does not send them to its server.</p>
 <p>If you have Android's backup turned on, what Mazzo stores on the phone, with or without an account, also goes to the backup in your Google account. You control it in your phone's settings.</p>
 <p>The app downloads the cards, their prices and values, tournament decks, notices and the number of the latest version from Mazzo's server. The server receives your IP address and, when asking for prices, card numbers. We do not link them to any player.</p>
 
@@ -149,8 +154,9 @@
 <p>When you sign in, Google gives us your name, your email address and the address of your profile picture. Mazzo asks for nothing else from your Google account. They are used to create your account, recognise you when you return and suggest a display name, which you can change. Other players never see your email or your picture.</p>
 <p>We also store:</p>
 <ul>
-<li>Your display name, your avatar and your Friend code.</li>
+<li>Your display name, your avatar and your friend code.</li>
 <li>Your collection, your decks and the cards that you mark to keep, which nobody can ask you for.</li>
+<li>The cards on the way that you note: which version of each card and how many. Nobody else sees them.</li>
 <li>Your friends, requests, trades and communities.</li>
 <li>The players that you block.</li>
 <li>The reports that you send and those that others send about you, with their text and the reported name.</li>
@@ -165,10 +171,10 @@
 <h2>Who can see it</h2>
 <ul>
 <li><strong>Your friends</strong> see your display name, your avatar and your whole collection, with the cards that you keep. They do not see your decks, but the app warns them when asking you for a card would leave one of them short. For that, their phone receives how many copies of each card you can give. From that and your collection, it can be worked out that you use the card in a deck and how many copies it has, but never which deck or its name. If you end the friendship, they lose access to your collection and to those warnings. Your name and the cards of accepted trades stay in their history, and if you share a community they see the same as the other members.</li>
-<li><strong>The members of your communities</strong>, also those who join later, see your display name, your avatar, your role in it (owner, admin or member) and the spare cards that you do not keep. They do not receive the rest of your collection, your decks, your email or your Friend code, except for what they already see if they are also your friends. When you leave, they stop seeing your cards at once.</li>
+<li><strong>The members of your communities</strong>, also those who join later, see your display name, your avatar, your role in it (owner, admin or member) and the spare cards that you do not keep. They do not receive the rest of your collection, your decks, your email or your friend code, except for what they already see if they are also your friends. When you leave, they stop seeing your cards at once.</li>
 <li><strong>Whoever gets a request or a trade from you</strong>, and whoever decides if you join a community, sees your display name and your avatar.</li>
 <li><strong>Whoever trades with you</strong> sees the cards in that trade. While it is pending, they can also learn which of the ones you would give you no longer have or have started to keep.</li>
-<li><strong>Whoever has your Friend code</strong> sees your display name and your avatar. Whoever has the code of a community only sees its name and how many members it has.</li>
+<li><strong>Whoever has your friend code</strong> sees your display name and your avatar. Whoever has the code of a community only sees its name and how many members it has.</li>
 <li><strong>The person who maintains Mazzo</strong> can access the data on the server to maintain it and to review reports. Nobody else reads them.</li>
 </ul>
 <p>If you block or report a player, we do not tell them. If you share a community, its owner and its admins still see in its list the members with whom they have a block, with name and avatar only.</p>
@@ -181,15 +187,19 @@
 <p>The app includes small pictures of the cards and of the boosters and starter decks. The large ones are downloaded from <a href="https://en.onepiece-cardgame.com/">the game's official website</a>, which belongs to Bandai: when you open one, when you scan a card, when you see the leader of a deck and when the app does not include the small one. That website receives your IP address and which pictures you ask for, but not who you are in Mazzo. Bandai decides how long it keeps that data, and may handle it outside the European Union.</p>
 
 <h2>Notifications</h2>
-<p>If you sign in and allow notifications, Mazzo sends them through <a href="https://firebase.google.com/support/privacy">Firebase Cloud Messaging</a>, from Google. Google receives an identifier for this installation of the app, technical details such as your phone's model, Android version and IP address, and the content of each notification: what happened, the display name of the other player, the name of the community and two random identifiers, one of the trade or the community and one of your sign-in. It never receives your cards, your email or your Friend code this way.</p>
+<p>If you sign in and allow notifications, Mazzo sends them through <a href="https://firebase.google.com/support/privacy">Firebase Cloud Messaging</a>, from Google. Google receives an identifier for this installation of the app, technical details such as your phone's model, Android version and IP address, and the content of each notification: what happened, the display name of the other player, the name of the community and two random identifiers, one of the trade or the community and one of your sign-in. It never receives your cards, your email or your friend code this way.</p>
 <p>You can turn them off at any time in your phone's settings.</p>
 
 <h2>Suggestions</h2>
 <p>The suggestions form belongs to Google and opens in the browser. It does not ask you to sign in or for your email. Do not write personal data in it. We delete the answers after one year at most.</p>
 
+<h2>Google Play and the closed test</h2>
+<p>If you install Mazzo from Google Play, Google handles that data under its own policy, and shows us statistics and error reports that do not say who you are.</p>
+<p>If you join the closed test, we use your email only to invite you, and delete it when the test ends.</p>
+
 <h2>What we use the data for, and the legal basis</h2>
 <ul>
-<li><strong>To give you what you ask for when you use your account</strong>: storing your collection and decks, and making friends, trades and communities work. The basis is the contract, which is the <a href="/terms.html">terms of use</a>.</li>
+<li><strong>To give you what you ask for when you use your account</strong>: storing your collection, decks and cards on the way, and making friends, trades and communities work. The basis is the contract, which is the <a href="/terms.html">terms of use</a>.</li>
 <li><strong>To send you notifications</strong>. The basis is your consent, which you withdraw by turning them off.</li>
 <li><strong>For our legitimate interests</strong>:
 <ul>
@@ -230,7 +240,7 @@
 
 <h2 id="delete">Deleting your account</h2>
 <p>Open Profile in the app and tap "Delete account". If you no longer have the app, ask for it at <a href="mailto:mazzo@vukio.dev">mazzo@vukio.dev</a>, from the address you sign in with.</p>
-<p>Your name, email, picture, Friend code, collection, decks, friendships, blocks and trades are deleted, also from the history of others. They keep the cards in their collection. You leave your communities, and those that were yours pass to another member or, if nobody is left who can run them, are deleted. Reports about you are deleted, and those that you sent stay without saying that it was you. Backups that already exist are deleted after 30 days.</p>
+<p>Your name, email, picture, friend code, collection, cards on the way, decks, friendships, blocks and trades are deleted, also from the history of others. They keep the cards in their collection. You leave your communities, and those that were yours pass to another member or, if nobody is left who can run them, are deleted. Reports about you are deleted, and those that you sent stay without saying that it was you. Backups that already exist are deleted after 30 days.</p>
 <p>You can also remove Mazzo's access from <a href="https://myaccount.google.com/connections">your Google account</a>.</p>
 
 <h2>Your rights</h2>

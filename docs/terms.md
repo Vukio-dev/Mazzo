@@ -20,7 +20,7 @@ Para tener una cuenta tienes que haber cumplido 16 años.
 
 ### Lo que no está permitido
 
-- Nombres ofensivos o sexuales, tanto el tuyo como el de una Comunidad.
+- Nombres ofensivos o sexuales, tanto el tuyo como el de una comunidad.
 - Hacerte pasar por otra persona.
 - Acosar a otros jugadores.
 - Cualquier cosa que ponga en peligro a menores.
@@ -28,17 +28,17 @@ Para tener una cuenta tienes que haber cumplido 16 años.
 
 ### Denunciar y bloquear
 
-Puedes denunciar a un jugador desde Mazzo: abre «Más acciones» en un Amigo, en una solicitud recibida, en un intercambio o en un miembro de una Comunidad, y elige «Denunciar». También puedes denunciar una Comunidad. Cada denuncia se revisa en un plazo de 14 días. Las denuncias las revisa una persona, nunca un sistema automático. Después, Mazzo te dice si se tomaron medidas. No le dice al jugador denunciado quién lo denunció, ni que lo han denunciado.
+Puedes denunciar a un jugador desde Mazzo: abre «Más acciones» en un amigo, en una solicitud recibida, en un intercambio o en un miembro de una comunidad, y elige «Denunciar». También puedes denunciar una comunidad. Cada denuncia se revisa en un plazo de 14 días. Las denuncias las revisa una persona, nunca un sistema automático. Después, Mazzo te dice si se tomaron medidas. No le dice al jugador denunciado quién lo denunció, ni que lo han denunciado.
 
-Ahí mismo puedes bloquear a un jugador. Ninguno de los dos podrá ver, encontrar ni enviar nada al otro. Si compartís una Comunidad, quienes la administran siguen viéndoos a los dos en su lista.
+Ahí mismo puedes bloquear a un jugador. Ninguno de los dos podrá ver ni encontrar al otro, ni enviarle nada. Si compartís una comunidad, quienes la administran siguen viéndoos a los dos en su lista.
 
 ### Qué pasa si alguien no cumple
 
 Quien mantiene Mazzo puede:
 
 - Quitar un nombre que incumpla estos términos. El jugador tendrá que elegir otro.
-- Suspender a un jugador. Los demás dejan de verlo y no puede usar los Amigos, los intercambios ni las Comunidades. Mazzo le dice por qué. Su Colección y sus Mazos se siguen guardando, y puede eliminar la cuenta.
-- Quitar el nombre de una Comunidad o cerrarla.
+- Suspender a un jugador. Los demás dejan de verlo y no puede usar los amigos, los intercambios ni las comunidades. Mazzo le dice por qué. Su colección y sus mazos se siguen guardando, y puede eliminar la cuenta.
+- Quitar el nombre de una comunidad o cerrarla.
 
 Si crees que es un error, escribe a [mazzo@vukio.dev](mailto:mazzo@vukio.dev) y se revisará.
 
@@ -62,7 +62,7 @@ Para cualquier duda, denuncia o reclamación, escribe a [mazzo@vukio.dev](mailto
 
 # Mazzo terms of use
 
-Version 1. In force since 30 December 2026.
+Version 1. In force from 30 December 2026.
 
 Mazzo is a free app to manage your card collection, your decks and your trades with other players. Darío Martínez Kostyuk makes and maintains it. It is an unofficial fan-made project, not affiliated with Bandai.
 
@@ -74,7 +74,7 @@ You have to be 16 or over to have an account.
 
 ### What is not allowed
 
-- Offensive or sexual names, both yours and that of a Community.
+- Offensive or sexual names, both yours and that of a community.
 - Pretending to be someone else.
 - Harassing other players.
 - Anything that endangers minors.
@@ -82,23 +82,23 @@ You have to be 16 or over to have an account.
 
 ### Reporting and blocking
 
-You can report a player from inside Mazzo: open "More actions" on a Friend, on a request that you received, on a trade or on a member of a Community, and choose "Report". You can report a Community too. Each report is reviewed within 14 days. A person reviews the reports, never an automated system. Mazzo then tells you whether action was taken. It never tells the reported player who reported them, or that anyone did.
+You can report a player from inside Mazzo: open "More actions" on a friend, on a request that you received, on a trade or on a member of a community, and choose "Report". You can report a community too. Each report is reviewed within 14 days. A person reviews the reports, never an automated system. Mazzo then tells you whether action was taken. It never tells the reported player who reported them, or that anyone did.
 
-You can block a player in the same place. Neither of you will be able to see, find or send anything to the other. If you share a Community, those who run it still see both of you in its list.
+You can block a player in the same place. Neither of you will be able to see, find or send anything to the other. If you share a community, those who run it still see both of you in its list.
 
 ### What happens if someone breaks these terms
 
 Whoever maintains Mazzo can:
 
 - Remove a name that goes against these terms. The player will have to choose another one.
-- Suspend a player. Others no longer see them, and they cannot use Friends, trades or Communities. Mazzo tells them why. Their Collection and Decks are still backed up, and they can delete the account.
-- Remove the name of a Community, or close it.
+- Suspend a player. Others no longer see them, and they cannot use friends, trades or communities. Mazzo tells them why. Their collection and decks are still backed up, and they can delete the account.
+- Remove the name of a community, or close it.
 
 If you think that it is a mistake, write to [mazzo@vukio.dev](mailto:mazzo@vukio.dev) and it will be reviewed.
 
 ### Trades
 
-Trades are between the players. Mazzo only records what each one says they gave and received: it takes no part in handing the cards over, does not check them and does not answer for trades. Accept a trade in Mazzo only once you have given each other the cards.
+Trades are between the players. Mazzo only records what each one says they gave and received: it takes no part in handing the cards over, does not check them and is not responsible for them. Accept a trade in Mazzo only once you have given each other the cards.
 
 ### Leaving Mazzo
 
