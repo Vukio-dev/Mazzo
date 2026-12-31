@@ -246,7 +246,7 @@ private fun DraftRow(
         }
     }) {
         Stepper(
-            "${copies.card.name}, ${copies.printing.id}",
+            "${copies.card.name}, ${copies.printing.idAndDetails}",
             copies.quantity,
             onLess = { mazzo.changeTrade(isGiven, copies.printing, -1) }.takeIf { isEnabled && copies.quantity > 0 },
             onMore = { mazzo.changeTrade(isGiven, copies.printing, 1) }.takeIf { isEnabled && draft.canAdd(copies, isGiven) },

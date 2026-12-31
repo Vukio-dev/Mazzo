@@ -23,6 +23,8 @@
     <string name="choose_version">Choose version</string>
     <string name="change_version">Change version</string>
     <string name="which_version">Which version?</string>
+    <string name="alternate_art">Alternate Art</string>
+    <string name="reprint">Reprint</string>
     <string name="copies_of_this_version">Copies of this version</string>
     <string name="lower_to_split">Lower it to split them among versions</string>
     <string name="not_sure">I'm not sure: use the original</string>

@@ -23,6 +23,8 @@
     <string name="choose_version">Elegir versión</string>
     <string name="change_version">Cambiar versión</string>
     <string name="which_version">¿Qué versión es?</string>
+    <string name="alternate_art">Arte alternativo</string>
+    <string name="reprint">Reimpresión</string>
     <string name="copies_of_this_version">Copias de esta versión</string>
     <string name="lower_to_split">Redúcelas para repartirlas entre versiones</string>
     <string name="not_sure">No estoy seguro: usar la original</string>
