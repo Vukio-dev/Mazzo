@@ -130,6 +130,9 @@ import org.jetbrains.compose.resources.stringResource
 /** Far below the size of a Deck that the server accepts. */
 private const val LONGEST_DECK_NAME = 100
 
+/** The art of a Leader over its Deck, with the corners and the margin that it has in the list of Decks. */
+val leaderArtPlace = Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(12.dp))
+
 /** Every Deck, with the art of its Leader. */
 @Composable
 fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
@@ -267,7 +270,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         ) {
             fullWidth {
                 // Out of the way of the results.
-                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name)
+                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name, leaderArtPlace)
                 PageTitle(deck.name)
             }
             fullWidth {

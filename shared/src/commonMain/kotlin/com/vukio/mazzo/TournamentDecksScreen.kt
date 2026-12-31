@@ -173,7 +173,7 @@ fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: Padd
         BackRow(mazzo::goBack, emptyList(), deck.name, list.played(), gridState.isTitleGone())
         LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
             fullWidth {
-                LeaderArt(deck.leader?.picture, deck.name)
+                LeaderArt(deck.leader?.picture, deck.name, leaderArtPlace)
                 PageTitle(deck.name)
             }
             fullWidth {
