@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,15 +84,18 @@ fun TradeCards(trade: Trade, mazzo: Mazzo) {
     if (isOpen) sides.forEach { SideList(it.title, it.copies + it.noLonger, mazzo) }
     else SidePictures(sides.filter { it.copies.isNotEmpty() }) { isOpen = true }
     Column(Modifier.padding(horizontal = 20.dp)) {
-        trade.given.filter { it.onlyHas != null }.map { it.card.name }.distinct().forEach {
-            StateText(MazzoIcons.Warning, stringResource(Res.string.you_lack_copies, it), MaterialTheme.colorScheme.error)
-        }
+        val lacking = trade.given.filter { it.onlyHas != null }.map { it.card.name }.distinct()
         val changes = trade.changes
         val parts = listOf(
             Res.plurals.changed_new to changes.new,
             Res.plurals.changed_quantity to changes.otherQuantity,
             Res.plurals.changed_taken_out to changes.takenOut,
         ).filter { it.second > 0 }.map { (text, count) -> pluralStringResource(text, count, count) }
+        // Clear of the pictures.
+        if (lacking.isNotEmpty() || parts.isNotEmpty()) Spacer(Modifier.height(8.dp))
+        lacking.forEach {
+            StateText(MazzoIcons.Warning, stringResource(Res.string.you_lack_copies, it), MaterialTheme.colorScheme.error)
+        }
         if (parts.isNotEmpty()) StateText(MazzoIcons.Info, stringResource(Res.string.it_has_changed, parts.joinToString()))
         TextButton({ isOpen = !isOpen }, contentPadding = PaddingValues(0.dp)) {
             Text(

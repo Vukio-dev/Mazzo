@@ -1654,7 +1654,7 @@ class Mazzo(
 
     /** Moves the whole tray to the Collection, or on the way, and closes the add screen, if every row has its Printing. */
     private suspend fun addChosenTray(to: Emptying) {
-        val added = database.copies().addTrayToOwned(onTheWay = to == Emptying.OnTheWay)
+        val added = database.copies().emptyTray(onTheWay = to == Emptying.OnTheWay)
         // Empty on a second tap, which must not replace what Undo brings back.
         if (added.isEmpty()) return
         _justEmptied.value = EmptiedTray(added, to)

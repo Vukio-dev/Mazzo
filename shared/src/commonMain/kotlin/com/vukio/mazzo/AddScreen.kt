@@ -104,7 +104,6 @@ import com.vukio.mazzo.resources.after_adding
 import com.vukio.mazzo.resources.all_copies
 import com.vukio.mazzo.resources.back_to_camera
 import com.vukio.mazzo.resources.camera_not_allowed
-import com.vukio.mazzo.resources.open_settings
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.card_counted
 import com.vukio.mazzo.resources.card_not_recognised
@@ -127,10 +126,11 @@ import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.name_or_number
 import com.vukio.mazzo.resources.next
 import com.vukio.mazzo.resources.no_cards_found
-import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.not_sure
+import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.one_less
 import com.vukio.mazzo.resources.one_more
+import com.vukio.mazzo.resources.open_settings
 import com.vukio.mazzo.resources.previous
 import com.vukio.mazzo.resources.put_in_tray
 import com.vukio.mazzo.resources.start_again
@@ -196,8 +196,9 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-        // Beside the rest, because above it there would be no height left for either.
-        val isWide = maxWidth > maxHeight
+        // Beside the rest, because above it there would be no height left for either. Never on an upright phone, where large
+        // text and the tray can leave less height than width.
+        val isWide = maxWidth > maxHeight && maxWidth >= 480.dp
         Row {
             if (isWide) camera(Modifier.weight(1f).fillMaxHeight())
             // Always here, so that the search keeps the keyboard when the camera goes.
@@ -208,7 +209,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                 val minCamera = 100.dp + with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() } * 3
                 CameraAndList(
                     minCamera,
-                    minList = if (tray.isEmpty() && query.isBlank()) 0.dp else 120.dp,
+                    minList = if (tray.isEmpty() && query.isBlank() && !canStopTyping) 0.dp else 120.dp,
                     Modifier.weight(1f),
                     camera = { if (!isWide) camera(Modifier) },
                     search = {
@@ -219,19 +220,22 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                             onQuery = { query = it },
                             Modifier.padding(top = gap).focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
                         )
-                        if (canStopTyping) {
-                            TextButton(
-                                ::stopTyping,
-                                Modifier.padding(horizontal = 8.dp),
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                            ) {
-                                val back = if (scanner == null) Res.string.cancel else Res.string.back_to_camera
-                                Text(stringResource(back), textAlign = TextAlign.Center)
-                            }
-                        }
                     },
                     list = {
                         LazyColumn(Modifier.fillMaxSize(), listState) {
+                            // In the list, so that it scrolls away and leaves the height to the results.
+                            if (canStopTyping) {
+                                item {
+                                    TextButton(
+                                        ::stopTyping,
+                                        Modifier.padding(horizontal = 8.dp),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                                    ) {
+                                        val back = if (scanner == null) Res.string.cancel else Res.string.back_to_camera
+                                        Text(stringResource(back), textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
                             if (scanner == null && cameraSettings != null && query.isBlank()) {
                                 item {
                                     SecondaryText(stringResource(Res.string.camera_not_allowed))
@@ -512,10 +516,14 @@ private fun PrintingRow(
 
 /** Empty while the Catalogue does not know the Printing. */
 val Printing.details get() = if (rarity.isEmpty()) productName else "$rarityName · $productName"
+/** [details], except for an Unreleased card, which has none. */
+val Printing.shownDetails: String
+    @Composable get() = if (isUnreleased) stringResource(Res.string.unreleased) else details
+
 val Printing.idAndDetails: String
     @Composable get() {
         val name = printingName(this, withProduct = false)
-        val more = if (isUnreleased) stringResource(Res.string.unreleased) else details
+        val more = shownDetails
         return if (more.isEmpty()) name else "$name · $more"
     }
 
@@ -744,7 +752,7 @@ fun PrintingPicker(
             items(printings, key = { it.key }) { printing ->
                 CardRow(
                     name = printingName(printing, withProduct = false),
-                    details = printing.details,
+                    details = printing.shownDetails,
                     picture = CardPrinting(card, printing),
                     onEnlarge = onEnlarge,
                     onClick = { choose { onChoose(printing, copies) } },
@@ -805,7 +813,7 @@ private fun TrayPicker(choosing: Choosing, trayCopies: Int, mazzo: Mazzo) {
                 val copiesLabel = stringResource(Res.string.copies, ofThis)
                 CardRow(
                     name = printingName(printing, withProduct = false),
-                    details = printing.details,
+                    details = printing.shownDetails,
                     Modifier.semantics { selected = isChosen },
                     picture = CardPrinting(row.card, printing),
                     onEnlarge = mazzo::enlarge,

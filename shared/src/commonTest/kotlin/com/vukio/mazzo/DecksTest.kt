@@ -230,7 +230,7 @@ class DecksTest {
     fun cardsOnTheWayCountAfterTheCopiesForEveryDeckThatLacksThem() = mazzoTest { mazzo ->
         own(mazzo, "OP01-016" to 1)
         // Two Printings of the Card, and more than any one Deck lacks.
-        order(mazzo, "OP01-016" to 1, "OP01-016_p1" to 1)
+        sendOnTheWay(mazzo, "OP01-016" to 1, "OP01-016_p1" to 1)
         val (zoro, other) = listOf("Zoro", "Other").map { name -> create(mazzo, name).also { put(mazzo, it, "OP01-016" to 4) } }
 
         for (id in listOf(zoro, other)) {
@@ -245,7 +245,7 @@ class DecksTest {
         }
         assertEquals(2, mazzo.searchForDeck(zoro, Browsing("nami")).first().single().coming)
 
-        order(mazzo, "OP01-016" to 5)
+        sendOnTheWay(mazzo, "OP01-016" to 5)
         val nami = decks(mazzo).first().main.single()
         assertEquals(listOf(3, 3, 0), listOf(nami.missing, nami.coming, nami.toBuy))
         assertEquals(listOf(OpenDeckOnTheWay(decks(mazzo).first().id)), decks(mazzo).first().parts)
@@ -257,7 +257,7 @@ class DecksTest {
     fun aDeckThatOnlyWaitsForCardsIsNotReadyUntilTheyArrive() = mazzoTest { mazzo ->
         val numbers = listOf("OP01-016", "OP01-025", "OP02-024", "OP10-016", "P-001")
         own(mazzo, "OP01-001" to 1, "OP01-075" to 30)
-        order(mazzo, *numbers.map { it to 4 }.toTypedArray())
+        sendOnTheWay(mazzo, *numbers.map { it to 4 }.toTypedArray())
         val deck = create(mazzo, "Zoro")
         put(mazzo, deck, "OP01-001" to 1, "OP01-075" to 30, *numbers.map { it to 4 }.toTypedArray())
         assertEquals(false, decks(mazzo).single().isReady)

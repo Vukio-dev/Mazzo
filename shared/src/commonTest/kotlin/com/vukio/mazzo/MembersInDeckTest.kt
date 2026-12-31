@@ -99,7 +99,7 @@ class MembersInDeckTest {
         put(eva, deck, "OP01-016" to 3)
         choose(eva, "Marta", "OP01-016")
 
-        order(eva, "OP01-016" to 2)
+        sendOnTheWay(eva, "OP01-016" to 2)
 
         assertEquals(listOf("OP01-016: 0 · Marta 1 · Buy 0"), sources(eva))
     }

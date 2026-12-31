@@ -187,7 +187,7 @@ class UnreleasedTest {
     @Test
     fun aDeckCountsOnThoseOnTheWayOfFriendsAndOfMembers() = playersTest { (eva, ana, marta) ->
         own(eva, "EB06-002" to 1)
-        order(eva, "EB06-002" to 1)
+        sendOnTheWay(eva, "EB06-002" to 1)
         own(ana, "EB06-002" to 1)
         own(marta, "EB06-002" to 5)
         befriend(eva, ana)
@@ -266,7 +266,7 @@ class UnreleasedTest {
     @Test
     fun theCopiesAndThoseOnTheWayOfOneThatLeavesMazzoStayUnderItsNumber() = unreleasedTest { mazzo ->
         own(mazzo, "EB06-002" to 2)
-        order(mazzo, "EB06-002" to 1)
+        sendOnTheWay(mazzo, "EB06-002" to 1)
 
         published = catalogue("2026-12-24", emptyList())
         checkAgain(mazzo)
@@ -285,7 +285,7 @@ class UnreleasedTest {
         runCurrent()
         // The published Catalogue has no Printing of it, so the app makes one up.
         own(mazzo, "EB06-002" to 2)
-        order(mazzo, "EB06-002" to 1)
+        sendOnTheWay(mazzo, "EB06-002" to 1)
         val deck = create(mazzo, "Zoro")
         put(mazzo, deck, "EB06-002" to 4)
         fun shown() = listOf(
@@ -294,9 +294,8 @@ class UnreleasedTest {
             decks(mazzo).single().main.single().let { "${it.card.name}, owned ${it.owned}, ${it.picture?.printing?.id}" },
         )
         assertEquals(listOf("Zoro the Hunter 2/4", "Zoro the Hunter x1", "Zoro the Hunter, owned 2, EB06-002"), shown())
-        suspend fun stored() = database.copies().owned().first() to database.copies().onTheWay().first()
-        val before = stored()
-        assertEquals("EB06-002", before.first.single().printing)
+        fun stored() = server.collection("ana") to server.onTheWay("ana")
+        assertEquals(listOf("EB06-002 x2") to listOf("EB06-002 x1"), stored())
 
         published = catalogue(
             "2026-12-24",
@@ -307,7 +306,7 @@ class UnreleasedTest {
 
         assertEquals(listOf("Roronoa Zoro 2/4", "Roronoa Zoro x1", "Roronoa Zoro, owned 2, EB06-002"), shown())
         assertEquals("EAST BLUE", mazzo.collection.value!!.single().copiesByPrinting.single().printing.product)
-        assertEquals(before, stored())
+        assertEquals(listOf("EB06-002 x2") to listOf("EB06-002 x1"), stored())
         assertEquals(emptyList(), mazzo.goneNews.value)
         database.close()
     }
@@ -363,6 +362,23 @@ class UnreleasedTest {
         assertEquals("EB06-002 x4", shown.main.single().let { "${it.card.name} x${it.quantity}" })
         assertEquals(listOf(Reason.Gone), shown.problems.map { it.reason })
         assertEquals(emptyList(), shown.parts)
+    }
+
+    @Test
+    fun aDeckWithOneThatLeftMazzoIsReadyOnlyIfThePlayerOwnsEnoughOfIt() = unreleasedTest { mazzo ->
+        own(mazzo, "OP01-001" to 1, "OP01-075" to 46, "EB06-002" to 4)
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-001" to 1, "OP01-075" to 46)
+        putUnreleased(mazzo, deck, "EB06-002", 4)
+
+        published = catalogue("2026-12-24", emptyList())
+        checkAgain(mazzo)
+        assertEquals(true, decks(mazzo).single().isReady)
+
+        mazzo.removeOne(mazzo.collection.value!!.single { it.card.number == "EB06-002" }.copiesByPrinting.single())
+        runCurrent()
+
+        assertEquals(false, decks(mazzo).single().isReady)
     }
 
     /** Eva, Ana and Marta, each with a phone and nothing to do with each other yet. */

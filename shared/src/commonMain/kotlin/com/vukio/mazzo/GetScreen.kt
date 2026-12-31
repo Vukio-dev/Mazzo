@@ -64,6 +64,7 @@ import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.more_of_your_cards
 import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_released_yet
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.offers_copies
 import com.vukio.mazzo.resources.on_the_way
@@ -115,6 +116,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
                 say = emptyList(),
                 deck.onTheWay,
                 deck.copiesOnTheWay,
+                quantityLabel = stringResource(Res.string.number_on_the_way, deck.copiesOnTheWay),
                 avatar = {
                     Icon(
                         MazzoIcons.Info.outline,
@@ -193,9 +195,9 @@ private const val SMALL_PICTURES = 5
 /** The line of a part: its [name], how many [cards] and [copies] it has, and what else there is to [say] about it. */
 @Composable
 private fun PartRow(
-    name: String, say: List<String>, cards: List<DeckCard>, copies: Int, avatar: @Composable () -> Unit, onOpen: () -> Unit,
+    name: String, say: List<String>, cards: List<DeckCard>, copies: Int, avatar: @Composable () -> Unit,
+    quantityLabel: String = stringResource(Res.string.copies, copies), onOpen: () -> Unit,
 ) {
-    val quantityLabel = stringResource(Res.string.copies, copies)
     CardRow(
         name,
         (listOf(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size)) + say).joinToString(" · "),
@@ -211,7 +213,7 @@ private fun PartRow(
                 Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                pictures.forEach { CardPicture(it, Modifier.width(30.dp), onClick = null) }
+                pictures.forEach { CardPicture(it, Modifier.width(30.dp), isSmall = true, onClick = null) }
                 if (cards.size > pictures.size) SmallText("+${cards.size - pictures.size}")
             }
         },
@@ -287,16 +289,16 @@ class Buying(
     val lacksPrices: Boolean,
     order: MutableState<BuyOrder>,
     choosing: MutableState<String?>,
-    isOrdering: MutableState<Boolean>,
+    isOnTheWay: MutableState<Boolean>,
     isOnCardmarket: MutableState<Boolean>,
 ) {
     var order by order
 
-    /** The number of the Card that the player got or ordered, while they say which Printing it is. */
+    /** The number of the Card that the player got or marked as on the way, while they say which Printing it is. */
     var choosing by choosing
 
     /** Whether that Card is on the way, and not yet in the Collection. */
-    var isOrdering by isOrdering
+    var isOnTheWay by isOnTheWay
 
     /** Whether the steps to buy on Cardmarket are open. */
     var isOnCardmarket by isOnCardmarket
@@ -325,7 +327,7 @@ fun BuyingSheets(deck: Deck, buying: Buying, mazzo: Mazzo) {
     // A sync may bring the Copies meanwhile. Otherwise the sheet would open again by itself if they are missing later.
     LaunchedEffect(chosenRow == null) { if (chosenRow == null) buying.choosing = null }
     chosenRow?.let { row ->
-        val choose = if (buying.isOrdering) mazzo::changeOnTheWay else mazzo::addBought
+        val choose = if (buying.isOnTheWay) mazzo::changeOnTheWay else mazzo::addBought
         PrintingPicker(
             row.card,
             row.printings,
@@ -428,12 +430,12 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
 /** "Got it" and "On the way", which ask in [BuyingSheets] for the Printing of the Card with that [number]. */
 @Composable
 private fun GotItButtons(buying: Buying, number: String) {
-    fun choose(isOrdering: Boolean) {
-        buying.isOrdering = isOrdering
+    fun choose(isOnTheWay: Boolean) {
+        buying.isOnTheWay = isOnTheWay
         buying.choosing = number
     }
-    RowButton(stringResource(Res.string.got_it)) { choose(isOrdering = false) }
-    RowButton(stringResource(Res.string.on_the_way)) { choose(isOrdering = true) }
+    RowButton(stringResource(Res.string.got_it)) { choose(isOnTheWay = false) }
+    RowButton(stringResource(Res.string.on_the_way)) { choose(isOnTheWay = true) }
 }
 
 /** A row for each Printing on the way of the Cards that a Deck lacks, to say that they arrived. */
@@ -445,7 +447,7 @@ private fun LazyGridScope.onTheWayCards(deck: Deck, mazzo: Mazzo) =
     ) { (row, copies) ->
         val (printing, quantity) = copies
         val name = "${row.card.name}, ${printing.idAndDetails}"
-        val quantityLabel = stringResource(Res.string.copies, quantity)
+        val quantityLabel = stringResource(Res.string.number_on_the_way, quantity)
         CardRow(
             name = row.card.name,
             details = printing.idAndDetails,
