@@ -124,6 +124,10 @@ class Mazzo(
         }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Whether nothing that goes before the news of the Catalogue is showing. */
+    private val isCatalogueNewsTurn =
+        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending }
+
     /**
      * The Cards of the player's Decks and the Printings of their Collection that Mazzo no longer has, by number, until
      * [closeGoneNews]. The terms of use and What's new go first.
@@ -134,7 +138,7 @@ class Mazzo(
             (owned.filter { it.quantity > 0 }.map { it.identity } + onTheWay.map { it.identity }).distinct()
         },
         database.decks().decks(), database.versions().closedGone(),
-        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending },
+        isCatalogueNewsTurn,
     ) { gone, owned, decks, closed, isItsTurn ->
         if (!isItsTurn) return@combine emptyList()
         val inDecks = decks.flatMap { (deck, cards) ->
@@ -150,6 +154,26 @@ class Mazzo(
     fun closeGoneNews() {
         val seen = goneNews.value.map { ClosedGone(it.language, it.id) }
         scope.launch { database.versions().close(seen) }
+    }
+
+    /**
+     * The Unreleased cards of the player that were published as another Card, until [closeTurnedNews]. [goneNews] goes
+     * first.
+     */
+    val turnedNews: StateFlow<List<TurnedNews>> = combine(
+        database.catalogue().turned(), catalogue, goneNews, isCatalogueNewsTurn,
+    ) { turned, catalogue, gone, isItsTurn ->
+        if (!isItsTurn || gone.isNotEmpty()) return@combine emptyList()
+        // Without those that left Mazzo since.
+        turned.mapNotNull { old ->
+            catalogue.card(old.number)?.takeUnless { it.isGone }?.let { TurnedNews(old.number, old.name, it.name) }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The player has seen them, and this phone does not tell them again. */
+    fun closeTurnedNews() {
+        val seen = turnedNews.value.map { it.number }
+        scope.launch { database.catalogue().closeTurned(seen) }
     }
 
     init {

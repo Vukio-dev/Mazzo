@@ -270,6 +270,26 @@ class UpdateTest {
     }
 
     @Test
+    fun aPhoneWith110AndAnUnreleasedCardInADeckIsToldThatItIsAnother() = runTest {
+        fun catalogue(date: String, card: String) = testCatalogue
+            .replaceFirst("{", """{"published": "$date",""")
+            .replace(""""cards": [""", """"cards": [{"number": "EB06-004", "category": "Character", "colors": ["Red"], "cost": 1, "copyLimit": 4, $card},""")
+        val downloaded = catalogue("2026-12-23", """"name": "Higuma", "effect": "Draw 1 card.", "unreleased": true""").replace("\'", "\'\'")
+        val file = phone(
+            version = 26,
+            "INSERT INTO downloaded VALUES (0, 0, '$downloaded')",
+            "INSERT INTO decks VALUES ('deck', 'Zoro', 'Standard')",
+            "INSERT INTO deck_cards VALUES ('deck', 'Main', 'EB06-004', 1)",
+        )
+        val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
+        val mazzo = mazzo(database, parseCatalogue(catalogue("2026-12-24", """"name": "Morgan", "effect": "[Blocker]"""")))
+        runCurrent()
+
+        assertEquals(listOf("Morgan"), mazzo.turnedNews.value.map { it.newName })
+        database.close()
+    }
+
+    @Test
     fun aPhoneWithoutAnAccountKeepsItsCollection() = updateTest { server, _ ->
         val file = releasedPhone(owned("OP01-016", 2), friends = false)
 

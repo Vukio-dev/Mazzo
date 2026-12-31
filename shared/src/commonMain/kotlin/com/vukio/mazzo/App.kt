@@ -205,6 +205,7 @@ fun App(mazzo: Mazzo) {
             LargeCardDialog(mazzo)
             WhatsNewDialog(mazzo)
             GoneNewsDialog(mazzo)
+            TurnedNewsDialog(mazzo)
             JoinDialog(mazzo)
             RejectionDialog(mazzo)
             ReportOutcomeDialog(mazzo)
