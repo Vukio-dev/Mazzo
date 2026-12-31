@@ -6,6 +6,7 @@ import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,7 +18,9 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.toPath
@@ -39,7 +42,9 @@ fun Avatar(player: String, size: Dp = 40.dp, isMoving: Boolean = false) {
         while (system?.scaleFactor != 0f) withInfiniteAnimationFrameMillis { time = it }
         time = null
     }
-    Canvas(Modifier.size(size)) { avatar.draw(this, time?.let(avatar.motion::at) ?: AvatarPose()) }
+    // So that the darkest and the lightest ones do not vanish into the page.
+    val outline = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(size)) { avatar.draw(this, time?.let(avatar.motion::at) ?: AvatarPose(), outline) }
 }
 
 /** What differs from the neutral face. The numbers of the [second] eye add to those of both. */
@@ -138,12 +143,17 @@ private class DrawnAvatar(player: String) {
     private val expression = Expression.of(traits)
     val motion = AvatarMotion(traits)
 
-    fun draw(scope: DrawScope, pose: AvatarPose) = with(scope) {
+    fun draw(scope: DrawScope, pose: AvatarPose, outline: Color) = with(scope) {
+        // Twice what shows, because the body covers its inner half. In the units of the frame of 100.
+        val line = Stroke(2.dp.toPx() * 100 / size.width, join = StrokeJoin.Round)
         withTransform({
             scale(size.width / 100, size.height / 100, Offset.Zero)
             scale(1 + 0.022f * pose.breath, 1 - 0.018f * pose.breath, Offset(50f, 50f))
             translate(0f, expression.bodyDown + pose.bodyDown)
         }) {
+            // All the outlines first, so that only that of the whole body shows.
+            blobatar.circles.forEach { drawCircle(outline, it.rx.toFloat(), Offset(it.x.toFloat(), it.y.toFloat()), style = line) }
+            paths.forEach { drawPath(it, outline, style = line) }
             blobatar.circles.forEach { drawCircle(bodyColour, it.rx.toFloat(), Offset(it.x.toFloat(), it.y.toFloat())) }
             paths.forEach { drawPath(it, bodyColour) }
             eyePaths.forEachIndexed { index, path ->
