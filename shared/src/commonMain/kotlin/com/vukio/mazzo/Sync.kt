@@ -684,8 +684,8 @@ internal class Sync(
     }
 
     /**
-     * Signs out, and removes the player's data from the phone, unless it never became part of the account. Never during a sync, whose answer could bring some back. Cancelling works
-     * while it waits for one, and not later.
+     * Signs out, and removes the player's data from the phone, unless it never became part of the account. Never during a
+     * sync, whose answer could bring some back. Cancelling works while it waits for one, and not later.
      */
     suspend fun signOut() = syncing.withLock {
         withContext(NonCancellable) {
