@@ -242,6 +242,9 @@
     <string name="card_gone">Mazzo no longer has this card</string>
     <string name="gone_news">Some cards are no longer in Mazzo</string>
     <string name="gone_news_explained">They stay in your Decks and your Collection, shown by their number. If Mazzo has them again, they come back by themselves.</string>
+    <string name="turned_news">Some cards turned out to be different</string>
+    <string name="turned_news_explained">Bandai has published them, and they are not what Mazzo expected. Check your Collection, your cards on the way and your Decks.</string>
+    <string name="turned_news_line">%1$s: it was "%2$s", now it is "%3$s"</string>
     <string name="your_collection">Your Collection</string>
     <string name="not_released_yet">Not released yet</string>
     <string name="unreleased">Unreleased</string>

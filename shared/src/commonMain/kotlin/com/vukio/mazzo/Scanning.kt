@@ -21,15 +21,7 @@ internal class Recogniser(private val cards: List<Card>) {
     }
 
     fun recognise(text: String): Card? {
-        val read = fragments(text.replace(numberLike, "")).filter { it in cardsWith }
-        val readWeight = read.sumOf(::weight)
-        val sharedWeights = mutableMapOf<Int, Double>()
-        for (fragment in read) {
-            val weight = weight(fragment)
-            for (card in cardsWith.getValue(fragment)) sharedWeights[card] = (sharedWeights[card] ?: 0.0) + weight
-        }
-        // From 0, nothing in common, to 1, the same text.
-        val scores = sharedWeights.mapValues { (card, shared) -> 2 * shared / (totalWeights[card] + readWeight) }
+        val scores = scores(text.replace(numberLike, ""))
         fun score(card: Int) = scores[card] ?: 0.0
 
         // These limits come from the test with real cards in issue #17.
@@ -39,6 +31,21 @@ internal class Recogniser(private val cards: List<Card>) {
         else numbersIn(text).filter { hasLittleText[it] || score(it) >= 0.3 }.maxByOrNull(::score)
         return card?.let(cards::get)
     }
+
+    /** By position, how alike [text] is to each Card that shares something with it: from 0, nothing, to 1, the same text. */
+    private fun scores(text: String): Map<Int, Double> {
+        val read = fragments(text).filter { it in cardsWith }
+        val readWeight = read.sumOf(::weight)
+        val sharedWeights = mutableMapOf<Int, Double>()
+        for (fragment in read) {
+            val weight = weight(fragment)
+            for (card in cardsWith.getValue(fragment)) sharedWeights[card] = (sharedWeights[card] ?: 0.0) + weight
+        }
+        return sharedWeights.mapValues { (card, shared) -> 2 * shared / (totalWeights[card] + readWeight) }
+    }
+
+    /** How alike [text] is to what [card] prints, from 0 to 1. */
+    fun likeness(text: String, card: Card) = scores(text)[positions[likeDigits(card.number)]] ?: 0.0
 
     /** The rarer a fragment is among the Cards, the more it says. */
     private fun weight(fragment: String) = ln(cards.size.toDouble() / cardsWith.getValue(fragment).size)

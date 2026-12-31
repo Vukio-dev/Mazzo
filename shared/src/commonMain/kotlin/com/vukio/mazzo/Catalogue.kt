@@ -242,6 +242,14 @@ class Catalogue(
 
     private val cardsByNumber by lazy { cards.associateBy { it.number } }
 
+    internal val unreleasedCards get() = cards.filter { it.isUnreleased }
+
+    internal fun card(number: String) = cardsByNumber[number]
+
+    /** The measure of the scanner over every Card, where those [withoutTrigger], by number, print none. */
+    internal fun comparer(withoutTrigger: Set<String>) =
+        Recogniser(cards.map { if (it.number in withoutTrigger) it.copy(trigger = null) else it })
+
     /** By Set, the earliest Product that has its code, also a joint one such as `OP14-EB04`. */
     private val productsBySet by lazy {
         products.sortedByDescending { it.released }
