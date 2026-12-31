@@ -187,7 +187,7 @@ class UnreleasedTest {
     @Test
     fun aDeckCountsOnThoseOnTheWayOfFriendsAndOfMembers() = playersTest { (eva, ana, marta) ->
         own(eva, "EB06-002" to 1)
-        order(eva, "EB06-002" to 1)
+        sendOnTheWay(eva, "EB06-002" to 1)
         own(ana, "EB06-002" to 1)
         own(marta, "EB06-002" to 5)
         befriend(eva, ana)
@@ -266,7 +266,7 @@ class UnreleasedTest {
     @Test
     fun theCopiesAndThoseOnTheWayOfOneThatLeavesMazzoStayUnderItsNumber() = unreleasedTest { mazzo ->
         own(mazzo, "EB06-002" to 2)
-        order(mazzo, "EB06-002" to 1)
+        sendOnTheWay(mazzo, "EB06-002" to 1)
 
         published = catalogue("2026-12-24", emptyList())
         checkAgain(mazzo)
@@ -285,7 +285,7 @@ class UnreleasedTest {
         runCurrent()
         // The published Catalogue has no Printing of it, so the app makes one up.
         own(mazzo, "EB06-002" to 2)
-        order(mazzo, "EB06-002" to 1)
+        sendOnTheWay(mazzo, "EB06-002" to 1)
         val deck = create(mazzo, "Zoro")
         put(mazzo, deck, "EB06-002" to 4)
         fun shown() = listOf(

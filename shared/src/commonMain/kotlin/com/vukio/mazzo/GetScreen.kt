@@ -287,16 +287,16 @@ class Buying(
     val lacksPrices: Boolean,
     order: MutableState<BuyOrder>,
     choosing: MutableState<String?>,
-    isOrdering: MutableState<Boolean>,
+    isOnTheWay: MutableState<Boolean>,
     isOnCardmarket: MutableState<Boolean>,
 ) {
     var order by order
 
-    /** The number of the Card that the player got or ordered, while they say which Printing it is. */
+    /** The number of the Card that the player got or marked as on the way, while they say which Printing it is. */
     var choosing by choosing
 
     /** Whether that Card is on the way, and not yet in the Collection. */
-    var isOrdering by isOrdering
+    var isOnTheWay by isOnTheWay
 
     /** Whether the steps to buy on Cardmarket are open. */
     var isOnCardmarket by isOnCardmarket
@@ -325,7 +325,7 @@ fun BuyingSheets(deck: Deck, buying: Buying, mazzo: Mazzo) {
     // A sync may bring the Copies meanwhile. Otherwise the sheet would open again by itself if they are missing later.
     LaunchedEffect(chosenRow == null) { if (chosenRow == null) buying.choosing = null }
     chosenRow?.let { row ->
-        val choose = if (buying.isOrdering) mazzo::changeOnTheWay else mazzo::addBought
+        val choose = if (buying.isOnTheWay) mazzo::changeOnTheWay else mazzo::addBought
         PrintingPicker(
             row.card,
             row.printings,
@@ -428,12 +428,12 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
 /** "Got it" and "On the way", which ask in [BuyingSheets] for the Printing of the Card with that [number]. */
 @Composable
 private fun GotItButtons(buying: Buying, number: String) {
-    fun choose(isOrdering: Boolean) {
-        buying.isOrdering = isOrdering
+    fun choose(isOnTheWay: Boolean) {
+        buying.isOnTheWay = isOnTheWay
         buying.choosing = number
     }
-    RowButton(stringResource(Res.string.got_it)) { choose(isOrdering = false) }
-    RowButton(stringResource(Res.string.on_the_way)) { choose(isOrdering = true) }
+    RowButton(stringResource(Res.string.got_it)) { choose(isOnTheWay = false) }
+    RowButton(stringResource(Res.string.on_the_way)) { choose(isOnTheWay = true) }
 }
 
 /** A row for each Printing on the way of the Cards that a Deck lacks, to say that they arrived. */

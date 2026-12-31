@@ -34,7 +34,7 @@ class TurnedCardsTest {
 
     @Test
     fun alsoOneOnTheWayOrInADeck() = turnedTest { mazzo ->
-        order(mazzo, "EB06-004" to 1)
+        sendOnTheWay(mazzo, "EB06-004" to 1)
         publish(mazzo, morgan)
         assertEquals(listOf("EB06-004: Higuma, Morgan"), told(mazzo))
     }

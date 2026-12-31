@@ -72,7 +72,7 @@ suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
 
 /** Sends Copies from the tray to "On the way", as a player would. */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun TestScope.order(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
+suspend fun TestScope.sendOnTheWay(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
     for ((id, quantity) in quantities) {
         val found = mazzo.search(id.substringBefore("_")).single { it.printing.id == id }
         repeat(quantity) { mazzo.putInTray(found) }
