@@ -5435,6 +5435,83 @@ class LimitsTest(TradesCase):
         self.assertEqual((400, "23514"), (status, body["code"]))
 
 
+class SuspensionAfterDeletingTest(unittest.TestCase):
+    """Ana signs in with Google, the maintainer suspends her, and she deletes the account."""
+
+    def setUp(self):
+        sql("delete from public.deleted_suspensions; delete from vault.secrets where name = 'suspension_key';"
+            "select vault.create_secret('a key for the tests', 'suspension_key');")
+        self.google = str(uuid.uuid4())
+
+    def tearDown(self):
+        sql("delete from vault.secrets where name = 'suspension_key'")
+
+    def sign_in(self, has_accepted=True):
+        """The Google identity is there before anything creates the player."""
+        player = new_player(has_accepted=False)
+        sql(f"""insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+            values ('{self.google}', '{player.id}', '{{"sub": "{self.google}"}}', 'google', now(), now())""")
+        if has_accepted:
+            player.accept_terms()
+        return player
+
+    def delete_suspended(self, reason="Insults"):
+        ana = self.sign_in()
+        ana.sync()
+        suspend(ana, reason)
+        self.assertEqual(204, ana.call("delete_account_v2")[0])
+
+    def kept(self):
+        return sql("select encode(code, 'hex') || ' ' || reason from public.deleted_suspensions")
+
+    def test_only_a_hash_and_the_reason_are_kept_and_they_return(self):
+        self.delete_suspended()
+
+        code = hmac.new(b"a key for the tests", self.google.encode(), "sha256").hexdigest()
+        self.assertEqual(f"{code} Insults", self.kept())
+        again = self.sign_in()
+        self.assertEqual("Insults", again.sync()["suspension"])
+        self.assertEqual("", self.kept())
+        # And another year starts if they delete it again.
+        self.assertEqual(204, again.call("delete_account_v2")[0])
+        self.assertEqual("Insults", self.sign_in().sync()["suspension"])
+
+    def test_it_returns_before_they_can_do_anything_and_lifting_it_leaves_nothing(self):
+        self.delete_suspended()
+
+        again = self.sign_in(has_accepted=False)
+        again.accept_terms()
+
+        self.assertEqual("Insults", sql(f"select suspension from public.players where id = '{again.id}'"))
+        lift(again)
+        self.assertEqual(204, again.call("delete_account_v2")[0])
+        self.assertIsNone(self.sign_in().sync()["suspension"])
+
+    def test_after_a_year_it_is_over(self):
+        self.delete_suspended()
+        sql("update public.deleted_suspensions set deleted = now() - interval '1 year 1 day'")
+
+        self.assertIsNone(self.sign_in().sync()["suspension"])
+        with open(os.path.join(os.path.dirname(__file__), "daily.sql")) as daily:
+            sql(daily.read())
+        self.assertEqual("", self.kept())
+
+    def test_nothing_is_kept_of_who_is_not_suspended(self):
+        ana = self.sign_in()
+        ana.sync()
+
+        self.assertEqual(204, ana.call("delete_account_v2")[0])
+
+        self.assertEqual("", self.kept())
+
+    def test_without_the_key_the_account_is_deleted_and_nothing_is_kept(self):
+        sql("delete from vault.secrets where name = 'suspension_key'")
+
+        self.delete_suspended()
+
+        self.assertEqual("", self.kept())
+
+
 class LimitRequestsTest(unittest.TestCase):
     """How much each player can ask of the server."""
 
@@ -5525,83 +5602,6 @@ class LimitRequestsTest(unittest.TestCase):
         self.fill(self.ana)
         status, _ = self.ana.call("sync_collection", new_changes=[], since=0, joining=False, new_decks=[], new_trades=[])
         self.assertEqual(429, status)
-
-
-class SuspensionAfterDeletingTest(unittest.TestCase):
-    """Ana signs in with Google, the maintainer suspends her, and she deletes the account."""
-
-    def setUp(self):
-        sql("delete from public.deleted_suspensions; delete from vault.secrets where name = 'suspension_key';"
-            "select vault.create_secret('a key for the tests', 'suspension_key');")
-        self.google = str(uuid.uuid4())
-
-    def tearDown(self):
-        sql("delete from vault.secrets where name = 'suspension_key'")
-
-    def sign_in(self, has_accepted=True):
-        """The Google identity is there before anything creates the player."""
-        player = new_player(has_accepted=False)
-        sql(f"""insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
-            values ('{self.google}', '{player.id}', '{{"sub": "{self.google}"}}', 'google', now(), now())""")
-        if has_accepted:
-            player.accept_terms()
-        return player
-
-    def delete_suspended(self, reason="Insults"):
-        ana = self.sign_in()
-        ana.sync()
-        suspend(ana, reason)
-        self.assertEqual(204, ana.call("delete_account_v2")[0])
-
-    def kept(self):
-        return sql("select encode(code, 'hex') || ' ' || reason from public.deleted_suspensions")
-
-    def test_only_a_hash_and_the_reason_are_kept_and_they_return(self):
-        self.delete_suspended()
-
-        code = hmac.new(b"a key for the tests", self.google.encode(), "sha256").hexdigest()
-        self.assertEqual(f"{code} Insults", self.kept())
-        again = self.sign_in()
-        self.assertEqual("Insults", again.sync()["suspension"])
-        self.assertEqual("", self.kept())
-        # And another year starts if they delete it again.
-        self.assertEqual(204, again.call("delete_account_v2")[0])
-        self.assertEqual("Insults", self.sign_in().sync()["suspension"])
-
-    def test_it_returns_before_they_can_do_anything_and_lifting_it_leaves_nothing(self):
-        self.delete_suspended()
-
-        again = self.sign_in(has_accepted=False)
-        again.accept_terms()
-
-        self.assertEqual("Insults", sql(f"select suspension from public.players where id = '{again.id}'"))
-        lift(again)
-        self.assertEqual(204, again.call("delete_account_v2")[0])
-        self.assertIsNone(self.sign_in().sync()["suspension"])
-
-    def test_after_a_year_it_is_over(self):
-        self.delete_suspended()
-        sql("update public.deleted_suspensions set deleted = now() - interval '1 year 1 day'")
-
-        self.assertIsNone(self.sign_in().sync()["suspension"])
-        with open(os.path.join(os.path.dirname(__file__), "daily.sql")) as daily:
-            sql(daily.read())
-        self.assertEqual("", self.kept())
-
-    def test_nothing_is_kept_of_who_is_not_suspended(self):
-        ana = self.sign_in()
-        ana.sync()
-
-        self.assertEqual(204, ana.call("delete_account_v2")[0])
-
-        self.assertEqual("", self.kept())
-
-    def test_without_the_key_the_account_is_deleted_and_nothing_is_kept(self):
-        sql("delete from vault.secrets where name = 'suspension_key'")
-
-        self.delete_suspended()
-
-        self.assertEqual("", self.kept())
 
 
 class AccessTest(unittest.TestCase):
@@ -5786,11 +5786,11 @@ class AccessTest(unittest.TestCase):
                 "sees_member": {"community": str(uuid.uuid4()), "other": ana},
                 "next_owner": {"community": str(uuid.uuid4())},
                 "is_owner_of": {"community": str(uuid.uuid4()), "who": ana},
+                "suspension_code": {"who": ana},
+                "keep_suspension": {"who": ana},
                 "take_out": {"community": str(uuid.uuid4()), "who": ana},
                 "spares_of": {"who": ana},
                 "store_copy_limits": {"limits": {"OP01-016": 1}},
-                "suspension_code": {"who": ana},
-                "keep_suspension": {"who": ana},
 
                 "close_report": {"report": 1, "took_action": True},
                 "remove_name": {"player": ana},
