@@ -26,3 +26,6 @@ actual fun FullScreenDialog(onClose: () -> Unit, content: @Composable () -> Unit
         content()
     }
 }
+
+// Otherwise the system only moves the window, and leaves the buttons behind the keyboard.
+actual val aboveKeyboard = DialogProperties(decorFitsSystemWindows = false)

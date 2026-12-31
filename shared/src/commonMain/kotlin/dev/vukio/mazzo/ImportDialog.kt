@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,13 +15,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.vukio.mazzo.resources.Res
 import dev.vukio.mazzo.resources.cancel
 import dev.vukio.mazzo.resources.continue_button
@@ -57,37 +62,45 @@ fun ImportDialog(mazzo: Mazzo) {
 @Composable
 private fun TextDialog(editing: DeckImport.Editing, mazzo: Mazzo) {
     var text by rememberSaveable(editing) { mutableStateOf(editing.text) }
-    AlertDialog(
-        onDismissRequest = mazzo::closeImport,
-        title = { Text(stringResource(Res.string.paste_deck)) },
-        text = {
-            Column {
-                // It takes what the rest leaves and scrolls inside, so a long list never pushes the buttons away.
-                MazzoTextField(
-                    text,
-                    onText = { text = it.take(LONGEST_TEXT + 1) },
-                    label = stringResource(Res.string.deck_list),
-                    modifier = Modifier.weight(1f, fill = false),
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    isSingleLine = false,
-                )
+    val density = LocalDensity.current
+    // On a phone on its side or with large text, the title and the buttons would leave no line of the text above the keyboard.
+    val hasRoom = LocalWindowInfo.current.containerSize.height / (density.density * density.fontScale) >= 600
+    // A window keeps how it treats the keyboard, so another one takes its place when the phone turns.
+    key(hasRoom) {
+        AlertDialog(
+            onDismissRequest = mazzo::closeImport,
+            modifier = if (hasRoom) Modifier.safeDrawingPadding() else Modifier,
+            properties = if (hasRoom) aboveKeyboard else DialogProperties(),
+            title = { Text(stringResource(Res.string.paste_deck)) },
+            text = {
                 Column {
-                    editing.reason?.let {
-                        val reason = when (it) {
-                            DeckImport.Reason.NoDeck -> Res.string.no_deck_here
-                            DeckImport.Reason.UnreadableLink -> Res.string.unreadable_link
+                    // It takes what the rest leaves and scrolls inside, so a long list never pushes the buttons away.
+                    MazzoTextField(
+                        text,
+                        onText = { text = it.take(LONGEST_TEXT + 1) },
+                        label = stringResource(Res.string.deck_list),
+                        modifier = Modifier.weight(1f, fill = false),
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                        isSingleLine = false,
+                    )
+                    Column {
+                        editing.reason?.let {
+                            val reason = when (it) {
+                                DeckImport.Reason.NoDeck -> Res.string.no_deck_here
+                                DeckImport.Reason.UnreadableLink -> Res.string.unreadable_link
+                            }
+                            Problem(stringResource(reason))
                         }
-                        Problem(stringResource(reason))
+                        if (text.isEmpty()) SmallText(stringResource(Res.string.no_deck_here_explained))
                     }
-                    if (text.isEmpty()) SmallText(stringResource(Res.string.no_deck_here_explained))
                 }
-            }
-        },
-        confirmButton = {
-            DialogButton(stringResource(Res.string.continue_button), isEnabled = text.isNotBlank()) { mazzo.importDeck(text) }
-        },
-        dismissButton = { DialogButton(stringResource(Res.string.cancel), onClick = mazzo::closeImport) },
-    )
+            },
+            confirmButton = {
+                DialogButton(stringResource(Res.string.continue_button), isEnabled = text.isNotBlank()) { mazzo.importDeck(text) }
+            },
+            dismissButton = { DialogButton(stringResource(Res.string.cancel), onClick = mazzo::closeImport) },
+        )
+    }
 }
 
 @Composable
