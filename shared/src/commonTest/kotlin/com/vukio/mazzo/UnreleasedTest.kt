@@ -365,6 +365,23 @@ class UnreleasedTest {
         assertEquals(emptyList(), shown.parts)
     }
 
+    @Test
+    fun aDeckWithOneThatLeftMazzoIsReadyOnlyIfThePlayerOwnsEnoughOfIt() = unreleasedTest { mazzo ->
+        own(mazzo, "OP01-001" to 1, "OP01-075" to 46, "EB06-002" to 4)
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-001" to 1, "OP01-075" to 46)
+        putUnreleased(mazzo, deck, "EB06-002", 4)
+
+        published = catalogue("2026-12-24", emptyList())
+        checkAgain(mazzo)
+        assertEquals(true, decks(mazzo).single().isReady)
+
+        mazzo.removeOne(mazzo.collection.value!!.single { it.card.number == "EB06-002" }.copiesByPrinting.single())
+        runCurrent()
+
+        assertEquals(false, decks(mazzo).single().isReady)
+    }
+
     /** Eva, Ana and Marta, each with a phone and nothing to do with each other yet. */
     private fun playersTest(test: suspend TestScope.(List<Mazzo>) -> Unit) = runTest {
         val server = SimulatedServer()

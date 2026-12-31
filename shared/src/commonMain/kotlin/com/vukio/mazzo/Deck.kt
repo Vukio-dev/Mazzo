@@ -105,7 +105,9 @@ data class Deck(
     val copiesOnTheWay get() = onTheWay.sumOf { it.coming }
 
     /** Whether it has its Leader and all its cards, and none are missing. */
-    val isReady get() = leader != null && main.sumOf { it.quantity } == Section.Main.size && missing == 0
+    val isReady get() = leader != null && main.sumOf { it.quantity } == Section.Main.size &&
+        // Not [missing], which counts none of a Card that is gone.
+        cards.all { it.owned >= it.quantity }
 
     /** What to ask each Friend and then each chosen member for, by their name and with the Leader first. */
     val toAsk = (leaderRows + main).flatMap { row -> row.asked.map { AskedCard(row, it) } }
