@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -46,11 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -341,7 +344,8 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopTabs(names: List<String>, selected: Int, onTab: (Int) -> Unit, news: List<Int> = names.map { 0 }) {
-    val modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
     val indicator: @Composable TabIndicatorScope.() -> Unit = {
         // The main colour hardly shows on the light page.
         TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(selected), color = MaterialTheme.colorScheme.onSurface)
@@ -357,13 +361,22 @@ fun TopTabs(names: List<String>, selected: Int, onTab: (Int) -> Unit, news: List
         }
     }
     val (background, content) = Color.Transparent to MaterialTheme.colorScheme.onSurface
-    if (names.size == 2) {
-        SecondaryTabRow(selected, modifier, background, content, indicator, tabs = tabs)
-    } else {
-        // More do not fit side by side in a narrow screen or with large text.
-        SecondaryScrollableTabRow(
-            selected, modifier, containerColor = background, contentColor = content, edgePadding = 0.dp, indicator = indicator, tabs = tabs,
-        )
+    BoxWithConstraints {
+        // What a tab of two leaves to its name, inside the margins of the screen and its own.
+        val half = with(LocalDensity.current) { ((maxWidth - 40.dp) / 2 - 32.dp).roundToPx() }
+        val fitsHalves = names.size == 2 && names.all { measurer.measure(it, style).size.width <= half }
+        // Two that have to scroll take almost all the width, so that both are still seen whole.
+        val margin = if (names.size == 2 && !fitsHalves) 4.dp else 20.dp
+        val modifier = Modifier.padding(horizontal = margin, vertical = 8.dp)
+        if (fitsHalves) {
+            SecondaryTabRow(selected, modifier, background, content, indicator, tabs = tabs)
+        } else {
+            // More do not fit side by side in a narrow screen or with large text.
+            SecondaryScrollableTabRow(
+                selected, modifier, containerColor = background, contentColor = content, edgePadding = 0.dp, indicator = indicator,
+                tabs = tabs,
+            )
+        }
     }
 }
 
@@ -408,7 +421,7 @@ private fun ExportSheet(deck: Deck, onMessage: (String) -> Unit, onClose: () -> 
         CardRow(
             name = stringResource(Res.string.copy_list),
             details = stringResource(Res.string.copy_list_explained),
-            avatar = { Icon(MazzoIcons.Copy.outline, contentDescription = null) },
+            avatar = { Icon(MazzoIcons.Copy.outline, contentDescription = null, Modifier.sizeWithText()) },
             onClick = {
                 choose {
                     copy(deck.list)
@@ -420,7 +433,7 @@ private fun ExportSheet(deck: Deck, onMessage: (String) -> Unit, onClose: () -> 
             CardRow(
                 name = stringResource(Res.string.open_in_oplaytcg),
                 details = stringResource(Res.string.open_in_oplaytcg_explained),
-                avatar = { Icon(MazzoIcons.Browser.outline, contentDescription = null) },
+                avatar = { Icon(MazzoIcons.Browser.outline, contentDescription = null, Modifier.sizeWithText()) },
                 onClick = { choose { browser.openUri(link) } },
             ) {}
         }

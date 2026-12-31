@@ -27,9 +27,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.account_deleted
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.account_expired_here
 import com.vukio.mazzo.resources.account_unreachable
@@ -38,9 +40,6 @@ import com.vukio.mazzo.resources.blocked_players
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
-import com.vukio.mazzo.resources.account_deleted
-import com.vukio.mazzo.resources.keep_after_deletion
-import com.vukio.mazzo.resources.remove_after_deletion
 import com.vukio.mazzo.resources.delete_account
 import com.vukio.mazzo.resources.delete_account_explained
 import com.vukio.mazzo.resources.delete_account_failed
@@ -50,6 +49,7 @@ import com.vukio.mazzo.resources.display_name
 import com.vukio.mazzo.resources.display_name_use
 import com.vukio.mazzo.resources.join_explained
 import com.vukio.mazzo.resources.join_title
+import com.vukio.mazzo.resources.keep_after_deletion
 import com.vukio.mazzo.resources.keep_only_account
 import com.vukio.mazzo.resources.name_not_saved
 import com.vukio.mazzo.resources.name_removed
@@ -61,6 +61,7 @@ import com.vukio.mazzo.resources.notifications_explained
 import com.vukio.mazzo.resources.other_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
+import com.vukio.mazzo.resources.remove_after_deletion
 import com.vukio.mazzo.resources.save
 import com.vukio.mazzo.resources.send_suggestions
 import com.vukio.mazzo.resources.sign_in_failed
@@ -387,7 +388,9 @@ fun Question(
 @Composable
 fun DialogButton(text: String, isEnabled: Boolean = true, isDestructive: Boolean = false, onClick: () -> Unit) {
     val colour = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    TextButton(onClick, enabled = isEnabled, colors = ButtonDefaults.textButtonColors(contentColor = colour)) { Text(text) }
+    TextButton(onClick, enabled = isEnabled, colors = ButtonDefaults.textButtonColors(contentColor = colour)) {
+        Text(text, textAlign = TextAlign.Center)
+    }
 }
 
 /** What went wrong, which screen readers say as it appears. */

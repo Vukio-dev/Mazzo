@@ -82,7 +82,7 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () 
             BarTab(Tab.Collection, MazzoIcons.Collection, stringResource(Res.string.collection), selected, onTab)
             BarTab(Tab.Decks, MazzoIcons.Decks, stringResource(Res.string.decks), selected, onTab)
             BadgedBox(
-                badge = { WithoutLargeText { TrayBadge(waiting) } },
+                badge = { TrayBadge(waiting) },
                 Modifier.weight(1f).wrapContentWidth(),
             ) {
                 Box(
@@ -107,7 +107,7 @@ fun Bar(selected: Tab, onTab: (Tab) -> Unit, waiting: Int, news: Int, onAdd: () 
     }
 }
 
-/** For the badges of the bar, which cuts those that grow with the system font. */
+/** For the badges: the bar cuts those that grow with the system font, and elsewhere only their number would grow. */
 @Composable
 private fun WithoutLargeText(content: @Composable () -> Unit) {
     val density = LocalDensity.current
@@ -129,8 +129,10 @@ private fun TrayBadge(waiting: Int) {
 
 @Composable
 private fun CountBadge(count: Int, modifier: Modifier, colour: Color) {
-    Badge(modifier, containerColor = colour, contentColor = MaterialTheme.colorScheme.onPrimary) {
-        Text("$count", fontWeight = FontWeight.Bold)
+    WithoutLargeText {
+        Badge(modifier, containerColor = colour, contentColor = MaterialTheme.colorScheme.onPrimary) {
+            Text("$count", fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -155,7 +157,7 @@ private fun RowScope.BarTab(tab: Tab, icon: MazzoIcon, label: String, selected: 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        BadgedBox(badge = { WithoutLargeText { NewsBadge(news) } }) {
+        BadgedBox(badge = { NewsBadge(news) }) {
             Icon(if (isSelected) icon.filled else icon.outline, contentDescription = null, tint = color)
         }
         // Up to 13 dp every word fits, so a large system font leaves them all the same size.

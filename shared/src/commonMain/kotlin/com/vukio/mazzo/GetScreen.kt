@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,9 +46,9 @@ import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_instead
 import com.vukio.mazzo.resources.buy_on_cardmarket
 import com.vukio.mazzo.resources.buy_total
+import com.vukio.mazzo.resources.by_cheapest
 import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
-import com.vukio.mazzo.resources.by_cheapest
 import com.vukio.mazzo.resources.by_price
 import com.vukio.mazzo.resources.cards_agreed
 import com.vukio.mazzo.resources.cards_count
@@ -192,8 +193,10 @@ private fun PartRow(
             }
         },
     ) {
-        RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
-        Icon(MazzoIcons.Next.outline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
+            Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -30,8 +30,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,7 +70,10 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -81,7 +86,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -188,63 +196,107 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
             Column(Modifier.weight(1f)) {
                 CloseRow(stringResource(if (wrong == null) Res.string.add_cards else Res.string.which_card), mazzo::goBack)
                 if (wrong != null) SecondaryText(stringResource(Res.string.instead_of, wrong.card.name, wrong.card.number))
-                if (!isWide) camera(Modifier.weight(1f))
-                SearchField(
-                    query,
-                    onQuery = { query = it },
-                    Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
-                )
-                if (canStopTyping) {
-                    TextButton(
-                        ::stopTyping,
-                        Modifier.padding(horizontal = 8.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                    ) {
-                        Text(stringResource(if (scanner == null) Res.string.cancel else Res.string.back_to_camera))
-                    }
-                }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), listState) {
-                    if (query.isNotBlank()) {
-                        if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
-                        items(results.orEmpty(), key = { it.printing.key }) { printing ->
-                            PrintingRow(
-                                printing,
-                                inTray = tray.find { it.printing == printing.printing },
-                                isReplacing = wrong != null,
-                                mazzo,
-                                onClickLabel = stringResource(if (wrong == null) Res.string.put_in_tray else Res.string.use_this_card),
-                                onClick = {
-                                    if (wrong == null) {
-                                        mazzo.putInTray(printing)
-                                    } else {
-                                        mazzo.replace(wrong, printing)
-                                        stopTyping()
-                                    }
-                                },
-                            )
-                        }
-                    } else if (tray.isNotEmpty() && wrong == null) {
-                        item { SectionTitle(stringResource(Res.string.tray)) }
-                        items(tray, key = { it.key.toString() }) { row ->
-                            MovingRow {
-                                WaitingRow(
-                                    row,
-                                    mazzo,
-                                    Modifier.onGloballyPositioned { rowPictures[row.key] = it },
-                                    onChoose = { mazzo.startChoosing(row) },
-                                    onWrong = {
-                                        replacing = row.key
-                                        searchFocus.requestFocus()
-                                    },
-                                )
+                // Room for three lines of its hint and some of what it sees.
+                val minCamera = 100.dp + with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() } * 3
+                CameraAndList(
+                    minCamera,
+                    minList = if (tray.isEmpty() && query.isBlank()) 0.dp else 120.dp,
+                    Modifier.weight(1f),
+                    camera = { if (!isWide) camera(Modifier) },
+                    search = {
+                        SearchField(
+                            query,
+                            onQuery = { query = it },
+                            Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
+                        )
+                        if (canStopTyping) {
+                            TextButton(
+                                ::stopTyping,
+                                Modifier.padding(horizontal = 8.dp),
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                            ) {
+                                val back = if (scanner == null) Res.string.cancel else Res.string.back_to_camera
+                                Text(stringResource(back), textAlign = TextAlign.Center)
                             }
                         }
-                    }
-                }
+                    },
+                    list = {
+                        LazyColumn(Modifier.fillMaxSize(), listState) {
+                            if (query.isNotBlank()) {
+                                if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
+                                items(results.orEmpty(), key = { it.printing.key }) { printing ->
+                                    PrintingRow(
+                                        printing,
+                                        inTray = tray.find { it.printing == printing.printing },
+                                        isReplacing = wrong != null,
+                                        mazzo,
+                                        onClickLabel = stringResource(if (wrong == null) Res.string.put_in_tray else Res.string.use_this_card),
+                                        onClick = {
+                                            if (wrong == null) {
+                                                mazzo.putInTray(printing)
+                                            } else {
+                                                mazzo.replace(wrong, printing)
+                                                stopTyping()
+                                            }
+                                        },
+                                    )
+                                }
+                            } else if (tray.isNotEmpty() && wrong == null) {
+                                item { SectionTitle(stringResource(Res.string.tray)) }
+                                items(tray, key = { it.key.toString() }) { row ->
+                                    MovingRow {
+                                        WaitingRow(
+                                            row,
+                                            mazzo,
+                                            Modifier.onGloballyPositioned { rowPictures[row.key] = it },
+                                            onChoose = { mazzo.startChoosing(row) },
+                                            onWrong = {
+                                                replacing = row.key
+                                                searchFocus.requestFocus()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
             }
         }
     }
     choosing?.let { TrayPicker(it, trayCopies = tray.sumOf { row -> row.quantity }, mazzo) }
+}
+
+/**
+ * The camera, the search and the list, one above the other. The camera and the list share the height that the search
+ * leaves. Where that is too little for [minCamera] or [minList], all of it scrolls.
+ */
+@Composable
+private fun CameraAndList(
+    minCamera: Dp,
+    minList: Dp,
+    modifier: Modifier,
+    camera: @Composable () -> Unit,
+    search: @Composable () -> Unit,
+    list: @Composable () -> Unit,
+) = BoxWithConstraints(modifier) {
+    val height = constraints.maxHeight
+    Layout(listOf(camera, search, list), Modifier.verticalScroll(rememberScrollState())) { (cameras, searches, lists), constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val searched = searches.map { it.measure(loose) }
+        val free = (height - searched.sumOf { it.height }).coerceAtLeast(0)
+        val cameraHeight = if (cameras.isEmpty()) 0 else maxOf(free / 2, minCamera.roundToPx())
+        val listHeight = if (cameras.isEmpty()) free else maxOf(free - cameraHeight, minList.roundToPx())
+        fun List<Measurable>.asTall(tall: Int) = map { it.measure(constraints.copy(minHeight = tall, maxHeight = tall)) }
+        val placeables = cameras.asTall(cameraHeight) + searched + lists.asTall(listHeight)
+        layout(constraints.maxWidth, placeables.sumOf { it.height }) {
+            var y = 0
+            placeables.forEach {
+                it.place(0, y)
+                y += it.height
+            }
+        }
+    }
 }
 
 /** What the camera sees. Each card that goes to the tray gives a flash and a vibration, and flies to its [rowPicture]. */
@@ -521,7 +573,8 @@ fun StateText(icon: MazzoIcon, text: String, tint: Color = MaterialTheme.colorSc
     val style = MaterialTheme.typography.bodyMedium
     val firstLine = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(icon.outline, contentDescription = null, Modifier.size(16.dp, firstLine), tint = tint)
+        val width = with(LocalDensity.current) { 16.sp.toDp() }
+        Icon(icon.outline, contentDescription = null, Modifier.size(width, firstLine), tint = tint)
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = style)
     }
 }
@@ -534,20 +587,32 @@ fun RowButton(text: String, onClick: (() -> Unit)?) = RowButton(text, Modifier, 
 fun RowButton(text: String, modifier: Modifier, onClick: (() -> Unit)?) {
     OutlinedButton(
         { onClick?.invoke() },
-        modifier,
+        modifier.then(apartWhenTall),
         enabled = onClick != null,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text(text)
+        Text(text, textAlign = TextAlign.Center)
     }
 }
+
+/** Keeps a button or a chip that grew beyond its touch target clear of the next one. */
+val apartWhenTall = Modifier.layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    // One with a minimum height is as tall as what is beside it.
+    val gap = if (constraints.minHeight == 0 && placeable.height > 48.dp.roundToPx()) 4.dp.roundToPx() else 0
+    layout(placeable.width, placeable.height + 2 * gap) { placeable.place(0, gap) }
+}
+
+/** The text of a chip, clear of its outline also in two lines. */
+@Composable
+fun ChipLabel(text: String) = Text(text, Modifier.padding(vertical = 6.dp), textAlign = TextAlign.Center)
 
 @Composable
 fun MainButton(text: String, modifier: Modifier = Modifier, isEnabled: Boolean, onClick: () -> Unit) {
     Button(onClick, modifier.heightIn(min = 52.dp), enabled = isEnabled, shape = RoundedCornerShape(12.dp)) {
-        Text(text, fontWeight = FontWeight.Bold)
+        Text(text, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }
 
@@ -559,11 +624,11 @@ fun Stepper(name: String, quantity: Int, onLess: (() -> Unit)?, onMore: (() -> U
     val state = Modifier.semantics { stateDescription = copies }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton({ onLess?.invoke() }, state, enabled = onLess != null) {
-            Icon(MazzoIcons.Minus.outline, contentDescription = stringResource(Res.string.one_less, name))
+            Icon(MazzoIcons.Minus.outline, stringResource(Res.string.one_less, name), Modifier.sizeWithText())
         }
         RowNumber("$quantity", Modifier.widthIn(min = 28.dp).wrapContentWidth())
         IconButton({ onMore?.invoke() }, state, enabled = onMore != null) {
-            Icon(MazzoIcons.Plus.outline, contentDescription = stringResource(Res.string.one_more, name))
+            Icon(MazzoIcons.Plus.outline, stringResource(Res.string.one_more, name), Modifier.sizeWithText())
         }
     }
 }
@@ -652,7 +717,7 @@ private fun NotSureButton(onClick: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 52.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-        Text(stringResource(Res.string.not_sure))
+        Text(stringResource(Res.string.not_sure), textAlign = TextAlign.Center)
     }
 }
 
@@ -776,17 +841,19 @@ fun TrayActions(mazzo: Mazzo) {
 
 @Composable
 private fun TrayButtons(mazzo: Mazzo, copies: Int) {
-    Row(
+    // The main button goes below when its words do not fit beside the other.
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
             mazzo::discardTray,
             Modifier.heightIn(min = 52.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
-            Text(stringResource(Res.string.discard))
+            Text(stringResource(Res.string.discard), textAlign = TextAlign.Center)
         }
         MainButton(
             stringResource(Res.string.add_to_collection, copies),
