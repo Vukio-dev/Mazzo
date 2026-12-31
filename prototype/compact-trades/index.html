@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Question (issue #178): how do Trades look in the list so that a player sees at a glance what is exchanged?
+     Three layouts of the same list and the chosen mix, ?variant=A|B|C|D (or the bottom bar, or the arrow keys). Also: dark=1, small=1, large=1, full=1, open=t2,h1
+     Real cards, invented Trades, in memory only. Run: python3 serve.py  then http://localhost:8024/?variant=D -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PROTOTYPE: compact Trades</title>
+<style>
+@font-face{font-family:Gabarito;src:url(/gabarito.ttf);font-weight:400 900}
+*{box-sizing:border-box}body{margin:0;background:#cfc8c2;color:#222;font:400 16px/1.3 Gabarito,system-ui,sans-serif;padding:14px 14px 90px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}button:focus-visible,.hs:focus-visible{outline:3px solid #1b6ef3;outline-offset:2px}
+h1,h2,h3,p{margin:0}
+#ctl{max-width:900px;margin:0 auto 14px;font-size:15px;text-align:center}#ctl b{font-size:18px}#ctl button{text-decoration:underline;margin:0 8px;min-height:44px}
+#board{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:flex-start}figure{margin:0}figcaption{font-size:13px;margin:0 0 5px 14px}
+.phone{--t:1;--bg:#FFF7EA;--fg:#33111C;--mute:#7a5a60;--line:#33111c22;--soft:#33111c0f;--friend:#0f5f73;--warn:#A3380F;width:392px;height:800px;border:8px solid #120609;border-radius:38px;overflow:hidden;position:relative;background:var(--bg);color:var(--fg);font-size:calc(16px*var(--t))}
+.dark .phone{--bg:#1f0a11;--fg:#FFF7EA;--mute:#c5a9a5;--line:#fff7ea26;--soft:#fff7ea14;--friend:#7fd0e3;--warn:#FFA98A}
+.small .phone{width:320px}.large .phone{--t:1.6}.full .phone{height:auto}.full .scroll{height:auto;overflow:visible}
+.scroll{height:100%;overflow:auto;scrollbar-width:none;padding-bottom:30px}
+h1{font-size:calc(32px*var(--t));font-weight:800;letter-spacing:-.02em;padding:24px 20px 6px}h2{font-size:calc(24px*var(--t));font-weight:700;padding:26px 20px 4px}h3{font-size:calc(16px*var(--t));font-weight:700;margin-top:12px}
+.tabs{display:flex;flex-wrap:wrap;column-gap:20px;padding:0 20px;border-bottom:1px solid var(--line)}.tabs button{min-height:44px;color:var(--mute);border-bottom:3px solid transparent}.tabs .on{color:var(--fg);font-weight:700;border-color:var(--fg)}
+.trade{padding:16px 20px;border-bottom:1px solid var(--line)}
+.head{display:flex;gap:10px;align-items:flex-start}.g{flex:1;min-width:0}.title{font-size:calc(18px*var(--t));font-weight:700}
+.sub{color:var(--mute);font-size:calc(14px*var(--t))}.more{width:44px;height:44px;text-align:center;font-size:calc(22px*var(--t));flex:none;margin-right:-10px}
+.av{width:36px;height:36px;border-radius:50%;flex:none}
+.btns{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}.btn{border:1px solid var(--mute);border-radius:12px;min-height:44px;padding:0 12px;font-weight:500;text-align:center}
+.line{display:flex;gap:7px;align-items:flex-start;font-size:calc(14px*var(--t));color:var(--mute);margin-top:8px}.line.warn{color:var(--warn)}
+.ic{width:calc(16px*var(--t));height:calc(16px*var(--t));flex:none;margin-top:1px}
+.ver{min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:3px;margin-top:4px}
+/* card pictures */
+.card{position:relative;display:block;width:var(--w);aspect-ratio:600/838;flex:none}
+.card img,.blank{width:100%;height:100%;border-radius:5%;display:block}.card img{object-fit:cover;background:var(--soft)}
+.blank{border:1px solid var(--line);background:linear-gradient(var(--soft),var(--soft)) var(--bg);display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;line-height:1.25;color:var(--fg)}.unrel .blank{border:1px dashed var(--mute)}
+.lack img,.lack .blank{outline:2px solid var(--warn)}
+.mk{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;width:calc(17px*var(--t));height:calc(17px*var(--t))}.mk .ic{width:70%;height:70%;margin:0}
+.mk.ed{top:-3px;left:-4px;background:var(--friend);color:var(--bg)}.mk.al{top:38%;left:-4px;background:var(--bg);color:var(--warn)}.mk.al .ic{width:90%;height:90%}
+.pill{position:absolute;right:-2px;bottom:-2px;background:#33111C;color:#FFF7EA;outline:1px solid var(--bg);border-radius:99px;padding:0 5px;min-width:calc(18px*var(--t));text-align:center;font-weight:700;font-size:calc(12px*var(--t));line-height:1.45}
+/* A */
+.lab{font-size:calc(14px*var(--t));font-weight:700;margin:12px 0 6px}.strip{display:flex;gap:6px}
+.tile{width:48px;aspect-ratio:600/838;border-radius:5%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:calc(14px*var(--t));flex:none}
+/* D */.halves{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+/* B */
+.b{display:flex;gap:8px;margin:12px -20px 0 0;align-items:flex-start}.side{width:calc(64px*var(--t));flex:none;font-size:calc(14px*var(--t))}.side b{display:block;font-size:calc(22px*var(--t))}
+.hs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;padding:4px 20px 2px 5px}.col{flex:none;min-width:60px;display:flex;flex-direction:column;align-items:center;white-space:nowrap}.col b{margin-top:4px}
+.col small{font-size:calc(12px*var(--t));color:var(--mute);display:flex;gap:3px;align-items:center}.col small .ic{width:calc(13px*var(--t));height:calc(13px*var(--t));margin:0}
+/* C */
+.faces{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;margin-top:12px}.swap{align-self:start;margin-top:calc(14px*var(--t) + 40px);font-size:calc(20px*var(--t))}
+.fan{display:flex;padding:3px 0 0 4px}.fan .card+.card{margin-left:-27px}.fan .card img,.fan .blank{box-shadow:-1px 0 4px #0006}.fan .blank{justify-content:flex-start;text-align:left;padding-left:2px}.fan .card:last-child .blank{justify-content:center;text-align:center;padding:0}.words{font-size:calc(14px*var(--t));margin-top:6px}
+.one{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.one .words{flex:1;min-width:min-content;margin:0}
+.small.large .faces{grid-template-columns:1fr}.small.large .swap{margin:0;justify-self:center}
+/* opened list */
+.row{display:flex;gap:12px;align-items:center;padding-top:10px}.row .g>div{font-size:calc(14px*var(--t));color:var(--mute)}.row .g>.nm{font-size:calc(16px*var(--t));color:var(--fg);font-weight:500}
+.row .g>.warn{color:var(--warn);display:flex;gap:5px}.num{font-size:calc(22px*var(--t));font-weight:700;font-variant-numeric:tabular-nums}
+.toast{position:fixed;bottom:74px;left:50%;transform:translateX(-50%);background:#33111C;color:#FFF7EA;border-radius:12px;padding:14px 20px;z-index:8;white-space:nowrap}
+#sw{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:99px;display:flex;align-items:center;padding:5px;box-shadow:0 4px 18px #0007;z-index:9;white-space:nowrap}#sw button{width:44px;height:44px;text-align:center}#sw span{min-width:250px;text-align:center}
+</style></head><body>
+<div id="ctl"></div><div id="board"></div><div id="msg"></div><div id="sw"></div>
+<script>
+const HUE={Dani:'#2E8FA8',Leo:'#7A4FC0',Marta:'#C23B72',Iker:'#3C8F4E',Noa:'#B07A12',Bartolomé:'#E0592A'}
+const NAME={'OP01-006':'Otama','OP01-013':'Sanji','OP01-016':'Nami','OP01-017':'Nico Robin','OP01-025':'Roronoa Zoro','OP01-120':'Shanks','OP02-001':'Edward.Newgate','OP02-013':'Portgas.D.Ace','OP02-120':'Uta','OP03-099':'Charlotte Katakuri','OP03-112':'Charlotte Pudding','OP04-083':'Sabo','OP05-119':'Monkey.D.Luffy','OP06-118':'Roronoa Zoro','OP07-051':'Boa Hancock','ST01-012':'Monkey.D.Luffy','EB06-004':'Higuma'}
+// A line is one Printing: c(id, quantity, extras). own: player's Copies; way: on the way; added/before: changes; had: what the giver had
+const c=(id,q=1,x={})=>({id,q,own:1,...x}), OW=id=>c(id,1,{own:2})
+const ASK=['Aceptar','Me parece bien','Cambiar','Rechazar'], WAIT=['clock','Esperando a que lo aceptes, lo cambies o lo rechaces']
+const T=[
+ {id:'t1',group:'Te toca a ti',who:'Dani',date:'28 dic 2026',states:[WAIT],buttons:ASK,
+  give:[c('OP01-016',1,{own:4})],get:[c('OP01-025',1,{way:2})]},
+ {id:'t2',group:'Te toca a ti',who:'Marta',mine:1,date:'27 dic 2026',states:[WAIT],buttons:ASK,
+  give:[c('OP01-120',2,{own:1}),c('OP02-013',1,{added:1,own:3}),c('OP01-006',2,{before:3,own:8}),c('OP01-016',2,{own:4}),c('OP01-016_p1',1),c('OP04-083',2,{own:6}),c('OP03-112',2,{own:4}),c('OP07-051',2,{own:5}),c('OP05-119',0,{before:1})],
+  get:[c('EB06-004',1,{own:0,unrel:1,nopic:1}),c('OP02-001',1,{own:0,nopic:1}),c('OP01-025',2,{way:1})]},
+ {id:'t3',group:'Te toca a ti',who:'Bartolomé Villanueva-Echeverría',date:'20 dic 2026',done:1,states:[['undo','Bartolomé Villanueva-Echeverría quiere deshacerlo. Esperando a que lo aceptes o lo rechaces']],buttons:['Aceptar','Rechazar'],
+  give:[c('OP02-120',1,{own:1})],get:[c('OP03-099')]},
+ {id:'t4',group:'Acordados',who:'Iker',date:'26 dic 2026',states:[['check','Acordado, falta daros las cartas'],WAIT],buttons:['Aceptar','Cambiar','Rechazar'],
+  give:[],get:[c('OP05-119',1,{own:0}),c('ST01-012',2,{own:2})]},
+ {id:'t5',group:'Le toca a la otra persona',who:'Noa',mine:1,date:'29 dic 2026',states:[['clock','Esperando a que Noa lo acepte']],buttons:['Cancelar Intercambio'],
+  give:[c('OP01-013',1,{own:3}),c('OP01-017',1,{own:2}),c('OP03-112',1,{own:4}),c('OP06-118',1,{own:2}),c('OP04-083',1,{own:6})],get:[]},
+ {id:'h1',hist:1,who:'Leo',date:'18 dic 2026',done:1,states:[],buttons:['Pedir deshacerlo'],
+  give:['OP01-006','OP01-013','OP01-017','OP02-013','OP03-112','OP04-083'].map(OW),get:['OP01-025','OP02-120','OP03-099','OP05-119','OP07-051','ST01-012'].map(OW)},
+ {id:'h2',hist:1,who:'Dani',mine:1,date:'11 dic 2026',done:1,states:[],buttons:[],give:[c('OP06-118')],get:[c('OP01-016')]},
+ {id:'h3',hist:1,who:'Marta',mine:1,date:'3 dic 2026',states:[['x','Rechazado por Marta']],buttons:['Borrar'],give:[c('OP01-017',2)],get:[c('OP07-051')]},
+ {id:'h4',hist:1,who:'Iker',date:'25 nov 2026',done:1,states:[['undo','Deshecho por ti']],buttons:['Borrar'],give:[],get:[c('OP02-013'),c('OP03-099')]},
+ {id:'h5',hist:1,who:'Noa',date:'14 nov 2026',done:1,states:[],buttons:[],give:[c('OP01-013')],get:[c('OP02-120',2,{had:1})]},
+]
+const NAMES={A:'Dos filas recortadas',B:'Dos filas que se deslizan',C:'Frente a frente',D:'Elegida: A, con los pequeños lado a lado'}
+const P=new URLSearchParams(location.search)
+const S={v:NAMES[P.get('variant')]?P.get('variant'):'D',dark:P.get('dark')=='1',small:P.get('small')=='1',large:P.get('large')=='1',full:P.get('full')=='1',open:(P.get('open')||'').split(',').filter(Boolean),toast:''}
+
+const PATHS={warn:'<path d="M8 1.5 15.3 14H.7Z" fill="currentColor" stroke="none"/><path d="M8 6v3.5M8 11.7v.1" stroke="var(--bg)"/>',info:'<circle cx="8" cy="8" r="6.5"/><path d="M8 7.5v4M8 4.6v.1"/>',clock:'<circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l3 2"/>',check:'<path d="m2 8.5 4 4 8-9"/>',x:'<path d="m3 3 10 10M13 3 3 13"/>',undo:'<path d="M5 2 2 5l3 3M2 5h7.5a4 4 0 0 1 0 8H5"/>',pen:'<path d="m2 14 1-4 8-8 3 3-8 8Z"/>',truck:'<path d="M1 3h9v8H1zM10 6h3l2 2.5V11h-5"/><circle cx="4" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/>'}
+const ic=(n,label)=>`<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${label?`role="img" aria-label="${label}"`:'aria-hidden="true"'}>${PATHS[n]}</svg>`
+const av=w=>`<svg class="av" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="15" fill="${HUE[w.split(' ')[0]]}"/><circle cx="11" cy="14" r="2.2" fill="#fff"/><circle cx="19" cy="14" r="2.2" fill="#fff"/><path d="M10 20q5 4 10 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`
+const num=id=>id.split('_')[0], nm=l=>NAME[num(l.id)], wrap=s=>s.replace(/\./g,'.<wbr>')
+const sum=ls=>ls.reduce((s,l)=>s+l.q,0), live=ls=>ls.filter(l=>l.q)
+const pending=t=>!t.hist&&!t.done
+const lacks=(t,dir,l)=>pending(t)&&dir=='give'&&l.own<l.q
+const changed=l=>l.added||l.before
+const willHave=(dir,l)=>Math.max(0,l.own+(dir=='give'?-l.q:l.q))
+const label=(t,dir)=>dir=='give'?(t.done?'Diste':'Das'):(t.done?'Recibiste':'Recibes')
+const sides=t=>['give','get'].filter(d=>t[d].length)
+const blank=id=>`<span class="blank">${num(id).replace('-','<br>')}</span>`
+function card(t,dir,l,w,extra='',marks=true){
+ const lk=marks&&lacks(t,dir,l)
+ return `<span class="card ${lk?'lack':''} ${l.unrel?'unrel':''}" style="--w:${w}px" role="img" aria-label="${l.q} ${nm(l)}">${l.nopic?blank(l.id):`<img src="/img/${l.id}.png" alt="" data-id="${l.id}">`}${
+  marks&&changed(l)?`<span class="mk ed">${ic('pen',l.added?'Nueva':'Cambiada')}</span>`:''}${lk?`<span class="mk al">${ic('warn','Te faltan Copias')}</span>`:''}${extra}</span>`}
+
+const COMPACT={
+ // CHOSEN. Side by side when the pictures and the titles of both sides fit in half the width; otherwise the two rows of A
+ D(t){const half=((S.small?320:392)-56-16)/2
+  if(S.large||sides(t).length<2||sides(t).some(d=>live(t[d]).length*54-6>half))return COMPACT.A(t)
+  return `<div class="halves">${sides(t).map(d=>`<div>${COMPACT.A({...t,give:[],get:[],[d]:t[d]})}</div>`).join('')}</div>`},
+ A(t){const fit=Math.floor(((S.small?320:392)-56+6)/54)
+  return sides(t).map(d=>{const ls=live(t[d]),n=sum(ls),shown=ls.length>fit?ls.slice(0,fit-1):ls,rest=n-sum(shown)
+   return `<div class="lab">${label(t,d)} · ${n} carta${n>1?'s':''}</div><div class="strip">${shown.map(l=>card(t,d,l,48,`<span class="pill">${l.q}</span>`)).join('')}${rest?`<button class="tile" data-open="${t.id}" aria-label="${rest} cartas más, ver todas">+${rest}</button>`:''}</div>`}).join('')},
+ B(t){return sides(t).map(d=>`<div class="b"><div class="side">${label(t,d)}<b>${sum(t[d])}</b></div><div class="hs" tabindex="0">${live(t[d]).map(l=>`<div class="col">${card(t,d,l,60)}<b>×${l.q}</b>${
+   pending(t)?`<small>tendrás ${willHave(d,l)}</small>${d=='get'&&l.way?`<small aria-label="${l.way} en camino">${ic('truck')}${l.way}</small>`:''}`:''}</div>`).join('')}</div></div>`).join('')},
+ C(t){const ds=sides(t)
+  const fan=d=>`<div class="fan">${live(t[d]).slice(0,3).map(l=>card(t,d,l,56)).join('')}</div>`
+  const words=d=>{const by={};live(t[d]).forEach(l=>by[nm(l)]=(by[nm(l)]||0)+l.q)
+   const e=Object.entries(by),first=e.slice(0,2).map(([n,q])=>`${q} ${n}`),rest=sum(t[d])-e.slice(0,2).reduce((s,x)=>s+x[1],0)
+   return `<div class="words">${rest?`${first.join(', ')} y ${rest} más`:first.join(' y ')}</div>`}
+  if(ds.length==1)return `<div class="lab">${label(t,ds[0])}</div><div class="one">${fan(ds[0])}${words(ds[0])}</div>`
+  return `<div class="faces">${ds.map(d=>`<div><div class="lab" style="margin-top:0">${label(t,d)}</div>${fan(d)}${words(d)}</div>`).join('<span class="swap" aria-hidden="true">⇄</span>')}</div>`}}
+
+const full=t=>sides(t).map(d=>`<h3>${label(t,d)}</h3>${t[d].map(l=>{
+ const art=l.id.includes('_')?' · Arte alternativo':'', notes=[l.added&&'Nueva en esta versión',l.before&&(l.q?`Antes había ${l.before}`:`Quitada. Antes había ${l.before}.`),l.had&&`En la Colección de quien la dio solo había ${l.had}`].filter(Boolean)
+ return `<div class="row">${card(t,d,l,56,'',false)}<div class="g"><div class="nm">${wrap(nm(l))}</div><div>${num(l.id)}${art}${l.unrel?' · Sin publicar':''}</div>${
+  pending(t)&&l.q?`<div>Tendrás ${willHave(d,l)}${d=='get'&&l.way?` · ${l.way} en camino`:''}</div>`:''}${notes.map(n=>`<div>${n}</div>`).join('')}${
+  lacks(t,d,l)?`<div class="warn">${ic('warn')}<span>Solo tienes ${l.own}</span></div>`:''}</div><span class="num">${l.q}</span></div>`}).join('')}`).join('')
+
+const line=(i,text,cls='')=>`<p class="line ${cls}">${ic(i)}<span>${text}</span></p>`
+function summaries(t){
+ const all=[...t.give,...t.get], k=[[all.filter(l=>l.added).length,n=>`${n} nueva${n>1?'s':''}`],[all.filter(l=>l.before&&l.q).length,n=>`${n} con otra cantidad`],[all.filter(l=>!l.q).length,n=>`${n} quitada${n>1?'s':''}`]].filter(x=>x[0]).map(([n,f])=>f(n))
+ return t.give.filter(l=>lacks(t,'give',l)).map(l=>line('warn',`No tienes suficientes Copias de ${nm(l)}`,'warn')).join('')+(k.length?line('info','Ha cambiado: '+k.join(', ')):'')}
+function trade(t){
+ const open=S.open.includes(t.id)
+ return `<article class="trade"><div class="head">${av(t.who)}<div class="g"><div class="title">Intercambio con ${t.who}</div><div class="sub">${t.date} · Propuesto por ${t.mine?'ti':t.who}</div></div><button class="more" data-t="⋯" aria-label="Más opciones">⋯</button></div>${
+  open?full(t):COMPACT[S.v](t)}${summaries(t)}<button class="ver" data-open="${t.id}" aria-expanded="${open}">${open?'Ver menos':'Ver más'}</button>${
+  t.states.map(([i,s])=>line(i,s)).join('')}${t.buttons.length?`<div class="btns">${t.buttons.map(b=>`<button class="btn" data-t="${b}">${b}</button>`).join('')}</div>`:''}</article>`}
+
+const top_=`<h1>Amigos</h1><div class="tabs">${['Amigos','Intercambios','Comunidades'].map(x=>`<button class="${x=='Intercambios'?'on':''}" data-t="${x}">${x}</button>`).join('')}</div>`
+const group=(name,ts)=>`<h2>${name}</h2>${ts.map(trade).join('')}`
+const pendingPage=()=>`${top_}<div class="btns" style="padding:14px 20px 0"><button class="btn" data-t="Registrar Intercambio">Registrar Intercambio</button></div>${['Te toca a ti','Acordados','Le toca a la otra persona'].map(g=>group(g,T.filter(t=>t.group==g))).join('')}`
+function render(){
+ const keep=sel=>{const a=[...document.querySelectorAll(sel)].map(e=>[e.scrollTop,e.scrollLeft]);return ()=>document.querySelectorAll(sel).forEach((e,i)=>{if(a[i])[e.scrollTop,e.scrollLeft]=a[i]})}
+ const restore=[keep('.scroll'),keep('.hs')]
+ document.body.className=['dark','small','large','full'].filter(k=>S[k]).join(' ')
+ ctl.innerHTML=`<b>${S.v}. ${NAMES[S.v]}</b><br>${[['dark','dark'],['small','small phone'],['large','large text']].map(([k,n])=>`<button data-f="${k}" aria-pressed="${S[k]}">${S[k]?'✓ ':''}${n}</button>`).join('')}`
+ board.innerHTML=[['Pending',pendingPage()],['History',group('Historial',T.filter(t=>t.hist))]].map(([n,h])=>`<figure><figcaption>${n}</figcaption><div class="phone"><div class="scroll">${h}</div></div></figure>`).join('')
+ msg.innerHTML=S.toast?`<div class="toast">${S.toast}</div>`:''
+ sw.innerHTML=`<button data-v="-1" aria-label="Previous">←</button><span>${S.v} (${NAMES[S.v]})</span><button data-v="1" aria-label="Next">→</button>`
+ restore.forEach(f=>f())}
+function go(d){const k=Object.keys(NAMES);S.v=k[(k.indexOf(S.v)+d+k.length)%k.length];const u=new URL(location);u.searchParams.set('variant',S.v);history.replaceState(0,'',u);render()}
+document.onclick=e=>{const b=e.target.closest('button');S.toast=''
+ if(!b)return render()
+ const d=b.dataset
+ if(d.v)return go(+d.v)
+ if(d.open)S.open=S.open.includes(d.open)?S.open.filter(x=>x!=d.open):[...S.open,d.open]
+ if(d.t)S.toast=d.t
+ if(d.f)S[d.f]=!S[d.f]
+ render()}
+document.onkeydown=e=>{if(e.target.classList?.contains('hs'))return;if(e.key=='ArrowLeft')go(-1);if(e.key=='ArrowRight')go(1)}
+// a picture that does not load becomes the same shape as a card without one
+document.addEventListener('error',e=>{if(e.target.dataset?.id)e.target.outerHTML=blank(e.target.dataset.id)},true)
+render()
+</script></body></html>
