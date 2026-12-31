@@ -216,6 +216,7 @@ class UnreleasedTest {
         eva.startTrade(eva.friendList.value.single())
         assertEquals(listOf("EB06-002"), eva.searchForTrade("eb06-002", isGiven = true).first().map { it.printing.id })
         eva.changeTrade(isGiven = true, card, 1)
+        runCurrent()
         eva.recordTrade()
         runCurrent()
         eva.sync()
