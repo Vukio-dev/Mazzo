@@ -673,6 +673,10 @@ class Mazzo(
     private suspend fun changeCommunities(leaving: Community? = null, action: suspend Server.(player: String) -> CommunityResult) =
         scope.async { sync.changeCommunities(leaving, action) }.await()
 
+    private val myCopies = combine(database.copies().owned(), database.copies().onTheWay()) { owned, onTheWay ->
+        MyCopies(owned.associate { it.identity to it.quantity }, onTheWay.associate { it.identity to it.quantity })
+    }
+
     /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -685,10 +689,10 @@ class Mazzo(
         savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun savedTrades(which: (SavedTrade) -> Boolean) = combine(
-        catalogue, database.trades().trades(), database.friends().friends(), members, communities,
-    ) { catalogue, trades, friends, members, communities ->
+        combine(catalogue, myCopies, ::Pair), database.trades().trades(), database.friends().friends(), members, communities,
+    ) { (catalogue, mine), trades, friends, members, communities ->
         val shared = members.mapValues { (player) -> communities.with(player).map { it.name } }
-        catalogue.trades(trades.filter { which(it.trade) }, friends, shared)
+        catalogue.trades(trades.filter { which(it.trade) }, friends, shared, mine)
     }
 
     /** The Communities of the player where [player] is a member too. */
@@ -723,8 +727,17 @@ class Mazzo(
                     catalogue.traded(entries.of(isGiven = true), owned, entries.before(isGiven = true)),
                     catalogue.traded(entries.of(isGiven = false), ofFriend, entries.before(isGiven = false)),
                     inDecks.associate { it.card to it.canGive }, offered, entries.changing,
-                )
+                ) to entries
             }
+        }
+    }.combine(myCopies) { filledIn, mine ->
+        filledIn?.let { (draft, entries) ->
+            val given = entries.of(isGiven = true)
+            val received = entries.of(isGiven = false)
+            draft.copy(
+                given = mine.mark(draft.given, isGiven = true, given, received),
+                received = mine.mark(draft.received, isGiven = false, given, received),
+            )
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -786,8 +799,9 @@ class Mazzo(
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
-        combine(catalogue, ofGiver(entries, isGiven)) { catalogue, ofGiver ->
-            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
+        combine(catalogue, ofGiver(entries, isGiven), myCopies) { catalogue, ofGiver, mine ->
+            val found = catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
+            mine.mark(found, isGiven, entries.of(isGiven = true), entries.of(isGiven = false))
         }
     }.flowOn(Dispatchers.Default)
 
