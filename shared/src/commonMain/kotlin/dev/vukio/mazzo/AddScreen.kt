@@ -911,6 +911,7 @@ private fun TrayButtons(mazzo: Mazzo, copies: Int) {
         OutlinedButton(
             mazzo::sendTrayOnTheWay,
             Modifier.heightIn(min = 52.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
             Text(stringResource(Res.string.on_the_way), textAlign = TextAlign.Center)
