@@ -22,6 +22,10 @@ _Avoid_: Variant, version, edition
 The group a Card belongs to according to its card number, such as OP01 for `OP01-016`. A Card has exactly one Set, even when some of its Printings came out in other products.
 _Avoid_: Expansion, pack, Product (what a Printing was sold in)
 
+**Trait**:
+A group that a Card says it belongs to, such as Whitebeard Pirates or Navy. A Card can have several, and other Cards refer to them in their effects.
+_Avoid_: Type (whether a Card is a Leader, a Character, an Event or a Stage), affiliation, tag
+
 **Product**:
 What a Printing was sold in, such as a booster or a starter deck. A booster gives its Cards by luck, and a starter deck always gives the same ones. A Card can come in several.
 _Avoid_: Set (what the card number says), expansion, box
