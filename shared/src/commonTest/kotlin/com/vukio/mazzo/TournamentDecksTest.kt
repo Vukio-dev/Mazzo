@@ -227,6 +227,24 @@ class TournamentDecksTest {
     }
 
     @Test
+    fun theCheapestLeavesThoseWithACardWithoutAPriceForTheEnd() = tournamentTest { mazzo ->
+        own(mazzo, "L-01" to 1, "L-02" to 1, "L-03" to 1, "FREE-1" to 50)
+        server.prices = mapOf("A-01" to 500, "A-02" to 10)
+        publish(
+            // A-03 has no price, so these only count their A-02.
+            list("L-01", "Two without a price", "A-02" to 2, "A-03" to 4),
+            list("L-02", "One without a price", "A-02" to 1, "A-03" to 4),
+            list("L-03", "Complete", "A-01" to 4),
+        )
+        opened(mazzo)
+
+        assertEquals(
+            listOf(listOf("Complete"), listOf("One without a price"), listOf("Two without a price")),
+            browse(mazzo, TournamentBrowsing(order = TournamentOrder.Cheapest)),
+        )
+    }
+
+    @Test
     fun aLeaderWithTwoColoursIsUnderEither() = tournamentTest { mazzo ->
         publish(list("L-01", "Red"), list("L-03", "Red and blue", date = "2026-11-02"))
         opened(mazzo)
