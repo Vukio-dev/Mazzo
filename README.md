@@ -21,6 +21,12 @@ It is a personal project in development, for anyone aged 16 or over. It covers t
 
 To update, install a newer one over it without uninstalling first: your cards stay. There is no iPhone version.
 
+**From 1.1.0 or earlier:** since 1.2.0 Mazzo is a new app, which installs beside the old one and starts empty. To take your cards with you:
+
+1. In the old app, sign in from Profile and sync. Without an account, your collection and decks stay in the old app and are lost when you delete it.
+2. Install the new one and sign in with the same account.
+3. Check that everything is there, and then delete the old one.
+
 ## Features
 
 - **Collection:** scan your cards with the camera, or search for them by name or number.
