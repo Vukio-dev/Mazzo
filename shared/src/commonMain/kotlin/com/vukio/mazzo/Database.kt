@@ -34,7 +34,7 @@ data class OwnedPrinting(val language: String, val printing: String, val quantit
     val identity get() = PrintingId(language, printing)
 }
 
-/** How many Copies of a Printing the player has bought but not received yet. */
+/** How many of a Printing the player has on the way, which are not Copies until they arrive. */
 @Serializable
 @Entity(tableName = "on_the_way", primaryKeys = ["language", "printing"])
 data class PrintingOnTheWay(val language: String, val printing: String, val quantity: Int) {
@@ -69,6 +69,20 @@ data class ClosedNotice(@PrimaryKey val id: Long)
 /** A Card of the Decks, without a [language], or an owned Printing that the player was told that Mazzo no longer has. */
 @Entity(tableName = "closed_gone", primaryKeys = ["language", "id"])
 data class ClosedGone(val language: String, val id: String)
+
+/** Whether an Unreleased card has yet to be published, turned out to be another Card that the player has yet to see, or neither. */
+enum class Expectation { Waiting, Turned, Done }
+
+/** An Unreleased card as the phone last knew it, to compare with the official one. */
+@Entity(tableName = "expected_cards")
+data class ExpectedCard(
+    @PrimaryKey val number: String,
+    val name: String,
+    /** Its [Card.printedText]. */
+    val text: String,
+    val hasTrigger: Boolean,
+    val state: Expectation,
+)
 
 /** The last version whose line the player closed on this phone. A single row. */
 @Entity(tableName = "closed_version")
@@ -382,6 +396,22 @@ interface CatalogueDao {
         """
     )
     suspend fun save(checkedOn: Long, file: String?)
+
+    @Query("SELECT * FROM expected_cards")
+    suspend fun expected(): List<ExpectedCard>
+
+    /** Those already there stay as they are. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun expect(cards: List<ExpectedCard>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(cards: List<ExpectedCard>)
+
+    @Query("SELECT * FROM expected_cards WHERE state = 'Turned' ORDER BY number")
+    fun turned(): Flow<List<ExpectedCard>>
+
+    @Query("UPDATE expected_cards SET state = 'Done' WHERE number IN (:numbers)")
+    suspend fun closeTurned(numbers: List<String>)
 }
 
 @Dao
@@ -592,7 +622,7 @@ interface CopiesDao {
      * does nothing.
      */
     @Transaction
-    suspend fun addTrayToOwned(onTheWay: Boolean = false): List<WaitingCopies> {
+    suspend fun emptyTray(onTheWay: Boolean = false): List<WaitingCopies> {
         val waiting = readTray()
         if (waiting.any { it.printing.isEmpty() }) return emptyList()
         waiting.forEach {
@@ -1433,8 +1463,9 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
         SavedMember::class, SavedSpares::class,
         CommunityNews::class, ClosedGone::class, PrintingOnTheWay::class,
+        ExpectedCard::class,
     ],
-    version = 28,
+    version = 29,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1449,6 +1480,7 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
         AutoMigration(from = 24, to = 25), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27, spec = DownloadAgain::class), AutoMigration(from = 27, to = 28),
+        AutoMigration(from = 28, to = 29),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

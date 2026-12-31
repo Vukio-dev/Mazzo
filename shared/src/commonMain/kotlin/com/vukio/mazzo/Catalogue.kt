@@ -242,6 +242,14 @@ class Catalogue(
 
     private val cardsByNumber by lazy { cards.associateBy { it.number } }
 
+    internal val unreleasedCards get() = cards.filter { it.isUnreleased }
+
+    internal fun card(number: String) = cardsByNumber[number]
+
+    /** The measure of the scanner over every Card, where those [withoutTrigger], by number, print none. */
+    internal fun comparer(withoutTrigger: Set<String>) =
+        Recogniser(cards.map { if (it.number in withoutTrigger) it.copy(trigger = null) else it })
+
     /** By Set, the earliest Product that has its code, also a joint one such as `OP14-EB04`. */
     private val productsBySet by lazy {
         products.sortedByDescending { it.released }
@@ -428,7 +436,7 @@ class Catalogue(
      * The [saved] Trades as the screens show them, where [friends] have the name of now. Of each member of a Community who is not
      * a Friend, by id, [shared] has the names of the Communities that they share with the player.
      */
-    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>, shared: Map<String, List<String>>): List<Trade> {
+    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>, shared: Map<String, List<String>>, mine: MyCopies): List<Trade> {
         val byId = friends.associateBy { it.player }
         return saved.map { (trade, copies, previous) ->
             val friend = byId[trade.friend]
@@ -436,12 +444,15 @@ class Catalogue(
             // Once it is answered, what each one had asked for on the way says nothing.
             val isCompared = trade.state == TradeState.Pending && previous.isNotEmpty()
             fun before(isGiven: Boolean) = previous.filter { it.isGiven == isGiven }.associate { it.identity to it.quantity }
-            fun side(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.let { side ->
-                traded(
-                    side.associate { it.identity to it.quantity },
-                    side.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) },
+            fun quantities(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.associate { it.identity to it.quantity }
+            fun side(isGiven: Boolean): List<TradedCopies> {
+                val side = traded(
+                    quantities(isGiven),
+                    copies.filter { it.isGiven == isGiven }.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) },
                     if (isCompared) before(isGiven) else null,
                 )
+                if (trade.state != TradeState.Pending) return side
+                return mine.mark(side, isGiven, quantities(isGiven = true), quantities(isGiven = false))
             }
             fun noLonger(isGiven: Boolean): List<TradedCopies> {
                 if (!isCompared) return emptyList()

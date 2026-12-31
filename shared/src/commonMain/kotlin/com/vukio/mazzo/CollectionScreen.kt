@@ -78,11 +78,13 @@ import com.vukio.mazzo.resources.blue
 import com.vukio.mazzo.resources.buy_total
 import com.vukio.mazzo.resources.by_copies
 import com.vukio.mazzo.resources.by_cost
+import com.vukio.mazzo.resources.by_least_value
+import com.vukio.mazzo.resources.by_most_value
 import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
 import com.vukio.mazzo.resources.cancel
-import com.vukio.mazzo.resources.cards_on_the_way
 import com.vukio.mazzo.resources.card_type
+import com.vukio.mazzo.resources.cards_on_the_way
 import com.vukio.mazzo.resources.choose_several
 import com.vukio.mazzo.resources.chosen
 import com.vukio.mazzo.resources.clear_filters
@@ -112,10 +114,12 @@ import com.vukio.mazzo.resources.new_requests
 import com.vukio.mazzo.resources.new_trades
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.not_a_member_any_more
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.open_collection_of
 import com.vukio.mazzo.resources.playset
 import com.vukio.mazzo.resources.playset_incomplete
 import com.vukio.mazzo.resources.price_from
+import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.propose
 import com.vukio.mazzo.resources.propose_trade
 import com.vukio.mazzo.resources.propose_trade_to
@@ -129,10 +133,6 @@ import com.vukio.mazzo.resources.send_friend_request
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
-import com.vukio.mazzo.resources.by_most_value
-import com.vukio.mazzo.resources.by_least_value
-import com.vukio.mazzo.resources.number_on_the_way
-import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.spares_value
 import com.vukio.mazzo.resources.stop_keeping
@@ -420,7 +420,7 @@ private fun OnTheWayLine(mazzo: Mazzo) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(pluralStringResource(Res.plurals.cards_on_the_way, quantity, quantity), Modifier.weight(1f))
-        Icon(MazzoIcons.Next.outline, contentDescription = null)
+        Icon(MazzoIcons.Next.outline, contentDescription = null, Modifier.sizeWithText())
     }
 }
 
@@ -647,7 +647,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
         row.copiesByPrinting.forEach { copies ->
             CardRow(
                 name = printingName(copies.printing, withProduct = false),
-                details = copies.printing.details,
+                details = copies.printing.shownDetails,
                 modifier = indent,
                 picture = CardPrinting(row.card, copies.printing),
                 pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
@@ -759,7 +759,7 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
             items(row.otherPrintings, key = { it.key }) { printing ->
                 CardRow(
                     name = printingName(printing, withProduct = false),
-                    details = printing.details,
+                    details = printing.shownDetails,
                     picture = CardPrinting(row.card, printing),
                     onEnlarge = mazzo::enlarge,
                     onClick = { choose { mazzo.addPrinting(printing) } },

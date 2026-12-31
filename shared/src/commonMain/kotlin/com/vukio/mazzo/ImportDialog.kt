@@ -24,11 +24,9 @@ import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.continue_button
+import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.deck_list
 import com.vukio.mazzo.resources.edit_text
-import com.vukio.mazzo.resources.paste_deck
-import com.vukio.mazzo.resources.unread_lines
-import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.import_deck
 import com.vukio.mazzo.resources.looking_for_cards
 import com.vukio.mazzo.resources.new_deck
@@ -36,7 +34,9 @@ import com.vukio.mazzo.resources.no_deck_here
 import com.vukio.mazzo.resources.no_deck_here_explained
 import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.one_leader
+import com.vukio.mazzo.resources.paste_deck
 import com.vukio.mazzo.resources.unknown_cards
+import com.vukio.mazzo.resources.unread_lines
 import com.vukio.mazzo.resources.unreadable_link
 import org.jetbrains.compose.resources.stringResource
 

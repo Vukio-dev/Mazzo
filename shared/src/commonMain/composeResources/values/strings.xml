@@ -118,14 +118,14 @@
         <item quantity="one">%1$d version</item>
         <item quantity="other">%1$d versions</item>
     </plurals>
-    <string name="friends_need_account">With an account you can add Friends, see each other's whole Collection and record Trades.</string>
-    <string name="profile_needs_account">An account backs up your Collection and Decks and brings them to your other devices. It also lets you add Friends and record Trades.</string>
+    <string name="friends_need_account">With an account you can add Friends, join Communities and trade with other players.</string>
+    <string name="profile_needs_account">An account backs up your Collection and Decks and brings them to your other devices. It also lets you add Friends, join Communities and trade.</string>
     <string name="sign_in_with_google">Sign in with Google</string>
     <string name="sign_in_failed">Could not sign in. Check your connection and try again.</string>
     <string name="other_account">This phone has the Collection of another account. Sign in with that one.</string>
     <string name="display_name">Display name</string>
-    <string name="choose_display_name">Choose the name that Friends will see. They never see your email or photo.</string>
-    <string name="display_name_use">Friends and members of your Communities see this name, never your email or photo</string>
+    <string name="choose_display_name">Choose the name that other players will see. They never see your email or photo.</string>
+    <string name="display_name_use">Other players see this name, never your email or photo</string>
     <string name="change">Change</string>
     <string name="save">Save</string>
     <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
@@ -168,22 +168,22 @@
     <string name="looking_for_tournament_decks">Looking for Tournament Decks…</string>
     <string name="tournament_decks_unreachable">Tournament Decks need a connection. Check yours and try again.</string>
     <string name="no_tournament_decks">No Tournament Decks right now</string>
-    <string name="nothing_is_close">Nothing is close yet. These are the nearest</string>
+    <string name="nothing_is_close">Nothing is close yet. These are the nearest.</string>
     <string name="add_cards_to_be_close">Add your cards to see which Decks you are close to</string>
     <string name="no_tournament_decks_of_colour">No Tournament Decks of that colour</string>
-    <string name="fewest_lacking">Fewest Copies lacking</string>
+    <string name="fewest_lacking">Fewest missing Copies</string>
     <string name="cheapest_to_finish">Cheapest to finish</string>
     <string name="about_cost">about %1$s</string>
     <string name="more_with_this_leader">%1$d more with this Leader</string>
     <string name="tournament_credit">Tournament Decks from %1$s</string>
     <string name="save_deck">Save Deck</string>
     <plurals name="you_lack">
-        <item quantity="one">You lack %1$d: %2$d from Friends, %3$d to buy</item>
-        <item quantity="other">You lack %1$d: %2$d from Friends, %3$d to buy</item>
+        <item quantity="one">You are missing %1$d: %2$d from Friends, %3$d to buy</item>
+        <item quantity="other">You are missing %1$d: %2$d from Friends, %3$d to buy</item>
     </plurals>
     <plurals name="you_lack_with_on_the_way">
-        <item quantity="one">You lack %1$d: %2$d on the way, %3$d from Friends, %4$d to buy</item>
-        <item quantity="other">You lack %1$d: %2$d on the way, %3$d from Friends, %4$d to buy</item>
+        <item quantity="one">You are missing %1$d: %2$d on the way, %3$d from Friends, %4$d to buy</item>
+        <item quantity="other">You are missing %1$d: %2$d on the way, %3$d from Friends, %4$d to buy</item>
     </plurals>
     <string name="import_deck">Import Deck</string>
     <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
@@ -215,6 +215,10 @@
     <string name="remove_on_the_way">Remove</string>
     <string name="they_have_arrived">They have arrived</string>
     <string name="everything_has_arrived">Everything has arrived</string>
+    <plurals name="everything_has_arrived_explained">
+        <item quantity="one">Your card on the way will go to your Collection.</item>
+        <item quantity="other">Your %1$d cards on the way will go to your Collection.</item>
+    </plurals>
     <!-- A Friend and how many Copies they have for a Deck. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Buy %1$d</string>
@@ -231,7 +235,7 @@
     <string name="only_not_legal">Only other Leaders or cards that are not Legal match</string>
     <string name="show_not_legal">Show cards that are not Legal</string>
     <string name="hide_not_legal">Hide cards that are not Legal</string>
-    <string name="own_deck_rule">This Leader has its own deck rule</string>
+    <string name="own_deck_rule">This Leader has its own Deck rule</string>
     <string name="too_many_cards">More than %1$d cards in Main</string>
     <string name="wrong_colour">Not a colour of the Leader</string>
     <string name="over_copy_limit">Copies allowed: %1$d</string>
@@ -242,6 +246,10 @@
     <string name="card_gone">Mazzo no longer has this card</string>
     <string name="gone_news">Some cards are no longer in Mazzo</string>
     <string name="gone_news_explained">They stay in your Decks and your Collection, shown by their number. If Mazzo has them again, they come back by themselves.</string>
+    <string name="turned_news">Some cards turned out to be different</string>
+    <string name="turned_news_explained">Bandai has published them, and they are not what Mazzo expected. Check your Collection, your cards on the way and your Decks.</string>
+    <string name="turned_news_line">%1$s: it was "%2$s", now it is "%3$s"</string>
+    <string name="turned_news_same_name">%1$s: %2$s, but its text is different</string>
     <string name="your_collection">Your Collection</string>
     <string name="not_released_yet">Not released yet</string>
     <string name="unreleased">Unreleased</string>
@@ -281,14 +289,14 @@
     <string name="copy_and_open_cardmarket">Copy list and open Cardmarket</string>
     <!-- The steps quote the labels of Cardmarket in English. -->
     <string name="cardmarket_step_create">Create a list and open it.</string>
-    <string name="cardmarket_step_deck_list">Tap the small arrow beside “Add a wanted card”, then “Add deck list”.</string>
+    <string name="cardmarket_step_deck_list">Tap the small arrow beside "Add a wanted card", then "Add deck list".</string>
     <string name="cardmarket_step_paste">Paste and confirm.</string>
     <string name="cardmarket_step_compare">Your list should show %1$d Wants - %2$d Cards. If it shows fewer, compare it with Mazzo's and add what is missing by hand.</string>
     <string name="cardmarket_step_language">Optional: Mazzo's prices are for English cards. To see only those, tick the box above the list, tap the pencil and choose the language.</string>
     <string name="export">Export</string>
     <string name="copy_list">Copy list</string>
     <string name="copy_list_explained">For OPTCGSim or anywhere else</string>
-    <string name="list_copied">List copied. If cards are missing in OPTCGSim, it may not have one of them yet</string>
+    <string name="list_copied">List copied. If a card is missing in OPTCGSim, it may not have it yet.</string>
     <string name="open_in_oplaytcg">Open in oplaytcg.com</string>
     <string name="open_in_oplaytcg_explained">Opens the browser with the Deck loaded</string>
     <string name="ask_friend">Ask %1$s</string>
@@ -333,8 +341,8 @@
     <string name="asking_agreed">Agreed</string>
     <string name="asking_declined">Declined</string>
     <!-- Euros and cents. -->
-    <string name="euros">€%1$d.%2$s</string>
-    <string name="whole_euros">€%1$d</string>
+    <string name="euros">€%1$s.%2$s</string>
+    <string name="whole_euros">€%1$s</string>
     <string name="price_from">from %1$s</string>
     <string name="no_price">No price</string>
     <string name="buy_total">About %1$s</string>
@@ -364,7 +372,7 @@
     <string name="new_code_title">Get a new code?</string>
     <string name="new_code_explained">The old one stops working. Your Friends and requests stay.</string>
     <string name="add_friend">Add a Friend</string>
-    <string name="add_friend_explained">Share your code, or write the one that another player gave you.</string>
+    <string name="add_friend_explained">Share your code, or enter the one that another player gave you.</string>
     <string name="friend_code">Another player's code</string>
     <string name="find_player">Find player</string>
     <string name="nobody_with_code">No other player has this code. They may have changed it.</string>
@@ -376,7 +384,7 @@
     <string name="already_friends">%1$s is already your Friend</string>
     <string name="already_asked">You already sent %1$s a request. They have to accept it.</string>
     <string name="ask_title">Send a request to %1$s?</string>
-    <string name="ask_explained">As Friends, you will see each other's whole Collection. Each of you can record Trades, which change both only once the other one accepts them.</string>
+    <string name="ask_explained">As Friends, you will see each other's whole Collection. Each of you can propose and record Trades, which change your Collections only once the other one accepts them.</string>
     <string name="send_request">Send request</string>
     <string name="send_friend_request">Send Friend request</string>
     <string name="not_a_member_any_more">You and %1$s no longer share a Community.</string>
@@ -388,7 +396,7 @@
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>
     <string name="accept_title">Accept %1$s?</string>
-    <string name="accept_explained">%1$s will see your whole Collection, and you will see theirs. Each of you can record Trades, which change both only once the other one accepts them.</string>
+    <string name="accept_explained">%1$s will see your whole Collection, and you will see theirs. Each of you can propose and record Trades, which change your Collections only once the other one accepts them.</string>
     <string name="cancel_request">Cancel request</string>
     <string name="no_friends">You have no Friends yet</string>
     <string name="friends_failed">Friends need a connection. Check yours and try again.</string>
@@ -415,7 +423,7 @@
     <string name="create_community_explained">A private group whose members see what each other has to spare. You decide who gets in.</string>
     <string name="community_name">Name of the Community</string>
     <string name="join_community">Join a Community</string>
-    <string name="join_community_explained">Write the code that one of its members gave you.</string>
+    <string name="join_community_explained">Enter the code that one of its members gave you.</string>
     <string name="community_code">Code of the Community</string>
     <string name="find_community">Find Community</string>
     <plurals name="community_members">
@@ -557,9 +565,26 @@
     <string name="propose_unavailable">%1$s no longer has some of these cards to give. Check what you ask for.</string>
     <string name="send_change">Send change</string>
     <string name="change_too_late">The Trade is not as you saw it any more, so nothing was sent. Go back to see how it is now.</string>
-    <string name="copies_added">New in this version</string>
+    <string name="copies_added">Added in this change</string>
     <string name="copies_before">There were %1$d before</string>
     <string name="copies_left_out">Taken out. There were %1$d before.</string>
+    <string name="will_have">You will have %1$d</string>
+    <string name="you_have_only">You have only %1$d</string>
+    <string name="see_more">See more</string>
+    <string name="see_less">See less</string>
+    <string name="it_has_changed">It has changed: %1$s</string>
+    <plurals name="changed_new">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="changed_quantity">
+        <item quantity="one">%1$d with another quantity</item>
+        <item quantity="other">%1$d with another quantity</item>
+    </plurals>
+    <plurals name="changed_taken_out">
+        <item quantity="one">%1$d taken out</item>
+        <item quantity="other">%1$d taken out</item>
+    </plurals>
     <string name="trade_changed_title">The Trade changed</string>
     <string name="trade_changed_explained">It is not as you saw it any more, so your answer changed nothing.</string>
     <string name="trade_cancelled_title">The Trade was cancelled</string>
@@ -578,7 +603,7 @@
     <string name="ask_undo_explained">Nothing changes until %1$s accepts. Then what it changed is reversed in both Collections. An undo is final.</string>
     <string name="ask_undo_changed">You are no longer Friends, or stopped sharing a Community, so it cannot be undone.</string>
     <string name="undo_waits_for">Waiting for %1$s to accept undoing it</string>
-    <string name="undo_asked_by">%1$s wants to undo it. Waiting for you to accept or decline</string>
+    <string name="undo_asked_by">%1$s wants to undo it. Waiting for you to accept or decline.</string>
     <string name="accept_undo_explained">What it changed is reversed at once in your Collection and in that of %1$s. An undo is final.</string>
     <string name="decline_undo_title">Decline to undo this Trade?</string>
     <string name="decline_undo_explained">Neither Collection changes. %1$s will see that you declined and can ask again.</string>

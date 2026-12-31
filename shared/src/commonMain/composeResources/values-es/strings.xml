@@ -53,9 +53,9 @@
     <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
     <string name="add_version">Añadir otra versión</string>
-    <string name="keep">Mantener</string>
-    <string name="kept">Mantenida</string>
-    <string name="stop_keeping">Dejar de mantener</string>
+    <string name="keep">No dar</string>
+    <string name="kept">No se da</string>
+    <string name="stop_keeping">Permitir dar</string>
     <string name="choose_several">Elegir varias</string>
     <string name="chosen">Elegidas: %1$d</string>
     <string name="version">Versión</string>
@@ -118,14 +118,14 @@
         <item quantity="one">%1$d versión</item>
         <item quantity="other">%1$d versiones</item>
     </plurals>
-    <string name="friends_need_account">Con una cuenta puedes añadir Amigos, ver la Colección completa de cada uno y registrar Intercambios.</string>
-    <string name="profile_needs_account">Una cuenta guarda una copia de seguridad de tu Colección y tus Mazos y los lleva a tus otros dispositivos. También te permite añadir Amigos y registrar Intercambios.</string>
+    <string name="friends_need_account">Con una cuenta puedes añadir Amigos, unirte a Comunidades y hacer Intercambios con otros jugadores.</string>
+    <string name="profile_needs_account">Una cuenta guarda una copia de seguridad de tu Colección y tus Mazos y los lleva a tus otros dispositivos. También te permite añadir Amigos, unirte a Comunidades y hacer Intercambios.</string>
     <string name="sign_in_with_google">Iniciar sesión con Google</string>
     <string name="sign_in_failed">No se pudo iniciar sesión. Comprueba tu conexión e inténtalo de nuevo.</string>
     <string name="other_account">Este teléfono tiene la Colección de otra cuenta. Inicia sesión con esa.</string>
     <string name="display_name">Nombre visible</string>
-    <string name="choose_display_name">Elige el nombre que verán tus Amigos. Nunca ven tu correo ni tu foto.</string>
-    <string name="display_name_use">Tus Amigos y los miembros de tus Comunidades ven este nombre, nunca tu correo ni tu foto</string>
+    <string name="choose_display_name">Elige el nombre que verán los demás jugadores. Nunca ven tu correo ni tu foto.</string>
+    <string name="display_name_use">Los demás jugadores ven este nombre, nunca tu correo ni tu foto</string>
     <string name="change">Cambiar</string>
     <string name="save">Guardar</string>
     <string name="name_not_saved">No se pudo guardar el nombre. Comprueba tu conexión e inténtalo de nuevo.</string>
@@ -135,7 +135,7 @@
     <string name="join_title">Tu cuenta ya tiene datos</string>
     <string name="join_explained">En este teléfono\nCartas: %1$d\nMazos: %2$d\n\nEn tu cuenta\nCartas: %3$d\nMazos: %4$d\n\nPuedes añadir lo de este teléfono a tu cuenta, lo que conserva todos los Mazos y suma las cantidades: una carta registrada en los dos sitios cuenta dos veces. O quedarte solo con lo de tu cuenta, lo que borra las cartas y los Mazos de este teléfono.</string>
     <string name="add_to_account">Añadir lo de este teléfono</string>
-    <string name="keep_only_account">Solo lo de mi cuenta</string>
+    <string name="keep_only_account">Quedarme solo con lo de mi cuenta</string>
     <string name="notifications">Notificaciones</string>
     <string name="notifications_explained">Actívalas o desactívalas en los ajustes del teléfono</string>
     <string name="whats_new">Novedades</string>
@@ -168,12 +168,12 @@
     <string name="looking_for_tournament_decks">Buscando Mazos de torneo…</string>
     <string name="tournament_decks_unreachable">Los Mazos de torneo necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
     <string name="no_tournament_decks">Ahora mismo no hay Mazos de torneo</string>
-    <string name="nothing_is_close">Aún no tienes ninguno cerca. Estos son los más cercanos</string>
+    <string name="nothing_is_close">Aún no tienes ninguno cerca. Estos son los más cercanos.</string>
     <string name="add_cards_to_be_close">Añade tus cartas para ver de qué Mazos estás cerca</string>
     <string name="no_tournament_decks_of_colour">No hay Mazos de torneo de ese color</string>
     <string name="fewest_lacking">Menos Copias por conseguir</string>
     <string name="cheapest_to_finish">Más barato de completar</string>
-    <string name="about_cost">unos %1$s</string>
+    <string name="about_cost">alrededor de %1$s</string>
     <string name="more_with_this_leader">%1$d más con este Leader</string>
     <string name="tournament_credit">Mazos de torneo de %1$s</string>
     <string name="save_deck">Guardar Mazo</string>
@@ -215,6 +215,10 @@
     <string name="remove_on_the_way">Quitar</string>
     <string name="they_have_arrived">Han llegado</string>
     <string name="everything_has_arrived">Ha llegado todo</string>
+    <plurals name="everything_has_arrived_explained">
+        <item quantity="one">Tu carta en camino pasará a tu Colección.</item>
+        <item quantity="other">Tus %1$d cartas en camino pasarán a tu Colección.</item>
+    </plurals>
     <!-- Un Amigo y cuántas Copias tiene para un Mazo. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Comprar %1$d</string>
@@ -242,6 +246,10 @@
     <string name="card_gone">Mazzo ya no tiene esta carta</string>
     <string name="gone_news">Algunas cartas ya no están en Mazzo</string>
     <string name="gone_news_explained">Siguen en tus Mazos y en tu Colección, con su número. Si Mazzo vuelve a tenerlas, reaparecen solas.</string>
+    <string name="turned_news">Algunas cartas han resultado ser otras</string>
+    <string name="turned_news_explained">Bandai las ha publicado y no son lo que Mazzo esperaba. Revisa tu Colección, tus cartas en camino y tus Mazos.</string>
+    <string name="turned_news_line">%1$s: era «%2$s», ahora es «%3$s»</string>
+    <string name="turned_news_same_name">%1$s: %2$s, pero su texto es distinto</string>
     <string name="your_collection">Tu Colección</string>
     <string name="not_released_yet">Todavía sin publicar</string>
     <string name="unreleased">Sin publicar</string>
@@ -271,7 +279,7 @@
         <item quantity="one">Trae al menos una Copia de la única carta que te queda por comprar</item>
         <item quantity="other">Trae al menos una de %1$d de tus %2$d cartas</item>
     </plurals>
-    <string name="one_by_one">Una a una: unos %1$s</string>
+    <string name="one_by_one">Una a una: alrededor de %1$s</string>
     <string name="see_all">Ver todos</string>
     <string name="see_cards">Ver cartas</string>
     <string name="hide_cards">Ocultar cartas</string>
@@ -281,14 +289,14 @@
     <string name="copy_and_open_cardmarket">Copiar lista y abrir Cardmarket</string>
     <!-- Los pasos citan las etiquetas de Cardmarket en español. -->
     <string name="cardmarket_step_create">Crea una lista y ábrela.</string>
-    <string name="cardmarket_step_deck_list">Toca la flechita junto a “Añadir una carta wanted” y luego “Añadir lista”.</string>
+    <string name="cardmarket_step_deck_list">Toca la flechita junto a «Añadir una carta wanted» y luego «Añadir lista».</string>
     <string name="cardmarket_step_paste">Pega y confirma.</string>
     <string name="cardmarket_step_compare">Tu lista debería mostrar %1$d Wants - %2$d Cartas. Si muestra menos, compárala con la de Mazzo y añade a mano lo que falte.</string>
     <string name="cardmarket_step_language">Opcional: los precios de Mazzo son de cartas en inglés. Para ver solo esas, marca la casilla de encima de la lista, toca el lápiz y elige el idioma.</string>
     <string name="export">Exportar</string>
     <string name="copy_list">Copiar lista</string>
     <string name="copy_list_explained">Para OPTCGSim o cualquier otro sitio</string>
-    <string name="list_copied">Lista copiada. Si faltan cartas en OPTCGSim, puede que aún no tenga alguna</string>
+    <string name="list_copied">Lista copiada. Si falta una carta en OPTCGSim, puede que aún no la tenga.</string>
     <string name="open_in_oplaytcg">Abrir en oplaytcg.com</string>
     <string name="open_in_oplaytcg_explained">Abre el navegador con el Mazo cargado</string>
     <string name="ask_friend">Pedir a %1$s</string>
@@ -333,11 +341,11 @@
     <string name="asking_agreed">Acordado</string>
     <string name="asking_declined">Rechazado</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
-    <string name="euros">%1$d,%2$s\u00A0€</string>
-    <string name="whole_euros">%1$d\u00A0€</string>
+    <string name="euros">%1$s,%2$s\u00A0€</string>
+    <string name="whole_euros">%1$s\u00A0€</string>
     <string name="price_from">desde %1$s</string>
     <string name="no_price">Sin precio</string>
-    <string name="buy_total">Unos %1$s</string>
+    <string name="buy_total">Alrededor de %1$s</string>
     <plurals name="cards_without_price">
         <item quantity="one">%1$d carta sin precio</item>
         <item quantity="other">%1$d cartas sin precio</item>
@@ -351,7 +359,7 @@
     <string name="value_title">Por cuánto se venden tus Copias</string>
     <string name="value_source">El precio medio de las ventas en Cardmarket en 30 días, a %1$s, para Copias en buen estado.</string>
     <string name="value_fees">Sin descontar comisiones de venta ni envío.</string>
-    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que mantienes.</string>
+    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que no das.</string>
     <string name="value_estimated">Copias contadas como la versión más barata de su carta: %1$d</string>
     <string name="value_unknown">Copias sin contar, por falta de cifra: %1$d</string>
     <string name="your_code">Tu código</string>
@@ -376,7 +384,7 @@
     <string name="already_friends">%1$s ya es tu Amigo</string>
     <string name="already_asked">Ya enviaste una solicitud a %1$s. Tiene que aceptarla.</string>
     <string name="ask_title">¿Enviar una solicitud a %1$s?</string>
-    <string name="ask_explained">Como Amigos, cada uno verá la Colección completa del otro. Los dos podréis registrar Intercambios, que solo cambian ambas cuando el otro los acepta.</string>
+    <string name="ask_explained">Como Amigos, cada uno verá la Colección completa del otro. Los dos podréis proponer y registrar Intercambios, que solo cambian vuestras Colecciones cuando el otro los acepta.</string>
     <string name="send_request">Enviar solicitud</string>
     <string name="send_friend_request">Enviar solicitud de amistad</string>
     <string name="not_a_member_any_more">Tú y %1$s ya no compartís ninguna Comunidad.</string>
@@ -388,7 +396,7 @@
     <string name="accept">Aceptar</string>
     <string name="decline">Rechazar</string>
     <string name="accept_title">¿Aceptar a %1$s?</string>
-    <string name="accept_explained">%1$s verá tu Colección completa y tú la suya. Los dos podréis registrar Intercambios, que solo cambian ambas cuando el otro los acepta.</string>
+    <string name="accept_explained">%1$s verá tu Colección completa y tú la suya. Los dos podréis proponer y registrar Intercambios, que solo cambian vuestras Colecciones cuando el otro los acepta.</string>
     <string name="cancel_request">Cancelar solicitud</string>
     <string name="no_friends">Aún no tienes ningún Amigo</string>
     <string name="friends_failed">Los Amigos necesitan conexión. Comprueba la tuya e inténtalo de nuevo.</string>
@@ -409,10 +417,10 @@
     <string name="nobody_blocked">No has bloqueado a nadie.</string>
     <string name="communities">Comunidades</string>
     <!-- What the others see, before joining or creating a Community. -->
-    <string name="community_notice">Los miembros, también los que entren más tarde, verán tu nombre, tu Avatar y las cartas que te sobran y no están Mantenidas. Si sois Amigos, ven tu Colección completa como siempre. Puedes salir cuando quieras.</string>
+    <string name="community_notice">Los miembros, también los que entren más tarde, verán tu nombre, tu Avatar y tus cartas de sobra, menos las que no das. Si sois Amigos, ven tu Colección completa como siempre. Puedes salir cuando quieras.</string>
     <string name="no_communities">Aún no estás en ninguna Comunidad</string>
     <string name="create_community">Crear una Comunidad</string>
-    <string name="create_community_explained">Un grupo privado cuyos miembros ven lo que le sobra a cada uno. Tú decides quién entra.</string>
+    <string name="create_community_explained">Un grupo privado cuyos miembros ven las cartas de sobra de los demás. Tú decides quién entra.</string>
     <string name="community_name">Nombre de la Comunidad</string>
     <string name="join_community">Unirse a una Comunidad</string>
     <string name="join_community_explained">Escribe el código que te dio uno de sus miembros.</string>
@@ -425,10 +433,10 @@
     <string name="see_community">Ver Comunidad</string>
     <!-- Without those that are Kept. -->
     <plurals name="spares_offered">
-        <item quantity="one">%1$d carta de sobra</item>
-        <item quantity="other">%1$d cartas de sobra</item>
+        <item quantity="one">Ofrece %1$d carta de sobra</item>
+        <item quantity="other">Ofrece %1$d cartas de sobra</item>
     </plurals>
-    <string name="see_spares">Ver lo que le sobra</string>
+    <string name="see_spares">Ver sus cartas de sobra</string>
     <!-- How many of the Copies that a member offers can be of this version. -->
     <string name="up_to">Hasta %1$d</string>
     <string name="members">Miembros</string>
@@ -510,7 +518,7 @@
     <string name="no_trades">Aún no tienes ningún Intercambio</string>
     <string name="players_turn">Te toca a ti</string>
     <string name="agreed">Acordados</string>
-    <string name="friends_turn">Le toca a la otra persona</string>
+    <string name="friends_turn">Le toca al otro jugador</string>
     <string name="trade_history">Historial</string>
     <string name="trades_need_friends">Para registrar un Intercambio primero necesitas un Amigo</string>
     <string name="which_friend">¿Con qué Amigo?</string>
@@ -545,8 +553,8 @@
     <string name="checking_trade">Comprobando las cartas…</string>
     <string name="you_lack_copies">No tienes suficientes Copias de %1$s</string>
     <string name="friend_lacks_copies">%1$s no tiene suficientes Copias de %2$s</string>
-    <string name="you_keep_now">Ahora mantienes %1$s</string>
-    <string name="friend_keeps_now">%1$s ahora mantiene %2$s</string>
+    <string name="you_keep_now">Ahora no das %1$s</string>
+    <string name="friend_keeps_now">%1$s ahora no da %2$s</string>
     <string name="go_on_anyway">Puedes seguir adelante igualmente.</string>
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
@@ -557,9 +565,26 @@
     <string name="propose_unavailable">%1$s ya no puede dar algunas de estas cartas. Revisa lo que pides.</string>
     <string name="send_change">Enviar cambio</string>
     <string name="change_too_late">El Intercambio ya no está como lo viste, así que no se ha enviado nada. Vuelve atrás para ver cómo está ahora.</string>
-    <string name="copies_added">Nueva en esta versión</string>
+    <string name="copies_added">Añadida en este cambio</string>
     <string name="copies_before">Antes había %1$d</string>
     <string name="copies_left_out">Quitada. Antes había %1$d.</string>
+    <string name="will_have">Tendrás %1$d</string>
+    <string name="you_have_only">Solo tienes %1$d</string>
+    <string name="see_more">Ver más</string>
+    <string name="see_less">Ver menos</string>
+    <string name="it_has_changed">Ha cambiado: %1$s</string>
+    <plurals name="changed_new">
+        <item quantity="one">%1$d nueva</item>
+        <item quantity="other">%1$d nuevas</item>
+    </plurals>
+    <plurals name="changed_quantity">
+        <item quantity="one">%1$d con otra cantidad</item>
+        <item quantity="other">%1$d con otra cantidad</item>
+    </plurals>
+    <plurals name="changed_taken_out">
+        <item quantity="one">%1$d quitada</item>
+        <item quantity="other">%1$d quitadas</item>
+    </plurals>
     <string name="trade_changed_title">El Intercambio ha cambiado</string>
     <string name="trade_changed_explained">Ya no está como lo viste, así que tu respuesta no ha cambiado nada.</string>
     <string name="trade_cancelled_title">El Intercambio se canceló</string>
@@ -578,7 +603,7 @@
     <string name="ask_undo_explained">Nada cambia hasta que %1$s acepte. Entonces se deshace lo que cambió en las dos Colecciones. No se puede volver atrás.</string>
     <string name="ask_undo_changed">Ya no sois Amigos, o dejasteis de compartir una Comunidad, así que no se puede deshacer.</string>
     <string name="undo_waits_for">Esperando a que %1$s acepte deshacerlo</string>
-    <string name="undo_asked_by">%1$s quiere deshacerlo. Esperando a que lo aceptes o lo rechaces</string>
+    <string name="undo_asked_by">%1$s quiere deshacerlo. Esperando a que lo aceptes o lo rechaces.</string>
     <string name="accept_undo_explained">Se deshace a la vez lo que cambió en tu Colección y en la de %1$s. No se puede volver atrás.</string>
     <string name="decline_undo_title">¿Rechazar deshacer este Intercambio?</string>
     <string name="decline_undo_explained">No cambia ninguna de las dos Colecciones. %1$s verá que lo has rechazado y podrá volver a pedirlo.</string>

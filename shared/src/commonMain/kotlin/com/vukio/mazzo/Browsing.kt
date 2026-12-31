@@ -26,12 +26,12 @@ data class Browsing(
     fun chosen(kind: FilterKind) = if (kind == FilterKind.Trait) traits else sets
 
     /** Applies what the search field suggested, which takes the place of the text. */
-    fun choose(option: FilterOption) = toggle(option).copy(text = "")
+    fun choose(option: FilterOption) = toggle(option.kind, option.value).copy(text = "")
 
     /** Chooses the Trait or the Set, or no longer, wherever it is chosen. */
-    fun toggle(option: FilterOption) = when (option.kind) {
-        FilterKind.Trait -> copy(traits = traits.toggle(option.value))
-        FilterKind.CardSet -> copy(sets = sets.toggle(option.value))
+    fun toggle(kind: FilterKind, value: String) = when (kind) {
+        FilterKind.Trait -> copy(traits = traits.toggle(value))
+        FilterKind.CardSet -> copy(sets = sets.toggle(value))
     }
 }
 

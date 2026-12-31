@@ -124,6 +124,10 @@ class Mazzo(
         }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Whether nothing that goes before the news of the Catalogue is showing. */
+    private val isCatalogueNewsTurn =
+        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending }
+
     /**
      * The Cards of the player's Decks and the Printings of their Collection that Mazzo no longer has, by number, until
      * [closeGoneNews]. The terms of use and What's new go first.
@@ -134,7 +138,7 @@ class Mazzo(
             (owned.filter { it.quantity > 0 }.map { it.identity } + onTheWay.map { it.identity }).distinct()
         },
         database.decks().decks(), database.versions().closedGone(),
-        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending },
+        isCatalogueNewsTurn,
     ) { gone, owned, decks, closed, isItsTurn ->
         if (!isItsTurn) return@combine emptyList()
         val inDecks = decks.flatMap { (deck, cards) ->
@@ -150,6 +154,26 @@ class Mazzo(
     fun closeGoneNews() {
         val seen = goneNews.value.map { ClosedGone(it.language, it.id) }
         scope.launch { database.versions().close(seen) }
+    }
+
+    /**
+     * The Unreleased cards of the player that were published as another Card, until [closeTurnedNews]. [goneNews] goes
+     * first.
+     */
+    val turnedNews: StateFlow<List<TurnedNews>> = combine(
+        database.catalogue().turned(), catalogue, goneNews, isCatalogueNewsTurn,
+    ) { turned, catalogue, gone, isItsTurn ->
+        if (!isItsTurn || gone.isNotEmpty()) return@combine emptyList()
+        // Without those that left Mazzo since.
+        turned.mapNotNull { old ->
+            catalogue.card(old.number)?.takeUnless { it.isGone }?.let { TurnedNews(old.number, old.name, it.name) }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The player has seen them, and this phone does not tell them again. */
+    fun closeTurnedNews() {
+        val seen = turnedNews.value.map { it.number }
+        scope.launch { database.catalogue().closeTurned(seen) }
     }
 
     init {
@@ -649,6 +673,10 @@ class Mazzo(
     private suspend fun changeCommunities(leaving: Community? = null, action: suspend Server.(player: String) -> CommunityResult) =
         scope.async { sync.changeCommunities(leaving, action) }.await()
 
+    private val myCopies = combine(database.copies().owned(), database.copies().onTheWay()) { owned, onTheWay ->
+        MyCopies(owned.associate { it.identity to it.quantity }, onTheWay.associate { it.identity to it.quantity })
+    }
+
     /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -661,10 +689,10 @@ class Mazzo(
         savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun savedTrades(which: (SavedTrade) -> Boolean) = combine(
-        catalogue, database.trades().trades(), database.friends().friends(), members, communities,
-    ) { catalogue, trades, friends, members, communities ->
+        combine(catalogue, myCopies, ::Pair), database.trades().trades(), database.friends().friends(), members, communities,
+    ) { (catalogue, mine), trades, friends, members, communities ->
         val shared = members.mapValues { (player) -> communities.with(player).map { it.name } }
-        catalogue.trades(trades.filter { which(it.trade) }, friends, shared)
+        catalogue.trades(trades.filter { which(it.trade) }, friends, shared, mine)
     }
 
     /** The Communities of the player where [player] is a member too. */
@@ -699,8 +727,17 @@ class Mazzo(
                     catalogue.traded(entries.of(isGiven = true), owned, entries.before(isGiven = true)),
                     catalogue.traded(entries.of(isGiven = false), ofFriend, entries.before(isGiven = false)),
                     inDecks.associate { it.card to it.canGive }, offered, entries.changing,
-                )
+                ) to entries
             }
+        }
+    }.combine(myCopies) { filledIn, mine ->
+        filledIn?.let { (draft, entries) ->
+            val given = entries.of(isGiven = true)
+            val received = entries.of(isGiven = false)
+            draft.copy(
+                given = mine.mark(draft.given, isGiven = true, given, received),
+                received = mine.mark(draft.received, isGiven = false, given, received),
+            )
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -762,8 +799,9 @@ class Mazzo(
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
-        combine(catalogue, ofGiver(entries, isGiven)) { catalogue, ofGiver ->
-            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
+        combine(catalogue, ofGiver(entries, isGiven), myCopies) { catalogue, ofGiver, mine ->
+            val found = catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
+            mine.mark(found, isGiven, entries.of(isGiven = true), entries.of(isGiven = false))
         }
     }.flowOn(Dispatchers.Default)
 
@@ -1616,7 +1654,7 @@ class Mazzo(
 
     /** Moves the whole tray to the Collection, or on the way, and closes the add screen, if every row has its Printing. */
     private suspend fun addChosenTray(to: Emptying) {
-        val added = database.copies().addTrayToOwned(onTheWay = to == Emptying.OnTheWay)
+        val added = database.copies().emptyTray(onTheWay = to == Emptying.OnTheWay)
         // Empty on a second tap, which must not replace what Undo brings back.
         if (added.isEmpty()) return
         _justEmptied.value = EmptiedTray(added, to)

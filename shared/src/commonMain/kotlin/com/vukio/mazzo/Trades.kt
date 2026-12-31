@@ -17,10 +17,50 @@ data class TradedCopies(
     val inCollection: Int,
     /** How many of them the version before had, or null if there is none to compare with. */
     val before: Int? = null,
+    /** How many Copies of the Printing the player will have after a Trade that waits, or null if it says nothing. */
+    val willHave: Int? = null,
+    /** How many of the Printing are on the way to the player, only of one that they receive. */
+    val onTheWay: Int = 0,
+    /** How many the player has, only if they give more than that. */
+    val onlyHas: Int? = null,
 ) {
     /** The receiver gets them all anyway. */
     val isShort = quantity > inCollection
+
+    val isChanged get() = before != null && before != quantity
 }
+
+/** The pictures that fit of one side, and how many Copies are in those that do not. */
+data class TradePictures(val shown: List<TradedCopies>, val left: Int)
+
+/**
+ * In [places] places: first what the player lacks, then what changed, then the rest. If they do not all fit, the last place is
+ * for how many Copies are left.
+ */
+fun List<TradedCopies>.pictures(places: Int): TradePictures {
+    val sorted = sortedBy { if (it.onlyHas != null) 0 else if (it.isChanged) 1 else 2 }
+    if (size <= places) return TradePictures(sorted, 0)
+    val shown = sorted.take(maxOf(places - 1, 0))
+    return TradePictures(shown, sorted.drop(shown.size).sumOf { it.quantity })
+}
+
+/** What the player has and has on the way, by Printing. */
+data class MyCopies(val owned: Map<PrintingId, Int>, val onTheWay: Map<PrintingId, Int>) {
+    /** The [side] with what it means for the player, who gives the [given] Copies and receives the [received] ones. */
+    fun mark(side: List<TradedCopies>, isGiven: Boolean, given: Map<PrintingId, Int>, received: Map<PrintingId, Int>) = side.map {
+        if (it.quantity == 0) return@map it
+        val printing = it.printing.identity
+        val has = owned[printing] ?: 0
+        it.copy(
+            willHave = maxOf(has - (given[printing] ?: 0) + (received[printing] ?: 0), 0),
+            onTheWay = if (isGiven) 0 else onTheWay[printing] ?: 0,
+            onlyHas = has.takeIf { _ -> isGiven && has < it.quantity },
+        )
+    }
+}
+
+/** How many Printings the version that waits has new, with another quantity and taken out. */
+data class TradeChanges(val new: Int, val otherQuantity: Int, val takenOut: Int)
 
 /**
  * A Trade while the player fills it in, to propose it, to record it or to change it. Seen by the player, so they are who gives
@@ -114,6 +154,11 @@ data class Trade(
     /** Whether the player can ask to undo it. Only with a Friend or a member, and not while a request waits or once undone. */
     val canBeUndone: Boolean,
 ) {
+    val changes
+        get() = (given + received).filter { it.isChanged }.let { changed ->
+            TradeChanges(changed.count { it.before == 0 }, changed.count { it.before != 0 }, noLongerGiven.size + noLongerReceived.size)
+        }
+
     /** Whether it is the player who has to accept, change or decline it. */
     val waitsForPlayer = state == TradeState.Pending && isTurn
 

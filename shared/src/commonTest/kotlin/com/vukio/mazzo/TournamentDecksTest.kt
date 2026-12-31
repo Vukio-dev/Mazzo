@@ -189,7 +189,7 @@ class TournamentDecksTest {
         own(ana, "A-01" to 3)
         ana.sync()
         own(eva, "L-01" to 1, "FREE-1" to 42)
-        order(eva, "A-01" to 2, "A-02" to 4)
+        sendOnTheWay(eva, "A-01" to 2, "A-02" to 4)
         eva.sync()
         server.prices = mapOf("A-01" to 100, "A-02" to 200, "FREE-1" to 7, "L-01" to 5000)
         publish(list("L-01", "Cup", "A-01" to 4, "A-02" to 4))

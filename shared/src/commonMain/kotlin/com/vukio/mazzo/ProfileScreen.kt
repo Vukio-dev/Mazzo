@@ -206,7 +206,8 @@ fun DisplayName(account: Account, mazzo: Mazzo) {
         account.isNameRemoved -> Res.string.name_removed
         else -> Res.string.choose_display_name
     }
-    SecondaryText(stringResource(explanation))
+    // Nobody sees a Suspended player, so only the removal of the name is still to be told.
+    if (account.suspension == null || explanation == Res.string.name_removed) SecondaryText(stringResource(explanation))
     if (name != null && !isChanging) {
         CardRow(name, details = stringResource(Res.string.display_name), avatar = { Avatar(account.player, 64.dp, isMoving = true) }) {
             RowButton(stringResource(Res.string.change)) { isChanging = true }
