@@ -344,7 +344,8 @@ class Catalogue(
         }
         // Those that tie stay by number.
         return when (browsing.order) {
-            Order.Number -> rows
+            // The Values are not of the Catalogue, so those orders come after.
+            Order.Number, Order.MostValuable, Order.LeastValuable -> rows
             Order.Name -> rows.sortedBy { it.card.name.lowercase() }
             Order.Cost -> rows.sortedBy { it.card.cost ?: Int.MAX_VALUE }
             Order.Copies ->

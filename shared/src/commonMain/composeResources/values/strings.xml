@@ -78,6 +78,9 @@
     <string name="by_name">Name</string>
     <string name="by_cost">Cost</string>
     <string name="by_copies">Most Copies</string>
+    <string name="by_most_value">Most valuable</string>
+    <string name="by_least_value">Least valuable</string>
+    <string name="prices_need_connection">Prices need a connection.</string>
     <string name="colour">Colour</string>
     <string name="red">Red</string>
     <string name="green">Green</string>
@@ -306,6 +309,7 @@
     <string name="ask_someone_else">Ask someone else</string>
     <string name="whom_to_ask">Whom to ask</string>
     <string name="by_price">Most expensive</string>
+    <string name="by_cheapest">Cheapest first</string>
     <string name="propose_to_all">Propose to all</string>
     <string name="asking_proposed">Proposed</string>
     <string name="asking_agreed">Agreed</string>

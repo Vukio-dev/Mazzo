@@ -8,6 +8,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -19,7 +21,7 @@ class ValuesTest {
         {
           "day": "2026-12-26",
           "printings": {"OP01-016": 100, "OP01-016_p1": 3000, "OP01-025": 50, "OP01-001": 1234},
-          "cards": {"OP01-016": 100, "OP01-025": 50, "OP01-001": 1234, "P-001": 700}
+          "cards": {"OP01-016": 100, "OP01-025": 50, "OP01-001": 1234, "P-001": 700, "OP01-040": 50}
         }
     """
     private var now = Instant.parse("2026-12-26T18:00:00Z")
@@ -27,6 +29,7 @@ class ValuesTest {
         override fun now() = this@ValuesTest.now
     }
     private var downloads = 0
+    private val connection = MutableStateFlow(Connection.WiFi)
 
     /** A Collection without an account. */
     private fun valuesTest(vararg copies: Pair<String, Int>, test: suspend TestScope.(Mazzo) -> Unit) = runTest {
@@ -40,6 +43,7 @@ class ValuesTest {
     private fun TestScope.open(database: MazzoDatabase) = mazzo(
         database,
         clock = clock,
+        connection = connection,
         downloadValues = {
             downloads++
             published ?: error("No connection")
@@ -167,6 +171,74 @@ class ValuesTest {
         mazzo.opened()
         runCurrent()
         assertEquals(2, downloads)
+    }
+
+    private fun TestScope.ordered(mazzo: Mazzo, order: Order, browsing: Browsing = Browsing()): List<String> {
+        mazzo.browse(browsing.copy(order = order))
+        runCurrent()
+        return mazzo.collection.value!!.map { it.card.number }
+    }
+
+    private suspend fun TestScope.lacksValues(mazzo: Mazzo): Boolean {
+        runCurrent()
+        return mazzo.lacksValues.first()
+    }
+
+    @Test
+    fun aCardGoesByItsMostValuablePrintingAndThoseWithoutAValueGoLast() = valuesTest(
+        "OP01-016" to 1, "OP01-016_p1" to 1, "OP01-025" to 1, "OP01-040" to 1, "OP01-001" to 1, "OP01-075" to 1,
+        "OP02-024" to 1, "P-001" to 1,
+    ) { mazzo ->
+        // Those that tie go by number.
+        assertEquals(
+            listOf("OP01-016", "OP01-001", "P-001", "OP01-025", "OP01-040", "OP01-075", "OP02-024"),
+            ordered(mazzo, Order.MostValuable),
+        )
+        assertEquals(
+            listOf("OP01-025", "OP01-040", "P-001", "OP01-001", "OP01-016", "OP01-075", "OP02-024"),
+            ordered(mazzo, Order.LeastValuable),
+        )
+
+        // Only the Printings shown count.
+        mazzo.keep(setOf(PrintingId("en", "OP01-016"), PrintingId("en", "OP01-025")), isKept = true)
+        assertEquals(listOf("OP01-025", "OP01-016"), ordered(mazzo, Order.LeastValuable, Browsing(isKept = true)))
+    }
+
+    @Test
+    fun aRowKeepsItsPlaceWhileTheLastCopyOfAPrintingIsTakenAway() = valuesTest("OP01-016_p1" to 1, "OP01-025" to 1) { mazzo ->
+        assertEquals(listOf("OP01-016", "OP01-025"), ordered(mazzo, Order.MostValuable))
+
+        mazzo.removeOne(mazzo.collection.value!!.first().copiesByPrinting.single())
+        runCurrent()
+
+        assertEquals(listOf("OP01-016", "OP01-025"), mazzo.collection.value!!.map { it.card.number })
+    }
+
+    @Test
+    fun withoutValuesTheOrderIsByNumberUntilTheConnectionReturns() = runTest {
+        val file = published
+        published = null
+        connection.value = Connection.None
+        val database = testDatabase()
+        val mazzo = open(database)
+        own(mazzo, "OP01-016" to 1, "OP01-001" to 1)
+        assertEquals(listOf("OP01-001", "OP01-016"), ordered(mazzo, Order.LeastValuable))
+        assertEquals(true, lacksValues(mazzo))
+
+        published = file
+        connection.value = Connection.WiFi
+        runCurrent()
+
+        assertEquals(listOf("OP01-016", "OP01-001"), mazzo.collection.value!!.map { it.card.number })
+        assertEquals(false, lacksValues(mazzo))
+        // With today's on the phone, another connection asks for nothing.
+        val asked = downloads
+        connection.value = Connection.None
+        runCurrent()
+        connection.value = Connection.Mobile
+        runCurrent()
+        assertEquals(asked, downloads)
+        database.close()
     }
 
     @Test
