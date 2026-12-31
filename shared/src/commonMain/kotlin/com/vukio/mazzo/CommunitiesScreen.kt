@@ -79,6 +79,7 @@ import com.vukio.mazzo.resources.owner
 import com.vukio.mazzo.resources.remove_admin
 import com.vukio.mazzo.resources.remove_admin_explained
 import com.vukio.mazzo.resources.remove_admin_title
+import com.vukio.mazzo.resources.name_not_allowed
 import com.vukio.mazzo.resources.rename_community
 import com.vukio.mazzo.resources.replace_community_code
 import com.vukio.mazzo.resources.replace_community_code_explained
@@ -538,6 +539,7 @@ fun CommunityProblem(result: CommunityResult?, state: SyncState?) {
         CommunityResult.TooMany -> Res.string.too_many_communities
         CommunityResult.Full -> Res.string.community_full
         CommunityResult.Changed -> Res.string.community_changed
+        CommunityResult.NameNotAllowed -> Res.string.name_not_allowed
         CommunityResult.Failed -> if (state == SyncState.Expired) Res.string.account_expired else Res.string.communities_failed
     }
     Problem(stringResource(text))

@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +26,7 @@ class TermsTest {
         assertEquals(0, server.syncs)
         assertEquals(emptyMap(), server.phones)
         // Neither does what the player does next, nor does opening Mazzo again.
-        assertFalse(ana.changeName("Ana"))
+        assertEquals(NameResult.Failed, ana.changeName("Ana"))
         ana.sync()
         ana.closed()
         ana.opened()
@@ -40,7 +39,7 @@ class TermsTest {
 
         assertNull(ana.termsToAccept.value)
         assertEquals(listOf("OP01-016 x2"), server.collection("ana"))
-        assertTrue(ana.changeName("Ana"))
+        assertEquals(NameResult.Done, ana.changeName("Ana"))
     }
 
     @Test

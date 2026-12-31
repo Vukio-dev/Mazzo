@@ -125,6 +125,7 @@
     <string name="change">Change</string>
     <string name="save">Save</string>
     <string name="name_not_saved">Could not save the name. Check your connection and try again.</string>
+    <string name="name_not_allowed">That name has characters that are not allowed, or nothing to see. Choose another.</string>
     <string name="account_unreachable">No connection to your account. Your changes will be sent later.</string>
     <string name="account_expired">Your session expired. Your Collection and Decks stay on this phone. To sync them, sign in again in Profile.</string>
     <string name="account_expired_here">Your session expired. Your Collection and Decks stay on this phone. Sign in again to sync them.</string>

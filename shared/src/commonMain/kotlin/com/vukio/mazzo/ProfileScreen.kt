@@ -51,6 +51,7 @@ import com.vukio.mazzo.resources.display_name_use
 import com.vukio.mazzo.resources.join_explained
 import com.vukio.mazzo.resources.join_title
 import com.vukio.mazzo.resources.keep_only_account
+import com.vukio.mazzo.resources.name_not_allowed
 import com.vukio.mazzo.resources.name_not_saved
 import com.vukio.mazzo.resources.name_removed
 import com.vukio.mazzo.resources.new_code
@@ -78,6 +79,7 @@ import com.vukio.mazzo.resources.unsynced_will_be_lost
 import com.vukio.mazzo.resources.whats_new
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The same limit as the server's, also for the name of a Community. */
@@ -215,20 +217,24 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
     val scope = rememberCoroutineScope()
     var name by rememberSaveable(current) { mutableStateOf(current.take(LONGEST_NAME)) }
     var isSaving by remember { mutableStateOf(false) }
-    var hasFailed by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<StringResource?>(null) }
     MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name))
     MainButton(stringResource(Res.string.save), mainButtonPlace, isEnabled = name.isNotBlank() && !isSaving) {
         isSaving = true
         scope.launch {
-            hasFailed = !mazzo.changeName(name)
+            problem = when (mazzo.changeName(name)) {
+                NameResult.Done -> null
+                NameResult.NotAllowed -> Res.string.name_not_allowed
+                NameResult.Failed -> Res.string.name_not_saved
+            }
             isSaving = false
-            if (!hasFailed) onDone()
+            if (problem == null) onDone()
         }
     }
     if (canCancel) {
         Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.cancel), onDone) }
     }
-    if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
+    problem?.let { Problem(stringResource(it)) }
 }
 
 /** The player's code, with buttons to copy it, to share it and to replace it. */

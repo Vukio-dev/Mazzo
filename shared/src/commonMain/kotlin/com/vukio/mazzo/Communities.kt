@@ -79,5 +79,6 @@ enum class CommunityResult {
 
     /** Someone else was faster: what it was about is no longer there, or the player may no longer do it. */
     Changed,
+    NameNotAllowed,
     Failed,
 }

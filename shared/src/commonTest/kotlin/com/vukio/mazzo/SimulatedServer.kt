@@ -6,6 +6,11 @@ import kotlin.uuid.Uuid
 /** For the tests that do not care about the id, which the dialog makes in the app. */
 suspend fun Mazzo.createCommunity(name: String) = createCommunity(Uuid.random().toString(), name)
 
+// Only the controls: what else `check_name` refuses or lets through, its server tests cover.
+private fun checkName(name: String) {
+    if (name.trim().any { it.isISOControl() }) throw NameNotAllowed()
+}
+
 /** Behaves like the functions in `supabase/migrations`, whose own tests cover the same cases, also those for 1.0.x. */
 class SimulatedServer {
     private class Player(var code: String) {
@@ -368,6 +373,7 @@ class SimulatedServer {
         override suspend fun signOut() = expire()
 
         override suspend fun changeName(player: String, name: String) = act {
+            checkName(name)
             player(player).name = name.trim()
             player(player).isNameRemoved = false
         }
@@ -611,6 +617,7 @@ class SimulatedServer {
         }
 
         override suspend fun createCommunity(player: String, id: String, name: String) = act {
+            checkName(name)
             val hasRoom = hasRoomForCommunity(player)
             check(name.trim().length in 1..40) { "The name is empty or too long" }
             val existing = communities[id]
@@ -680,6 +687,7 @@ class SimulatedServer {
 
         override suspend fun renameCommunity(player: String, community: String, name: String) =
             run(player, community, isAllowed = { isRunBy(player) }) {
+                checkName(name)
                 check(name.trim().length in 1..40) { "The name is empty or too long" }
                 this.name = name.trim()
             }

@@ -214,6 +214,7 @@ class CommunitiesTest {
         assertEquals(CommunityResult.Changed, luis.setAdmin(shop(luis), member(luis, "Ana"), isAdmin = false))
         assertEquals(CommunityResult.Changed, luis.deleteCommunity(shop(luis)))
         val shop = shop(luis)
+        assertEquals(CommunityResult.NameNotAllowed, luis.renameCommunity(shop, "Cl\tub"))
         assertEquals(CommunityResult.Done, luis.renameCommunity(shop, " Club "))
 
         assertEquals("Club: Ana Owner, Luis Admin", seen(ana))

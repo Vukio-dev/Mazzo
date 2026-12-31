@@ -284,6 +284,8 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         throw when (e.statusCode) {
             // What `missing_terms_v2` answers for an account that is gone.
             410 -> AccountDeleted()
+            // What `check_name` answers.
+            422 -> NameNotAllowed()
             // What `require_terms` answers.
             428 -> TermsNotAccepted()
             // What `limit_tries` answers.

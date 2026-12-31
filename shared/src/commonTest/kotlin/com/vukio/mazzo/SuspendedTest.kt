@@ -172,7 +172,7 @@ class SuspendedTest {
         assertEquals(listOf(""), ana.friendList.value.map { it.name })
         assertEquals(listOf(""), ana.trades.value!!.map { it.friendName })
 
-        assertTrue(luis.changeName("Luisa"))
+        assertEquals(NameResult.Done, luis.changeName("Luisa"))
         syncAll(ana, luis)
 
         assertFalse(luis.account.value!!.isNameRemoved)
