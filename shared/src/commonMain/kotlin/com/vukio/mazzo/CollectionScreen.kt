@@ -510,7 +510,7 @@ private fun CopiesAndValue(copies: String, value: CollectionValue) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Icon(MazzoIcons.Info.outline, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(MazzoIcons.Info.outline, contentDescription = null, Modifier.sizeWithText(20), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (isExplaining) ValueDialog(value, onClose = { isExplaining = false })
 }
@@ -559,13 +559,13 @@ private fun NewsStrip(mazzo: Mazzo) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(MazzoIcons.Friends.outline, contentDescription = null)
+            Icon(MazzoIcons.Friends.outline, contentDescription = null, Modifier.sizeWithText())
             Column(Modifier.weight(1f)) {
                 NewsLine(stringResource(Res.string.new_requests), news.newRequests)
                 NewsLine(stringResource(Res.string.accepted_requests), news.accepted)
                 NewsLine(stringResource(Res.string.new_trades), news.newTrades)
             }
-            Icon(MazzoIcons.Next.outline, contentDescription = null)
+            Icon(MazzoIcons.Next.outline, contentDescription = null, Modifier.sizeWithText())
         }
     }
 }
@@ -942,9 +942,10 @@ fun ChoiceChip(name: String, isChosen: Boolean, isEnabled: Boolean = true, onTap
         selected = isChosen,
         onClick = onTap,
         enabled = isEnabled,
-        label = { Text(name) },
+        modifier = apartWhenTall,
+        label = { ChipLabel(name) },
         leadingIcon = if (isChosen) {
-            { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+            { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.sizeWithText(18)) }
         } else null,
         colors = FilterChipDefaults.filterChipColors(
             labelColor = text,

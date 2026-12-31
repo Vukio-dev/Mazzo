@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -116,7 +114,7 @@ private fun FilterRow(kind: FilterKind, browsing: Browsing, options: List<Filter
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(MazzoIcons.Next.outline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -206,7 +204,7 @@ fun Suggestions(suggested: List<FilterOption>, onChoose: (FilterOption) -> Unit)
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val icon = if (option.kind == FilterKind.Trait) MazzoIcons.Trait else MazzoIcons.Collection
-                Icon(icon.outline, contentDescription = null, Modifier.size(20.dp))
+                Icon(icon.outline, contentDescription = null, Modifier.sizeWithText(20))
                 Text("${stringResource(option.kind.title)} · ${option.label}", Modifier.weight(1f))
                 Text(
                     "${option.cards}",
@@ -244,9 +242,9 @@ private fun RemovableChip(label: String, onRemove: () -> Unit) {
     InputChip(
         selected = false,
         onClick = onRemove,
-        label = { Text(label) },
-        modifier = Modifier.semantics { contentDescription = description },
-        trailingIcon = { Icon(MazzoIcons.Close.outline, contentDescription = null, Modifier.size(InputChipDefaults.IconSize)) },
+        label = { ChipLabel(label) },
+        modifier = apartWhenTall.semantics { contentDescription = description },
+        trailingIcon = { Icon(MazzoIcons.Close.outline, contentDescription = null, Modifier.sizeWithText(18)) },
     )
 }
 

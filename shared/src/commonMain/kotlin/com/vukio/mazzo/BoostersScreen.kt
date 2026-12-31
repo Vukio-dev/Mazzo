@@ -129,7 +129,7 @@ private fun ProductRow(
     Icon(
         MazzoIcons.Next.outline,
         contentDescription = null,
-        Modifier.rotate(if (isExpanded) 90f else 0f),
+        Modifier.sizeWithText().rotate(if (isExpanded) 90f else 0f),
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
