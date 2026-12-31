@@ -31,7 +31,7 @@ class MembersInDeckTest {
         assertEquals("1x Nami (OP01-016)", decks(eva).single().shoppingText)
         assertEquals("2x Nami (OP01-016)", decks(eva).single().toAsk.single().text)
         assertEquals(listOf(OpenAsked(deck, "marta"), OpenBuy(deck)), decks(eva).single().parts)
-        assertEquals(sources(eva), eva.searchForDeck(deck, "nami").first().map { it.asText() })
+        assertEquals(sources(eva), eva.searchForDeck(deck, Browsing("nami")).first().map { it.asText() })
         // Only Iker offers it now.
         assertEquals(listOf("Iker 1 +0"), offers(eva, "OP01-016"))
 
@@ -90,6 +90,18 @@ class MembersInDeckTest {
         own(ana, "OP01-016" to 2)
         ana.sync()
         assertEquals(listOf("OP01-016: 0 · Ana 3 · Buy 0"), sources(eva))
+    }
+
+    @Test
+    fun cardsOnTheWayGoBeforeTheChosenMembers() = deckTest("Marta") { eva, (marta) ->
+        offer(marta, "OP01-016" to 3)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 3)
+        choose(eva, "Marta", "OP01-016")
+
+        order(eva, "OP01-016" to 2)
+
+        assertEquals(listOf("OP01-016: 0 · Marta 1 · Buy 0"), sources(eva))
     }
 
     @Test

@@ -124,6 +124,10 @@ class Mazzo(
         }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Whether nothing that goes before the news of the Catalogue is showing. */
+    private val isCatalogueNewsTurn =
+        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending }
+
     /**
      * The Cards of the player's Decks and the Printings of their Collection that Mazzo no longer has, by number, until
      * [closeGoneNews]. The terms of use and What's new go first.
@@ -134,7 +138,7 @@ class Mazzo(
             (owned.filter { it.quantity > 0 }.map { it.identity } + onTheWay.map { it.identity }).distinct()
         },
         database.decks().decks(), database.versions().closedGone(),
-        combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending },
+        isCatalogueNewsTurn,
     ) { gone, owned, decks, closed, isItsTurn ->
         if (!isItsTurn) return@combine emptyList()
         val inDecks = decks.flatMap { (deck, cards) ->
@@ -150,6 +154,26 @@ class Mazzo(
     fun closeGoneNews() {
         val seen = goneNews.value.map { ClosedGone(it.language, it.id) }
         scope.launch { database.versions().close(seen) }
+    }
+
+    /**
+     * The Unreleased cards of the player that were published as another Card, until [closeTurnedNews]. [goneNews] goes
+     * first.
+     */
+    val turnedNews: StateFlow<List<TurnedNews>> = combine(
+        database.catalogue().turned(), catalogue, goneNews, isCatalogueNewsTurn,
+    ) { turned, catalogue, gone, isItsTurn ->
+        if (!isItsTurn || gone.isNotEmpty()) return@combine emptyList()
+        // Without those that left Mazzo since.
+        turned.mapNotNull { old ->
+            catalogue.card(old.number)?.takeUnless { it.isGone }?.let { TurnedNews(old.number, old.name, it.name) }
+        }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The player has seen them, and this phone does not tell them again. */
+    fun closeTurnedNews() {
+        val seen = turnedNews.value.map { it.number }
+        scope.launch { database.catalogue().closeTurned(seen) }
     }
 
     init {
@@ -649,6 +673,10 @@ class Mazzo(
     private suspend fun changeCommunities(leaving: Community? = null, action: suspend Server.(player: String) -> CommunityResult) =
         scope.async { sync.changeCommunities(leaving, action) }.await()
 
+    private val myCopies = combine(database.copies().owned(), database.copies().onTheWay()) { owned, onTheWay ->
+        MyCopies(owned.associate { it.identity to it.quantity }, onTheWay.associate { it.identity to it.quantity })
+    }
+
     /** The history, the last Trade first and without those rejected, or null until it is read from the phone. */
     val trades: StateFlow<List<Trade>?> = savedTrades { it.isSent || !it.isRejected }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -661,10 +689,10 @@ class Mazzo(
         savedTrades { it.isRejected }.map { it.firstOrNull() }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private fun savedTrades(which: (SavedTrade) -> Boolean) = combine(
-        catalogue, database.trades().trades(), database.friends().friends(), members, communities,
-    ) { catalogue, trades, friends, members, communities ->
+        combine(catalogue, myCopies, ::Pair), database.trades().trades(), database.friends().friends(), members, communities,
+    ) { (catalogue, mine), trades, friends, members, communities ->
         val shared = members.mapValues { (player) -> communities.with(player).map { it.name } }
-        catalogue.trades(trades.filter { which(it.trade) }, friends, shared)
+        catalogue.trades(trades.filter { which(it.trade) }, friends, shared, mine)
     }
 
     /** The Communities of the player where [player] is a member too. */
@@ -699,8 +727,17 @@ class Mazzo(
                     catalogue.traded(entries.of(isGiven = true), owned, entries.before(isGiven = true)),
                     catalogue.traded(entries.of(isGiven = false), ofFriend, entries.before(isGiven = false)),
                     inDecks.associate { it.card to it.canGive }, offered, entries.changing,
-                )
+                ) to entries
             }
+        }
+    }.combine(myCopies) { filledIn, mine ->
+        filledIn?.let { (draft, entries) ->
+            val given = entries.of(isGiven = true)
+            val received = entries.of(isGiven = false)
+            draft.copy(
+                given = mine.mark(draft.given, isGiven = true, given, received),
+                received = mine.mark(draft.received, isGiven = false, given, received),
+            )
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -762,8 +799,9 @@ class Mazzo(
     /** What can be put in the Trade being filled in, on the side that the player gives or on the other one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchForTrade(query: String, isGiven: Boolean): Flow<List<TradedCopies>> = entries.filterNotNull().flatMapLatest { entries ->
-        combine(catalogue, ofGiver(entries, isGiven)) { catalogue, ofGiver ->
-            catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
+        combine(catalogue, ofGiver(entries, isGiven), myCopies) { catalogue, ofGiver, mine ->
+            val found = catalogue.searchForTrade(query, entries.of(isGiven), ofGiver, isOnlyOwned = entries.isProposed, entries.before(isGiven))
+            mine.mark(found, isGiven, entries.of(isGiven = true), entries.of(isGiven = false))
         }
     }.flowOn(Dispatchers.Default)
 
@@ -945,6 +983,9 @@ class Mazzo(
         catalogue.filterOptions(catalogue.ownedCards(owned).map { it.card })
     }
 
+    /** The Traits and Sets of the whole Catalogue, to search cards for a Deck. */
+    val catalogueFilters: Flow<List<FilterOption>> = catalogue.map { it.allFilters }.flowOn(Dispatchers.Default)
+
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */
     private val takenFromDecks = MutableStateFlow(emptySet<Pair<String, Card>>())
 
@@ -958,8 +999,9 @@ class Mazzo(
     }
 
     private val holdings = combine(
-        catalogue, database.copies().owned(), database.friends().friendsWithCopies(), trades.filterNotNull(), offering, Catalogue::holdings,
-    )
+        catalogue, combine(database.copies().owned(), database.copies().onTheWay(), ::Pair),
+        database.friends().friendsWithCopies(), trades.filterNotNull(), offering,
+    ) { catalogue, (owned, onTheWay), friends, trades, members -> catalogue.holdings(owned, onTheWay, friends, trades, members) }
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =
@@ -972,13 +1014,13 @@ class Mazzo(
             .flowOn(Dispatchers.Default)
 
     /**
-     * The Cards that match [query], as in [search] and then the Unreleased ones, with what each one has in [deck] as it
-     * changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
-     * Unreleased, are there only [withIllegal].
+     * The Cards that match the text and the filters of [browsing], the released ones and then the Unreleased, with what each
+     * one has in [deck] as it changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it,
+     * for more than being Unreleased, are there only [withIllegal].
      */
-    fun searchForDeck(deck: String, query: String, withIllegal: Boolean = false): Flow<List<DeckCard>> =
+    fun searchForDeck(deck: String, browsing: Browsing, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->
-            catalogue.searchForDeck(query, withIllegal, deck, decks, holdings, now)
+            catalogue.searchForDeck(browsing, withIllegal, deck, decks, holdings, now)
         }.flowOn(Dispatchers.Default)
 
     /** Goes to Decks and asks for the name of a new one, which [createDeck] creates. */
@@ -1247,6 +1289,15 @@ class Mazzo(
         scope.launch { database.copies().changeOnTheWay(printing.language, printing.id, change) }
     }
 
+    /** As many as [copies] of those on the way arrived. */
+    fun arrive(printing: Printing, copies: Int) {
+        scope.launch { database.copies().arrive(printing.language, printing.id, copies) }
+    }
+
+    fun arriveAll() {
+        scope.launch { database.copies().arriveAll() }
+    }
+
     // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
     /** The numbers of the Cards put in the tray, the last one first. */
     private val lastPut = MutableStateFlow(emptyList<String>())
@@ -1267,14 +1318,6 @@ class Mazzo(
         combine(catalogue, enlarged, database.copies().owned(), database.copies().onTheWay()) { catalogue, printing, owned, onTheWay ->
             printing?.let { catalogue.large(it, owned, onTheWay) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
-
-    /** By its number. */
-    private val enlargedUnreleased = MutableStateFlow<String?>(null)
-
-    /** The Unreleased card open at full width, or null. */
-    val largeUnreleased: StateFlow<Card?> =
-        combine(catalogue, enlargedUnreleased) { catalogue, number -> number?.let(catalogue::unreleased) }
-            .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _justEmptied = MutableStateFlow<EmptiedTray?>(null)
 
@@ -1381,14 +1424,8 @@ class Mazzo(
         enlarged.value = printing
     }
 
-    /** Opens the data of an Unreleased [card], which has no Printing. */
-    fun enlarge(card: Card) {
-        enlargedUnreleased.value = card.number
-    }
-
     fun closeLarge() {
         enlarged.value = null
-        enlargedUnreleased.value = null
     }
 
     fun browse(browsing: Browsing) {

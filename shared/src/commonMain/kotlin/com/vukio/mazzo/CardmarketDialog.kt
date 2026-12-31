@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -17,6 +18,7 @@ import com.vukio.mazzo.resources.cardmarket_step_create
 import com.vukio.mazzo.resources.cardmarket_step_deck_list
 import com.vukio.mazzo.resources.cardmarket_step_language
 import com.vukio.mazzo.resources.cardmarket_step_paste
+import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.copy_and_open_cardmarket
 import com.vukio.mazzo.resources.language
 import org.jetbrains.compose.resources.stringResource
@@ -42,9 +44,12 @@ fun CardmarketDialog(deck: Deck, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            DialogButton(stringResource(Res.string.copy_and_open_cardmarket)) {
-                copy(deck.cardmarketText)
-                browser.openUri(page)
+            Column(horizontalAlignment = Alignment.End) {
+                DialogButton(stringResource(Res.string.copy_and_open_cardmarket)) {
+                    copy(deck.cardmarketText)
+                    browser.openUri(page)
+                }
+                DialogButton(stringResource(Res.string.close), onClick = onClose)
             }
         },
     )

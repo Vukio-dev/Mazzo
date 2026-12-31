@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,11 +59,7 @@ import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.change_too_late
 import com.vukio.mazzo.resources.checking_trade
 import com.vukio.mazzo.resources.close
-import com.vukio.mazzo.resources.collection_had
 import com.vukio.mazzo.resources.copies
-import com.vukio.mazzo.resources.copies_added
-import com.vukio.mazzo.resources.copies_before
-import com.vukio.mazzo.resources.copies_left_out
 import com.vukio.mazzo.resources.decline
 import com.vukio.mazzo.resources.decline_trade_explained
 import com.vukio.mazzo.resources.decline_trade_title
@@ -91,6 +86,7 @@ import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_trades
 import com.vukio.mazzo.resources.not_sent
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.only_can_be_given
 import com.vukio.mazzo.resources.players_turn
 import com.vukio.mazzo.resources.propose_already_asked
@@ -130,6 +126,7 @@ import com.vukio.mazzo.resources.undone_by
 import com.vukio.mazzo.resources.undone_by_you
 import com.vukio.mazzo.resources.up_to
 import com.vukio.mazzo.resources.which_friend
+import com.vukio.mazzo.resources.will_have
 import com.vukio.mazzo.resources.withdraw_undo
 import com.vukio.mazzo.resources.withdraw_undo_changed
 import com.vukio.mazzo.resources.withdraw_undo_explained
@@ -255,6 +252,7 @@ private fun DraftRow(
         else if (isInSearch) {
             SmallText(stringResource(if (draft.isWithMember && !isGiven) Res.string.up_to else Res.string.copies, copies.inCollection))
         }
+        WillHave(copies)
         if (!isGiven && draft.leavesDeckShort(copies)) {
             StateText(MazzoIcons.Warning, stringResource(Res.string.friend_uses_in_deck, shownName(draft.other.name)))
         }
@@ -269,7 +267,7 @@ private fun DraftRow(
 }
 
 @Composable
-private fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () -> Unit, end: @Composable () -> Unit) {
+fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () -> Unit, end: @Composable () -> Unit) {
     CardRow(
         name = copies.card.name,
         details = copies.printing.idAndDetails,
@@ -278,6 +276,14 @@ private fun TradedRow(copies: TradedCopies, mazzo: Mazzo, below: @Composable () 
         below = below,
         end = end,
     )
+}
+
+/** "You will have 3 · 2 on the way", where the [copies] say it. */
+@Composable
+fun WillHave(copies: TradedCopies) {
+    val willHave = copies.willHave ?: return
+    val coming = if (copies.onTheWay > 0) " · " + stringResource(Res.string.number_on_the_way, copies.onTheWay) else ""
+    SmallText(stringResource(Res.string.will_have, willHave) + coming)
 }
 
 /**
@@ -337,13 +343,16 @@ private fun LazyListScope.tradeGroup(
             Column(Modifier.padding(horizontal = 20.dp)) {
                 SmallText(dateAndRecorder(trade))
                 if (trade.communities.isNotEmpty()) SmallText(stringResource(Res.string.shared_communities, trade.communities.map { shownCommunity(it) }.joinToString()))
+            }
+            TradeCards(trade, mazzo)
+            Column(Modifier.padding(horizontal = 20.dp)) {
                 if (trade.isAgreed) StateText(MazzoIcons.Info, stringResource(Res.string.trade_agreed))
                 if (!trade.isSent) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))
-                    RowButton(stringResource(Res.string.delete)) { onDelete(trade) }
+                    ButtonLine { RowButton(stringResource(Res.string.delete)) { onDelete(trade) } }
                 } else if (trade.waitsForPlayer) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for_you))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonLine {
                         RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.Accept) }
                         if (trade.allows(TradeAction.Agree)) {
                             RowButton(stringResource(Res.string.sounds_good)) { onAct(trade, TradeAction.Agree) }
@@ -354,20 +363,20 @@ private fun LazyListScope.tradeGroup(
                 } else if (trade.state == TradeState.Pending) {
                     val text = if (trade.friendHasToUpdate) Res.string.friend_has_to_update else Res.string.trade_waits_for
                     StateText(MazzoIcons.Info, stringResource(text, shownName(trade.friendName)))
-                    RowButton(stringResource(Res.string.cancel_trade)) { onAct(trade, TradeAction.Cancel) }
+                    ButtonLine { RowButton(stringResource(Res.string.cancel_trade)) { onAct(trade, TradeAction.Cancel) } }
                 } else if (trade.state == TradeState.Declined) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.declined_by, shownName(trade.friendName)))
-                    RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.Delete) }
+                    ButtonLine { RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.Delete) } }
                 }
                 when (trade.undo) {
                     null -> {}
                     Undo.AskedByPlayer -> {
                         StateText(MazzoIcons.Info, stringResource(Res.string.undo_waits_for, shownName(trade.friendName)))
-                        RowButton(stringResource(Res.string.withdraw_undo)) { onAct(trade, TradeAction.WithdrawUndo) }
+                        ButtonLine { RowButton(stringResource(Res.string.withdraw_undo)) { onAct(trade, TradeAction.WithdrawUndo) } }
                     }
                     Undo.AskedByFriend -> {
                         StateText(MazzoIcons.Info, stringResource(Res.string.undo_asked_by, shownName(trade.friendName)))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.AcceptUndo) }
                             RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.DeclineUndo) }
                         }
@@ -378,11 +387,10 @@ private fun LazyListScope.tradeGroup(
                     Undo.ByPlayer -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
                     Undo.ByFriend -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by, shownName(trade.friendName)))
                 }
-                if (trade.allows(TradeAction.DeleteUndone)) RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.DeleteUndone) }
-                if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
+                if (trade.allows(TradeAction.DeleteUndone)) ButtonLine { RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.DeleteUndone) } }
+                if (trade.canBeUndone) ButtonLine { RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) } }
             }
-            HistorySide(givenTitle(trade), trade.given + trade.noLongerGiven, mazzo)
-            HistorySide(receivedTitle(trade), trade.received + trade.noLongerReceived, mazzo)
+            HorizontalDivider(Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -391,10 +399,10 @@ private fun LazyListScope.tradeGroup(
 private val Trade.hasHappened get() = !isProposed || state == TradeState.Accepted
 
 @Composable
-private fun givenTitle(trade: Trade) = stringResource(if (trade.hasHappened) Res.string.you_gave else Res.string.you_give)
+fun givenTitle(trade: Trade) = stringResource(if (trade.hasHappened) Res.string.you_gave else Res.string.you_give)
 
 @Composable
-private fun receivedTitle(trade: Trade) = stringResource(if (trade.hasHappened) Res.string.you_got else Res.string.you_receive)
+fun receivedTitle(trade: Trade) = stringResource(if (trade.hasHappened) Res.string.you_got else Res.string.you_receive)
 
 @Composable
 private fun dateAndRecorder(trade: Trade): String {
@@ -407,29 +415,6 @@ private fun dateAndRecorder(trade: Trade): String {
     return "${dateText(trade.date, stringResource(Res.string.language))} · $by"
 }
 
-@Composable
-private fun HistorySide(title: String, side: List<TradedCopies>, mazzo: Mazzo) {
-    if (side.isEmpty()) return
-    SecondaryText(title)
-    side.forEach { copies ->
-        val quantityLabel = stringResource(Res.string.copies, copies.quantity)
-        TradedRow(copies, mazzo, below = {
-            if (copies.isShort) StateText(MazzoIcons.Info, stringResource(Res.string.collection_had, copies.inCollection))
-            val before = copies.before
-            if (before != null && before != copies.quantity) {
-                val difference = when {
-                    before == 0 -> Res.string.copies_added
-                    copies.quantity == 0 -> Res.string.copies_left_out
-                    else -> Res.string.copies_before
-                }
-                StateText(MazzoIcons.Info, stringResource(difference, before))
-            }
-        }) {
-            RowNumber("${copies.quantity}", Modifier.semantics { contentDescription = quantityLabel })
-        }
-    }
-}
-
 /** Asks which of the [friends] the Trade is with. */
 @Composable
 fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () -> Unit) {
@@ -437,7 +422,7 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_friend)) }
             items(friends, key = { it.player }) { friend ->
-                CardRow(shownName(friend.name), details = null, avatar = { Avatar(friend.player) }, onClick = { choose { onChoose(friend) } }) {}
+                CardRow(shownName(friend.name), details = null, avatar = { Avatar(friend.player) }, onClick = { choose { onChoose(friend) } }, opensScreen = true) {}
             }
         }
     }

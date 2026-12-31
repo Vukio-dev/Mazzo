@@ -70,6 +70,20 @@ data class ClosedNotice(@PrimaryKey val id: Long)
 @Entity(tableName = "closed_gone", primaryKeys = ["language", "id"])
 data class ClosedGone(val language: String, val id: String)
 
+/** Whether an Unreleased card has yet to be published, turned out to be another Card that the player has yet to see, or neither. */
+enum class Expectation { Waiting, Turned, Done }
+
+/** An Unreleased card as the phone last knew it, to compare with the official one. */
+@Entity(tableName = "expected_cards")
+data class ExpectedCard(
+    @PrimaryKey val number: String,
+    val name: String,
+    /** Its [Card.printedText]. */
+    val text: String,
+    val hasTrigger: Boolean,
+    val state: Expectation,
+)
+
 /** The last version whose line the player closed on this phone. A single row. */
 @Entity(tableName = "closed_version")
 data class ClosedVersion(val version: String, @PrimaryKey val row: Int = 0)
@@ -115,6 +129,8 @@ data class PendingChange(
     @Transient @PrimaryKey(autoGenerate = true) val position: Long = 0,
     /** Whether it is to what is on the way, which the server gets apart. */
     @Transient @ColumnInfo(defaultValue = "0") val isOnTheWay: Boolean = false,
+    /** Whether [change] of those on the way arrived, which moves them to the Copies at once, as far as they are still there. */
+    @ColumnInfo(defaultValue = "0") val isArrival: Boolean = false,
 ) {
     val identity get() = PrintingId(language, printing)
 }
@@ -380,6 +396,22 @@ interface CatalogueDao {
         """
     )
     suspend fun save(checkedOn: Long, file: String?)
+
+    @Query("SELECT * FROM expected_cards")
+    suspend fun expected(): List<ExpectedCard>
+
+    /** Those already there stay as they are. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun expect(cards: List<ExpectedCard>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(cards: List<ExpectedCard>)
+
+    @Query("SELECT * FROM expected_cards WHERE state = 'Turned' ORDER BY number")
+    fun turned(): Flow<List<ExpectedCard>>
+
+    @Query("UPDATE expected_cards SET state = 'Done' WHERE number IN (:numbers)")
+    suspend fun closeTurned(numbers: List<String>)
 }
 
 @Dao
@@ -467,6 +499,23 @@ interface CopiesDao {
 
     @Query("DELETE FROM on_the_way")
     suspend fun clearOnTheWay()
+
+    /** Moves as many as [copies] of those on the way to the Copies, as a single change. What does not fit stays. */
+    @Transaction
+    suspend fun arrive(language: String, printing: String, copies: Int) {
+        val coming = quantityOnTheWay(language, printing) ?: 0
+        val owned = quantityOwned(language, printing) ?: 0
+        val moved = arriving(copies, coming, owned)
+        if (moved == 0) return
+        setOnTheWay(PrintingOnTheWay(language, printing, coming - moved))
+        setOwned(OwnedPrinting(language, printing, owned + moved))
+        if ((readAccount()?.stage ?: Stage.Apart) != Stage.Apart) {
+            addPending(pending(language, printing, moved, isOnTheWay = true, isArrival = true))
+        }
+    }
+
+    @Transaction
+    suspend fun arriveAll() = readOnTheWay().forEach { arrive(it.language, it.printing, it.quantity) }
 
     /** Leaves one Copy of a Printing that has none, so that a second tap adds nothing. */
     @Transaction
@@ -1260,19 +1309,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         (sent.changes + sent.onTheWay).maxOfOrNull { it.position }?.let { deletePending(it) }
         sent.marks.forEach { deletePendingMark(it.id) }
         sent.decks.forEach { deletePendingDeck(it.id) }
-        // Those the player made in the meantime, which the server does not know.
-        val (onTheWay, changes) = readPending().partition { it.isOnTheWay }
-        val pending = changes.groupBy { it.identity }
-        download.owned.forEach { row ->
-            val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
-            setOwned(row.copy(quantity = quantity))
-        }
-        val pendingOnTheWay = onTheWay.groupBy { it.identity }
-        download.onTheWay.forEach { row ->
-            val quantity = pendingOnTheWay[row.identity].orEmpty()
-                .fold(row.quantity) { copies, it -> (copies + it.change).coerceIn(0, MOST_ON_THE_WAY) }
-            setOnTheWay(row.copy(quantity = quantity))
-        }
+        applyDownloaded(download.owned, download.onTheWay)
         // The mark on the phone will reach the server later, so it wins.
         val changedMarks = readPendingMarks().map { it.identity }.toSet()
         download.kept.filter { it.identity !in changedMarks }.forEach { setKept(KeptPrinting(it.language, it.printing), it.isKept) }
@@ -1289,6 +1326,40 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         download.trades.forEach { saveDownloaded(it, isFirst = account.version < 0) }
         download.removed.forEach { removeTrade(it) }
         saveAccount(account.with(download).copy(version = download.version, stage = Stage.Joined))
+    }
+
+    /** Saves the quantities that the server sent, with what the player changed in the meantime, which it does not know. */
+    @Transaction
+    suspend fun applyDownloaded(owned: List<OwnedPrinting>, onTheWay: List<PrintingOnTheWay>) {
+        val (pendingOnTheWay, pendingCopies) = readPending().partition { it.isOnTheWay }
+        val copyChanges = pendingCopies.groupBy { it.identity }
+        val comingChanges = pendingOnTheWay.groupBy { it.identity }
+        val sentOwned = owned.associate { it.identity to it.quantity }
+        val sentOnTheWay = onTheWay.associate { it.identity to it.quantity }
+        for (id in sentOwned.keys + sentOnTheWay.keys) {
+            val changes = copyChanges[id].orEmpty()
+            val coming = comingChanges[id].orEmpty()
+            val (arrivals, added) = coming.partition { it.isArrival }
+            val arrived = arrivals.sumOf { it.change }
+            val before = quantityOwned(id.language, id.id) ?: 0
+            // What the server has: the row that it sent, or else the one on the phone without what is still pending.
+            var copies = sentOwned[id] ?: (before - changes.sumOf { it.change } - arrived)
+            var onWay = sentOnTheWay[id] ?: ((quantityOnTheWay(id.language, id.id) ?: 0) - added.sumOf { it.change } + arrived)
+            // In the order of the server, which counts what is on the way first.
+            for (change in coming) {
+                if (change.isArrival) {
+                    val moved = arriving(change.change, onWay, copies)
+                    onWay -= moved
+                    copies += moved
+                } else {
+                    onWay = (onWay + change.change).coerceIn(0, MOST_ON_THE_WAY)
+                }
+            }
+            copies = changes.fold(copies) { sum, it -> maxOf(0, sum + it.change) }
+            // Without a row from the server, none appears where there was nothing to change.
+            if (id in sentOwned || copies != before) setOwned(OwnedPrinting(id.language, id.id, copies))
+            setOnTheWay(PrintingOnTheWay(id.language, id.id, onWay))
+        }
     }
 
     private fun Account.with(download: Download) =
@@ -1374,8 +1445,14 @@ private fun SavedDeckWithCards.toContent() =
 /** As many of one Printing as the server keeps on the way. */
 private const val MOST_ON_THE_WAY = 10_000
 
-private fun pending(language: String, printing: String, change: Int, isOnTheWay: Boolean = false) =
-    PendingChange(Uuid.random().toString(), language, printing, change, isOnTheWay = isOnTheWay)
+/** As many of one Printing as the server keeps as Copies. */
+private const val MOST_OWNED = 10_000
+
+/** How many of [copies] can arrive, with that many on the way and as Copies. */
+private fun arriving(copies: Int, onTheWay: Int, owned: Int) = minOf(copies, onTheWay, MOST_OWNED - owned).coerceAtLeast(0)
+
+private fun pending(language: String, printing: String, change: Int, isOnTheWay: Boolean = false, isArrival: Boolean = false) =
+    PendingChange(Uuid.random().toString(), language, printing, change, isOnTheWay = isOnTheWay, isArrival = isArrival)
 
 @Database(
     entities = [
@@ -1386,8 +1463,9 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
         SavedMember::class, SavedSpares::class,
         CommunityNews::class, ClosedGone::class, PrintingOnTheWay::class,
+        ExpectedCard::class,
     ],
-    version = 27,
+    version = 29,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1401,7 +1479,8 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
         AutoMigration(from = 24, to = 25), AutoMigration(from = 25, to = 26),
-        AutoMigration(from = 26, to = 27, spec = DownloadAgain::class),
+        AutoMigration(from = 26, to = 27, spec = DownloadAgain::class), AutoMigration(from = 27, to = 28),
+        AutoMigration(from = 28, to = 29),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -83,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -130,10 +134,11 @@ fun App(mazzo: Mazzo) {
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = {
                 TrayMessage(mazzo, messages)
-                SnackbarHost(messages)
+                SnackbarHost(messages) { Snackbar(it, shape = RoundedCornerShape(12.dp)) }
             },
             bottomBar = {
-                if (navigation.isAdding) TrayActions(mazzo)
+                // It too would cover the results.
+                if (navigation.isAdding && !hasKeyboard) TrayActions(mazzo)
                 // It leaves at once, so that the screen that covers it has all its height from the start. While the player
                 // types, it would cover the results.
                 AnimatedVisibility(navigation.hasBar && !hasKeyboard, enter = fadeIn(tween(120)), exit = ExitTransition.None) {
@@ -168,6 +173,7 @@ fun App(mazzo: Mazzo) {
                                 Tab.Decks -> DecksScreen(mazzo, padding)
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
                                 is OpenAsked -> AskedScreen(mazzo, screen, padding)
+                                is OpenDeckOnTheWay -> DeckOnTheWayScreen(mazzo, screen.deck, padding)
                                 is OpenBuy -> BuyScreen(mazzo, screen.deck, padding)
                                 is OpenBoosters -> BoostersScreen(mazzo, screen.deck, padding)
                                 is OpenUnreleased -> UnreleasedScreen(mazzo, screen.deck, padding)
@@ -197,9 +203,9 @@ fun App(mazzo: Mazzo) {
         } else {
             if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
             LargeCardDialog(mazzo)
-            UnreleasedDialog(mazzo)
             WhatsNewDialog(mazzo)
             GoneNewsDialog(mazzo)
+            TurnedNewsDialog(mazzo)
             JoinDialog(mazzo)
             RejectionDialog(mazzo)
             ReportOutcomeDialog(mazzo)
@@ -336,6 +342,10 @@ private fun TitleRow(avatar: @Composable () -> Unit, end: @Composable () -> Unit
     }
 }
 
+/** For an icon that goes with a text, which grows with it: [size] as sp. */
+@Composable
+fun Modifier.sizeWithText(size: Int = 24) = size(with(LocalDensity.current) { size.sp.toDp() })
+
 @Composable
 fun SecondaryText(text: String) {
     Text(
@@ -359,6 +369,9 @@ fun CardRow(
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
     below: @Composable () -> Unit = {},
+    /** With an arrow at the end that says so. */
+    opensScreen: Boolean = false,
+    hasLine: Boolean = true,
     end: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -378,28 +391,42 @@ fun CardRow(
         }
         else -> Modifier
     }
-    Row(
+    // What does not leave room for every word of the rest beside it goes below.
+    FlowRow(
         // First the touch, so that the whole row answers to it.
         modifier.then(touch).fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (picture != null) CardPicture(picture, pictureModifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
-        avatar()
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            if (details != null) {
-                Text(
-                    details,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+        Row(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (picture != null) CardPicture(picture, pictureModifier.width(56.dp), onClick = { onEnlarge(picture.printing) })
+            avatar()
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                if (details != null) {
+                    Text(
+                        details,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                below()
             }
-            below()
         }
-        end()
+        if (opensScreen) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                end()
+                Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            end()
+        }
     }
-    HorizontalDivider()
+    if (hasLine) HorizontalDivider()
 }
 
 /**
@@ -455,7 +482,7 @@ fun MoreMenu(whose: String, actions: List<Pair<String, () -> Unit>>) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         IconButton({ isOpen = true }) {
-            Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions, whose))
+            Icon(MazzoIcons.More.outline, stringResource(Res.string.more_actions, whose), Modifier.sizeWithText())
         }
         DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(12.dp)) {
             actions.forEach { (name, onChoose) ->

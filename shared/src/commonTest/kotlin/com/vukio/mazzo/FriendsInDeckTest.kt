@@ -30,7 +30,7 @@ class FriendsInDeckTest {
         put(eva, deck, "OP01-016" to 4)
 
         assertEquals(listOf("OP01-016: 1 · Ana 1 · Luis 1 · Buy 1"), sources(eva))
-        assertEquals(sources(eva), eva.searchForDeck(deck, "nami").first().map { it.asText() })
+        assertEquals(sources(eva), eva.searchForDeck(deck, Browsing("nami")).first().map { it.asText() })
         assertEquals("1x Nami (OP01-016)", decks(eva).single().shoppingText)
         // The Deck still lacks them all.
         assertEquals(3, decks(eva).single().missing)
@@ -278,6 +278,29 @@ class FriendsInDeckTest {
         ana.sync()
         ana.acceptTrade(ana.trades.value!!.single())
         assertEquals(listOf("OP01-016: 1 · Buy 1"), sources(eva))
+    }
+
+    @Test
+    fun cardsOnTheWayGoBeforeFriendsAndAnAgreedTradeNeverCountsThemTwice() = deckTest("Ana") { eva, (ana) ->
+        own(eva, "OP01-016" to 1)
+        give(ana, "OP01-016" to 3)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 4)
+        eva.sync()
+        proposeAll(eva)
+        ana.sync()
+        ana.act(ana.trades.value!!.single(), TradeAction.Agree)
+
+        order(eva, "OP01-016" to 2)
+
+        // The Trade is for 3, and the Deck only counts on the one that is not coming.
+        assertEquals(listOf("OP01-016: 1 · Ana 1 · Buy 0"), sources(eva))
+        val nami = decks(eva).single().main.single()
+        assertEquals(listOf(3, 2), listOf(nami.missing, nami.coming))
+        assertEquals(AskingState.Agreed, nami.asked.single().askingState)
+        order(eva, "OP01-016" to 1)
+        assertEquals(listOf("OP01-016: 1 · Buy 0"), sources(eva))
+        assertEquals(emptyList(), decks(eva).single().tradesToPropose)
     }
 
     @Test

@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -115,6 +117,17 @@ fun BlockQuestion(mazzo: Mazzo, other: OtherPlayer, onClose: () -> Unit) {
     }
 }
 
+/** The box of a row that answers to the touch. Chosen, it is in the colour of the text, which stands out. */
+@Composable
+fun ChoiceCheckbox(isChosen: Boolean) = Checkbox(
+    isChosen,
+    onCheckedChange = null,
+    colors = CheckboxDefaults.colors(
+        checkedColor = MaterialTheme.colorScheme.onSurface,
+        checkmarkColor = MaterialTheme.colorScheme.background,
+    ),
+)
+
 @Composable
 private fun ExpelRow(community: String, isChosen: Boolean, onChoose: (Boolean) -> Unit) {
     Row(
@@ -122,8 +135,7 @@ private fun ExpelRow(community: String, isChosen: Boolean, onChoose: (Boolean) -
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The whole row answers to the touch.
-        Checkbox(isChosen, onCheckedChange = null)
+        ChoiceCheckbox(isChosen)
         Text(stringResource(Res.string.expel_too, community))
     }
 }

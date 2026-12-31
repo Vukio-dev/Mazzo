@@ -1766,6 +1766,83 @@ class TradesTest {
         return with(mazzo.trades.value!!.first()) { "gives ${text(given + noLongerGiven)}, gets ${text(received + noLongerReceived)}" }
     }
 
+    @Test
+    fun aWaitingTradeSaysHowManyThePlayerWillHave() = tradeTest { ana, luis ->
+        order(ana, "OP01-025" to 2, "OP01-016" to 4)
+        ana.startTrade(ana.friendList.value.single())
+        give(ana, "OP01-016", 5)
+        give(ana, "OP01-001", 1)
+        receive(ana, "OP01-016", 1)
+        receive(ana, "OP01-025", 1)
+        // While it is filled in, and then in the history.
+        val draft = ana.tradeDraft.value!!
+        val filledIn = after(draft.given) to after(draft.received)
+        ana.recordTrade()
+        runCurrent()
+        val trade = ana.trades.value!!.single()
+
+        // By Printing, with both sides of OP01-016: 3 - 5 + 1, which is not below 0.
+        val expected = listOf("OP01-001 0 (has 0)", "OP01-016 0 (has 3)") to listOf("OP01-016 0 +4", "OP01-025 1 +2")
+        assertEquals(expected, filledIn)
+        assertEquals(expected, after(trade.given) to after(trade.received))
+        // Luis has not noted anything on the way, and sees his own numbers: he had no OP01-016 to give, and 5 come.
+        syncAll(ana, luis)
+        assertEquals(listOf("OP01-016 4 (has 0)", "OP01-025 1"), after(luis.trades.value!!.single().given))
+
+        // An accepted one has none, also while it waits to be undone.
+        assertEquals(AnswerResult.Done, luis.acceptTrade(luis.trades.value!!.single()))
+        syncAll(ana)
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.AskUndo))
+        runCurrent()
+        val accepted = ana.trades.value!!.single()
+        assertTrue((accepted.given + accepted.received).all { it.willHave == null && it.onlyHas == null && it.onTheWay == 0 })
+    }
+
+    @Test
+    fun thePicturesStartWithWhatIsLackingAndWhatChanged() = tradeTest { ana, luis ->
+        own(ana, "OP01-001" to 1, "OP01-040" to 1, "OP01-075" to 3)
+        syncAll(ana, luis)
+        luis.startTrade(luis.friendList.value.single(), isProposed = true)
+        receive(luis, "OP01-001", 1)
+        receive(luis, "OP01-016", 1)
+        receive(luis, "OP01-040", 1)
+        receive(luis, "OP01-075", 3)
+        assertEquals(ProposeResult.Done, luis.proposeTrade())
+        syncAll(ana)
+        ana.startChange(ana.trades.value!!.single())
+        runCurrent()
+        give(ana, "OP01-016", 1)
+        give(ana, "OP01-040", -1)
+        give(ana, "OP01-075", -1)
+        assertEquals(ProposeResult.Done, ana.proposeTrade())
+        runCurrent()
+        // She has 1 Copy left of the 2 that she gives.
+        removeOne(ana, "OP01-016")
+        removeOne(ana, "OP01-016")
+        own(ana, "OP01-025" to 1)
+        val trade = ana.trades.value!!.single()
+
+        assertEquals(TradeChanges(new = 0, otherQuantity = 2, takenOut = 1), trade.changes)
+        assertEquals("OP01-016 x2, OP01-075 x2, OP01-001 x1 +0", pictures(trade.given, places = 3))
+        assertEquals("OP01-016 x2 +3", pictures(trade.given, places = 2))
+    }
+
+    @Test
+    fun theLastPlaceSaysHowManyCopiesDoNotFit() = tradeTest { ana, _ ->
+        ana.startTrade(ana.friendList.value.single())
+        give(ana, "OP01-001", 2)
+        give(ana, "OP01-016", 1)
+        give(ana, "OP01-025", 3)
+        give(ana, "OP01-040", 4)
+        ana.recordTrade()
+        runCurrent()
+        val given = ana.trades.value!!.single().given
+
+        // She lacks all but OP01-016, so it goes last.
+        assertEquals("OP01-001 x2, OP01-025 x3, OP01-040 x4, OP01-016 x1 +0", pictures(given, places = 4))
+        assertEquals("OP01-001 x2, OP01-025 x3 +5", pictures(given, places = 3))
+    }
+
     private fun tradeTest(test: suspend TestScope.(Mazzo, Mazzo) -> Unit) = runTest {
         val databases = List(2) { testDatabase() }
         val (ana, luis) = databases.zip(listOf("Ana", "Luis")) { database, name -> signedIn(database, name, server.device(), clock) }
@@ -1853,6 +1930,13 @@ class TradesTest {
         runCurrent()
         return mazzo.collection.value!!.flatMap { it.copiesByPrinting }.filter { it.quantity > 0 }.map { "${it.printing.id} x${it.quantity}" }
     }
+
+    private fun after(side: List<TradedCopies>) = side.map {
+        "${it.printing.id} ${it.willHave}" + (if (it.onTheWay > 0) " +${it.onTheWay}" else "") + (it.onlyHas?.let { has -> " (has $has)" } ?: "")
+    }
+
+    private fun pictures(side: List<TradedCopies>, places: Int) =
+        side.pictures(places).let { (shown, left) -> "${text(shown.map { it.copy(inCollection = it.quantity) })} +$left" }
 
     private fun text(copies: List<TradedCopies>) =
         copies.joinToString { "${it.printing.id} x${it.quantity}" + if (it.isShort) " of ${it.inCollection}" else "" }
