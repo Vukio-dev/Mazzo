@@ -130,6 +130,7 @@ import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.by_most_value
 import com.vukio.mazzo.resources.by_least_value
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.spares_value
@@ -634,7 +635,11 @@ private fun OwnedCardRow(
 @Composable
 private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onAddAnother: () -> Unit) {
     val friend = owner?.friend
+    val onTheWay by mazzo.onTheWay.collectAsState()
+    // Of the whole Card, because the player may not own that Printing yet.
+    val coming = if (owner == null) onTheWay.find { it.card.number == row.card.number }?.copies ?: 0 else 0
     Column(Modifier.padding(start = 20.dp)) {
+        if (coming > 0) SecondaryText(stringResource(Res.string.number_on_the_way, coming))
         row.copiesByPrinting.forEach { copies ->
             CardRow(
                 name = printingName(copies.printing, withProduct = false),
