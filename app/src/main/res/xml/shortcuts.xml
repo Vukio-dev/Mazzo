@@ -6,17 +6,17 @@
         android:shortcutId="add_cards"
         android:shortcutShortLabel="@string/add_cards">
         <intent
-            android:action="com.vukio.mazzo.ADD_CARDS"
-            android:targetClass="com.vukio.mazzo.MainActivity"
-            android:targetPackage="com.vukio.mazzo" />
+            android:action="dev.vukio.mazzo.ADD_CARDS"
+            android:targetClass="dev.vukio.mazzo.MainActivity"
+            android:targetPackage="dev.vukio.mazzo" />
     </shortcut>
     <shortcut
         android:icon="@drawable/shortcut_new_deck"
         android:shortcutId="new_deck"
         android:shortcutShortLabel="@string/new_deck">
         <intent
-            android:action="com.vukio.mazzo.NEW_DECK"
-            android:targetClass="com.vukio.mazzo.MainActivity"
-            android:targetPackage="com.vukio.mazzo" />
+            android:action="dev.vukio.mazzo.NEW_DECK"
+            android:targetClass="dev.vukio.mazzo.MainActivity"
+            android:targetPackage="dev.vukio.mazzo" />
     </shortcut>
 </shortcuts>

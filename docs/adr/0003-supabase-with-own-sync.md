@@ -10,6 +10,6 @@ Mazzo works offline first and without an account, and its backend has to cost no
 ## Consequences
 
 - Mazzo owns retries, deletions and removing a former Friend's downloaded data.
-- Collection quantities sync as differences ("+1"), each with a unique id, so a retry never counts twice and an old offline edit cannot erase a Trade. Decks sync whole: the last version to reach the server wins, and a deletion beats an edit. The marks of Kept Printings sync like that too, apart from the quantities.
+- Collection quantities sync as differences ("+1"), each with a unique id, so a retry never counts twice and an old offline edit cannot erase a Trade. Decks sync whole: the last version to reach the server wins, and a deletion beats an edit. Only the date when a Deck was created stays on a phone that has it, because 1.1.0 sends Decks back without it. The marks of Kept Printings sync like that too, apart from the quantities.
 - The free plan pauses after about a week of low activity and has no automatic backups. A daily query and a scheduled private export reduce both risks, and the app treats a paused backend as having no connection.
 - A player is identified by Mazzo's own user id, never by a Google id or email, so that Sign in with Apple can be added for iPhone.
