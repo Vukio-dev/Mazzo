@@ -1366,6 +1366,7 @@ class Mazzo(
     init {
         // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.
         closeGone(decks.map { all -> all.orEmpty().flatMap { it.screens } })
+        closeGone(onTheWay.map { cards -> listOfNotNull(OpenOnTheWay.takeIf { cards.isNotEmpty() }) })
         scope.launch {
             link.collect { link ->
                 if (link?.isWaiting != true) return@collect

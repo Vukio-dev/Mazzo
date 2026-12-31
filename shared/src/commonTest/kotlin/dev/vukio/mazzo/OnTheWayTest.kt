@@ -147,6 +147,20 @@ class OnTheWayTest {
     }
 
     @Test
+    fun theListClosesWhenNothingIsLeftOnTheWay() = mazzoTest { mazzo ->
+        sendOnTheWay(mazzo, "OP01-016" to 2)
+        mazzo.open(OpenOnTheWay)
+
+        mazzo.arrive(printing(mazzo, "OP01-016"), 1)
+        runCurrent()
+        assertEquals(OpenOnTheWay, mazzo.navigation.value.screen)
+        mazzo.arrive(printing(mazzo, "OP01-016"), 1)
+        runCurrent()
+
+        assertEquals(Tab.Collection, mazzo.navigation.value.screen)
+    }
+
+    @Test
     fun twoPhonesThatMarkTheSameOnesGetThemOnce() = syncTest { phone ->
         val (first, second) = twoPhones(phone, "OP01-016" to 4)
 
