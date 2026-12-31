@@ -12,7 +12,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -213,7 +215,7 @@ private fun ReasonRow(reason: ReportReason, isSelected: Boolean, onSelect: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The whole row answers to the touch.
-        RadioButton(isSelected, onClick = null)
+        RadioButton(isSelected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.onSurface))
         Text(stringResource(reason.label))
     }
 }
