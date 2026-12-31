@@ -163,9 +163,12 @@
     <string name="no_deck_here">There is no Deck here</string>
     <string name="no_deck_here_explained">Mazzo reads lists such as 4xOP01-016 and links or codes from oplaytcg.com.</string>
     <string name="unreadable_link">Mazzo cannot read this link</string>
-    <string name="unreadable_link_explained">Try copying it again.</string>
     <string name="unknown_cards">Mazzo does not know %1$s</string>
     <string name="one_leader">A Deck has one Leader. Left out: %1$s</string>
+    <string name="unread_lines">Mazzo could not read:\n%1$s</string>
+    <string name="deck_list">Deck list</string>
+    <string name="continue_button">Continue</string>
+    <string name="edit_text">Edit text</string>
     <string name="rename">Rename</string>
     <string name="delete">Delete</string>
     <string name="delete_deck_title">Delete %1$s?</string>

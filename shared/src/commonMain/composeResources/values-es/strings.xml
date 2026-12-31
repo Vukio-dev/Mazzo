@@ -163,9 +163,12 @@
     <string name="no_deck_here">Aquí no hay ningún Mazo</string>
     <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces o códigos de oplaytcg.com.</string>
     <string name="unreadable_link">Mazzo no puede leer este enlace</string>
-    <string name="unreadable_link_explained">Prueba a copiarlo otra vez.</string>
     <string name="unknown_cards">Mazzo no conoce %1$s</string>
     <string name="one_leader">Un Mazo tiene un solo Leader. Se queda fuera: %1$s</string>
+    <string name="unread_lines">Mazzo no ha podido leer:\n%1$s</string>
+    <string name="deck_list">Lista del Mazo</string>
+    <string name="continue_button">Continuar</string>
+    <string name="edit_text">Editar texto</string>
     <string name="rename">Cambiar nombre</string>
     <string name="delete">Borrar</string>
     <string name="delete_deck_title">¿Borrar %1$s?</string>

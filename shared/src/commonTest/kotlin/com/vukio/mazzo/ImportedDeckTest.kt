@@ -49,6 +49,33 @@ class ImportedDeckTest {
     }
 
     @Test
+    fun aLineWithABulletOrTheQuantityAfterTheNumberIsRead() = mazzoTest { mazzo ->
+        val written = listOf("- 4x OP01-016", "-4 OP01-016 Nami", "OP01-016 x4", "  op01-016_p1 X4 ", "- OP01-016 x4")
+        for (line in written) assertEquals(listOf("OP01-016 x4"), imported(mazzo, line), line)
+    }
+
+    @Test
+    fun theOtherLinesWithACardNumberAreNamed() = mazzoTest { mazzo ->
+        val unread = listOf("OP01-025", "0xOP01-025", "Nami OP01-016", "OP01-016 x0", "P-001 (promo)")
+        val read = ready(mazzo, (listOf("Leader", "  ${unread[0]}  ") + unread.drop(1) + "4xOP01-016" + "4xOP01-0251").joinToString("\n"))
+
+        assertEquals(unread, read.unread)
+        assertEquals("4/50", read.counter)
+    }
+
+    @Test
+    fun theTextCanBeEditedAndReadAgain() = mazzoTest { mazzo ->
+        val text = "4xOP01-016\nOP01-025"
+        val read = ready(mazzo, text)
+
+        mazzo.editDeckText(read.text)
+        assertEquals(DeckImport.Editing(text), mazzo.importing.value)
+
+        assertEquals("6/50", ready(mazzo, "$text x2").counter)
+        assertEquals(emptyList(), decks(mazzo))
+    }
+
+    @Test
     fun anyOtherLineIsIgnored() = mazzoTest { mazzo ->
         val others = listOf(
             "Leader", "", "// 50 cards", "OP01-025", "See you at 18:00", "0xOP01-025", "99999999999xOP01-025", "4xOP01-0251", "4xOP01",
@@ -150,7 +177,8 @@ class ImportedDeckTest {
         for (text in listOf("", "See you at 18:00 at the shop?", "$longest ")) {
             mazzo.importDeck(text)
             runCurrent()
-            assertEquals(DeckImport.NoDeck, mazzo.importing.value)
+            // The text stays, cut past what is read, so that the player can correct it.
+            assertEquals(DeckImport.Editing(text.take(16_385), DeckImport.Reason.NoDeck), mazzo.importing.value)
         }
         assertEquals("4/50", ready(mazzo, longest).counter)
 

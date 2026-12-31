@@ -134,7 +134,7 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                 val half = Modifier.weight(1f).fillMaxHeight()
                 MainButton(stringResource(Res.string.new_deck), half, isEnabled = true, onClick = mazzo::nameNewDeck)
                 Box(half, propagateMinConstraints = true) {
-                    RowButton(stringResource(Res.string.paste_deck)) { mazzo.importDeck(paste().orEmpty()) }
+                    RowButton(stringResource(Res.string.paste_deck)) { mazzo.editDeckText(paste().orEmpty()) }
                 }
             }
             // As tall as the ones above.
