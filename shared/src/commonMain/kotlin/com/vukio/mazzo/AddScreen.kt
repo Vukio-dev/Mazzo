@@ -450,14 +450,16 @@ val Printing.productName get() = productName(product)
 
 fun productName(product: String): String {
     val (name, code) = namedProduct.matchEntire(product)?.destructured ?: return product
-    val calm = name.replace(capitals) {
-        val word = it.value.lowercase()
-        if (word in smallWords && it.range.first > 0) word else word.replaceFirstChar(Char::uppercase)
-    }
-    return "$calm $code"
+    return "${calmed(name)} $code"
 }
 
-private val namedProduct = Regex(".+? -(.+)- (\\[.+])")
+/** Without the capitals of the source. */
+internal fun calmed(name: String) = name.replace(capitals) {
+    val word = it.value.lowercase()
+    if (word in smallWords && it.range.first > 0) word else word.replaceFirstChar(Char::uppercase)
+}
+
+internal val namedProduct = Regex(".+? -(.+)- (\\[.+])")
 private val capitals = Regex("[A-Z][A-Z’']+")
 private val smallWords = setOf("and", "in", "of", "on", "the")
 

@@ -85,6 +85,16 @@
     <string name="yellow">Yellow</string>
     <string name="card_type">Type</string>
     <string name="card_set">Set</string>
+    <string name="card_trait">Trait</string>
+    <string name="all">All</string>
+    <string name="search_trait">Search Trait</string>
+    <string name="search_set">Search Set by code or name</string>
+    <string name="no_trait_matches">No Trait matches</string>
+    <string name="no_set_matches">No Set matches</string>
+    <string name="extra_boosters">Extra Boosters</string>
+    <string name="other_sets">Others</string>
+    <string name="remove_filter">Remove %1$s</string>
+    <string name="more_chosen">%1$d more, see filters</string>
     <string name="playset">Playset</string>
     <string name="playset_incomplete">Playset incomplete</string>
     <plurals name="added">

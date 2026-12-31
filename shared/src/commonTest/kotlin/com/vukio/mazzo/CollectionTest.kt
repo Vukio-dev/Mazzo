@@ -68,7 +68,7 @@ class CollectionTest {
     fun theSetsToFilterByAreThoseOwned() = mazzoTest { mazzo ->
         own(mazzo, "P-001" to 1, "OP02-024" to 1, "OP01-016" to 1, "OP01-025" to 1)
 
-        assertEquals(listOf("OP01", "OP02", "P"), mazzo.ownedSets.first())
+        assertEquals(listOf("OP02", "OP01", "P"), mazzo.ownedFilters.first().sets())
     }
 
     @Test
@@ -122,7 +122,7 @@ class CollectionTest {
         repeat(2) { mazzo.removeOne(copies) }
         assertEquals(listOf("OP01-025 0/4"), rows(mazzo))
         assertEquals(listOf("OP01-025 x0"), printings(mazzo, "OP01-025"))
-        assertEquals(emptyList(), mazzo.ownedSets.first())
+        assertEquals(emptyList(), mazzo.ownedFilters.first().sets())
 
         repeat(2) { mazzo.undoRemoving(copies(mazzo, "OP01-025")) }
         assertEquals(listOf("OP01-025 1/4"), rows(mazzo))
