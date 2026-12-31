@@ -186,8 +186,11 @@ fun App(mazzo: Mazzo) {
             }
         }
         val termsToAccept by mazzo.termsToAccept.collectAsState()
-        // Nothing else may cover the terms.
-        if (termsToAccept != null) {
+        val isAccountDeleted by mazzo.isAccountDeleted.collectAsState()
+        // Nothing else may cover these two.
+        if (isAccountDeleted) {
+            DeletedAccountDialog(mazzo)
+        } else if (termsToAccept != null) {
             TermsDialog(mazzo)
         } else {
             if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)

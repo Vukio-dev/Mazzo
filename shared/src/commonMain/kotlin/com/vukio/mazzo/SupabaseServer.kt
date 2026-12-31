@@ -83,6 +83,9 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         rpc(player, "accept_terms_v2", buildJsonObject { put("seen", version) })
     }
 
+    override suspend fun accountExists(player: String): Boolean =
+        anonymous.await().postgrest.rpc("account_exists", buildJsonObject { put("account", player) }).decodeAs()
+
     override suspend fun signOut() = connecting.await().auth.clearSession()
 
     override suspend fun changeName(player: String, name: String) {
@@ -277,6 +280,8 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         clientOf(player).postgrest.rpc(function, parameters)
     } catch (e: RestException) {
         throw when (e.statusCode) {
+            // What `missing_terms_v2` answers for an account that is gone.
+            410 -> AccountDeleted()
             // What `require_terms` answers.
             428 -> TermsNotAccepted()
             // What `limit_tries` answers.
