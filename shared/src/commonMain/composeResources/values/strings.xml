@@ -173,6 +173,8 @@
     <string name="add_cards_to_be_close">Add your cards to see which Decks you are close to</string>
     <string name="no_tournament_decks_of_colour">No Tournament Decks of that colour</string>
     <string name="fewest_lacking">Fewest missing Copies</string>
+    <string name="newest">Newest</string>
+    <string name="fewest_cards_left">Fewest cards left</string>
     <string name="cheapest_to_finish">Cheapest to finish</string>
     <string name="about_cost">about %1$s</string>
     <string name="more_with_this_leader">%1$d more with this Leader</string>

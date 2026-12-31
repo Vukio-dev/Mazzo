@@ -219,7 +219,7 @@ val downloadedResources = tasks.register<Sync>("downloadedResources") {
 }
 
 compose.resources {
-    packageOfResClass = "com.vukio.mazzo.resources"
+    packageOfResClass = "dev.vukio.mazzo.resources"
     for (sourceSet in listOf("androidMain", "iosMain")) {
         customDirectory(sourceSet, layout.dir(downloadedResources.map { it.destinationDir }))
     }
@@ -236,7 +236,7 @@ room3 {
 
 kotlin {
     android {
-        namespace = "com.vukio.mazzo.shared"
+        namespace = "dev.vukio.mazzo.shared"
         compileSdk {
             version = release(37) {
                 minorApiLevel = 1

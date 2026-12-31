@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).parent
-FILES = "assets/composeResources/com.vukio.mazzo.resources/files"
+FILES = "assets/composeResources/dev.vukio.mazzo.resources/files"
 CATALOGUE = {
     "cards": [{"number": "OP01-016"}],
     "printings": [{"language": "en", "id": "OP01-016"}, {"language": "en", "id": "OP01-016_p1"}],

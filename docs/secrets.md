@@ -45,4 +45,4 @@ These end up inside the app, so they are public by design. A local copy goes in 
 
 ## Google clients
 
-Google sign-in needs three OAuth clients in the same Google Cloud project: one of type Web, and two of type Android for `com.vukio.mazzo`, one with the SHA-1 fingerprint of the debug key and one with that of the release key. A debug build from another computer has another debug key, so its fingerprint needs its own Android client.
+Google sign-in needs three OAuth clients in the same Google Cloud project: one of type Web, and two of type Android for `dev.vukio.mazzo`, one with the SHA-1 fingerprint of the debug key and one with that of the release key. A debug build from another computer has another debug key, so its fingerprint needs its own Android client. The two Android clients for `com.vukio.mazzo` stay in Google Cloud while the old app is in use.

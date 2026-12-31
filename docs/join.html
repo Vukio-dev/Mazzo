@@ -52,7 +52,7 @@
   if (code) {
     document.getElementById('code').textContent = code;
     // Naming the app opens it even if Android did not verify the link.
-    document.getElementById('open').href = `intent://mazzo.vukio.dev/join/${code}#Intent;scheme=https;package=com.vukio.mazzo;end`;
+    document.getElementById('open').href = `intent://mazzo.vukio.dev/join/${code}#Intent;scheme=https;package=dev.vukio.mazzo;end`;
   }
   document.getElementById('copy').onclick = async () => {
     const copied = document.getElementById('copied');
