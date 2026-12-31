@@ -209,7 +209,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                 val minCamera = 100.dp + with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() } * 3
                 CameraAndList(
                     minCamera,
-                    minList = if (tray.isEmpty() && query.isBlank()) 0.dp else 120.dp,
+                    minList = if (tray.isEmpty() && query.isBlank() && !canStopTyping) 0.dp else 120.dp,
                     Modifier.weight(1f),
                     camera = { if (!isWide) camera(Modifier) },
                     search = {
@@ -220,19 +220,22 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                             onQuery = { query = it },
                             Modifier.padding(top = gap).focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
                         )
-                        if (canStopTyping) {
-                            TextButton(
-                                ::stopTyping,
-                                Modifier.padding(horizontal = 8.dp),
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                            ) {
-                                val back = if (scanner == null) Res.string.cancel else Res.string.back_to_camera
-                                Text(stringResource(back), textAlign = TextAlign.Center)
-                            }
-                        }
                     },
                     list = {
                         LazyColumn(Modifier.fillMaxSize(), listState) {
+                            // In the list, so that it scrolls away and leaves the height to the results.
+                            if (canStopTyping) {
+                                item {
+                                    TextButton(
+                                        ::stopTyping,
+                                        Modifier.padding(horizontal = 8.dp),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                                    ) {
+                                        val back = if (scanner == null) Res.string.cancel else Res.string.back_to_camera
+                                        Text(stringResource(back), textAlign = TextAlign.Center)
+                                    }
+                                }
+                            }
                             if (scanner == null && cameraSettings != null && query.isBlank()) {
                                 item {
                                     SecondaryText(stringResource(Res.string.camera_not_allowed))
