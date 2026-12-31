@@ -245,6 +245,7 @@
     <string name="turned_news">Algunas cartas han resultado ser otras</string>
     <string name="turned_news_explained">Bandai las ha publicado y no son lo que Mazzo esperaba. Revisa tu Colección, tus cartas en camino y tus Mazos.</string>
     <string name="turned_news_line">%1$s: era «%2$s», ahora es «%3$s»</string>
+    <string name="turned_news_same_name">%1$s: %2$s, pero su texto es distinto</string>
     <string name="your_collection">Tu Colección</string>
     <string name="not_released_yet">Todavía sin publicar</string>
     <string name="unreleased">Sin publicar</string>
