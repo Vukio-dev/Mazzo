@@ -15,6 +15,7 @@ import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.turned_news
 import com.vukio.mazzo.resources.turned_news_explained
 import com.vukio.mazzo.resources.turned_news_line
+import com.vukio.mazzo.resources.turned_news_same_name
 import org.jetbrains.compose.resources.stringResource
 
 /** An Unreleased card that was published as another one. */
@@ -30,7 +31,13 @@ fun TurnedNewsDialog(mazzo: Mazzo) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(Res.string.turned_news_explained))
-                turned.forEach { Text(stringResource(Res.string.turned_news_line, it.number, it.oldName, it.newName)) }
+                turned.forEach {
+                    // Another card can keep the name, and then quoting both says nothing.
+                    Text(
+                        if (it.oldName == it.newName) stringResource(Res.string.turned_news_same_name, it.number, it.newName)
+                        else stringResource(Res.string.turned_news_line, it.number, it.oldName, it.newName),
+                    )
+                }
             }
         },
         confirmButton = { DialogButton(stringResource(Res.string.close), onClick = mazzo::closeTurnedNews) },

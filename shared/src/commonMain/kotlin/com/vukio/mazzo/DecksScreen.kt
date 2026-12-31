@@ -438,15 +438,15 @@ fun costText(total: BuyTotal, about: StringResource, cents: String = euros(total
 fun SmallText(text: String) =
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
-// shortcut: no thousands separator. Add one if lists of €1,000 or more turn out to be common.
 /** As the language of the app writes them, such as `€0.40`. */
 @Composable
-fun euros(cents: Int) = stringResource(Res.string.euros, cents / 100, "${cents % 100}".padStart(2, '0'))
+fun euros(cents: Int) =
+    stringResource(Res.string.euros, numberText(cents / 100L, stringResource(Res.string.language)), "${cents % 100}".padStart(2, '0'))
 
 /** For what is only an estimate: without cents from one euro on, such as `€340`. */
 @Composable
 fun roughEuros(cents: Long) =
-    if (cents < 100) euros(cents.toInt()) else stringResource(Res.string.whole_euros, (cents + 50) / 100)
+    if (cents < 100) euros(cents.toInt()) else stringResource(Res.string.whole_euros, numberText((cents + 50) / 100, stringResource(Res.string.language)))
 
 /** The ways to take [deck] out of Mazzo. */
 @Composable
@@ -488,7 +488,7 @@ private fun ProblemsSheet(deck: Deck, onClose: () -> Unit) {
             items(deck.problems) { ProblemRow(it, MazzoIcons.Warning, reason(it)) }
             if (deck.notices.isNotEmpty()) item { PageTitle(stringResource(Res.string.rule_changes)) }
             items(deck.notices) { (problem, from) ->
-                ProblemRow(problem, MazzoIcons.Info, stringResource(Res.string.from_day, from, reason(problem)))
+                ProblemRow(problem, MazzoIcons.Info, stringResource(Res.string.from_day, dateText(dayTime(from), stringResource(Res.string.language)), reason(problem)))
             }
         }
     }
