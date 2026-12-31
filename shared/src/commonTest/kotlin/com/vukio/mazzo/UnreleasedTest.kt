@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
-/** Unreleased cards in Decks, and nowhere else, at the app seam. */
+/** Unreleased cards, at the app seam. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnreleasedTest {
     private var now = Instant.parse("2026-12-23T10:00:00Z")
@@ -134,42 +134,181 @@ class UnreleasedTest {
     fun oneOpensLargeWithItsData() = unreleasedTest { mazzo ->
         val deck = create(mazzo, "Zoro")
         suspend fun open(number: String): String {
-            mazzo.enlarge(mazzo.searchForDeck(deck, Browsing(number)).first().single().card)
+            mazzo.enlarge(mazzo.searchForDeck(deck, Browsing(number)).first().single().picture!!.printing)
             runCurrent()
-            return mazzo.largeUnreleased.value!!.run { "$name, $type, $colours, $cost, $life, $power, $counter, $effect, $trigger" }
+            val large = mazzo.large.value!!
+            assertNull(large.previous ?: large.next)
+            return large.card.run { "$name, $type, $colours, $cost, $life, $power, $counter, $effect, $trigger" }
         }
 
         assertEquals("Zoro of the East, Leader, [Red], null, 5, 5000, null, Draw 1 card., null", open("EB06-001"))
         assertEquals("Zoro the Hunter, Character, [Red], 3, null, 4000, 1000, null, Play this card.", open("EB06-002"))
-        assertNull(mazzo.large.value)
 
         mazzo.closeLarge()
         runCurrent()
 
-        assertNull(mazzo.largeUnreleased.value)
+        assertNull(mazzo.large.value)
     }
 
     @Test
-    fun theyAreNotInTheAddScreenNorInTrades() = runTest {
-        val server = SimulatedServer()
-        val (anasData, evasData) = testDatabase() to testDatabase()
-        suspend fun phone(database: MazzoDatabase, name: String) =
-            signIn(mazzo(database, parseCatalogue(published), clock, server.device()), name)
-        val ana = phone(anasData, "Ana")
-        val eva = phone(evasData, "Eva")
-        eva.requestFriend(ana.friends.value!!.code)
-        ana.requestFriend(eva.friends.value!!.code)
-        ana.refreshFriends()
+    fun theyAreAddedByNameAfterTheReleasedOnes() = unreleasedTest { mazzo ->
+        val found = mazzo.search("zoro")
+        assertEquals(listOf("OP01-001", "OP01-025", "P-001", "EB06-001", "EB06-002"), found.map { it.printing.id })
+
+        mazzo.putInTray(found.last())
+        mazzo.putInTray(found.last().card)
+        runCurrent()
+        mazzo.addTray()
         runCurrent()
 
-        assertEquals(listOf("OP01-001", "OP01-025", "P-001"), ana.search("zoro").map { it.printing.id })
-        val friend = ana.friendList.value.single()
-        ana.startTrade(friend)
-        for (isGiven in listOf(true, false)) {
-            assertEquals(emptyList(), ana.searchForTrade("eb06", isGiven).first())
+        assertEquals("Zoro the Hunter 2/4", mazzo.collection.value!!.single().let { "${it.card.name} ${it.total}" })
+        // Its Set and its Traits filter it like any other, also by the Playset.
+        mazzo.browse(Browsing(sets = setOf("EB06"), playset = PlaysetFilter.Incomplete))
+        runCurrent()
+        assertEquals(listOf("EB06-002"), mazzo.collection.value!!.map { it.card.number })
+    }
+
+    @Test
+    fun gotItAndOnTheWayTakeThemOutOfNotReleasedYetButTheDeckIsStillNotLegal() = unreleasedTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        putUnreleased(mazzo, deck, "EB06-002", 4)
+        val row = decks(mazzo).single().unreleased.single()
+
+        mazzo.addBought(row.printings.single(), 3)
+        mazzo.changeOnTheWay(row.printings.single(), 1)
+
+        val shown = decks(mazzo).single()
+        assertEquals("missing 1, coming 1", "missing ${shown.missing}, coming ${shown.copiesOnTheWay}")
+        assertEquals(emptyList(), shown.unreleased)
+        assertEquals(listOf(OpenDeckOnTheWay(deck)), shown.parts)
+        assertEquals(listOf(Reason.Unreleased), shown.problems.map { it.reason })
+    }
+
+    @Test
+    fun aDeckCountsOnThoseOnTheWayOfFriendsAndOfMembers() = playersTest { (eva, ana, marta) ->
+        own(eva, "EB06-002" to 1)
+        order(eva, "EB06-002" to 1)
+        own(ana, "EB06-002" to 1)
+        own(marta, "EB06-002" to 5)
+        befriend(eva, ana)
+        join(eva, marta)
+        for (phone in listOf(ana, marta, eva)) phone.sync()
+        runCurrent()
+        val deck = create(eva, "Zoro")
+        putUnreleased(eva, deck, "EB06-002", 4)
+        fun row() = decks(eva).single().main.single()
+        eva.chooseMember(deck, row().offers.single().member, listOf(row().card))
+        runCurrent()
+
+        assertEquals(listOf("ana 1", "marta 1"), row().asked.map { "${it.giver.player} ${it.quantity}" })
+        assertEquals("owned 1, coming 1, not released 0, to buy 0", row().run { "owned $owned, coming $coming, not released $unreleased, to buy $toBuy" })
+        assertEquals(emptyList(), decks(eva).single().unreleased)
+    }
+
+    @Test
+    fun theyAreTradedAndKeptLikeAnyOther() = playersTest { (eva, ana, _) ->
+        own(eva, "EB06-002" to 2)
+        befriend(eva, ana)
+        for (phone in listOf(eva, ana)) phone.sync()
+        runCurrent()
+        val card = eva.collection.value!!.single().copiesByPrinting.single().printing
+
+        eva.startTrade(eva.friendList.value.single())
+        assertEquals(listOf("EB06-002"), eva.searchForTrade("eb06-002", isGiven = true).first().map { it.printing.id })
+        eva.changeTrade(isGiven = true, card, 1)
+        eva.recordTrade()
+        runCurrent()
+        eva.sync()
+        ana.sync()
+        runCurrent()
+        assertEquals(AnswerResult.Done, ana.acceptTrade(ana.trades.value!!.single()))
+        assertEquals(listOf("Zoro the Hunter 1/4"), ana.collection.value!!.map { "${it.card.name} ${it.total}" })
+        eva.keep(setOf(card.identity), isKept = true)
+        runCurrent()
+        eva.sync()
+        ana.sync()
+        runCurrent()
+
+        val ofEva = ana.friendCollection("eva").first().single()
+        assertEquals("Zoro the Hunter, 1, Kept true", ofEva.copiesByPrinting.single().let { "${ofEva.card.name}, ${it.quantity}, Kept ${it.isKept}" })
+    }
+
+    @Test
+    fun theSparesOfAMemberHaveThem() = playersTest { (eva, _, marta) ->
+        own(marta, "EB06-002" to 5)
+        join(eva, marta)
+        for (phone in listOf(marta, eva)) phone.sync()
+        runCurrent()
+
+        assertEquals(1, eva.sparesOffered.first()["marta"])
+    }
+
+    @Test
+    fun theyHaveNoValueEvenIfTheirNumberSellsAlready() = runTest {
+        val database = testDatabase()
+        val values = """{"day": "2026-12-23", "printings": {"OP01-016": 100}, "cards": {"EB06-002": 900}}"""
+        val mazzo = mazzo(database, parseCatalogue(published), clock, downloadValues = { values })
+        mazzo.opened()
+        runCurrent()
+        own(mazzo, "OP01-016" to 1, "EB06-002" to 2)
+
+        val total = mazzo.collectionValue.value!!
+        assertEquals("100, unknown 2, at least true", "${total.cents}, unknown ${total.unknown}, at least ${total.isAtLeast}")
+        for (order in listOf(Order.MostValuable, Order.LeastValuable)) {
+            mazzo.browse(Browsing(order = order))
+            runCurrent()
+            assertEquals(listOf("OP01-016", "EB06-002"), mazzo.collection.value!!.map { it.card.number }, "$order")
         }
-        anasData.close()
-        evasData.close()
+        database.close()
+    }
+
+    @Test
+    fun theCopiesAndThoseOnTheWayOfOneThatLeavesMazzoStayUnderItsNumber() = unreleasedTest { mazzo ->
+        own(mazzo, "EB06-002" to 2)
+        order(mazzo, "EB06-002" to 1)
+
+        published = catalogue("2026-12-24", emptyList())
+        checkAgain(mazzo)
+
+        assertEquals(listOf("EB06-002 x2"), mazzo.collection.value!!.map { "${it.card.name} x${it.copies}" })
+        assertEquals(listOf("EB06-002 x1"), onTheWay(mazzo))
+        assertEquals(listOf("EB06-002"), mazzo.goneNews.value.map { it.id })
+    }
+
+    @Test
+    fun anOwnedOneBecomesTheOfficialCardWithoutAnyChangeToWhatIsStored() = runTest {
+        val server = SimulatedServer()
+        val database = testDatabase()
+        val mazzo = signIn(mazzo(database, clock = clock, server = server.device()) { published }, "Ana")
+        mazzo.opened()
+        runCurrent()
+        // The published Catalogue has no Printing of it, so the app makes one up.
+        own(mazzo, "EB06-002" to 2)
+        order(mazzo, "EB06-002" to 1)
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "EB06-002" to 4)
+        fun shown() = listOf(
+            mazzo.collection.value!!.single().let { "${it.card.name} ${it.total}" },
+            mazzo.onTheWay.value.single().let { "${it.card.name} x${it.copies}" },
+            decks(mazzo).single().main.single().let { "${it.card.name}, owned ${it.owned}, ${it.picture?.printing?.id}" },
+        )
+        assertEquals(listOf("Zoro the Hunter 2/4", "Zoro the Hunter x1", "Zoro the Hunter, owned 2, EB06-002"), shown())
+        suspend fun stored() = database.copies().owned().first() to database.copies().onTheWay().first()
+        val before = stored()
+        assertEquals("EB06-002", before.first.single().printing)
+
+        published = catalogue(
+            "2026-12-24",
+            listOf("""{"number": "EB06-002", "name": "Roronoa Zoro", "category": "Character", "colors": ["Red"], "cost": 4, "copyLimit": 4}"""),
+            """{"language": "en", "id": "EB06-002", "card": "EB06-002", "product": "EAST BLUE", "rarity": "Rare", "picture": "", "retired": false}""",
+        )
+        checkAgain(mazzo)
+
+        assertEquals(listOf("Roronoa Zoro 2/4", "Roronoa Zoro x1", "Roronoa Zoro, owned 2, EB06-002"), shown())
+        assertEquals("EAST BLUE", mazzo.collection.value!!.single().copiesByPrinting.single().printing.product)
+        assertEquals(before, stored())
+        assertEquals(emptyList(), mazzo.goneNews.value)
+        database.close()
     }
 
     @Test
@@ -191,7 +330,7 @@ class UnreleasedTest {
         val deck = create(mazzo, "Zoro")
         put(mazzo, deck, "OP01-001" to 1)
         putUnreleased(mazzo, deck, "EB06-002", 4)
-        mazzo.enlarge(decks(mazzo).single().main.single().card)
+        mazzo.enlarge(decks(mazzo).single().main.single().picture!!.printing)
 
         published = catalogue(
             "2026-12-24",
@@ -205,8 +344,8 @@ class UnreleasedTest {
         assertEquals(emptyList(), shown.problems)
         assertEquals(listOf("OP01-001", "EB06-002"), shown.toBuy.map { it.card.number })
         assertEquals(emptyList(), shown.unreleased)
-        // What was open is not true any more.
-        assertNull(mazzo.largeUnreleased.value)
+        // What was open shows the official Card.
+        assertEquals("Roronoa Zoro", mazzo.large.value!!.card.name)
         assertEquals(listOf("EB06-002"), mazzo.search("eb06").map { it.printing.id })
         assertEquals(emptyList(), mazzo.goneNews.value)
     }
@@ -223,6 +362,36 @@ class UnreleasedTest {
         assertEquals("EB06-002 x4", shown.main.single().let { "${it.card.name} x${it.quantity}" })
         assertEquals(listOf(Reason.Gone), shown.problems.map { it.reason })
         assertEquals(emptyList(), shown.parts)
+    }
+
+    /** Eva, Ana and Marta, each with a phone and nothing to do with each other yet. */
+    private fun playersTest(test: suspend TestScope.(List<Mazzo>) -> Unit) = runTest {
+        val server = SimulatedServer()
+        server.copyLimits = mapOf("EB06-002" to 4)
+        val databases = List(3) { testDatabase() }
+        test(databases.zip(listOf("Eva", "Ana", "Marta")) { database, name ->
+            signIn(mazzo(database, parseCatalogue(published), clock, server.device()), name)
+        })
+        databases.forEach { it.close() }
+    }
+
+    private suspend fun TestScope.befriend(eva: Mazzo, other: Mazzo) {
+        other.requestFriend(eva.friends.value!!.code)
+        eva.requestFriend(other.friends.value!!.code)
+        eva.refreshFriends()
+        runCurrent()
+    }
+
+    private suspend fun TestScope.join(eva: Mazzo, other: Mazzo) {
+        eva.createCommunity("Shop")
+        runCurrent()
+        fun community() = eva.communities.value!!.communities.single()
+        other.askToJoin(community().code)
+        eva.sync()
+        runCurrent()
+        eva.answerJoinRequest(community(), community().requests.single(), isAccepting = true)
+        other.sync()
+        runCurrent()
     }
 
     private fun unreleasedTest(test: suspend TestScope.(Mazzo) -> Unit) = runTest {

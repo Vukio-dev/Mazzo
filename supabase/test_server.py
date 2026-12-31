@@ -2665,6 +2665,23 @@ class SparesTest(unittest.TestCase):
 
                 self.ana.block(member)
 
+    def test_an_unreleased_card_is_offered_given_received_and_kept_by_the_printing_that_the_app_makes_up(self):
+        store_copy_limits(**self.LIMITS, **{"EB06-004": 4})
+        self.luis.sync(change("EB06-004", 7))
+        self.assertEqual({"EB06-004": (3, 3)}, self.offered(self.ana, self.luis))
+
+        sent = trade(self.luis, gets={"EB06-004": 1})
+        self.assertEqual("Done", self.ana.propose(sent))
+        self.assertTrue(self.luis.accept(sent))
+        given = trade(self.luis, gives={"EB06-004": 1})
+        self.assertEqual("Done", self.ana.propose(given))
+        self.assertTrue(self.luis.accept(given))
+        self.luis.sync(change("EB06-004", -1))
+
+        self.assertEqual({"EB06-004": (2, 2)}, self.offered(self.ana, self.luis))
+        self.luis.sync(marks=[mark("EB06-004", True)])
+        self.assertEqual({}, self.offered(self.ana, self.luis))
+
     def test_a_mark_counts_only_in_its_language_and_the_playset_in_all_of_them(self):
         self.luis.sync(change("OP01-016", 3), {**change("OP01-016", 3), "language": "ja"}, marks=[mark("OP01-016", True)])
 

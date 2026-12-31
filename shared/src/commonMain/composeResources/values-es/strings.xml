@@ -246,6 +246,7 @@
     <string name="not_released_yet">Todavía sin publicar</string>
     <string name="unreleased">Sin publicar</string>
     <string name="unofficial_text">Texto no oficial, puede tener errores</string>
+    <string name="counts_as_regular">Cuenta como la original hasta que Bandai la publique. Si la tuya es un arte alternativo, podrás cambiarla entonces.</string>
     <string name="card_cost">Coste: %1$d</string>
     <string name="card_life">Vida: %1$d</string>
     <string name="card_power">Poder: %1$d</string>
