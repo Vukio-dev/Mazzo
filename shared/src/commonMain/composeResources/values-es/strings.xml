@@ -337,8 +337,8 @@
     <string name="asking_agreed">Acordado</string>
     <string name="asking_declined">Rechazado</string>
     <!-- Euros y céntimos, con un espacio que no separa líneas. -->
-    <string name="euros">%1$d,%2$s\u00A0€</string>
-    <string name="whole_euros">%1$d\u00A0€</string>
+    <string name="euros">%1$s,%2$s\u00A0€</string>
+    <string name="whole_euros">%1$s\u00A0€</string>
     <string name="price_from">desde %1$s</string>
     <string name="no_price">Sin precio</string>
     <string name="buy_total">Unos %1$s</string>
