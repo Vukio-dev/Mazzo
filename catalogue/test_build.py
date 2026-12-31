@@ -76,6 +76,7 @@ class BuildTest(unittest.TestCase):
         self.folder = Path(folder.name)
         self.corrections = {
             "copyLimits": {},
+            "traits": {},
             "rules": {
                 "standardBlocks": [],
                 "blockExceptions": [],
@@ -183,6 +184,38 @@ class BuildTest(unittest.TestCase):
             "rules": self.corrections["rules"],
             "products": [],
         })
+
+    def test_corrects_the_traits_of_released_and_unreleased_cards(self):
+        self.corrections["traits"] = {"Smile": "SMILE", "音楽": "Music", "?": None}
+        self.unreleased = [unreleased("OP01-099", types=["Smile", "?"])]
+
+        catalogue = self.run_job([
+            row("OP01-016", types=["Animal Kingdom Pirates", "Smile"]),
+            row("OP01-017", types=["音楽", "FILM"]),
+            row("OP01-018", types=["?"]),
+            row("OP01-019", types=["SMILE", "Smile"]),
+        ])
+
+        self.assertEqual(
+            {card["number"]: card["types"] for card in catalogue["cards"]},
+            {
+                "OP01-016": ["Animal Kingdom Pirates", "SMILE"],
+                "OP01-017": ["Music", "FILM"],
+                "OP01-018": [],
+                "OP01-019": ["SMILE"],
+                "OP01-099": ["SMILE"],
+            },
+        )
+
+    def test_a_new_correction_of_a_trait_gives_the_catalogue_a_later_date(self):
+        # Also for a Card that the source no longer has.
+        gone = self.run_job([row("OP01-016", types=["Smile"])])
+        self.corrections["traits"] = {"Smile": "SMILE"}
+
+        catalogue = self.run_job([row("OP01-025")], previous=gone)
+
+        self.assertEqual(catalogue["cards"][0]["types"], ["SMILE"])
+        self.assertGreater(catalogue["published"], gone["published"])
 
     def test_publishes_the_products_of_its_printings_from_bandais_list(self):
         self.pages = {

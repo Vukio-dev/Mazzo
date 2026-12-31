@@ -334,6 +334,9 @@ data class JoinChoice(val phone: Amounts, val account: Amounts)
 
 data class Amounts(val copies: Int, val decks: Int)
 
+/** Each time that there is a connection again. Starting with one is not. */
+internal fun Flow<Connection>.returns() = map { it != Connection.None }.distinctUntilChanged().dropWhile { it }.filter { it }
+
 /** Keeps the Collection, the Decks and the Trades on this phone and those in the account the same, and brings the Friends' Collections and the Communities. */
 internal class Sync(
     database: MazzoDatabase,
@@ -399,7 +402,7 @@ internal class Sync(
                 if (!isInFront) return@collectLatest
                 // Apart, so that leaving the app does not interrupt it.
                 scope.launch { sync() }
-                connection.map { it != Connection.None }.distinctUntilChanged().dropWhile { it }.filter { it }.collect { scope.launch { sync() } }
+                connection.returns().collect { scope.launch { sync() } }
             }
         }
         scope.launch {

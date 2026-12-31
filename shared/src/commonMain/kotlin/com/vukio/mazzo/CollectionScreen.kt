@@ -81,7 +81,6 @@ import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.cards_on_the_way
-import com.vukio.mazzo.resources.card_set
 import com.vukio.mazzo.resources.card_type
 import com.vukio.mazzo.resources.choose_several
 import com.vukio.mazzo.resources.chosen
@@ -129,6 +128,9 @@ import com.vukio.mazzo.resources.send_friend_request
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
+import com.vukio.mazzo.resources.by_most_value
+import com.vukio.mazzo.resources.by_least_value
+import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.spares_value
 import com.vukio.mazzo.resources.stop_keeping
@@ -159,9 +161,9 @@ import org.jetbrains.compose.resources.stringResource
 fun CollectionScreen(mazzo: Mazzo, padding: PaddingValues) {
     val collection by mazzo.collection.collectAsState()
     val browsing by mazzo.browsing.collectAsState()
-    val sets by mazzo.ownedSets.collectAsState(emptyList())
+    val options by mazzo.ownedFilters.collectAsState(emptyList())
     val friends by mazzo.friendList.collectAsState()
-    Cards(mazzo, padding, owner = null, collection, browsing, mazzo::browse, sets, hasFriends = friends.isNotEmpty())
+    Cards(mazzo, padding, owner = null, collection, browsing, mazzo::browse, options, hasFriends = friends.isNotEmpty())
 }
 
 /** The Cards of a Friend, to look at and to start a Trade, with how many of each the player has. */
@@ -171,8 +173,8 @@ fun FriendCollectionScreen(mazzo: Mazzo, player: String, padding: PaddingValues)
     val friend = friends.find { it.player == player } ?: return
     val collection by remember(player) { mazzo.friendCollection(player) }.collectAsState(null)
     val browsing by mazzo.friendBrowsing.collectAsState()
-    val sets by remember(player) { mazzo.friendSets(player) }.collectAsState(emptyList())
-    Cards(mazzo, padding, CardsOwner(friend.player, shownName(friend.name), friend.updated, friend), collection, browsing, mazzo::browseFriend, sets)
+    val options by remember(player) { mazzo.friendFilters(player) }.collectAsState(emptyList())
+    Cards(mazzo, padding, CardsOwner(friend.player, shownName(friend.name), friend.updated, friend), collection, browsing, mazzo::browseFriend, options)
 }
 
 /** The Spares of a member of a Community who is not a Friend, to look at and to propose a Trade, with how many of each Card the player has. */
@@ -183,8 +185,8 @@ fun MemberScreen(mazzo: Mazzo, player: String, padding: PaddingValues) {
     val updated = remember(player) { mazzo.sparesUpdated(player) }.collectAsState(null).value ?: return
     val spares by remember(player) { mazzo.memberSpares(player) }.collectAsState(null)
     val browsing by mazzo.friendBrowsing.collectAsState()
-    val sets by remember(player) { mazzo.memberSets(player) }.collectAsState(emptyList())
-    Cards(mazzo, padding, CardsOwner(player, shownName(member.name), updated, friend = null), spares, browsing, mazzo::browseFriend, sets)
+    val options by remember(player) { mazzo.memberFilters(player) }.collectAsState(emptyList())
+    Cards(mazzo, padding, CardsOwner(player, shownName(member.name), updated, friend = null), spares, browsing, mazzo::browseFriend, options)
 }
 
 /** Another player whose cards show, as they were on the day of [updated]. Without a [friend], they are the Spares of a member. */
@@ -202,7 +204,7 @@ private fun Cards(
     collection: List<OwnedCard>?,
     browsing: Browsing,
     onBrowse: (Browsing) -> Unit,
-    sets: List<String>,
+    options: List<FilterOption>,
     /** Whether the player can ask to see what their Friends have too. */
     hasFriends: Boolean = false,
 ) {
@@ -226,6 +228,7 @@ private fun Cards(
     val chosen by mazzo.chosenToKeep.collectAsState()
     val value by mazzo.collectionValue.collectAsState()
     val hasKept by mazzo.hasKept.collectAsState(false)
+    val lacksValues by mazzo.lacksValues.collectAsState(false)
 
     fun browse(change: Browsing) {
         onBrowse(change)
@@ -289,6 +292,7 @@ private fun Cards(
                                 text = it
                                 browse(browsing.copy(text = it))
                             })
+                            ChosenFilters(browsing, ::browse, onMore = { isFiltering = true })
                             // Here, so that the player can go on searching and scrolling and still have them at hand.
                             chosen?.let { ChosenActions(mazzo, it.size) }
                         }
@@ -314,6 +318,7 @@ private fun Cards(
                     }
                     FriendsProblem(friendActions, syncState)
                     SyncNotice(syncState)
+                    if (lacksValues && browsing.order.isByValue) SecondaryText(stringResource(Res.string.prices_need_connection))
                     collection?.let { cards ->
                         val quantity = cards.sumOf { it.copies }
                         val copies =
@@ -390,7 +395,7 @@ private fun Cards(
     if (isBlocking && owner != null) BlockQuestion(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isBlocking = false })
     if (isReporting && owner != null) ReportDialog(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isReporting = false })
     if (isRequesting && owner != null) RequestMemberQuestion(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isRequesting = false })
-    if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfAnother = owner != null, hasFriends, onClose = { isFiltering = false })
+    if (isFiltering) BrowsingSheet(browsing, ::browse, options, isOfAnother = owner != null, hasFriends, onClose = { isFiltering = false })
 }
 
 /** How many cards are on the way, which leads to their list. Nothing without any. */
@@ -831,6 +836,8 @@ private val orderNames = mapOf(
     Order.Name to Res.string.by_name,
     Order.Cost to Res.string.by_cost,
     Order.Copies to Res.string.by_copies,
+    Order.MostValuable to Res.string.by_most_value,
+    Order.LeastValuable to Res.string.by_least_value,
 )
 
 private val friendPlaysetFilterNames = mapOf(PlaysetFilter.Incomplete to Res.string.you_still_need)
@@ -841,58 +848,50 @@ private val playsetFilterNames = mapOf(
 )
 
 /** Every order and filter. A tap applies at once to the list behind. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BrowsingSheet(
     browsing: Browsing,
     browse: (Browsing) -> Unit,
-    sets: List<String>,
+    options: List<FilterOption>,
     isOfAnother: Boolean,
     hasFriends: Boolean,
     onClose: () -> Unit,
 ) {
     val playsetNames = if (isOfAnother) friendPlaysetFilterNames else playsetFilterNames
-    ModalBottomSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-            Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
-                browse(browsing.copy(order = it))
+    FilterPanel(browsing, browse, options, onClose) { traitAndSetRows ->
+        Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
+            browse(browsing.copy(order = it))
+        }
+        traitAndSetRows()
+        if (hasFriends) {
+            Choices(Res.string.friends, listOf(true), setOf(browsing.withFriends), { stringResource(Res.string.with_friends_cards) }) {
+                browse(browsing.copy(withFriends = !browsing.withFriends))
             }
-            if (hasFriends) {
-                Choices(Res.string.friends, listOf(true), setOf(browsing.withFriends), { stringResource(Res.string.with_friends_cards) }) {
-                    browse(browsing.copy(withFriends = !browsing.withFriends))
-                }
+        }
+        ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
+        Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
+            browse(browsing.copy(types = browsing.types.toggle(it)))
+        }
+        Choices(
+            Res.string.playset,
+            playsetNames.keys,
+            setOfNotNull(browsing.playset),
+            { stringResource(playsetNames.getValue(it)) },
+        ) {
+            browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
+        }
+        if (!isOfAnother) {
+            Choices(Res.string.version, listOf(true), setOf(browsing.isKept), { stringResource(Res.string.kept) }) {
+                browse(browsing.copy(isKept = !browsing.isKept))
             }
-            ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
-            Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
-                browse(browsing.copy(types = browsing.types.toggle(it)))
-            }
-            Choices(
-                Res.string.playset,
-                playsetNames.keys,
-                setOfNotNull(browsing.playset),
-                { stringResource(playsetNames.getValue(it)) },
-            ) {
-                browse(browsing.copy(playset = it.takeIf { it != browsing.playset }))
-            }
-            if (!isOfAnother) {
-                Choices(Res.string.version, listOf(true), setOf(browsing.isKept), { stringResource(Res.string.kept) }) {
-                    browse(browsing.copy(isKept = !browsing.isKept))
-                }
-            }
-            // A chosen Set stays even without Copies, so that it can be turned off.
-            Choices(Res.string.card_set, (sets + browsing.sets).distinct().sortedWith(opFirst), browsing.sets, { it }) {
-                browse(browsing.copy(sets = browsing.sets.toggle(it)))
-            }
-            if (browsing.filters > 0) {
-                RowButton(stringResource(Res.string.clear_filters)) {
-                    browse(Browsing(text = browsing.text, order = browsing.order))
-                }
+        }
+        if (browsing.filters > 0) {
+            RowButton(stringResource(Res.string.clear_filters)) {
+                browse(Browsing(text = browsing.text, order = browsing.order))
             }
         }
     }
 }
-
-private fun Set<String>.toggle(value: String) = if (value in this) this - value else this + value
 
 @Composable
 fun ColourChoices(chosen: Set<String>, onChange: (Set<String>) -> Unit) =

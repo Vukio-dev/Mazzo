@@ -47,6 +47,7 @@ import com.vukio.mazzo.resources.buy_on_cardmarket
 import com.vukio.mazzo.resources.buy_total
 import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
+import com.vukio.mazzo.resources.by_cheapest
 import com.vukio.mazzo.resources.by_price
 import com.vukio.mazzo.resources.cards_agreed
 import com.vukio.mazzo.resources.cards_count
@@ -65,6 +66,7 @@ import com.vukio.mazzo.resources.not_released_yet
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.offers_copies
 import com.vukio.mazzo.resources.price_from
+import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.propose_to_all
 import com.vukio.mazzo.resources.propose_trade
@@ -239,6 +241,7 @@ fun PartPage(
 
 private val buyOrderNames = mapOf(
     BuyOrder.Price to Res.string.by_price,
+    BuyOrder.Cheapest to Res.string.by_cheapest,
     BuyOrder.Number to Res.string.by_number,
     BuyOrder.Name to Res.string.by_name,
 )
@@ -247,6 +250,7 @@ private val buyOrderNames = mapOf(
 class Buying(
     /** By number. Empty until they arrive. */
     val prices: Map<String, Int?>,
+    val lacksPrices: Boolean,
     order: MutableState<BuyOrder>,
     choosing: MutableState<String?>,
     isOnCardmarket: MutableState<Boolean>,
@@ -263,11 +267,12 @@ class Buying(
 /** It only asks for prices while it [isOpen]. */
 @Composable
 fun rememberBuying(mazzo: Mazzo, deck: String, isOpen: Boolean): Buying {
-    val prices by produceState(emptyMap<String, Int?>(), deck, isOpen) {
-        if (isOpen) mazzo.buyPrices(deck).collect { value = it } else value = emptyMap()
+    val prices by produceState(BuyPrices(), deck, isOpen) {
+        if (isOpen) mazzo.buyPrices(deck).collect { value = it } else value = BuyPrices()
     }
     return Buying(
-        prices,
+        prices.byNumber,
+        prices.isUnreachable,
         rememberSaveable { mutableStateOf(BuyOrder.Price) },
         rememberSaveable { mutableStateOf<String?>(null) },
         rememberSaveable { mutableStateOf(false) },
@@ -341,6 +346,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
         val share = rememberShare()
         Column(Modifier.padding(horizontal = 20.dp)) {
             if (total != null) TotalText(total)
+            if (buying.lacksPrices) SmallText(stringResource(Res.string.prices_need_connection))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RowButton(stringResource(Res.string.buy_on_cardmarket)) { buying.isOnCardmarket = true }
                 RowButton(stringResource(Res.string.which_boosters)) { mazzo.open(OpenBoosters(deck.id)) }
@@ -351,9 +357,9 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
                     Res.string.sort_by,
                     buyOrderNames.keys,
                     // What the list falls back to without prices.
-                    setOf(if (total == null && buying.order == BuyOrder.Price) BuyOrder.Number else buying.order),
+                    setOf(if (total == null && buying.order.isByPrice) BuyOrder.Number else buying.order),
                     { stringResource(buyOrderNames.getValue(it)) },
-                    isEnabled = { it != BuyOrder.Price || total != null },
+                    isEnabled = { !it.isByPrice || total != null },
                 ) {
                     buying.order = it
                 }

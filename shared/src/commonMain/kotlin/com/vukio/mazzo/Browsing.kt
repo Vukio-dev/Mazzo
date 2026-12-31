@@ -6,6 +6,7 @@ data class Browsing(
     val colours: Set<String> = emptySet(),
     val types: Set<String> = emptySet(),
     val sets: Set<String> = emptySet(),
+    val traits: Set<String> = emptySet(),
     val playset: PlaysetFilter? = null,
     /** Only the Kept Printings. Never in a Friend's Collection. */
     val isKept: Boolean = false,
@@ -13,9 +14,23 @@ data class Browsing(
     val withFriends: Boolean = false,
     val order: Order = Order.Number,
 ) {
-    val filters = colours.size + types.size + sets.size + (if (playset == null) 0 else 1) +
+    val filters = colours.size + types.size + sets.size + traits.size + (if (playset == null) 0 else 1) +
         (if (isKept) 1 else 0) + if (withFriends) 1 else 0
+
+    /** Whether the [card] goes through the filters on what it is: any of each kind chosen. */
+    fun lets(card: Card) = (colours.isEmpty() || card.colours.any(colours::contains)) &&
+        (types.isEmpty() || card.type in types) &&
+        (sets.isEmpty() || card.set in sets) &&
+        (traits.isEmpty() || card.traits.any(traits::contains))
+
+    /** Chooses the Trait or the Set, or no longer, wherever it is chosen. */
+    fun toggle(option: FilterOption) = when (option.kind) {
+        FilterKind.Trait -> copy(traits = traits.toggle(option.value))
+        FilterKind.CardSet -> copy(sets = sets.toggle(option.value))
+    }
 }
+
+fun Set<String>.toggle(value: String) = if (value in this) this - value else this + value
 
 /** In a Friend's Collection there is only [Incomplete], which means that the player still needs the Card. */
 enum class PlaysetFilter { Incomplete, Exceeded }
@@ -24,4 +39,6 @@ enum class PlaysetFilter { Incomplete, Exceeded }
 val opFirst = compareBy<String>({ !it.startsWith("OP") }, { it })
 
 /** [Number] goes Set by Set, as in [opFirst], and [Copies] puts the most first. */
-enum class Order { Number, Name, Cost, Copies }
+enum class Order { Number, Name, Cost, Copies, MostValuable, LeastValuable;
+    val isByValue get() = this == MostValuable || this == LeastValuable
+}

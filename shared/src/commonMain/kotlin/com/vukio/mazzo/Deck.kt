@@ -137,12 +137,13 @@ data class Deck(
     /** Every one that can be open while the Deck is as it is. */
     internal val screens get() = parts + OpenDeck(id) + listOfNotNull(OpenBoosters(id).takeIf { toBuy.isNotEmpty() })
 
-    /** [toBuy] in an [order], with these [prices] by number. Without any, [BuyOrder.Price] is the same as [BuyOrder.Number]. */
+    /** [toBuy] in an [order], with these [prices] by number. Without any, the orders by price are the same as [BuyOrder.Number]. */
     fun toBuy(order: BuyOrder, prices: Map<String, Int?>): List<DeckCard> {
         val byNumber = compareBy<DeckCard, String>(opFirst) { it.card.number }
         return toBuy.sortedWith(
             when (order) {
                 BuyOrder.Price -> compareByDescending<DeckCard> { prices[it.card.number] ?: -1 }.then(byNumber)
+                BuyOrder.Cheapest -> compareBy<DeckCard> { prices[it.card.number] ?: Int.MAX_VALUE }.then(byNumber)
                 BuyOrder.Number -> byNumber
                 BuyOrder.Name -> compareBy<DeckCard> { it.card.name.lowercase() }.then(byNumber)
             }
@@ -193,8 +194,21 @@ internal fun buyTotal(toBuy: Map<String, Int>, prices: Map<String, Int?>): BuyTo
     return if (costs.isEmpty()) null else BuyTotal(costs.sum(), toBuy.size - costs.size)
 }
 
-/** Of the Cards left to buy. [Price] puts the most expensive first, by one Copy, and [Number] goes as in [opFirst]. */
-enum class BuyOrder { Price, Number, Name }
+/**
+ * Of the Cards left to buy. [Price] puts the most expensive first, by one Copy, [Cheapest] the other way round, and
+ * [Number] goes as in [opFirst].
+ */
+enum class BuyOrder { Price, Cheapest, Number, Name;
+    val isByPrice get() = this == Price || this == Cheapest
+}
+
+/** The prices of the Cards on a shopping list in cents of euro and by number. */
+data class BuyPrices(
+    /** Those without a price have null, and those without an answer are not there. */
+    val byNumber: Map<String, Int?> = emptyMap(),
+    /** Whether asking for those that are not there failed. */
+    val isUnreachable: Boolean = false,
+)
 
 /** The screen of a Deck. */
 data class OpenDeck(val id: String) : Screen
