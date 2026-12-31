@@ -65,6 +65,7 @@ import com.vukio.mazzo.resources.sign_in_with_google
 import com.vukio.mazzo.resources.sign_out
 import com.vukio.mazzo.resources.sign_out_explained
 import com.vukio.mazzo.resources.sign_out_title
+import com.vukio.mazzo.resources.sign_out_unjoined
 import com.vukio.mazzo.resources.suspended
 import com.vukio.mazzo.resources.suspended_appeal
 import com.vukio.mazzo.resources.suspended_reason
@@ -263,15 +264,18 @@ fun SignOut(mazzo: Mazzo) {
         RowButton(stringResource(Res.string.sign_out)) { isAsking = true }
     }
     if (!isAsking) return
+    val account by mazzo.account.collectAsState()
     val tray by mazzo.tray.collectAsState()
     val hasUnsyncedChanges by mazzo.hasUnsyncedChanges.collectAsState()
+    // What is not part of the account yet stays on the phone, so nothing is lost.
+    val isJoined = account?.stage == Stage.Joined
     val waiting = tray.sumOf { it.quantity }
     Question(
         title = stringResource(Res.string.sign_out_title),
         text = listOfNotNull(
-            stringResource(Res.string.sign_out_explained),
-            if (hasUnsyncedChanges) stringResource(Res.string.unsynced_will_be_lost) else null,
-            if (waiting > 0) stringResource(Res.string.tray_will_be_lost, waiting) else null,
+            stringResource(if (isJoined) Res.string.sign_out_explained else Res.string.sign_out_unjoined),
+            if (isJoined && hasUnsyncedChanges) stringResource(Res.string.unsynced_will_be_lost) else null,
+            if (isJoined && waiting > 0) stringResource(Res.string.tray_will_be_lost, waiting) else null,
         ).joinToString("\n\n"),
         onCancel = {
             signingOut?.cancel()

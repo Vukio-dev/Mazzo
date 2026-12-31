@@ -320,7 +320,10 @@ class Mazzo(
     /** Whether signing out now would lose changes that have not reached the account. */
     val hasUnsyncedChanges: StateFlow<Boolean> = sync.hasUnsyncedChanges
 
-    /** Removes the player's data from this phone, tray included. Cancelling works while it waits for a sync to end. */
+    /**
+     * Signs out, and removes the player's data from this phone, tray included, unless it never became part of the account.
+     * Cancelling works while it waits for a sync to end.
+     */
     suspend fun signOut() {
         leaveNothingToUndo()
         sync.signOut()
