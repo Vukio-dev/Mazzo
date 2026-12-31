@@ -104,7 +104,6 @@ import com.vukio.mazzo.resources.after_adding
 import com.vukio.mazzo.resources.all_copies
 import com.vukio.mazzo.resources.back_to_camera
 import com.vukio.mazzo.resources.camera_not_allowed
-import com.vukio.mazzo.resources.open_settings
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.card_counted
 import com.vukio.mazzo.resources.card_not_recognised
@@ -127,10 +126,11 @@ import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.name_or_number
 import com.vukio.mazzo.resources.next
 import com.vukio.mazzo.resources.no_cards_found
-import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.not_sure
+import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.one_less
 import com.vukio.mazzo.resources.one_more
+import com.vukio.mazzo.resources.open_settings
 import com.vukio.mazzo.resources.previous
 import com.vukio.mazzo.resources.put_in_tray
 import com.vukio.mazzo.resources.start_again
