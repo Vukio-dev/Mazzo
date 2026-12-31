@@ -18,6 +18,9 @@ What one player can store and send, so that the server stays usable for everyone
 | 10000 Copies of a Printing | The quantity stays at 10000 |
 | 30000 Printings in the Collection | The sync, or accepting a Trade, does not finish |
 | 30000 Kept marks | The sync, or accepting a Trade, does not finish |
+| 10000 of a Printing on the way | The quantity stays at 10000 |
+| 30000 Printings on the way, also those at 0 | A new one is not stored, and the rest of the sync is |
+| 200000 changes to what is on the way, in the life of the account | The next ones are not stored, and the rest of the sync is |
 | 200000 changes to the Collection, Decks and marks, in the life of the account | The sync, or accepting a Trade, does not finish |
 | 5000000 bytes of Decks | The sync, or accepting a Trade, does not finish |
 | 1000 rows of Copies in a Trade | The Trade is rejected, and changing one fails |

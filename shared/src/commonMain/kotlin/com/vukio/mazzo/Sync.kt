@@ -72,6 +72,8 @@ interface Server {
         trades: List<NewTrade>,
         since: Long,
         isJoining: Boolean,
+        /** Counted like the [changes], for what is on the way. */
+        onTheWay: List<PendingChange> = emptyList(),
     ): Download
 
     /**
@@ -259,6 +261,7 @@ data class Download(
     val suspension: String?,
     val version: Long,
     val owned: List<OwnedPrinting>,
+    val onTheWay: List<PrintingOnTheWay>,
     val kept: List<DownloadedMark>,
     val decks: List<DownloadedDeck>,
     val trades: List<DownloadedTrade>,
@@ -336,7 +339,7 @@ internal fun Flow<Connection>.returns() = map { it != Connection.None }.distinct
 
 /** Keeps the Collection, the Decks and the Trades on this phone and those in the account the same, and brings the Friends' Collections and the Communities. */
 internal class Sync(
-    database: MazzoDatabase,
+    private val database: MazzoDatabase,
     private val scope: CoroutineScope,
     private val server: Server,
     /** Starting with how it is now. */
@@ -361,8 +364,9 @@ internal class Sync(
     private val inAccount = MutableStateFlow(Amounts(0, 0))
 
     /** Null unless the player has to choose. */
-    val joinChoice = combine(state, inAccount, dao.owned(), dao.decks()) { state, inAccount, owned, decks ->
-        if (state == SyncState.Refused) JoinChoice(Amounts(owned.sumOf { it.quantity }, decks.size), inAccount) else null
+    val joinChoice = combine(state, inAccount, dao.owned(), dao.onTheWay(), dao.decks()) { state, inAccount, owned, onTheWay, decks ->
+        val copies = owned.sumOf { it.quantity } + onTheWay.sumOf { it.quantity }
+        if (state == SyncState.Refused) JoinChoice(Amounts(copies, decks.size), inAccount) else null
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** The player known to have accepted the terms that the server requires, which this asks once each time the app starts. */
@@ -435,12 +439,13 @@ internal class Sync(
             val account = sent.account
             val download = server.sync(
                 account.player, sent.changes, sent.marks, sent.decks, sent.trades, account.version,
-                isJoining = account.stage == Stage.Joining,
+                isJoining = account.stage == Stage.Joining, onTheWay = sent.onTheWay,
             )
             if (download.refused) {
                 // Without changes it only reads. Before finishing, so that if it fails the changes still count as not sent.
                 val all = server.sync(account.player, emptyList(), emptyList(), emptyList(), emptyList(), since = 0, isJoining = false)
-                inAccount.value = Amounts(all.owned.sumOf { it.quantity }, all.decks.count { it.content != null })
+                val copies = all.owned.sumOf { it.quantity } + all.onTheWay.sumOf { it.quantity }
+                inAccount.value = Amounts(copies, all.decks.count { it.content != null })
             }
             dao.finishSync(sent, download)
             if (download.refused) {
@@ -563,7 +568,7 @@ internal class Sync(
             val found = server.checkTrade(player, trade.id, trade.version)
             if (found == null) {
                 exchange()
-                return@ask TradeCheck(AnswerResult.Changed)
+                return@ask TradeCheck(if (isGone(trade)) AnswerResult.Cancelled else AnswerResult.Changed)
             }
             TradeCheck(AnswerResult.Done, found.mapNotNull { problem ->
                 (if (problem.isGiven) trade.given else trade.received)
@@ -604,9 +609,15 @@ internal class Sync(
                 TradeAction.DeleteUndone -> server.deleteUndoneTrade(player, trade.id)
             }
             exchange()
-            if (isDone) AnswerResult.Done else AnswerResult.Changed
+            when {
+                isDone -> AnswerResult.Done
+                action.needsCheck && isGone(trade) -> AnswerResult.Cancelled
+                else -> AnswerResult.Changed
+            }
         }
     }
+
+    private suspend fun isGone(trade: Trade) = database.trades().readTrades().none { it.trade.id == trade.id }
 
     /** What the server answers to [action], or [ifFailed] without an account, a connection or an answer. */
     private suspend fun <T> ask(ifFailed: T, action: suspend (player: String) -> T): T {

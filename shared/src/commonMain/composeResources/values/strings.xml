@@ -200,6 +200,13 @@
     <string name="back">Back</string>
     <string name="no_leader">No Leader</string>
     <string name="you_have">You have %1$d</string>
+    <string name="on_the_way">On the way</string>
+    <string name="number_on_the_way">%1$d on the way</string>
+    <plurals name="cards_on_the_way">
+        <item quantity="one">%1$d card on the way</item>
+        <item quantity="other">%1$d cards on the way</item>
+    </plurals>
+    <string name="remove_on_the_way">Remove</string>
     <!-- A Friend and how many Copies they have for a Deck. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Buy %1$d</string>
@@ -546,6 +553,9 @@
     <string name="copies_left_out">Taken out. There were %1$d before.</string>
     <string name="trade_changed_title">The Trade changed</string>
     <string name="trade_changed_explained">It is not as you saw it any more, so your answer changed nothing.</string>
+    <string name="trade_cancelled_title">The Trade was cancelled</string>
+    <string name="trade_cancelled_explained">Neither Collection changed.</string>
+    <string name="discard_trade_title">Discard this Trade?</string>
     <string name="cancel_trade">Cancel Trade</string>
     <string name="cancel_trade_title">Cancel this Trade?</string>
     <string name="cancel_trade_explained">Neither Collection changes. Neither you nor %1$s will see it any more.</string>

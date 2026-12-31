@@ -51,6 +51,11 @@ def change(printing, copies, id=None):
     return {"id": id or str(uuid.uuid4()), "language": "en", "printing": printing, "change": copies}
 
 
+def coming(answer):
+    """What an answer says is on the way, by Printing."""
+    return {row["printing"]: row["quantity"] for row in answer["onTheWay"]}
+
+
 def mark(printing, kept, id=None):
     """Whether that Printing is Kept from now on."""
     return {"id": id or str(uuid.uuid4()), "language": "en", "printing": printing, "isKept": kept}
@@ -115,10 +120,12 @@ class Player:
     def call(self, function, **parameters):
         return request("POST", f"/rest/v1/rpc/{function}", parameters, token=self.token)
 
-    def sync(self, *changes, decks=(), trades=(), marks=(), since=0, joining=False):
+    def sync(self, *changes, decks=(), trades=(), marks=(), since=0, joining=False, on_the_way=None):
+        """Without `on_the_way`, as 1.1.0 calls it."""
+        extra = {} if on_the_way is None else {"new_on_the_way": list(on_the_way)}
         status, body = self.call(
             "sync_account_v2", new_changes=list(changes), new_decks=list(decks), new_trades=list(trades), new_marks=list(marks),
-            since=since, joining=joining,
+            since=since, joining=joining, **extra,
         )
         assert status == 200, body
         return body
@@ -3846,13 +3853,111 @@ class RemovedNameTest(TradesCase):
         self.assertEqual(["Luisa"], self.ana.friends()["friends"])
 
 
+class OnTheWayTest(unittest.TestCase):
+    """What a player has bought but not received yet."""
+
+    def setUp(self):
+        self.ana = named_player("Ana")
+
+    def test_changes_add_up_once_and_stop_at_0_and_10000(self):
+        first = change("OP01-016", 2)
+        self.ana.sync(on_the_way=[first, change("OP01-025", 1)])
+        answer = self.ana.sync(on_the_way=[first, change("OP01-016", 1)])
+
+        self.assertEqual({"OP01-016": 3, "OP01-025": 1}, coming(answer))
+        # They are not Copies.
+        self.assertEqual([], answer["owned"])
+        answer = self.ana.sync(on_the_way=[change("OP01-016", 20000), change("OP01-025", -5)])
+        self.assertEqual({"OP01-016": 10000, "OP01-025": 0}, coming(answer))
+
+    def test_only_what_changed_is_downloaded(self):
+        before = self.ana.sync(on_the_way=[change("OP01-016", 1)])
+        after = self.ana.sync(on_the_way=[change("OP01-025", 1)], since=before["version"])
+
+        self.assertEqual({"OP01-025": 1}, coming(after))
+
+    def test_what_it_cannot_read_is_skipped_and_the_rest_is_stored(self):
+        bad = [
+            {**change("OP01-025", 1), "id": "no"}, {**change("OP01-025", 1), "change": 10 ** 12},
+            {**change("OP01-025", 1), "change": "one"}, {**change("OP01-025", 1), "language": "x" * 11},
+            {**change("x" * 41, 1)}, {"id": str(uuid.uuid4()), "change": 1},
+        ]
+
+        answer = self.ana.sync(change("OP01-001", 1), on_the_way=[*bad, change("OP01-016", 1)])
+
+        self.assertEqual({"OP01-016": 1}, coming(answer))
+        self.assertEqual({"OP01-001": 1}, self.ana.collection())
+
+    def test_over_the_limits_the_new_ones_are_skipped_and_the_rest_syncs(self):
+        self.ana.sync(on_the_way=[change("OP01-016", 1)])
+        sql(
+            "insert into public.on_the_way (player, language, printing, quantity, version) "
+            f"select '{self.ana.id}', 'en', 'X' || n, 0, 1 from generate_series(1, 29999) as n"
+        )
+
+        answer = self.ana.sync(change("OP01-001", 1), on_the_way=[change("OP01-025", 1), change("OP01-016", 1)])
+
+        self.assertEqual((2, None), (coming(answer)["OP01-016"], coming(answer).get("OP01-025")))
+        sql(
+            "insert into public.on_the_way_changes (player, id) "
+            f"select '{self.ana.id}', gen_random_uuid() from generate_series(1, 200000)"
+        )
+        answer = self.ana.sync(change("OP01-001", 1), on_the_way=[change("OP01-016", 1)])
+        self.assertEqual(2, coming(answer)["OP01-016"])
+        self.assertEqual({"OP01-001": 2}, self.ana.collection())
+
+    def test_they_count_as_copies_do_for_a_device_that_joins(self):
+        added = change("OP01-016", 1)
+        self.ana.sync(on_the_way=[added])
+        # Both have data, whatever it is on each side.
+        for sent in ({"on_the_way": [change("OP01-025", 1)]}, {"changes": [change("OP01-025", 1)], "on_the_way": []}):
+            with self.subTest(sent=sent):
+                answer = self.ana.sync(*sent.get("changes", []), on_the_way=sent["on_the_way"], joining=True)
+                self.assertEqual((True, []), (answer["refused"], answer["onTheWay"]))
+        # A retry of the device that did join.
+        self.assertFalse(self.ana.sync(on_the_way=[added], joining=True)["refused"])
+        # 1.1.0 is not asked about what it cannot show.
+        self.assertFalse(self.ana.sync(change("OP01-025", 1), joining=True)["refused"])
+        # And Copies in the account refuse a device with only cards on the way.
+        self.assertTrue(self.ana.sync(on_the_way=[change("OP01-016", 1)], joining=True)["refused"])
+        self.assertEqual({"OP01-016": 1}, coming(self.ana.sync()))
+
+    def test_without_the_new_parameter_the_answer_has_all_that_1_1_reads(self):
+        self.ana.sync(on_the_way=[change("OP01-016", 1)])
+
+        answer = self.ana.sync(change("OP01-025", 1))
+
+        self.assertEqual({
+            "refused", "name", "isNameRemoved", "suspension", "version", "owned", "kept", "decks", "trades", "removed",
+            "rejected", "onTheWay",
+        }, set(answer))
+        self.assertEqual({"OP01-016": 1}, coming(answer))
+
+    def test_no_function_gives_them_to_anybody_else(self):
+        friend, member, stranger = (named_player(name) for name in ("Luis", "Eva", "Leo"))
+        make_friends(self.ana, friend)
+        store_copy_limits(**{"OP01-016": 4})
+        join(self.ana, self.ana.create_community("Shop"), member)
+        self.ana.sync(change("OP01-025", 1), on_the_way=[change("OP01-016", 9)])
+
+        for who, player in {"a Friend": friend, "a member": member, "a stranger": stranger}.items():
+            with self.subTest(who=who):
+                answers = [
+                    player.sync(on_the_way=[]), player.friend_collections(), player.spares(),
+                    player.call("get_friends_v2")[1], player.call("get_communities_v2")[1],
+                ]
+                self.assertNotIn("OP01-016", json.dumps(answers))
+        self.assertIn("OP01-025", json.dumps(friend.friend_collections()))
+
+
 class DeleteAccountTest(TradesCase):
     def delete(self, player):
         status, body = player.call("delete_account_v2")
         self.assertEqual(204, status, body)
 
     def test_nothing_of_the_player_is_left(self):
-        self.ana.sync(change("OP01-016", 2), decks=[deck("Zoro", str(uuid.uuid4()))], marks=[mark("OP01-016", True)])
+        self.ana.sync(change("OP01-016", 2), decks=[deck("Zoro", str(uuid.uuid4()))], marks=[mark("OP01-016", True)],
+                      on_the_way=[change("OP01-025", 1)])
         self.ana.register("ana's phone")
         self.ana.call("find_code_owner_v2", typed_code=NOBODYS_CODE)
         accepted, pending = trade(self.luis, gives={"OP01-016": 1}), trade(self.luis, gives={"OP01-016": 1})
@@ -3864,7 +3969,7 @@ class DeleteAccountTest(TradesCase):
         self.assertEqual("0", sql(f"select count(*) from auth.users where id = '{self.ana.id}'"))
         for table, column in {
             "players": "id", "owned": "player", "collection_changes": "player", "decks": "player", "phones": "player",
-            "kept": "player", "failed_tries": "player",
+            "kept": "player", "failed_tries": "player", "on_the_way": "player", "on_the_way_changes": "player",
             "friend_requests": "sender", "trades": "recorder",
         }.items():
             with self.subTest(table=table):
@@ -5327,6 +5432,11 @@ class LimitRequestsTest(unittest.TestCase):
 
         self.assertEqual(429, self.sync_status())
 
+    def test_the_cards_on_the_way_that_are_sent_count_too(self):
+        self.ana.sync(on_the_way=[change("X" * 7_000_000, 1)])
+
+        self.assertEqual(429, self.sync_status())
+
     def test_what_only_reads_and_what_needs_no_account_still_answer(self):
         self.fill(self.ana)
         self.assertEqual(429, self.fail(self.ana)[0])
@@ -5372,6 +5482,8 @@ class AccessTest(unittest.TestCase):
             "collection_changes": {"player": self.ana.id, "id": str(uuid.uuid4())},
             "decks": {"player": self.ana.id, "id": self.deck["deck"], "content": None, "version": 9},
             "kept": {"player": self.ana.id, "language": "en", "printing": "OP01-016", "is_kept": True, "version": 9},
+            "on_the_way": {"player": self.ana.id, "language": "en", "printing": "OP01-016", "quantity": 9, "version": 9},
+            "on_the_way_changes": {"player": self.ana.id, "id": str(uuid.uuid4())},
             "prices": {"card": "OP01-016", "cents": 1, "day": "2026-12-23"},
             "friend_requests": {"sender": self.ana.id, "receiver": self.others["another player"].id},
             "trades": {"id": str(uuid.uuid4()), "recorder": self.ana.id, "friend": self.others["a Friend"].id},
@@ -5495,7 +5607,9 @@ class AccessTest(unittest.TestCase):
         ana, trade_of_ana = self.ana.id, trade(self.ana, gives={"OP01-016": 1})
         for player in self.others.values():
             for function, parameters in {
-                "refuses_to_join": {"who": ana, "new_changes": [], "new_decks": []},
+                "refuses_to_join": {"who": ana, "new_changes": [], "new_decks": [], "new_on_the_way": []},
+                "store_on_the_way": {"new_changes": [change("OP01-016", 1)], "new_version": 9},
+                "on_the_way_since": {"who": ana, "since": 0},
                 "record_trade": {"new_trade": trade_of_ana, "new_version": 9, "proposed": True},
                 "keep_limits": {"who": ana},
                 "can_be_asked": {"giver": ana, "asked": [], "whole": []},

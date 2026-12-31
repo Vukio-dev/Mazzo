@@ -70,6 +70,25 @@ suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
     runCurrent()
 }
 
+/** Sends Copies from the tray to "On the way", as a player would. */
+@OptIn(ExperimentalCoroutinesApi::class)
+suspend fun TestScope.order(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
+    for ((id, quantity) in quantities) {
+        val found = mazzo.search(id.substringBefore("_")).single { it.printing.id == id }
+        repeat(quantity) { mazzo.putInTray(found) }
+    }
+    runCurrent()
+    mazzo.sendTrayOnTheWay()
+    runCurrent()
+}
+
+/** What is on the way, as `OP01-016 x2`. */
+@OptIn(ExperimentalCoroutinesApi::class)
+fun TestScope.onTheWay(mazzo: Mazzo): List<String> {
+    runCurrent()
+    return mazzo.onTheWay.value.flatMap { it.copiesByPrinting }.map { "${it.printing.id} x${it.quantity}" }
+}
+
 /** Puts Copies in a Deck, by the numbers of their Cards. */
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun TestScope.put(mazzo: Mazzo, deck: String, vararg quantities: Pair<String, Int>) {

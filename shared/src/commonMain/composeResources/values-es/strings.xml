@@ -200,6 +200,13 @@
     <string name="back">Volver</string>
     <string name="no_leader">Sin Leader</string>
     <string name="you_have">Tienes %1$d</string>
+    <string name="on_the_way">En camino</string>
+    <string name="number_on_the_way">%1$d en camino</string>
+    <plurals name="cards_on_the_way">
+        <item quantity="one">%1$d carta en camino</item>
+        <item quantity="other">%1$d cartas en camino</item>
+    </plurals>
+    <string name="remove_on_the_way">Quitar</string>
     <!-- Un Amigo y cuántas Copias tiene para un Mazo. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Comprar %1$d</string>
@@ -546,6 +553,9 @@
     <string name="copies_left_out">Quitada. Antes había %1$d.</string>
     <string name="trade_changed_title">El Intercambio ha cambiado</string>
     <string name="trade_changed_explained">Ya no está como lo viste, así que tu respuesta no ha cambiado nada.</string>
+    <string name="trade_cancelled_title">El Intercambio se canceló</string>
+    <string name="trade_cancelled_explained">No ha cambiado ninguna de las dos Colecciones.</string>
+    <string name="discard_trade_title">¿Descartar este Intercambio?</string>
     <string name="cancel_trade">Cancelar Intercambio</string>
     <string name="cancel_trade_title">¿Cancelar este Intercambio?</string>
     <string name="cancel_trade_explained">No cambia ninguna de las dos Colecciones. Ni tú ni %1$s lo veréis más.</string>

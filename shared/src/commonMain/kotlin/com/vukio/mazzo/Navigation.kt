@@ -6,6 +6,9 @@ interface Screen
 /** A tab of the bar, which is also its own first screen. */
 enum class Tab : Screen { Collection, Decks, Friends, Profile }
 
+/** The list of what is on the way. */
+object OpenOnTheWay : Screen
+
 /** The parts of the first screen of Friends. */
 enum class FriendsPart { Friends, Trades, Communities }
 
