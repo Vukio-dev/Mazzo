@@ -55,7 +55,7 @@ A Copy that a player owns beyond a Playset of its Card, counted across all its P
 _Avoid_: Extra (a Format), surplus, duplicate
 
 **Unreleased card**:
-A Card known before the official card list has it. A Deck can use it, but is not Legal with it, and nobody can own Copies of it yet.
+A Card known before the official card list has it. Its Copies count as its regular Printing. A Deck can use it, but is not Legal with it.
 _Avoid_: Leak, spoiler, preview
 
 ### Players
