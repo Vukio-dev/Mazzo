@@ -5,6 +5,11 @@
     "OP16-042": null,
     "OP18-093": null
   },
+  "traits": {
+    "Smile": "SMILE",
+    "音楽": "Music",
+    "?": null
+  },
   "rules": {
     "standardBlocks": [
       {"from": "2026-04-01", "blocks": [2, 3, 4, 5]},

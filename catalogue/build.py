@@ -201,6 +201,10 @@ def build(source, corrections, previous, unreleased, listed):
     # After the check, so that no correction depends on a Card that can leave. The official one wins.
     cards = {**unreleased, **cards}
     for number, card in cards.items():
+        # A new dictionary, because one that came from the previous file has to stay as it was to compare them.
+        names = corrections["traits"]
+        traits = [names.get(trait, trait) for trait in card["types"]]
+        card = cards[number] = {**card, "types": list(dict.fromkeys(filter(None, traits)))}
         card["copyLimit"] = limits.get(number, 1 if card["category"] == "Leader" else 4)
 
     codes = {code[1] for p in printings.values() if (code := CODE.search(p["product"]))}
