@@ -53,9 +53,9 @@
     <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
     <string name="add_version">Añadir otra versión</string>
-    <string name="keep">Mantener</string>
-    <string name="kept">Mantenida</string>
-    <string name="stop_keeping">Dejar de mantener</string>
+    <string name="keep">No dar</string>
+    <string name="kept">No se da</string>
+    <string name="stop_keeping">Permitir dar</string>
     <string name="choose_several">Elegir varias</string>
     <string name="chosen">Elegidas: %1$d</string>
     <string name="version">Versión</string>
@@ -355,7 +355,7 @@
     <string name="value_title">Por cuánto se venden tus Copias</string>
     <string name="value_source">El precio medio de las ventas en Cardmarket en 30 días, a %1$s, para Copias en buen estado.</string>
     <string name="value_fees">Sin descontar comisiones de venta ni envío.</string>
-    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que mantienes.</string>
+    <string name="value_spares">Solo cuentan las Copias más baratas que pasan de un Playset, sin las que no das.</string>
     <string name="value_estimated">Copias contadas como la versión más barata de su carta: %1$d</string>
     <string name="value_unknown">Copias sin contar, por falta de cifra: %1$d</string>
     <string name="your_code">Tu código</string>
@@ -413,10 +413,10 @@
     <string name="nobody_blocked">No has bloqueado a nadie.</string>
     <string name="communities">Comunidades</string>
     <!-- What the others see, before joining or creating a Community. -->
-    <string name="community_notice">Los miembros, también los que entren más tarde, verán tu nombre, tu Avatar y las cartas que te sobran y no están Mantenidas. Si sois Amigos, ven tu Colección completa como siempre. Puedes salir cuando quieras.</string>
+    <string name="community_notice">Los miembros, también los que entren más tarde, verán tu nombre, tu Avatar y tus cartas de sobra, menos las que no das. Si sois Amigos, ven tu Colección completa como siempre. Puedes salir cuando quieras.</string>
     <string name="no_communities">Aún no estás en ninguna Comunidad</string>
     <string name="create_community">Crear una Comunidad</string>
-    <string name="create_community_explained">Un grupo privado cuyos miembros ven lo que le sobra a cada uno. Tú decides quién entra.</string>
+    <string name="create_community_explained">Un grupo privado cuyos miembros ven las cartas de sobra de los demás. Tú decides quién entra.</string>
     <string name="community_name">Nombre de la Comunidad</string>
     <string name="join_community">Unirse a una Comunidad</string>
     <string name="join_community_explained">Escribe el código que te dio uno de sus miembros.</string>
@@ -429,10 +429,10 @@
     <string name="see_community">Ver Comunidad</string>
     <!-- Without those that are Kept. -->
     <plurals name="spares_offered">
-        <item quantity="one">%1$d carta de sobra</item>
-        <item quantity="other">%1$d cartas de sobra</item>
+        <item quantity="one">Ofrece %1$d carta de sobra</item>
+        <item quantity="other">Ofrece %1$d cartas de sobra</item>
     </plurals>
-    <string name="see_spares">Ver lo que le sobra</string>
+    <string name="see_spares">Ver sus cartas de sobra</string>
     <!-- How many of the Copies that a member offers can be of this version. -->
     <string name="up_to">Hasta %1$d</string>
     <string name="members">Miembros</string>
@@ -549,8 +549,8 @@
     <string name="checking_trade">Comprobando las cartas…</string>
     <string name="you_lack_copies">No tienes suficientes Copias de %1$s</string>
     <string name="friend_lacks_copies">%1$s no tiene suficientes Copias de %2$s</string>
-    <string name="you_keep_now">Ahora mantienes %1$s</string>
-    <string name="friend_keeps_now">%1$s ahora mantiene %2$s</string>
+    <string name="you_keep_now">Ahora no das %1$s</string>
+    <string name="friend_keeps_now">%1$s ahora no da %2$s</string>
     <string name="go_on_anyway">Puedes seguir adelante igualmente.</string>
     <string name="decline_trade_title">¿Rechazar este Intercambio?</string>
     <string name="decline_trade_explained">No cambia ninguna de las dos Colecciones. Dejarás de verlo, y %1$s lo verá como rechazado.</string>
