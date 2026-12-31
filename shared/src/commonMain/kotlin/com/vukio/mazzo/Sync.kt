@@ -658,8 +658,10 @@ internal class Sync(
 
     /** Undoes a sign-in to an account that refused what is on the phone, or whose terms the player does not accept. */
     suspend fun cancelSignIn() = syncing.withLock {
-        val account = dao.readAccount()
-        if (dao.leaveUnjoined()) leave(account)
+        val account = dao.readAccount() ?: return@withLock
+        if (account.stage == Stage.Joined) return@withLock
+        dao.leaveAccount()
+        leave(account)
     }
 
     /** Ends the session of the [account] that is no longer on the phone, and its notifications. */
@@ -682,14 +684,14 @@ internal class Sync(
     }
 
     /**
-     * Removes the player's data from the phone. Never during a sync, whose answer could bring some back. Cancelling works
-     * while it waits for one, and not later.
+     * Signs out, and removes the player's data from the phone, unless it never became part of the account. Never during a
+     * sync, whose answer could bring some back. Cancelling works while it waits for one, and not later.
      */
     suspend fun signOut() = syncing.withLock {
         withContext(NonCancellable) {
             val account = dao.readAccount()
             // First, because the rest may wait for a connection.
-            dao.signOut()
+            dao.leaveAccount()
             leave(account)
         }
     }
@@ -710,7 +712,7 @@ internal class Sync(
         } catch (_: Exception) {
             return false
         }
-        if (!dao.leaveUnjoined()) dao.signOut()
+        dao.leaveAccount()
         leave(account)
         true
     }

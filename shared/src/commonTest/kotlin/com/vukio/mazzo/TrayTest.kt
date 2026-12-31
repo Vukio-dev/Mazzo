@@ -234,6 +234,26 @@ class TrayTest {
     }
 
     @Test
+    fun undoReturnsToTheTrayOnlyTheCopiesThatCouldBeTakenOut() = mazzoTest { mazzo ->
+        own(mazzo, "OP01-025" to 1)
+        repeat(3) { mazzo.putCardInTray("OP01-025") }
+        runCurrent()
+        mazzo.addTray()
+        runCurrent()
+        val copies = mazzo.collection.value!!.single().copiesByPrinting.single()
+        repeat(3) { mazzo.removeOne(copies) }
+        runCurrent()
+
+        mazzo.undoEmptying()
+
+        // The row stays at 0, as after taking away its last Copy.
+        assertEquals(listOf("OP01-025 0/4"), collection(mazzo))
+        assertEquals(listOf("OP01-025 x1, 1/4"), tray(mazzo))
+        mazzo.addTray()
+        assertEquals(listOf("OP01-025 1/4"), collection(mazzo))
+    }
+
+    @Test
     fun undoKeepsWhatWasPutInTheTrayAfterwards() = mazzoTest { mazzo ->
         mazzo.putCardInTray("OP01-025")
         runCurrent()

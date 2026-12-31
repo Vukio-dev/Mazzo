@@ -91,7 +91,7 @@ class DeckLinkTest {
         )) {
             mazzo.importDeck("${address}2gBAEJBDgzkAACBAgYgu")
             runCurrent()
-            assertEquals(DeckImport.NoDeck, mazzo.importing.value, address)
+            assertEquals(DeckImport.Reason.NoDeck, mazzo.reason, address)
         }
         assertEquals("3/50", ready(mazzo, "$PAGE\n3xOP01-040").counter)
     }
@@ -125,7 +125,7 @@ class DeckLinkTest {
         for (wrong in damaged) {
             mazzo.importDeck("4xOP01-016\n$PAGE?d=$wrong")
             runCurrent()
-            assertEquals(DeckImport.UnreadableLink, mazzo.importing.value, wrong)
+            assertEquals(DeckImport.Reason.UnreadableLink, mazzo.reason, wrong)
         }
         mazzo.createImported("Nami")
         assertEquals(emptyList(), decks(mazzo))
@@ -135,7 +135,7 @@ class DeckLinkTest {
     fun aBareCodeIsReadAsItsLink() = mazzoTest { mazzo ->
         val code = "2gBAEJBDgzkAACBAgYgu"
         val linked = ready(mazzo, "$PAGE?d=$code")
-        for (text in listOf(code, "  $code ", "\n$code\r\n", "\u00A0$code\t")) assertEquals(linked, ready(mazzo, text), text)
+        for (text in listOf(code, "  $code ", "\n$code\r\n", "\u00A0$code\t")) assertEquals(linked.copy(text = text), ready(mazzo, text), text)
     }
 
     @Test
@@ -150,7 +150,7 @@ class DeckLinkTest {
         )) {
             mazzo.importDeck(text)
             runCurrent()
-            assertEquals(DeckImport.NoDeck, mazzo.importing.value, text)
+            assertEquals(DeckImport.Reason.NoDeck, mazzo.reason, text)
         }
         assertEquals("3/50", ready(mazzo, "$code\n3xOP01-040").counter)
     }
@@ -187,6 +187,8 @@ class DeckLinkTest {
     /** The quantities by number, which a list may split in several lines. */
     private fun content(list: String) = list.trim().lines()
         .groupBy({ it.substringAfter("x") }, { it.substringBefore("x").toInt() }).mapValues { it.value.sum() }
+
+    private val Mazzo.reason get() = (importing.value as? DeckImport.Editing)?.reason
 
     private fun TestScope.ready(mazzo: Mazzo, text: String): DeckImport.Ready {
         mazzo.importDeck(text)

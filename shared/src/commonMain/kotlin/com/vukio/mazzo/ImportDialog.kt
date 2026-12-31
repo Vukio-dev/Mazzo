@@ -3,8 +3,10 @@ package com.vukio.mazzo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
-import com.vukio.mazzo.resources.close
+import com.vukio.mazzo.resources.cancel
+import com.vukio.mazzo.resources.continue_button
+import com.vukio.mazzo.resources.deck_list
+import com.vukio.mazzo.resources.edit_text
+import com.vukio.mazzo.resources.paste_deck
+import com.vukio.mazzo.resources.unread_lines
 import com.vukio.mazzo.resources.create
 import com.vukio.mazzo.resources.import_deck
 import com.vukio.mazzo.resources.looking_for_cards
@@ -31,8 +38,6 @@ import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.one_leader
 import com.vukio.mazzo.resources.unknown_cards
 import com.vukio.mazzo.resources.unreadable_link
-import com.vukio.mazzo.resources.unreadable_link_explained
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** Offers to create a Deck from the text that the player brought, over any screen, or says why it cannot. */
@@ -43,19 +48,47 @@ fun ImportDialog(mazzo: Mazzo) {
         DeckImport.LookingForCards -> Question(
             stringResource(Res.string.import_deck), stringResource(Res.string.looking_for_cards), onCancel = mazzo::closeImport,
         ) {}
-        DeckImport.NoDeck -> NothingDialog(Res.string.no_deck_here, Res.string.no_deck_here_explained, mazzo)
-        DeckImport.UnreadableLink -> NothingDialog(Res.string.unreadable_link, Res.string.unreadable_link_explained, mazzo)
+        is DeckImport.Editing -> TextDialog(read, mazzo)
         is DeckImport.Ready -> ReadyDialog(read, mazzo)
     }
 }
 
+/** The text that the player brought, to correct it before it is read. */
 @Composable
-private fun NothingDialog(title: StringResource, explanation: StringResource, mazzo: Mazzo) = AlertDialog(
-    onDismissRequest = mazzo::closeImport,
-    title = { Text(stringResource(title)) },
-    text = { Text(stringResource(explanation)) },
-    confirmButton = { DialogButton(stringResource(Res.string.close), onClick = mazzo::closeImport) },
-)
+private fun TextDialog(editing: DeckImport.Editing, mazzo: Mazzo) {
+    var text by rememberSaveable(editing) { mutableStateOf(editing.text) }
+    AlertDialog(
+        onDismissRequest = mazzo::closeImport,
+        title = { Text(stringResource(Res.string.paste_deck)) },
+        text = {
+            Column {
+                // It takes what the rest leaves and scrolls inside, so a long list never pushes the buttons away.
+                MazzoTextField(
+                    text,
+                    onText = { text = it.take(LONGEST_TEXT + 1) },
+                    label = stringResource(Res.string.deck_list),
+                    modifier = Modifier.weight(1f, fill = false),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    isSingleLine = false,
+                )
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    editing.reason?.let {
+                        val reason = when (it) {
+                            DeckImport.Reason.NoDeck -> Res.string.no_deck_here
+                            DeckImport.Reason.UnreadableLink -> Res.string.unreadable_link
+                        }
+                        Problem(stringResource(reason))
+                    }
+                    if (text.isEmpty()) SmallText(stringResource(Res.string.no_deck_here_explained))
+                }
+            }
+        },
+        confirmButton = {
+            DialogButton(stringResource(Res.string.continue_button), isEnabled = text.isNotBlank()) { mazzo.importDeck(text) }
+        },
+        dismissButton = { DialogButton(stringResource(Res.string.cancel), onClick = mazzo::closeImport) },
+    )
+}
 
 @Composable
 private fun ReadyDialog(read: DeckImport.Ready, mazzo: Mazzo) {
@@ -87,9 +120,13 @@ private fun ReadyDialog(read: DeckImport.Ready, mazzo: Mazzo) {
                     val leaders = read.otherLeaders.joinToString(", ") { "${it.name} (${it.number})" }
                     StateText(MazzoIcons.Info, stringResource(Res.string.one_leader, leaders))
                 }
+                if (read.unread.isNotEmpty()) {
+                    StateText(MazzoIcons.Info, stringResource(Res.string.unread_lines, read.unread.joinToString("\n")))
+                }
             }
         },
     ) {
         DialogButton(stringResource(Res.string.create), isEnabled = name.isNotBlank()) { mazzo.createImported(name) }
+        DialogButton(stringResource(Res.string.edit_text)) { mazzo.editDeckText(read.text) }
     }
 }
