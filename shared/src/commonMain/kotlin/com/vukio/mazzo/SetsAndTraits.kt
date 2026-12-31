@@ -128,7 +128,7 @@ private fun FilterPage(
     val found = options.filter { it.kind == kind }.matching(text)
 
     fun toggle(option: FilterOption) {
-        browse(browsing.toggle(option))
+        browse(browsing.toggle(kind, option.value))
         if (option.value !in chosen && text.isNotEmpty()) {
             text = ""
             list.requestScrollToItem(0)
@@ -157,7 +157,7 @@ private fun FilterPage(
         ) {
             chosen.forEach { value ->
                 val label = options.labelOf(kind, value)
-                RemovableChip(label) { browse(browsing.toggle(FilterOption(kind, value, "", 0))) }
+                RemovableChip(label) { browse(browsing.toggle(kind, value)) }
             }
         }
         LazyColumn(Modifier.weight(1f), list) {
@@ -256,7 +256,7 @@ fun ChosenFilters(browsing: Browsing, browse: (Browsing) -> Unit, onMore: () -> 
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val gap = 8.dp.roundToPx()
         val chips = subcompose("chips") {
-            chosen.forEach { (kind, value) -> RemovableChip(value) { browse(browsing.toggle(FilterOption(kind, value, "", 0))) } }
+            chosen.forEach { (kind, value) -> RemovableChip(value) { browse(browsing.toggle(kind, value)) } }
         }.map { it.measure(loose) }
 
         // Null if they take more than two lines.
