@@ -312,6 +312,7 @@ private fun LazyListScope.tradeGroup(
                     val other = OtherPlayer(trade.friend, trade.friendName)
                     val isBlocked = friends?.blocked.orEmpty().any { it.player == other.player }
                     MoreMenu(
+                        shownName(trade.friendName),
                         listOfNotNull(
                             stringResource(Res.string.report) to { onReport(other) },
                             if (isBlocked) null else stringResource(Res.string.block) to { onBlock(other) },

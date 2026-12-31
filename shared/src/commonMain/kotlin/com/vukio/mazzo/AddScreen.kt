@@ -496,6 +496,7 @@ private fun WaitingRow(
         val completePlayset = stringResource(Res.string.complete_playset, row.lacking) to { mazzo.completePlayset(row) }
         Column(horizontalAlignment = Alignment.End) {
             MoreMenu(
+                name,
                 listOfNotNull(
                     changeVersion.takeIf { row.printing != null && printings > 1 },
                     completePlayset.takeIf { row.lacking > 0 },

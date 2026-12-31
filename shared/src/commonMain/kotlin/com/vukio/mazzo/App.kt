@@ -437,17 +437,17 @@ fun BackRow(
             }
         }
         button()
-        if (actions.isNotEmpty()) MoreMenu(actions)
+        if (actions.isNotEmpty()) MoreMenu(title, actions)
     }
 }
 
-/** A button that opens the [actions] that are seldom needed. */
+/** A button that opens the [actions] that are seldom needed on [whose]. */
 @Composable
-fun MoreMenu(actions: List<Pair<String, () -> Unit>>) {
+fun MoreMenu(whose: String, actions: List<Pair<String, () -> Unit>>) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         IconButton({ isOpen = true }) {
-            Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions))
+            Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions, whose))
         }
         DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(12.dp)) {
             actions.forEach { (name, onChoose) ->
