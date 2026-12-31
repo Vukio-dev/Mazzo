@@ -586,7 +586,7 @@ class CommunitiesTest {
         assertEquals(mapOf("Ana" to 1, "Luis" to 2, "Eva" to 5), offered(ana))
         assertEquals(listOf("OP01-016 2: OP01-016 up to 2"), spares(ana, "luis"))
         assertEquals(listOf("OP01-016 2: OP01-016 up to 2, OP01-016_p1 up to 2", "OP02-024 3: OP02-024 up to 3"), spares(ana, "eva"))
-        assertEquals(listOf("OP01", "OP02"), ana.memberSets("eva").first())
+        assertEquals(listOf("OP02", "OP01"), ana.memberFilters("eva").first().sets())
     }
 
     @Test

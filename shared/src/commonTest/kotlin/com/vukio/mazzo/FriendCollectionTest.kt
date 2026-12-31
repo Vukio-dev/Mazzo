@@ -111,7 +111,7 @@ class FriendCollectionTest {
 
         ana.browseFriend(Browsing(playset = PlaysetFilter.Incomplete, text = "nami"))
         assertEquals(listOf("OP01-016 4/4, you 3"), rows(ana))
-        assertEquals(listOf("OP01", "OP02"), ana.friendSets(ana.friendList.value.single().player).first())
+        assertEquals(listOf("OP02", "OP01"), ana.friendFilters(ana.friendList.value.single().player).first().sets())
         // Her own Collection is looked at apart.
         assertEquals(Browsing(), ana.browsing.value)
 

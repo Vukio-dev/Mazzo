@@ -131,6 +131,9 @@ const val testCatalogue =
     }
     """
 
+/** The codes of the Sets among those to choose. */
+fun List<FilterOption>.sets() = filter { it.kind == FilterKind.CardSet }.map { it.value }
+
 suspend fun Mazzo.acceptTrade(trade: Trade) = act(trade, TradeAction.Accept)
 
 suspend fun Mazzo.declineTrade(trade: Trade) = act(trade, TradeAction.Decline)

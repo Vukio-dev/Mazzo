@@ -90,6 +90,16 @@
     <string name="yellow">Amarillo</string>
     <string name="card_type">Tipo</string>
     <string name="card_set">Set</string>
+    <string name="card_trait">Rasgo</string>
+    <string name="all">Todos</string>
+    <string name="search_trait">Buscar Rasgo</string>
+    <string name="search_set">Buscar Set por código o nombre</string>
+    <string name="no_trait_matches">Ningún Rasgo coincide</string>
+    <string name="no_set_matches">Ningún Set coincide</string>
+    <string name="extra_boosters">Sobres extra</string>
+    <string name="other_sets">Otros</string>
+    <string name="remove_filter">Quitar %1$s</string>
+    <string name="more_chosen">%1$d más, ver los filtros</string>
     <string name="playset">Playset</string>
     <string name="playset_incomplete">Playset incompleto</string>
     <plurals name="added">
