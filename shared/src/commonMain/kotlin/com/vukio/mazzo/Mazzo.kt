@@ -976,8 +976,8 @@ class Mazzo(
 
     /**
      * The Cards that match the text and the filters of [browsing], the released ones and then the Unreleased, with what each
-     * one has in [deck] as it changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it, for more than being
-     * Unreleased, are there only [withIllegal].
+     * one has in [deck] as it changes. Once the Deck has a Leader, the other Leaders and those that would not be Legal in it,
+     * for more than being Unreleased, are there only [withIllegal].
      */
     fun searchForDeck(deck: String, browsing: Browsing, withIllegal: Boolean = false): Flow<List<DeckCard>> =
         combine(catalogue, database.decks().decks(), holdings, now) { catalogue, decks, holdings, now ->

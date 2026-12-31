@@ -621,9 +621,8 @@ class Catalogue(
 
     /**
      * The Cards that the text and the filters of [browsing] find, none without either, as they are in [deck], which is one of
-     * the [saved], with the Unreleased ones last. Once
-     * it has a Leader, the other Leaders and those that would not be Legal in it, for more than being Unreleased, are there
-     * only [withIllegal].
+     * the [saved], with the Unreleased ones last. Once it has a Leader, the other Leaders and those that would not be Legal in
+     * it, for more than being Unreleased, are there only [withIllegal].
      */
     internal fun searchForDeck(
         browsing: Browsing,
