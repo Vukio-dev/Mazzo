@@ -129,15 +129,18 @@ class Mazzo(
      * [closeGoneNews]. The terms of use and What's new go first.
      */
     val goneNews: StateFlow<List<GoneNews>> = combine(
-        latestCatalogue.gone, database.copies().owned(), database.decks().decks(), database.versions().closedGone(),
+        latestCatalogue.gone,
+        combine(database.copies().owned(), database.copies().onTheWay()) { owned, onTheWay ->
+            (owned.filter { it.quantity > 0 }.map { it.identity } + onTheWay.map { it.identity }).distinct()
+        },
+        database.decks().decks(), database.versions().closedGone(),
         combine(whatsNew, sync.hasNoTermsPending) { news, hasNoTermsPending -> news.isEmpty() && hasNoTermsPending },
     ) { gone, owned, decks, closed, isItsTurn ->
         if (!isItsTurn) return@combine emptyList()
         val inDecks = decks.flatMap { (deck, cards) ->
             cards.filter { it.quantity > 0 && it.card in gone.cards }.map { it.card }.toSet().map { it to deck.name }
         }.groupBy({ it.first }, { it.second }).map { (number, names) -> GoneNews("", number, names) }
-        val inCollection = owned.filter { it.quantity > 0 && it.identity in gone.printings }
-            .map { GoneNews(it.language, it.printing, emptyList()) }
+        val inCollection = owned.filter { it in gone.printings }.map { GoneNews(it.language, it.id, emptyList()) }
         (inDecks + inCollection).filter { ClosedGone(it.language, it.id) !in closed }.sortedBy { it.id }
     }.combine(catalogue) { news, catalogue ->
         news.map { it.copy(printing = catalogue.printing(PrintingId(it.language, it.id))) }
@@ -1234,6 +1237,16 @@ class Mazzo(
         scope.launch { database.copies().changeOwned(printing.language, printing.id, copies) }
     }
 
+    /** The Cards with Printings on the way, whose quantities are those, not Copies. */
+    val onTheWay: StateFlow<List<OwnedCard>> = combine(catalogue, database.copies().onTheWay()) { catalogue, rows ->
+        catalogue.ownedCards(rows.map { OwnedPrinting(it.language, it.printing, it.quantity) })
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** Adds [change] to what is on the way of a [printing], or takes it away if negative. */
+    fun changeOnTheWay(printing: Printing, change: Int) {
+        scope.launch { database.copies().changeOnTheWay(printing.language, printing.id, change) }
+    }
+
     // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
     /** The numbers of the Cards put in the tray, the last one first. */
     private val lastPut = MutableStateFlow(emptyList<String>())
@@ -1251,8 +1264,8 @@ class Mazzo(
 
     /** The card open at full width, or null. */
     val large: StateFlow<LargeCard?> =
-        combine(catalogue, enlarged, database.copies().owned()) { catalogue, printing, owned ->
-            printing?.let { catalogue.large(it, owned) }
+        combine(catalogue, enlarged, database.copies().owned(), database.copies().onTheWay()) { catalogue, printing, owned, onTheWay ->
+            printing?.let { catalogue.large(it, owned, onTheWay) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** By its number. */
@@ -1517,7 +1530,7 @@ class Mazzo(
 
     /** Chooses the Printings of [row] alone. */
     fun startChoosing(row: TrayRow) {
-        _choosing.value = Choosing(listOf(ChoosingRow(row)), addsTray = false)
+        _choosing.value = Choosing(listOf(ChoosingRow(row)), adding = null)
     }
 
     /**
@@ -1562,7 +1575,7 @@ class Mazzo(
         _choosing.value = null
         scope.launch {
             save(now.rows)
-            if (now.addsTray) addChosenTray()
+            now.adding?.let { addChosenTray(it) }
         }
     }
 
@@ -1586,31 +1599,37 @@ class Mazzo(
         scope.launch {
             val discarded = database.copies().discardTray()
             // Empty on a second tap, which must not replace what Undo brings back.
-            if (discarded.isNotEmpty()) _justEmptied.value = EmptiedTray(discarded, isDiscarded = true)
+            if (discarded.isNotEmpty()) _justEmptied.value = EmptiedTray(discarded, Emptying.Discarded)
         }
     }
 
     /** Adds the whole tray to the Collection, once the player has chosen the Printings that are not known yet. */
-    fun addTray() {
+    fun addTray() = empty(Emptying.Added)
+
+    /** Like [addTray], but to what is on the way. */
+    fun sendTrayOnTheWay() = empty(Emptying.OnTheWay)
+
+    private fun empty(to: Emptying) {
         val undecided = tray.value.filter { it.printing == null }
-        if (undecided.isEmpty()) scope.launch { addChosenTray() }
-        else _choosing.value = Choosing(undecided.map { ChoosingRow(it) }, addsTray = true)
+        if (undecided.isEmpty()) scope.launch { addChosenTray(to) }
+        else _choosing.value = Choosing(undecided.map { ChoosingRow(it) }, adding = to)
     }
 
-    /** Moves the whole tray to the Collection and closes the add screen, if every row has its Printing. */
-    private suspend fun addChosenTray() {
-        val added = database.copies().addTrayToOwned()
+    /** Moves the whole tray to the Collection, or on the way, and closes the add screen, if every row has its Printing. */
+    private suspend fun addChosenTray(to: Emptying) {
+        val added = database.copies().addTrayToOwned(onTheWay = to == Emptying.OnTheWay)
         // Empty on a second tap, which must not replace what Undo brings back.
         if (added.isEmpty()) return
-        _justEmptied.value = EmptiedTray(added, isDiscarded = false)
+        _justEmptied.value = EmptiedTray(added, to)
         _navigation.update { it.copy(isAdding = false) }
     }
 
-    /** Puts the last tray added or discarded back, and takes it out of the Collection if it was added. */
+    /** Puts the last tray added or discarded back, and takes it out of where it was added. */
     fun undoEmptying() {
         val batch = _justEmptied.getAndUpdate { null } ?: return
         scope.launch {
-            if (batch.isDiscarded) database.copies().putBackInTray(batch.rows) else database.copies().returnToTray(batch.rows)
+            if (batch.how == Emptying.Discarded) database.copies().putBackInTray(batch.rows)
+            else database.copies().returnToTray(batch.rows, onTheWay = batch.how == Emptying.OnTheWay)
         }
     }
 
@@ -1620,8 +1639,11 @@ class Mazzo(
 
 private data class Reading(val text: String, val time: Long)
 
-/** A tray that was added or discarded. Not a data class: two equal ones in a row are still two. */
-class EmptiedTray(internal val rows: List<WaitingCopies>, val isDiscarded: Boolean) {
+/** How a tray was emptied: added to the Collection, discarded, or sent on the way. */
+enum class Emptying { Added, Discarded, OnTheWay }
+
+/** A tray that was emptied. Not a data class: two equal ones in a row are still two. */
+class EmptiedTray(internal val rows: List<WaitingCopies>, val how: Emptying) {
     val copies = rows.sumOf { it.quantity }
 }
 

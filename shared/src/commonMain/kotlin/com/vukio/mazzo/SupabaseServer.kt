@@ -104,9 +104,11 @@ internal class SupabaseServer(scope: CoroutineScope) : Server {
         trades: List<NewTrade>,
         since: Long,
         isJoining: Boolean,
+        onTheWay: List<PendingChange>,
     ): Download {
         val parameters = buildJsonObject {
             put("new_changes", Json.encodeToJsonElement(changes))
+            put("new_on_the_way", Json.encodeToJsonElement(onTheWay))
             put("new_marks", Json.encodeToJsonElement(marks))
             put("new_decks", Json.encodeToJsonElement(decks))
             put("new_trades", Json.encodeToJsonElement(trades))

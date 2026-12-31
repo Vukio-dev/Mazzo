@@ -114,6 +114,7 @@ import com.vukio.mazzo.resources.more_than_a_playset
 import com.vukio.mazzo.resources.name_or_number
 import com.vukio.mazzo.resources.next
 import com.vukio.mazzo.resources.no_cards_found
+import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.not_sure
 import com.vukio.mazzo.resources.one_less
 import com.vukio.mazzo.resources.one_more
@@ -553,8 +554,14 @@ fun MainButton(text: String, modifier: Modifier = Modifier, isEnabled: Boolean, 
 
 /** Changes how many there are of [name]. A button is off when its action is null. */
 @Composable
-fun Stepper(name: String, quantity: Int, onLess: (() -> Unit)?, onMore: (() -> Unit)?) {
-    val copies = stringResource(Res.string.copies, quantity)
+fun Stepper(
+    name: String,
+    quantity: Int,
+    onLess: (() -> Unit)?,
+    onMore: (() -> Unit)?,
+    /** What screen readers say that the number is. */
+    copies: String = stringResource(Res.string.copies, quantity),
+) {
     // As a state of the buttons, screen readers say the new quantity after a tap.
     val state = Modifier.semantics { stateDescription = copies }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -725,7 +732,8 @@ private fun TrayPicker(choosing: Choosing, trayCopies: Int, mazzo: Mazzo) {
                 MainButton(
                     when {
                         !choosing.isLast -> stringResource(Res.string.next)
-                        choosing.addsTray -> stringResource(Res.string.add_to_collection, trayCopies)
+                        choosing.adding == Emptying.Added -> stringResource(Res.string.add_to_collection, trayCopies)
+                        choosing.adding == Emptying.OnTheWay -> stringResource(Res.string.on_the_way)
                         else -> stringResource(Res.string.done)
                     },
                     Modifier.weight(1f),
@@ -776,10 +784,11 @@ fun TrayActions(mazzo: Mazzo) {
 
 @Composable
 private fun TrayButtons(mazzo: Mazzo, copies: Int) {
-    Row(
+    // Where the three do not fit in a line, "Add" goes below.
+    FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
             mazzo::discardTray,
@@ -788,9 +797,16 @@ private fun TrayButtons(mazzo: Mazzo, copies: Int) {
         ) {
             Text(stringResource(Res.string.discard))
         }
+        OutlinedButton(
+            mazzo::sendTrayOnTheWay,
+            Modifier.heightIn(min = 52.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        ) {
+            Text(stringResource(Res.string.on_the_way))
+        }
         MainButton(
             stringResource(Res.string.add_to_collection, copies),
-            Modifier.weight(1f),
+            Modifier.weight(1f).widthIn(min = 200.dp),
             isEnabled = true,
             onClick = mazzo::addTray,
         )

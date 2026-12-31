@@ -245,6 +245,31 @@ class UpdateTest {
     }
 
     @Test
+    fun aPhoneWith110GetsWhatIsOnTheWayAndNothingCountsAsNew() = updateTest { server, _ ->
+        server.record("accepted", by = "luis", with = "ana", NewTradeCopies(isGiven = true, "en", "OP01-025", 1))
+        server.accept("accepted", "ana")
+        val other = testDatabase()
+        val another = signedIn(other, "Ana", server.device())
+        order(another, "OP01-016" to 2)
+        another.sync()
+        // 1.1.0 got the last version and left out what is on the way. It had a Copy not sent yet.
+        val file = phone(
+            version = 26,
+            "INSERT INTO account VALUES ('ana', 'Google ana', 'Ana', 1000, 'Joined', 0, 'her phone', 0, NULL)",
+            owned("OP01-016", 4), "INSERT INTO pending (id, language, printing, change) VALUES ('added', 'en', 'OP01-016', 1)",
+        )
+
+        opened(file, server) { ana ->
+            ana.sync()
+            assertEquals(listOf("OP01-016 x2"), onTheWay(ana))
+            assertEquals(listOf("OP01-016 x4", "OP01-025 x1"), collection(ana))
+            assertEquals(listOf("OP01-016 x4", "OP01-025 x1"), server.collection("ana"))
+            assertEquals(FriendNews(), ana.friendNews.value)
+        }
+        other.close()
+    }
+
+    @Test
     fun aPhoneWithoutAnAccountKeepsItsCollection() = updateTest { server, _ ->
         val file = releasedPhone(owned("OP01-016", 2), friends = false)
 

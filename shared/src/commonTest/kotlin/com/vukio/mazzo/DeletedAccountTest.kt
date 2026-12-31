@@ -25,6 +25,7 @@ class DeletedAccountTest {
 
         assertLeftTheAccount(phone.mazzo)
         assertEquals(2, copies(phone.mazzo))
+        assertEquals(listOf("OP01-025 x1"), onTheWay(phone.mazzo))
 
         phone.mazzo.keepAfterDeletion()
         runCurrent()
@@ -35,6 +36,7 @@ class DeletedAccountTest {
         // The same Google account makes a new one, which gets them once.
         signIn(phone.mazzo, "Ana")
         assertEquals(listOf("OP01-016 x2"), server.collection("ana#1"))
+        assertEquals(listOf("OP01-025 x1"), server.onTheWay("ana#1"))
     }
 
     @Test
@@ -52,6 +54,7 @@ class DeletedAccountTest {
 
         assertFalse(phone.mazzo.isAccountDeleted.value)
         assertEquals(0, copies(phone.mazzo))
+        assertEquals(emptyList(), onTheWay(phone.mazzo))
         assertEquals(emptyList(), decks(phone.mazzo))
         assertEquals(SignInResult.Done, phone.mazzo.signIn { GoogleToken("eva", "") })
     }
@@ -115,6 +118,7 @@ class DeletedAccountTest {
         val ana = signedIn(databases[0], "Ana", device)
         val luis = signedIn(databases[1], "Luis", server.device())
         own(ana, "OP01-016" to 2)
+        order(ana, "OP01-025" to 1)
         create(ana, "Zoro")
         ana.requestFriend(luis.friends.value!!.code)
         luis.refreshFriends()

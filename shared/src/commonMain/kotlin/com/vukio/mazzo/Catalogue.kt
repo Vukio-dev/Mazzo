@@ -151,6 +151,8 @@ data class LargeCard(
     val printing: Printing,
     /** How many Copies of [printing] the player owns. */
     val quantity: Int,
+    /** How many of [printing] are on the way. */
+    val onTheWay: Int,
     /** The Card's other Printings that the arrows lead to, or null at the end. */
     val previous: Printing?,
     val next: Printing?,
@@ -452,18 +454,19 @@ class Catalogue(
     fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
 
     /** [opened] at full width, among the Printings of its Card that can be added or that the player owns. */
-    fun large(opened: Printing, owned: List<OwnedPrinting>): LargeCard? {
+    fun large(opened: Printing, owned: List<OwnedPrinting>, onTheWay: List<PrintingOnTheWay>): LargeCard? {
         // It may have been opened before a newer Catalogue changed its data.
         val printing = printings.find { it.identity == opened.identity } ?: return null
         val card = cards.find { it.number == printing.cardNumber } ?: return null
         val quantities = owned.associate { it.identity to it.quantity }
+        val coming = onTheWay.associate { it.identity to it.quantity }
         fun quantity(of: Printing) = quantities[of.identity] ?: 0
         val retired = printings.filter {
-            it.isRetired && it.cardNumber == card.number && (it == printing || quantity(it) > 0)
+            it.isRetired && it.cardNumber == card.number && (it == printing || quantity(it) > 0 || it.identity in coming)
         }
         val all = offered(card) + retired
         val position = all.indexOf(printing)
-        return LargeCard(card, printing, quantity(printing), all.getOrNull(position - 1), all.getOrNull(position + 1))
+        return LargeCard(card, printing, quantity(printing), coming[printing.identity] ?: 0, all.getOrNull(position - 1), all.getOrNull(position + 1))
     }
 
     /** What the tray shows, in the order of [waiting]. */
