@@ -70,7 +70,7 @@ suspend fun TestScope.own(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
     runCurrent()
 }
 
-/** Sends Copies from the tray to "On the way", as a player would. */
+/** Sends cards from the tray to "On the way", as a player would. */
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun TestScope.sendOnTheWay(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
     for ((id, quantity) in quantities) {

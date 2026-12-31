@@ -34,7 +34,7 @@ data class OwnedPrinting(val language: String, val printing: String, val quantit
     val identity get() = PrintingId(language, printing)
 }
 
-/** How many Copies of a Printing the player has bought but not received yet. */
+/** How many of a Printing the player has on the way, which are not Copies until they arrive. */
 @Serializable
 @Entity(tableName = "on_the_way", primaryKeys = ["language", "printing"])
 data class PrintingOnTheWay(val language: String, val printing: String, val quantity: Int) {

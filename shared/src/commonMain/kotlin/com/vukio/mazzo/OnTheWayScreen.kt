@@ -104,6 +104,7 @@ fun TheyHaveArrived(mazzo: Mazzo, name: String, printing: Printing, quantity: In
                 copies,
                 onLess = { arrived = copies - 1 }.takeIf { copies > 1 },
                 onMore = { arrived = copies + 1 }.takeIf { copies < quantity },
+                copies = stringResource(Res.string.number_on_the_way, copies),
             )
         },
     ) {

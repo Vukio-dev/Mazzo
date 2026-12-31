@@ -64,6 +64,7 @@ import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.more_of_your_cards
 import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_released_yet
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.offers_copies
 import com.vukio.mazzo.resources.on_the_way
@@ -115,6 +116,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
                 say = emptyList(),
                 deck.onTheWay,
                 deck.copiesOnTheWay,
+                quantityLabel = stringResource(Res.string.number_on_the_way, deck.copiesOnTheWay),
                 avatar = {
                     Icon(
                         MazzoIcons.Info.outline,
@@ -193,9 +195,9 @@ private const val SMALL_PICTURES = 5
 /** The line of a part: its [name], how many [cards] and [copies] it has, and what else there is to [say] about it. */
 @Composable
 private fun PartRow(
-    name: String, say: List<String>, cards: List<DeckCard>, copies: Int, avatar: @Composable () -> Unit, onOpen: () -> Unit,
+    name: String, say: List<String>, cards: List<DeckCard>, copies: Int, avatar: @Composable () -> Unit,
+    quantityLabel: String = stringResource(Res.string.copies, copies), onOpen: () -> Unit,
 ) {
-    val quantityLabel = stringResource(Res.string.copies, copies)
     CardRow(
         name,
         (listOf(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size)) + say).joinToString(" · "),
@@ -445,7 +447,7 @@ private fun LazyGridScope.onTheWayCards(deck: Deck, mazzo: Mazzo) =
     ) { (row, copies) ->
         val (printing, quantity) = copies
         val name = "${row.card.name}, ${printing.idAndDetails}"
-        val quantityLabel = stringResource(Res.string.copies, quantity)
+        val quantityLabel = stringResource(Res.string.number_on_the_way, quantity)
         CardRow(
             name = row.card.name,
             details = printing.idAndDetails,
