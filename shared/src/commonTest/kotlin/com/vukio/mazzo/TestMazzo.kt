@@ -41,8 +41,10 @@ fun TestScope.mazzo(
 
 /** The app of a player with a [name], who can already add Friends. */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun TestScope.signedIn(database: MazzoDatabase, name: String, server: Server, clock: Clock = Clock.System) =
-    signIn(mazzo(database, server = server, clock = clock), name)
+suspend fun TestScope.signedIn(
+    database: MazzoDatabase, name: String, server: Server, clock: Clock = Clock.System,
+    downloadValues: suspend () -> String = { error("No connection") },
+) = signIn(mazzo(database, server = server, clock = clock, downloadValues = downloadValues), name)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 suspend fun TestScope.signIn(mazzo: Mazzo, name: String): Mazzo {

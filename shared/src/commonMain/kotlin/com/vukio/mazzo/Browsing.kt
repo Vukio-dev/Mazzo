@@ -24,4 +24,6 @@ enum class PlaysetFilter { Incomplete, Exceeded }
 val opFirst = compareBy<String>({ !it.startsWith("OP") }, { it })
 
 /** [Number] goes Set by Set, as in [opFirst], and [Copies] puts the most first. */
-enum class Order { Number, Name, Cost, Copies }
+enum class Order { Number, Name, Cost, Copies, MostValuable, LeastValuable;
+    val isByValue get() = this == MostValuable || this == LeastValuable
+}
