@@ -55,6 +55,7 @@ import com.vukio.mazzo.resources.card_life
 import com.vukio.mazzo.resources.card_power
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.next_version
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.no_leader
 import com.vukio.mazzo.resources.previous_version
 import com.vukio.mazzo.resources.see_large
@@ -325,13 +326,15 @@ fun LargeCardDialog(mazzo: Mazzo) {
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Arrow(MazzoIcons.Previous, stringResource(Res.string.previous_version), shown.previous, mazzo::enlarge)
-                    Text(
-                        stringResource(Res.string.you_have, shown.quantity),
-                        Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            stringResource(Res.string.you_have, shown.quantity),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (shown.onTheWay > 0) Text(stringResource(Res.string.number_on_the_way, shown.onTheWay))
+                    }
                     Arrow(MazzoIcons.Next, stringResource(Res.string.next_version), shown.next, mazzo::enlarge)
                 }
             }

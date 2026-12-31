@@ -80,6 +80,7 @@ import com.vukio.mazzo.resources.by_cost
 import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
 import com.vukio.mazzo.resources.cancel
+import com.vukio.mazzo.resources.cards_on_the_way
 import com.vukio.mazzo.resources.card_set
 import com.vukio.mazzo.resources.card_type
 import com.vukio.mazzo.resources.choose_several
@@ -261,6 +262,7 @@ private fun Cards(
                     PageTitle(owner?.name ?: stringResource(Res.string.collection)) {
                         if (owner != null) Avatar(owner.player, 64.dp, isMoving = true)
                     }
+                    if (owner == null) OnTheWayLine(mazzo)
                     if (updated != null) SecondaryText(updated)
                     if (owner != null && friend == null) MemberRequest(mazzo, owner) { isRequesting = true }
                 }
@@ -389,6 +391,23 @@ private fun Cards(
     if (isReporting && owner != null) ReportDialog(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isReporting = false })
     if (isRequesting && owner != null) RequestMemberQuestion(mazzo, OtherPlayer(owner.player, owner.name), onClose = { isRequesting = false })
     if (isFiltering) BrowsingSheet(browsing, ::browse, sets, isOfAnother = owner != null, hasFriends, onClose = { isFiltering = false })
+}
+
+/** How many cards are on the way, which leads to their list. Nothing without any. */
+@Composable
+private fun OnTheWayLine(mazzo: Mazzo) {
+    val cards by mazzo.onTheWay.collectAsState()
+    val quantity = cards.sumOf { it.copies }
+    if (quantity == 0) return
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { mazzo.open(OpenOnTheWay) }
+            .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(pluralStringResource(Res.plurals.cards_on_the_way, quantity, quantity), Modifier.weight(1f))
+        Icon(MazzoIcons.Next.outline, contentDescription = null)
+    }
 }
 
 /** A button to ask a [member] to be Friends, or that the player already did. */

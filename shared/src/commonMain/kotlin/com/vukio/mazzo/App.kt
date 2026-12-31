@@ -91,6 +91,7 @@ import coil3.compose.setSingletonImageLoaderFactory
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.added
 import com.vukio.mazzo.resources.back
+import com.vukio.mazzo.resources.cards_on_the_way
 import com.vukio.mazzo.resources.close
 import com.vukio.mazzo.resources.discarded
 import com.vukio.mazzo.resources.more_actions
@@ -163,6 +164,7 @@ fun App(mazzo: Mazzo) {
                             }
                             when (screen) {
                                 Tab.Collection -> CollectionScreen(mazzo, padding)
+                                OpenOnTheWay -> OnTheWayScreen(mazzo, padding)
                                 Tab.Decks -> DecksScreen(mazzo, padding)
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
                                 is OpenAsked -> AskedScreen(mazzo, screen, padding)
@@ -251,9 +253,12 @@ private fun Modifier.ignoreTouches(isIgnoring: Boolean) = pointerInput(isIgnorin
 @Composable
 private fun TrayMessage(mazzo: Mazzo, host: SnackbarHostState) {
     val batch by mazzo.justEmptied.collectAsState()
-    val message = pluralStringResource(
-        if (batch?.isDiscarded == true) Res.plurals.discarded else Res.plurals.added, batch?.copies ?: 0, batch?.copies ?: 0,
-    )
+    val text = when (batch?.how) {
+        Emptying.Discarded -> Res.plurals.discarded
+        Emptying.OnTheWay -> Res.plurals.cards_on_the_way
+        else -> Res.plurals.added
+    }
+    val message = pluralStringResource(text, batch?.copies ?: 0, batch?.copies ?: 0)
     val undo = stringResource(Res.string.undo)
     LaunchedEffect(batch) {
         if (batch == null) return@LaunchedEffect

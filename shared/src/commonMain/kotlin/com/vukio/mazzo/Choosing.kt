@@ -3,8 +3,8 @@ package com.vukio.mazzo
 /** The player saying of which Printing the Copies in the tray are, one row after another. The tray changes when it ends. */
 data class Choosing(
     val rows: List<ChoosingRow>,
-    /** Whether the whole tray goes to the Collection after the last row. */
-    val addsTray: Boolean,
+    /** Where the whole tray goes after the last row, or null if it stays. */
+    val adding: Emptying?,
     val position: Int = 0,
 ) {
     val current get() = rows[position]

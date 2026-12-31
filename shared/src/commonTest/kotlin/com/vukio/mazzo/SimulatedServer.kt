@@ -19,6 +19,8 @@ class SimulatedServer {
         var failedTries = 0
         val owned = mutableMapOf<PrintingId, Pair<Int, Long>>()
         val kept = mutableMapOf<PrintingId, Pair<Boolean, Long>>()
+        val onTheWay = mutableMapOf<PrintingId, Pair<Int, Long>>()
+        val countedOnTheWay = mutableSetOf<String>()
         val decks = mutableMapOf<String, Pair<DeckContent?, Long>>()
 
         fun keptSince(version: Long) = kept.filterValues { it.second > version }.map { (id, row) -> DownloadedMark(id.language, id.id, row.first) }
@@ -283,6 +285,10 @@ class SimulatedServer {
     fun collection(player: String) = players[player]?.owned.orEmpty()
         .filterValues { (quantity) -> quantity > 0 }.map { (id, row) -> "${id.id} x${row.first}" }.sorted()
 
+    /** What the account of [player] has on the way, as `OP01-016 x2`. */
+    fun onTheWay(player: String) = players[player]?.onTheWay.orEmpty()
+        .filterValues { (quantity) -> quantity > 0 }.map { (id, row) -> "${id.id} x${row.first}" }.sorted()
+
     /** What the maintainer reads, as `ana reports Luis for Cheating: He never gave me the Nami.` */
     fun reports() = reports.map { "${it.reporter} reports ${it.name} for ${it.reason}: ${it.text}" }
 
@@ -386,9 +392,10 @@ class SimulatedServer {
             trades: List<NewTrade>,
             since: Long,
             isJoining: Boolean,
+            onTheWay: List<PendingChange>,
         ): Download {
             val download = answer {
-                count(player, changes, if (isOld) emptyList() else marks, decks, trades, since, isJoining)
+                count(player, changes, if (isOld) emptyList() else marks, decks, trades, since, isJoining, onTheWay.takeIf { !isOld })
                     .let { if (isOld) it.forOldVersions() else it }
             }
             whileAnswering()
@@ -747,22 +754,33 @@ class SimulatedServer {
             newTrades: List<NewTrade>,
             since: Long,
             isJoining: Boolean,
+            /** Null from a version without it, which is not asked about what it cannot see. */
+            onTheWay: List<PendingChange>?,
         ): Download {
             syncs++
             with(player(player)) {
-                val isRetry = changes.any { it.id in counted } || newDecks.any { it.id in counted }
-                val phoneHasData = changes.isNotEmpty() || newDecks.any { it.content != null }
-                val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null }
+                val coming = onTheWay.orEmpty()
+                val isRetry = changes.any { it.id in counted } || newDecks.any { it.id in counted } ||
+                    coming.any { it.id in countedOnTheWay }
+                val phoneHasData = changes.isNotEmpty() || newDecks.any { it.content != null } || coming.isNotEmpty()
+                val accountHasData = owned.values.any { it.first > 0 } || decks.values.any { it.first != null } ||
+                    onTheWay != null && this.onTheWay.values.any { it.first > 0 }
                 if (isJoining && phoneHasData && accountHasData && !isRetry) {
                     return Download(
-                        refused = true, name, isNameRemoved, suspension, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                        refused = true, name, isNameRemoved, suspension, version = 0, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+                        emptyList(), emptyList(),
                     )
                 }
-                if (listOf(changes, marks, newDecks, newTrades).any { it.isNotEmpty() }) version++
+                if (listOf(changes, marks, newDecks, newTrades, coming).any { it.isNotEmpty() }) version++
                 val (allowed, rejected) = newTrades.filter { it.id !in trades }.partition { trade ->
                     isFriend(player, trade.friend) && trade.copies.isNotEmpty()
                 }
                 for (trade in allowed) store(player, trade, isProposed = false)
+                for (change in coming) {
+                    if (!countedOnTheWay.add(change.id)) continue
+                    val quantity = (this.onTheWay[change.identity]?.first ?: 0) + change.change
+                    this.onTheWay[change.identity] = quantity.coerceIn(0, 10_000) to version
+                }
                 for (change in changes) if (counted.add(change.id)) move(change.identity, change.change)
                 for (mark in marks) if (counted.add(mark.id)) kept[mark.identity] = mark.isKept to version
                 for (new in newDecks) {
@@ -778,6 +796,7 @@ class SimulatedServer {
                 return Download(
                     refused = false, name, isNameRemoved, suspension, version,
                     changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
+                    this.onTheWay.filterValues { it.second > since }.map { (id, row) -> PrintingOnTheWay(id.language, id.id, row.first) },
                     keptSince(since),
                     decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
                     seen.map { (id, trade) ->
@@ -1021,7 +1040,7 @@ class SimulatedServer {
         private fun Download.forOldVersions(): Download {
             val (accepted, waiting) = trades.partition { it.state == TradeState.Accepted }
             val shown = accepted.map { trade -> trade.copy(undo = trade.undo.takeIf { it == Undo.ByPlayer || it == Undo.ByFriend }) }
-            return copy(kept = emptyList(), trades = shown, removed = removed + waiting.map { it.id })
+            return copy(onTheWay = emptyList(), kept = emptyList(), trades = shown, removed = removed + waiting.map { it.id })
         }
 
         private fun <T> answer(action: () -> T): T {
