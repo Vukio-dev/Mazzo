@@ -530,6 +530,7 @@
     <string name="trade_changed_explained">It is not as you saw it any more, so your answer changed nothing.</string>
     <string name="trade_cancelled_title">The Trade was cancelled</string>
     <string name="trade_cancelled_explained">Neither Collection changed.</string>
+    <string name="discard_trade_title">Discard this Trade?</string>
     <string name="cancel_trade">Cancel Trade</string>
     <string name="cancel_trade_title">Cancel this Trade?</string>
     <string name="cancel_trade_explained">Neither Collection changes. Neither you nor %1$s will see it any more.</string>

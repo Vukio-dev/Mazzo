@@ -530,6 +530,7 @@
     <string name="trade_changed_explained">Ya no está como lo viste, así que tu respuesta no ha cambiado nada.</string>
     <string name="trade_cancelled_title">El Intercambio se canceló</string>
     <string name="trade_cancelled_explained">No ha cambiado ninguna de las dos Colecciones.</string>
+    <string name="discard_trade_title">¿Descartar este Intercambio?</string>
     <string name="cancel_trade">Cancelar Intercambio</string>
     <string name="cancel_trade_title">¿Cancelar este Intercambio?</string>
     <string name="cancel_trade_explained">No cambia ninguna de las dos Colecciones. Ni tú ni %1$s lo veréis más.</string>

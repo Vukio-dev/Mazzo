@@ -1164,6 +1164,24 @@ class TradesTest {
     }
 
     @Test
+    fun leavingATradeBeingFilledInLosesSomethingOnlyOnceCardsWereChosen() = tradeTest { ana, luis ->
+        ana.startTrade(ana.friendList.value.single(), isProposed = true)
+        runCurrent()
+        assertFalse(ana.tradeDraft.value!!.isWorthAsking)
+        give(ana, "OP01-016", 1)
+        assertTrue(ana.tradeDraft.value!!.isWorthAsking)
+        assertEquals(ProposeResult.Done, ana.proposeTrade())
+
+        // A change starts with cards, which leaving does not lose.
+        syncAll(luis)
+        luis.startChange(luis.trades.value!!.single())
+        runCurrent()
+        assertFalse(luis.tradeDraft.value!!.isWorthAsking)
+        receive(luis, "OP01-016", 1)
+        assertTrue(luis.tradeDraft.value!!.isWorthAsking)
+    }
+
+    @Test
     fun anAnswerToAnotherVersionOfTheTradeDoesNothing() = tradeTest { ana, luis ->
         propose(ana, gives = "OP01-016" to 1)
         syncAll(luis)

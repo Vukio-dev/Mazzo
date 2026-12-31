@@ -39,6 +39,9 @@ data class TradeDraft(
     /** The Trade that it changes, or null if it is another one. */
     val changing: Trade? = null,
 ) {
+    /** Whether leaving it loses something: cards were chosen, or those of the one that it changes are not the same. */
+    val isWorthAsking = quantities(given, received) != changing?.quantities().orEmpty()
+
     /** A change has to have something different. */
     val canBeSent =
         given.size + received.size > 0 && given.all { allows(it, isGiven = true) } && received.all { allows(it, isGiven = false) } &&

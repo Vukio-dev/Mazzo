@@ -76,6 +76,8 @@ import com.vukio.mazzo.resources.delete_declined_explained
 import com.vukio.mazzo.resources.delete_trade_explained
 import com.vukio.mazzo.resources.delete_trade_title
 import com.vukio.mazzo.resources.delete_undone_explained
+import com.vukio.mazzo.resources.discard
+import com.vukio.mazzo.resources.discard_trade_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.friend_has_to_update
 import com.vukio.mazzo.resources.friend_keeps_now
@@ -153,20 +155,30 @@ fun TradeScreen(mazzo: Mazzo, friend: String, padding: PaddingValues) {
     val scope = rememberCoroutineScope()
     val isSending by mazzo.isSending.collectAsState()
     val problem by mazzo.sendProblem.collectAsState()
+    var isAskingToDiscard by rememberSaveable { mutableStateOf(false) }
+    val leave = { if (draft.isWorthAsking) isAskingToDiscard = true else mazzo.goBack() }
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = isAddingToGiven != null,
-        onBackCompleted = { isAddingToGiven = null },
+        isBackEnabled = isAddingToGiven != null || draft.isWorthAsking,
+        onBackCompleted = { if (isAddingToGiven != null) isAddingToGiven = null else leave() },
     )
+    if (isAskingToDiscard) {
+        Question(stringResource(Res.string.discard_trade_title), onCancel = { isAskingToDiscard = false }, content = {}) {
+            DialogButton(stringResource(Res.string.discard), isDestructive = true) {
+                isAskingToDiscard = false
+                mazzo.goBack()
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(padding)) {
         val side = isAddingToGiven
         if (side != null) {
-            TradeSearch(mazzo, draft, isGiven = side, Modifier.weight(1f))
+            TradeSearch(mazzo, draft, isGiven = side, Modifier.weight(1f)) { isAddingToGiven = null }
             MainButton(stringResource(Res.string.done), mainButtonPlace, isEnabled = true) { isAddingToGiven = null }
             return@Column
         }
-        CloseRow(stringResource(Res.string.trade_with, shownName(draft.other.name)), mazzo::goBack) { Avatar(draft.other.player) }
+        CloseRow(stringResource(Res.string.trade_with, shownName(draft.other.name)), leave) { Avatar(draft.other.player) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             for (isGiven in listOf(true, false)) {
                 item {
@@ -208,7 +220,7 @@ private fun ProposeProblem(problem: ProposeResult, friend: OtherPlayer, mazzo: M
 }
 
 @Composable
-private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modifier: Modifier) {
+private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modifier: Modifier, onClose: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
     val results by produceState<List<TradedCopies>?>(null, query, isGiven) {
@@ -216,7 +228,7 @@ private fun TradeSearch(mazzo: Mazzo, draft: TradeDraft, isGiven: Boolean, modif
     }
     val listState = rememberLazyListState()
     Column(modifier) {
-        PageTitle(stringResource(if (isGiven) Res.string.you_give else Res.string.you_receive))
+        CloseRow(stringResource(if (isGiven) Res.string.you_give else Res.string.you_receive), onClose)
         SearchField(query, onQuery = {
             query = it
             listState.requestScrollToItem(0)
