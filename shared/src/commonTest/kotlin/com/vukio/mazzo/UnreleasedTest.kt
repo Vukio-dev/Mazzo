@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -312,17 +313,37 @@ class UnreleasedTest {
     }
 
     @Test
-    fun theCameraDoesNotSeeThem() = unreleasedTest { mazzo ->
-        // With the text of Nami, which would leave the camera in doubt between the two.
-        published = catalogue(
-            "2026-12-24", listOf(zoro.replace("Zoro the Hunter", "Nami").replace(""""effect": null""", """"effect": "$NAMI_EFFECT", "types": ["Straw Hat Crew"]""")),
-        )
+    fun theCameraSeesThemEvenWithSmallErrorsInTheirText() = unreleasedTest { mazzo ->
+        published = catalogue("2026-12-24", listOf(higuma, realNami))
         checkAgain(mazzo)
 
-        for (time in listOf(0L, 200L)) mazzo.read("Nami\n$NAMI_EFFECT\nStraw Hat Crew\nEB06-002", time)
+        // The printed card differs from the unofficial text by a typo, and the camera sees it for a while.
+        for (time in listOf(0L, 200L, 400L)) {
+            mazzo.read("1000\n[On Play] K.O. up to 1 of your opponent's\nCharacters with 2000 base power or iess.\nHiguma\nEast Blue/Mountain Bandits", time)
+        }
         runCurrent()
 
-        assertEquals(listOf("OP01-016"), mazzo.tray.value.map { it.card.number })
+        val row = mazzo.tray.value.single()
+        assertEquals("EB06-004 Higuma x1 true", "${row.card.number} ${row.card.name} x${row.quantity} ${row.card.isUnreleased}")
+        assertEquals("EB06-004", row.printing?.id)
+
+        // A released Card of the same name is still told apart.
+        for (time in listOf(2_000L, 2_200L)) mazzo.read("Nami\n$NAMI_EFFECT\nStraw Hat Crew\nR OP01-016", time)
+        runCurrent()
+
+        assertEquals(listOf("OP01-016", "EB06-004"), mazzo.tray.value.map { it.card.number })
+    }
+
+    @Test
+    fun whenTheCameraIsNotSureOfOneItOnlyAsksToTypeIt() = unreleasedTest { mazzo ->
+        published = catalogue("2026-12-24", listOf(higuma, realNami))
+        checkAgain(mazzo)
+
+        for (time in listOf(0L, 1_000L, 2_000L)) mazzo.read("Higuma\nEast Blue\nblurred by the sleeve", time)
+        runCurrent()
+
+        assertEquals(emptyList(), mazzo.tray.value)
+        assertTrue(mazzo.isUnreadable.value)
     }
 
     @Test
@@ -419,6 +440,13 @@ class UnreleasedTest {
         const val NAMI_EFFECT = "[On Play] Look at 5 cards from the top of your deck; reveal up to 1 {Straw Hat Crew} type card other than " +
             "[Nami] and add it to your hand. Then, place the rest at the bottom of your deck in any order."
 
+        // As the published Catalogue has them.
+        val higuma = """{"number": "EB06-004", "name": "Higuma", "category": "Character", "colors": ["Red"], "cost": 1, "power": 1000,
+            "counter": 2000, "types": ["East Blue", "Mountain Bandits"], "copyLimit": 4, "trigger": null, "unreleased": true,
+            "effect": "[On Play] K.O. up to 1 of your opponent's Characters with 2000 base power or less."}"""
+        val realNami = """{"number": "EB06-045", "name": "Nami", "category": "Character", "colors": ["Black"], "cost": 5, "power": 1000,
+            "counter": 1000, "types": ["East Blue", "Straw Hat Crew"], "copyLimit": 4, "trigger": null, "unreleased": true,
+            "effect": "[On Play] If your Leader has the {Straw Hat Crew} type, choose one:\\n• Play up to 2 Character cards with 1000 power other than [Nami] from your trash.\\n• Add up to 3 Character cards with a cost of 4 or less from your trash to your hand."}"""
         val leader = """{"number": "EB06-001", "name": "Zoro of the East", "category": "Leader", "colors": ["Red"], "cost": 5, "power": 5000,
             "counter": null, "copyLimit": 1, "effect": "Draw 1 card.", "trigger": null, "unreleased": true}"""
         val zoro = """{"number": "EB06-002", "name": "Zoro the Hunter", "category": "Character", "colors": ["Red"], "cost": 3, "power": 4000,

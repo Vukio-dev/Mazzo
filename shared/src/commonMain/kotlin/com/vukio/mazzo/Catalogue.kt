@@ -305,7 +305,7 @@ class Catalogue(
 
     private val checker by lazy { DeckChecker(rules, printings.groupBy({ it.cardNumber }, { it.block })) }
 
-    private val recogniser by lazy { Recogniser(cards.filter { !it.isUnreleased }) }
+    private val recogniser by lazy { Recogniser(cards) }
 
     /** The Card that the camera sees, going by the [text] it read, or null if that is not clear or it cannot be added. */
     fun recognise(text: String): Card? = recogniser.recognise(text)?.takeIf { offered(it).isNotEmpty() }
