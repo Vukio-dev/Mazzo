@@ -1,17 +1,12 @@
 package com.vukio.mazzo
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,8 +41,8 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
             fullWidth { PageTitle(title) }
             if (rows.isNotEmpty()) {
                 fullWidth {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                        Button(mazzo::arriveAll) { Text(stringResource(Res.string.everything_has_arrived)) }
+                    ButtonLine(Modifier.padding(horizontal = 20.dp)) {
+                        RowButton(stringResource(Res.string.everything_has_arrived), mazzo::arriveAll)
                     }
                 }
             }
@@ -82,7 +77,7 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
 fun TheyHaveArrived(mazzo: Mazzo, name: String, printing: Printing, quantity: Int) {
     var isAsking by rememberSaveable(printing.key) { mutableStateOf(false) }
     val text = stringResource(Res.string.they_have_arrived)
-    TextButton({ isAsking = true }) { Text(text) }
+    ButtonLine { RowButton(text) { isAsking = true } }
     if (!isAsking) return
     var arrived by rememberSaveable(printing.key) { mutableStateOf(quantity) }
     // Fewer can be left by now, after a sync.
