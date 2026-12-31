@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -71,6 +72,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
@@ -498,8 +500,7 @@ private fun PrintingRow(
             Stepper(
                 "${card.name}, ${printing.idAndDetails}",
                 quantity,
-                // Never off: a tap on it would reach the row, which adds a Copy.
-                onLess = { inTray?.let(mazzo::removeOne) },
+                onLess = inTray?.let { row -> { mazzo.removeOne(row) } },
                 onMore = onClick,
             )
         } else if (quantity > 0) {
@@ -661,8 +662,11 @@ fun Stepper(
     // As a state of the buttons, screen readers say the new quantity after a tap.
     val state = Modifier.semantics { stateDescription = copies }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ onLess?.invoke() }, state, enabled = onLess != null) {
-            Icon(MazzoIcons.Minus.outline, stringResource(Res.string.one_less, name), Modifier.sizeWithText())
+        // Off, it still keeps the tap from a row that answers to it.
+        Box(Modifier.pointerInput(Unit) { detectTapGestures {} }) {
+            IconButton({ onLess?.invoke() }, state, enabled = onLess != null) {
+                Icon(MazzoIcons.Minus.outline, stringResource(Res.string.one_less, name), Modifier.sizeWithText())
+            }
         }
         RowNumber("$quantity", Modifier.widthIn(min = 28.dp).wrapContentWidth())
         IconButton({ onMore?.invoke() }, state, enabled = onMore != null) {
