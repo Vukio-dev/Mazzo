@@ -647,7 +647,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
         row.copiesByPrinting.forEach { copies ->
             CardRow(
                 name = printingName(copies.printing, withProduct = false),
-                details = copies.printing.details,
+                details = copies.printing.shownDetails,
                 modifier = indent,
                 picture = CardPrinting(row.card, copies.printing),
                 pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
@@ -759,7 +759,7 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
             items(row.otherPrintings, key = { it.key }) { printing ->
                 CardRow(
                     name = printingName(printing, withProduct = false),
-                    details = printing.details,
+                    details = printing.shownDetails,
                     picture = CardPrinting(row.card, printing),
                     onEnlarge = mazzo::enlarge,
                     onClick = { choose { mazzo.addPrinting(printing) } },

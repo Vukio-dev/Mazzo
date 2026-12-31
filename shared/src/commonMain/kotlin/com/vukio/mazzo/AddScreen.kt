@@ -512,10 +512,14 @@ private fun PrintingRow(
 
 /** Empty while the Catalogue does not know the Printing. */
 val Printing.details get() = if (rarity.isEmpty()) productName else "$rarityName · $productName"
+/** [details], except for an Unreleased card, which has none. */
+val Printing.shownDetails: String
+    @Composable get() = if (isUnreleased) stringResource(Res.string.unreleased) else details
+
 val Printing.idAndDetails: String
     @Composable get() {
         val name = printingName(this, withProduct = false)
-        val more = if (isUnreleased) stringResource(Res.string.unreleased) else details
+        val more = shownDetails
         return if (more.isEmpty()) name else "$name · $more"
     }
 
@@ -744,7 +748,7 @@ fun PrintingPicker(
             items(printings, key = { it.key }) { printing ->
                 CardRow(
                     name = printingName(printing, withProduct = false),
-                    details = printing.details,
+                    details = printing.shownDetails,
                     picture = CardPrinting(card, printing),
                     onEnlarge = onEnlarge,
                     onClick = { choose { onChoose(printing, copies) } },
@@ -805,7 +809,7 @@ private fun TrayPicker(choosing: Choosing, trayCopies: Int, mazzo: Mazzo) {
                 val copiesLabel = stringResource(Res.string.copies, ofThis)
                 CardRow(
                     name = printingName(printing, withProduct = false),
-                    details = printing.details,
+                    details = printing.shownDetails,
                     Modifier.semantics { selected = isChosen },
                     picture = CardPrinting(row.card, printing),
                     onEnlarge = mazzo::enlarge,
