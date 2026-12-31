@@ -5456,6 +5456,47 @@ class LimitRequestsTest(unittest.TestCase):
         self.assertEqual(429, status)
 
 
+class NamesTest(unittest.TestCase):
+    REAL = (
+        "Ana", "José Muñoz", "Zoë O'Brien-Ñíguez", "Jose\u0301", "山田　太郎", "さくら", "葛\U000E0100城", "محمد علي", "علی\u200cرضا",
+        "ශ්\u200dරී", "👩\u200d👩\u200d👧\u200d👦", "👨🏽\u200d🚀", "🏃\u200d♀\ufe0f\u200d➡\ufe0f", "🏳\ufe0f\u200d🌈", "❤\ufe0f\u200d🔥",
+        "🙂\u200d↔\ufe0f", "🇪🇸 Lu 1️⃣", "🏴\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
+    )
+    REFUSED = (
+        "\u200b", "\u00a0", "Ana\u00a0Ruiz", "\tAna", "Ana\nRuiz", "Ana\u202e", "Mazzo\u200d", "Ma\u200dzzo",
+        "Ma\u200czzo", "\u200d👩", "👩\u200d", "👩\u200dA", "\u3164", "\u2800", "\u3000", "Ana\u3000", "\ufe0f", "A\u00adna",
+        "A\ufeff", "A\u2066", "A\U000E0041", "🏴\U000E0067", "A\u034f", "A\x7f",
+    )
+
+    def setUp(self):
+        self.ana = named_player("Ana")
+
+    def test_real_names_are_accepted(self):
+        for name in self.REAL:
+            with self.subTest(name=ascii(name)):
+                self.assertEqual(204, self.ana.call("change_name_v2", new_name=name)[0])
+                self.assertEqual(name, self.ana.sync()["name"])
+
+    def test_names_that_could_pass_for_empty_or_for_another_are_refused(self):
+        shop = self.ana.create_community("Shop")
+        for name in self.REFUSED:
+            with self.subTest(name=ascii(name)):
+                self.assertEqual(422, self.ana.call("change_name_v2", new_name=name)[0])
+                self.assertEqual(422, self.ana.call("create_community_v2", new_id=str(uuid.uuid4()), new_name=name)[0])
+                self.assertEqual(422, self.ana.call("rename_community_v2", community=shop["id"], new_name=name)[0])
+        self.assertEqual("Ana", self.ana.sync()["name"])
+        self.assertEqual(["Shop"], list(self.ana.communities()))
+
+    def test_whoever_has_such_a_name_from_before_goes_on(self):
+        sql(f"update public.players set name = E'Ana\\u200B' where id = '{self.ana.id}';")
+
+        self.assertEqual("Ana\u200b", self.ana.sync(change("OP01-001", 1))["name"])
+        shop = self.ana.create_community("Shop")
+        sql(f"update public.communities set name = E'Shop\\u200B' where id = '{shop['id']}';")
+        self.assertEqual(["Shop\u200b"], list(self.ana.communities()))
+        self.assertEqual(204, self.ana.call("change_name_v2", new_name="Ana")[0])
+
+
 class AccessTest(unittest.TestCase):
     """No other player, and nobody without an account, reads or changes a Collection or a Deck. A Friend neither, except to
     read the Collection, which has its own function."""
@@ -5640,6 +5681,7 @@ class AccessTest(unittest.TestCase):
                 "take_out": {"community": str(uuid.uuid4()), "who": ana},
                 "spares_of": {"who": ana},
                 "store_copy_limits": {"limits": {"OP01-016": 1}},
+                "check_name": {"new_name": "Ana"},
 
                 "close_report": {"report": 1, "took_action": True},
                 "remove_name": {"player": ana},
