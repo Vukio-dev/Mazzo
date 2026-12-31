@@ -420,7 +420,7 @@ private fun OnTheWayLine(mazzo: Mazzo) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(pluralStringResource(Res.plurals.cards_on_the_way, quantity, quantity), Modifier.weight(1f))
-        Icon(MazzoIcons.Next.outline, contentDescription = null)
+        Icon(MazzoIcons.Next.outline, contentDescription = null, Modifier.sizeWithText())
     }
 }
 
