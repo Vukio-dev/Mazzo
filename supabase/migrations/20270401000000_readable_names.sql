@@ -15,10 +15,11 @@ begin
     name := regexp_replace(name, '([' || arabic || '])\u200C(?=[' || arabic || '])', '\1', 'g');
     name := regexp_replace(name, '([\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA])[\u200C\u200D]', '\1', 'g');
 
-    -- Controls, format characters, spaces other than the common and the Japanese one, and letters that show nothing.
+    -- Controls, format characters, spaces other than the common and the Japanese one, letters that show nothing, and those
+    -- without a meaning of their own.
     if name ~ ('[\u0001-\u001F\u007F-\u00A0\u00AD\u034F\u0600-\u0605\u061C\u06DD\u070F\u0890\u0891\u08E2\u115F\u1160\u1680'
-            || '\u17B4\u17B5\u180E\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3164\uFEFF\uFFA0\uFFF0-\uFFFB'
-            || '\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A'
+            || '\u17B4\u17B5\u180E\u2000-\u200F\u2028-\u202F\u205F-\u206F\u2800\u3164\uE000-\uF8FF\uFEFF\uFFA0\uFFF0-\uFFFC\uFFFE\uFFFF'
+            || '\U00016FE4\U0001D159\U000F0000-\U0010FFFF\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A'
             || '\U000E0000-\U000E00FF\U000E01F0-\U000E0FFF]')
         or name ~ '^\u3000|\u3000$'
         -- Nothing but spaces and variation selectors. An empty name is for the checks of the tables.

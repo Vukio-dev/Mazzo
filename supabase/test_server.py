@@ -5532,7 +5532,7 @@ class NamesTest(unittest.TestCase):
         "🙂\u200d↔\ufe0f", "🇪🇸 Lu 1️⃣", "🏴\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F",
     )
     REFUSED = (
-        "\u200b", "\u00a0", "Ana\u00a0Ruiz", "\tAna", "Ana\nRuiz", "Ana\u202e", "Mazzo\u200d", "Ma\u200dzzo",
+        "\ue000", "\ufffc", "\uffff", "\U0001d159", "\U00016fe4", "\U000f0000", "\u200b", "\u00a0", "Ana\u00a0Ruiz", "\tAna", "Ana\nRuiz", "Ana\u202e", "Mazzo\u200d", "Ma\u200dzzo",
         "Ma\u200czzo", "\u200d👩", "👩\u200d", "👩\u200dA", "\u3164", "\u2800", "\u3000", "Ana\u3000", "\ufe0f", "A\u00adna",
         "A\ufeff", "A\u2066", "A\U000E0041", "🏴\U000E0067", "A\u034f", "A\x7f",
     )
