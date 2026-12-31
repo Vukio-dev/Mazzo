@@ -127,6 +127,9 @@ import com.vukio.mazzo.resources.send_friend_request
 import com.vukio.mazzo.resources.send_request
 import com.vukio.mazzo.resources.show_versions
 import com.vukio.mazzo.resources.sort_by
+import com.vukio.mazzo.resources.by_most_value
+import com.vukio.mazzo.resources.by_least_value
+import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.spares_offered
 import com.vukio.mazzo.resources.spares_value
 import com.vukio.mazzo.resources.stop_keeping
@@ -224,6 +227,7 @@ private fun Cards(
     val chosen by mazzo.chosenToKeep.collectAsState()
     val value by mazzo.collectionValue.collectAsState()
     val hasKept by mazzo.hasKept.collectAsState(false)
+    val lacksValues by mazzo.lacksValues.collectAsState(false)
 
     fun browse(change: Browsing) {
         onBrowse(change)
@@ -318,6 +322,7 @@ private fun Cards(
                     }
                     FriendsProblem(friendActions, syncState)
                     SyncNotice(syncState)
+                    if (lacksValues && browsing.order.isByValue) SecondaryText(stringResource(Res.string.prices_need_connection))
                     collection?.let { cards ->
                         val quantity = cards.sumOf { it.copies }
                         val copies =
@@ -819,6 +824,8 @@ private val orderNames = mapOf(
     Order.Name to Res.string.by_name,
     Order.Cost to Res.string.by_cost,
     Order.Copies to Res.string.by_copies,
+    Order.MostValuable to Res.string.by_most_value,
+    Order.LeastValuable to Res.string.by_least_value,
 )
 
 private val friendPlaysetFilterNames = mapOf(PlaysetFilter.Incomplete to Res.string.you_still_need)

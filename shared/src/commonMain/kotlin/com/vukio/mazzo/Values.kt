@@ -46,6 +46,21 @@ internal class Values(
         )
     }
 
+    /**
+     * [rows] by the most valuable of the Printings shown that their owner has, those without a Value last. Those that tie
+     * stay as they were. A Printing in [corrected] counts if it had Copies, so that no row moves while the player corrects it.
+     */
+    fun sort(rows: List<OwnedCard>, order: Order, corrected: Map<PrintingId, Int>): List<OwnedCard> {
+        val values = rows.associate { row ->
+            row.card.number to row.copiesByPrinting
+                .filter { (corrected[it.printing.identity] ?: it.quantity) > 0 }
+                .mapNotNull { of(it).cents }
+                .maxOrNull()
+        }
+        val direction = if (order == Order.MostValuable) reverseOrder<Int>() else naturalOrder()
+        return rows.sortedWith(compareBy(nullsLast(direction)) { values[it.card.number] })
+    }
+
     private fun cheapestSpares(row: OwnedCard): List<Pair<CopyValue, Int>> {
         var left = row.sparesToGive
         return row.copiesByPrinting.filter { !it.isKept }.map { of(it) to it.quantity }
@@ -54,6 +69,10 @@ internal class Values(
             .map { (value, copies) -> value to minOf(copies, left).also { left -= it } }
     }
 }
+
+/** Without [this] file, or in another order, [rows] stay as they are. */
+internal fun Values?.sorted(rows: List<OwnedCard>, order: Order, corrected: Map<PrintingId, Int> = emptyMap()) =
+    if (this == null || !order.isByValue) rows else sort(rows, order, corrected)
 
 /** What a Copy sells for, or null if there is no figure even for its Card. */
 private class CopyValue(val cents: Int?, val isOwn: Boolean)
