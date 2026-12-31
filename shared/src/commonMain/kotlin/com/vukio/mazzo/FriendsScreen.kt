@@ -339,17 +339,17 @@ fun FriendsProblem(actions: FriendActions, state: SyncState?) {
 
 /** The player's code, with buttons to copy it alone and to share its link. */
 @Composable
-fun PersonalCode(code: String, onMessage: (String) -> Unit) = CodeRow(
-    code, details = stringResource(Res.string.your_code), stringResource(Res.string.share_link_text, FRIEND_LINK_START + code), onMessage,
+fun PersonalCode(code: String, onMessage: (String) -> Unit, hasLine: Boolean = true) = CodeRow(
+    code, details = stringResource(Res.string.your_code), stringResource(Res.string.share_link_text, FRIEND_LINK_START + code), onMessage, hasLine,
 )
 
 /** A [code], with buttons to copy it alone and to share the [text] that has it. */
 @Composable
-fun CodeRow(code: String, details: String, text: String, onMessage: (String) -> Unit) {
+fun CodeRow(code: String, details: String, text: String, onMessage: (String) -> Unit, hasLine: Boolean = true) {
     val copy = rememberCopy()
     val share = rememberShare()
     val copied = stringResource(Res.string.code_copied)
-    CardRow(code, details, below = {
+    CardRow(code, details, hasLine = hasLine, below = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RowButton(stringResource(Res.string.copy_code)) {
                 copy(code)
@@ -372,7 +372,8 @@ private fun AddFriend(
 ) {
     SectionTitle(stringResource(Res.string.add_friend))
     SecondaryText(stringResource(Res.string.add_friend_explained))
-    PersonalCode(ownCode, onMessage)
+    // No line, which would cut the section in two.
+    PersonalCode(ownCode, onMessage, hasLine = false)
     MazzoTextField(
         code,
         onText = onCode,

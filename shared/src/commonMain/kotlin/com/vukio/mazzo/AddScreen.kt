@@ -208,10 +208,12 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                     Modifier.weight(1f),
                     camera = { if (!isWide) camera(Modifier) },
                     search = {
+                        // Clear of the camera above it.
+                        val gap = if (!isWide && scanner != null && !isTyping) 8.dp else 0.dp
                         SearchField(
                             query,
                             onQuery = { query = it },
-                            Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
+                            Modifier.padding(top = gap).focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
                         )
                         if (canStopTyping) {
                             TextButton(

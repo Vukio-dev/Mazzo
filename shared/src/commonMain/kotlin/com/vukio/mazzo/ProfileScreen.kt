@@ -235,6 +235,7 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
         Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.cancel), onDone) }
     }
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
+    HorizontalDivider(Modifier.padding(top = 12.dp))
 }
 
 /** The player's code, with buttons to copy it, to share it and to replace it. */
@@ -269,7 +270,7 @@ fun SignOut(mazzo: Mazzo) {
     val scope = rememberCoroutineScope()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf<Job?>(null) }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp)) {
         RowButton(stringResource(Res.string.sign_out)) { isAsking = true }
     }
     if (!isAsking) return
@@ -306,7 +307,7 @@ fun DeleteAccount(mazzo: Mazzo) {
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
         RowButton(stringResource(Res.string.delete_account)) { isAsking = true }
     }
     if (hasFailed) Problem(stringResource(Res.string.delete_account_failed))
