@@ -1250,6 +1250,15 @@ class Mazzo(
         scope.launch { database.copies().changeOnTheWay(printing.language, printing.id, change) }
     }
 
+    /** As many as [copies] of those on the way arrived. */
+    fun arrive(printing: Printing, copies: Int) {
+        scope.launch { database.copies().arrive(printing.language, printing.id, copies) }
+    }
+
+    fun arriveAll() {
+        scope.launch { database.copies().arriveAll() }
+    }
+
     // shortcut: forgotten when the app closes, which leaves the tray by number. Store it if that bothers anyone.
     /** The numbers of the Cards put in the tray, the last one first. */
     private val lastPut = MutableStateFlow(emptyList<String>())

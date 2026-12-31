@@ -209,6 +209,8 @@
         <item quantity="other">%1$d cards on the way</item>
     </plurals>
     <string name="remove_on_the_way">Remove</string>
+    <string name="they_have_arrived">They have arrived</string>
+    <string name="everything_has_arrived">Everything has arrived</string>
     <!-- A Friend and how many Copies they have for a Deck. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Buy %1$d</string>

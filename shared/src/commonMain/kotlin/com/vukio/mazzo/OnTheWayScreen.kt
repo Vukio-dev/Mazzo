@@ -10,17 +10,23 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.cards_on_the_way
+import com.vukio.mazzo.resources.everything_has_arrived
 import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.remove_on_the_way
+import com.vukio.mazzo.resources.they_have_arrived
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** What is on the way, by Printing, to lower or remove. */
+/** What is on the way, by Printing, to move to the Collection when it arrives, to lower or to remove. */
 @Composable
 fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
     val cards by mazzo.onTheWay.collectAsState()
@@ -33,6 +39,13 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
         BackRow(mazzo::goBack, actions = emptyList(), title, count, gridState.isTitleGone())
         LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
             fullWidth { PageTitle(title) }
+            if (rows.isNotEmpty()) {
+                fullWidth {
+                    ButtonLine(Modifier.padding(horizontal = 20.dp)) {
+                        RowButton(stringResource(Res.string.everything_has_arrived), mazzo::arriveAll)
+                    }
+                }
+            }
             fullWidthItems(rows, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
                 val (printing, quantity) = copies
                 val name = "${card.name}, ${printing.idAndDetails}"
@@ -41,6 +54,7 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
                     details = printing.idAndDetails,
                     picture = CardPrinting(card, printing),
                     onEnlarge = mazzo::enlarge,
+                    below = { TheyHaveArrived(mazzo, name, printing, quantity) },
                 ) {
                     Column(horizontalAlignment = Alignment.End) {
                         MoreMenu(name, listOf(stringResource(Res.string.remove_on_the_way) to { mazzo.changeOnTheWay(printing, -quantity) }))
@@ -54,6 +68,35 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Asks how many of the [quantity] on the way arrived, all of them unless the player lowers it. */
+@Composable
+fun TheyHaveArrived(mazzo: Mazzo, name: String, printing: Printing, quantity: Int) {
+    var isAsking by rememberSaveable(printing.key) { mutableStateOf(false) }
+    val text = stringResource(Res.string.they_have_arrived)
+    ButtonLine { RowButton(text) { isAsking = true } }
+    if (!isAsking) return
+    var arrived by rememberSaveable(printing.key) { mutableStateOf(quantity) }
+    // Fewer can be left by now, after a sync.
+    val copies = arrived.coerceAtMost(quantity)
+    Question(
+        text,
+        onCancel = { isAsking = false },
+        content = {
+            Stepper(
+                name,
+                copies,
+                onLess = { arrived = copies - 1 }.takeIf { copies > 1 },
+                onMore = { arrived = copies + 1 }.takeIf { copies < quantity },
+            )
+        },
+    ) {
+        DialogButton(text) {
+            isAsking = false
+            mazzo.arrive(printing, copies)
         }
     }
 }
