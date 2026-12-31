@@ -20,7 +20,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** The newer of the Catalogue that the build shipped and the one downloaded since, and how it is kept up to date. */
 internal class LatestCatalogue(
-    database: MazzoDatabase,
+    private val database: MazzoDatabase,
     scope: CoroutineScope,
     loadShipped: suspend () -> Catalogue,
     private val download: suspend () -> String,
@@ -74,7 +74,10 @@ internal class LatestCatalogue(
         scope.launch {
             val downloaded = async { dao.file()?.let(::parseOrNull) }
             val shipped = loadShipped()
-            latest.value = downloaded.await()?.takeIf { it.published > shipped.published } ?: shipped
+            // Sorting keeps the order of two of the same date, so then the shipped one is used.
+            val both = listOfNotNull(downloaded.await(), shipped).sortedBy { it.published }
+            database.noteUnreleased(both.last(), older = both.dropLast(1).singleOrNull())
+            latest.value = both.last()
         }
         scope.launch {
             unknown.distinctUntilChanged().collect { if (it != Wanted()) check(isOpening = false) }
@@ -98,6 +101,8 @@ internal class LatestCatalogue(
             // A bad file says nothing about them, so they are looked for again. Also those that this one takes out, so that it
             // is not downloaded twice.
             if (published != null) lookedFor.value += (newer ?: current).lacking(wanted.first())
+            // Before the file, so that a phone that closes in between compares them again.
+            if (newer != null) database.noteUnreleased(newer)
             dao.save(today, file.takeIf { newer != null })
             if (newer != null) latest.value = newer
         } catch (e: CancellationException) {

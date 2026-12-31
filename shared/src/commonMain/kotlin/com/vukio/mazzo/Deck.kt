@@ -13,6 +13,8 @@ data class DeckCard(
     val quantity: Int,
     /** Copies that the player owns, of any Printing. */
     val owned: Int,
+    /** What is on the way of each Printing of the Card, which can be more than the Deck lacks. */
+    val onTheWay: List<PrintingCopies>,
     /** The names of the other Decks with this Card, if the player owns too few Copies for all of them together. */
     val alsoIn: List<String>,
     /** The original, or null for a Card without Printings. */
@@ -31,9 +33,12 @@ data class DeckCard(
     /** None of a Card that is gone, because nobody can get it. */
     val missing = if (card.isGone) 0 else (quantity - owned).coerceAtLeast(0)
 
-    private val uncovered = missing - asked.sumOf { it.quantity }
+    /** The [missing] Copies that are on the way. */
+    val coming = minOf(missing, onTheWay.sumOf { it.quantity })
 
-    /** The [missing] Copies that neither a Friend nor a chosen member covers, except those [unreleased]. */
+    private val uncovered = missing - coming - asked.sumOf { it.quantity }
+
+    /** The [missing] Copies that are not on the way and that neither a Friend nor a chosen member covers, except those [unreleased]. */
     val toBuy = if (card.isUnreleased) 0 else uncovered
 
     /** The [missing] Copies that nobody can buy yet. */
@@ -94,6 +99,14 @@ data class Deck(
     /** Copies that the player lacks, Leader included. */
     val missing = cards.sumOf { it.missing }
 
+    /** The Cards with [missing] Copies on the way, the Leader first. */
+    val onTheWay = (leaderRows + main).filter { it.coming > 0 }
+
+    val copiesOnTheWay get() = onTheWay.sumOf { it.coming }
+
+    /** Whether it has its Leader and all its cards, and none are missing. */
+    val isReady get() = leader != null && main.sumOf { it.quantity } == Section.Main.size && missing == 0
+
     /** What to ask each Friend and then each chosen member for, by their name and with the Leader first. */
     val toAsk = (leaderRows + main).flatMap { row -> row.asked.map { AskedCard(row, it) } }
         .groupBy { it.copies.giver }.map { (giver, cards) -> GiverToAsk(giver, cards) }
@@ -102,7 +115,7 @@ data class Deck(
     /** What is left to propose to each Friend and each chosen member. */
     val tradesToPropose get() = toAsk.mapNotNull { it.tradeToPropose }
 
-    /** The Cards with Copies that neither the player, their Friends nor the chosen members have, the Leader first. */
+    /** The Cards with Copies that are not on the way and that neither the player, their Friends nor the chosen members have, the Leader first. */
     val toBuy = (leaderRows + main).filter { it.toBuy > 0 }
 
     /** How many Cards [toBuy] some member offers. */
@@ -128,10 +141,11 @@ data class Deck(
     val unreleased = (leaderRows + main).filter { it.unreleased > 0 }
 
     /**
-     * The page of each part of what it lacks: one for each Friend or member to ask, one to buy and one with what is Unreleased. With a
-     * single one there is no summary.
+     * The page of each part of what it lacks: one with what is on the way, one for each Friend or member to ask, one to buy and one
+     * with what is Unreleased. With a single one there is no summary.
      */
-    val parts: List<Screen> get() = toAsk.map { OpenAsked(id, it.giver.player) } +
+    val parts: List<Screen> get() = listOfNotNull(OpenDeckOnTheWay(id).takeIf { onTheWay.isNotEmpty() }) +
+        toAsk.map { OpenAsked(id, it.giver.player) } +
         listOfNotNull(OpenBuy(id).takeIf { toBuy.isNotEmpty() }, OpenUnreleased(id).takeIf { unreleased.isNotEmpty() })
 
     /** Every one that can be open while the Deck is as it is. */
@@ -212,6 +226,9 @@ data class BuyPrices(
 
 /** The screen of a Deck. */
 data class OpenDeck(val id: String) : Screen
+
+/** The page with what a [deck] lacks that is on the way. */
+data class OpenDeckOnTheWay(val deck: String) : Screen
 
 /** The page with what a [deck] asks a Friend or a member for. */
 data class OpenAsked(val deck: String, val player: String) : Screen

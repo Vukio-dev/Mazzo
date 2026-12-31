@@ -48,6 +48,17 @@ class SimulatedServer {
                 else free.map { (id, row) -> DownloadedSpares(id.language, id.id, offered, minOf(offered, row.first)) }
             }
 
+        /** Moves what fits of the arrival from what is on the way to the Copies. [others] are the Copy changes sent with it. */
+        fun arrive(arrival: PendingChange, others: List<PendingChange>, mostPrintings: Int) {
+            val id = arrival.identity
+            val coming = onTheWay[id]?.first ?: 0
+            val moved = minOf(arrival.change, coming, 10_000 - (owned[id]?.first ?: 0))
+            val rows = owned.keys + others.map { it.identity } + id
+            if (moved <= 0 || id !in owned && rows.size > mostPrintings) return
+            onTheWay[id] = coming - moved to version
+            move(id, moved)
+        }
+
         /** Returns how many Copies it took away. */
         fun move(printing: PrintingId, change: Int): Int {
             val before = owned[printing]?.first ?: 0
@@ -234,6 +245,9 @@ class SimulatedServer {
     fun forgetFailedTries() = players.values.forEach { it.failedTries = 0 }
 
     var isReachable = true
+
+    /** How many Printings an account has Copies of, those at 0 too, before an arrival adds no other one. */
+    var mostPrintings = 30_000
 
     /** Syncs, but the answer never arrives. */
     var losesAnswers = false
@@ -793,6 +807,10 @@ class SimulatedServer {
                 for (trade in allowed) store(player, trade, isProposed = false)
                 for (change in coming) {
                     if (!countedOnTheWay.add(change.id)) continue
+                    if (change.isArrival) {
+                        arrive(change, changes, mostPrintings)
+                        continue
+                    }
                     val quantity = (this.onTheWay[change.identity]?.first ?: 0) + change.change
                     this.onTheWay[change.identity] = quantity.coerceIn(0, 10_000) to version
                 }
@@ -804,14 +822,18 @@ class SimulatedServer {
                     if (before == null || before.first != null) decks[new.deck] = new.content to version
                 }
                 val changed = owned.filterValues { it.second > since }
+                // Those of each arrival, changed or not, so that the phone has them after moving what the server did not.
+                val arrived = coming.filter { it.isArrival }.map { it.identity }.distinct()
                 val (seen, removed) = trades.filterValues { (it.versions[player] ?: 0) > since }.entries
                     .partition { (_, trade) ->
                         trade.isSeenBy(player) && (trade.state != TradeState.Pending || canSeeOther(player, trade))
                     }
                 return Download(
                     refused = false, name, isNameRemoved, suspension, version,
-                    changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) },
-                    this.onTheWay.filterValues { it.second > since }.map { (id, row) -> PrintingOnTheWay(id.language, id.id, row.first) },
+                    changed.map { (id, row) -> OwnedPrinting(id.language, id.id, row.first) } +
+                        arrived.map { OwnedPrinting(it.language, it.id, owned[it]?.first ?: 0) },
+                    this.onTheWay.filterValues { it.second > since }.map { (id, row) -> PrintingOnTheWay(id.language, id.id, row.first) } +
+                        arrived.map { PrintingOnTheWay(it.language, it.id, this.onTheWay[it]?.first ?: 0) },
                     keptSince(since),
                     decks.filterValues { it.second > since }.map { (id, row) -> DownloadedDeck(id, row.first) },
                     seen.map { (id, trade) ->

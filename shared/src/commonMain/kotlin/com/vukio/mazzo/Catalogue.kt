@@ -23,7 +23,7 @@ data class Card(
     @SerialName("types") val traits: List<String> = emptyList(),
     val power: Int? = null,
     val counter: Int? = null,
-    /** Whether the official card list lacks it, so that it has no Printing and only Decks can use it. */
+    /** Whether the official card list lacks it. Its one Printing is made up by the [Catalogue] that has it. */
     @SerialName("unreleased") val isUnreleased: Boolean = false,
     /** Whether the Catalogue does not have it, so that only its [number] is known. */
     @Transient val isGone: Boolean = false,
@@ -76,6 +76,8 @@ data class Printing(
     val block: Int? = null,
     /** Worked out by the Catalogue that has it. */
     @Transient val nameTie: NameTie = NameTie.None,
+    /** Whether it is the made-up one of an Unreleased card. */
+    @Transient val isUnreleased: Boolean = false,
 ) {
     val identity get() = PrintingId(language, id)
 }
@@ -192,12 +194,17 @@ class Catalogue(
     /** Empty in a file from before there were products. */
     private val products: List<Product> = emptyList(),
 ) {
-    @Transient private val printings = withNameTies(unnamed)
+    // ADR 0001: the Copies of an Unreleased card are of the regular Printing that it will have. Last, so that searches
+    // show them after the released ones.
+    @Transient private val printings = withNameTies(
+        unnamed + cards.filter { card -> card.isUnreleased && unnamed.none { it.id == card.number && it.language == "en" } }
+            .map { Printing("en", it.number, it.number, product = "", rarity = "", picture = "", isRetired = false, isUnreleased = true) },
+    )
 
     init {
         // The search splits every number at its dash.
         val numbers = cards.map { it.number }.toSet()
-        require(printings.isNotEmpty() && numbers.all { "-" in it } && printings.all { it.cardNumber in numbers }) {
+        require(unnamed.isNotEmpty() && numbers.all { "-" in it } && printings.all { it.cardNumber in numbers }) {
             "Malformed Catalogue"
         }
     }
@@ -235,6 +242,14 @@ class Catalogue(
 
     private val cardsByNumber by lazy { cards.associateBy { it.number } }
 
+    internal val unreleasedCards get() = cards.filter { it.isUnreleased }
+
+    internal fun card(number: String) = cardsByNumber[number]
+
+    /** The measure of the scanner over every Card, where those [withoutTrigger], by number, print none. */
+    internal fun comparer(withoutTrigger: Set<String>) =
+        Recogniser(cards.map { if (it.number in withoutTrigger) it.copy(trigger = null) else it })
+
     /** By Set, the earliest Product that has its code, also a joint one such as `OP14-EB04`. */
     private val productsBySet by lazy {
         products.sortedByDescending { it.released }
@@ -258,6 +273,9 @@ class Catalogue(
             )
         return traits + sets
     }
+
+    /** Those of every Card that the search of cards for a Deck can find. */
+    val allFilters by lazy { filterOptions(cards.filter { offered(it).isNotEmpty() }) }
 
     private fun isGone(number: String) = cardsByNumber[number]?.isGone != false
 
@@ -418,7 +436,7 @@ class Catalogue(
      * The [saved] Trades as the screens show them, where [friends] have the name of now. Of each member of a Community who is not
      * a Friend, by id, [shared] has the names of the Communities that they share with the player.
      */
-    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>, shared: Map<String, List<String>>): List<Trade> {
+    fun trades(saved: List<SavedTradeWithCopies>, friends: List<Friend>, shared: Map<String, List<String>>, mine: MyCopies): List<Trade> {
         val byId = friends.associateBy { it.player }
         return saved.map { (trade, copies, previous) ->
             val friend = byId[trade.friend]
@@ -426,12 +444,15 @@ class Catalogue(
             // Once it is answered, what each one had asked for on the way says nothing.
             val isCompared = trade.state == TradeState.Pending && previous.isNotEmpty()
             fun before(isGiven: Boolean) = previous.filter { it.isGiven == isGiven }.associate { it.identity to it.quantity }
-            fun side(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.let { side ->
-                traded(
-                    side.associate { it.identity to it.quantity },
-                    side.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) },
+            fun quantities(isGiven: Boolean) = copies.filter { it.isGiven == isGiven }.associate { it.identity to it.quantity }
+            fun side(isGiven: Boolean): List<TradedCopies> {
+                val side = traded(
+                    quantities(isGiven),
+                    copies.filter { it.isGiven == isGiven }.map { OwnedPrinting(it.language, it.printing, it.removed ?: it.quantity) },
                     if (isCompared) before(isGiven) else null,
                 )
+                if (trade.state != TradeState.Pending) return side
+                return mine.mark(side, isGiven, quantities(isGiven = true), quantities(isGiven = false))
             }
             fun noLonger(isGiven: Boolean): List<TradedCopies> {
                 if (!isCompared) return emptyList()
@@ -446,9 +467,6 @@ class Catalogue(
             )
         }
     }
-
-    /** The Unreleased card with this [number], or null, also once it is released. */
-    fun unreleased(number: String): Card? = cardsByNumber[number]?.takeIf { it.isUnreleased }
 
     /** The Printings of [card] that can be added, the original first. */
     fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
@@ -540,11 +558,13 @@ class Catalogue(
             val quantities = main + (leader to 1)
             if (checker.problems(quantities, Format.Standard, now).isNotEmpty()) return@mapNotNull null
             val lacking = quantities.map { (card, copies) -> card.number to (copies - (holdings.owned[card.number] ?: 0)).coerceAtLeast(0) }
-            val toBuy = lacking.associate { (number, copies) -> number to copies - minOf(copies, ofFriends[number] ?: 0) }
+            val toFind = lacking.map { (number, copies) -> number to (copies - holdings.copiesOnTheWay(number)).coerceAtLeast(0) }
+            val toBuy = toFind.associate { (number, copies) -> number to copies - minOf(copies, ofFriends[number] ?: 0) }
                 .filterValues { it > 0 }
             val copiesToBuy = toBuy.values.sum()
-            val fromFriends = lacking.sumOf { it.second } - copiesToBuy
-            TournamentResult(deck, leader, picture(leader), fromFriends, copiesToBuy, buyTotal(toBuy, prices))
+            val fromFriends = toFind.sumOf { it.second } - copiesToBuy
+            val onTheWay = lacking.sumOf { it.second } - toFind.sumOf { it.second }
+            TournamentResult(deck, leader, picture(leader), onTheWay, fromFriends, copiesToBuy, buyTotal(toBuy, prices))
         }
             .sortedWith(order.comparator)
             .groupBy { it.leader.number }.values.toList()
@@ -574,9 +594,11 @@ class Catalogue(
     }
 
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
-        val missing = deck.cards.filterNot { isGone(it.card) }
-            .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }
-        return sources(missing, holdings.friends, holdings.members, deck.choices)
+        // Friends and members are asked only for what is neither owned nor on the way.
+        val toFind = deck.cards.filterNot { isGone(it.card) }
+            .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) - holdings.copiesOnTheWay(it.card) }
+            .filterValues { it > 0 }
+        return sources(toFind, holdings.friends, holdings.members, deck.choices)
     }
 
     /**
@@ -584,7 +606,7 @@ class Catalogue(
      * to build Decks, with the [trades] of them all.
      */
     internal fun holdings(
-        owned: List<OwnedPrinting>, friends: List<FriendWithCopies>, trades: List<Trade>, members: List<Pair<Member, List<SavedSpares>>>,
+        owned: List<OwnedPrinting>, onTheWay: List<PrintingOnTheWay>, friends: List<FriendWithCopies>, trades: List<Trade>, members: List<Pair<Member, List<SavedSpares>>>,
     ): Holdings {
         val byFriend = trades.groupBy { it.friend }
         val ofFriends = friends.map { (friend, copies, marks, inDecks) ->
@@ -609,7 +631,9 @@ class Catalogue(
                 byFriend[member.player].orEmpty(),
             )
         }
-        return Holdings(ownedCopies(owned), ofFriends, ofMembers)
+        val coming = ownedCards(onTheWay.map { OwnedPrinting(it.language, it.printing, it.quantity) })
+            .associate { it.card.number to it.copiesByPrinting }
+        return Holdings(ownedCopies(owned), coming, ofFriends, ofMembers)
     }
 
     /** By number. */
@@ -617,12 +641,12 @@ class Catalogue(
         deckCards.sortedBy { it.card }.associate { cardInDeck(it.card, it.section) to it.quantity }
 
     /**
-     * The Cards that [query] finds, as they are in [deck], which is one of the [saved], with the Unreleased ones last. Once
-     * it has a Leader, the other Leaders and those that would not be Legal in it, for more than being Unreleased, are there
-     * only [withIllegal].
+     * The Cards that the text and the filters of [browsing] find, none without either, as they are in [deck], which is one of
+     * the [saved], with the Unreleased ones last. Once it has a Leader, the other Leaders and those that would not be Legal in
+     * it, for more than being Unreleased, are there only [withIllegal].
      */
     internal fun searchForDeck(
-        query: String,
+        browsing: Browsing,
         withIllegal: Boolean,
         deck: String,
         saved: List<SavedDeckWithCards>,
@@ -636,9 +660,10 @@ class Catalogue(
         fun problems(card: Card, quantity: Int) = checker.problems(card, quantity, quantities.keys, open.deck.format, now)
         // With one Copy, so that a Card does not go when the player puts too many.
         fun fits(card: Card) = (card.section != Section.Leader || card in quantities) && problems(card, 1).all { it.reason == Reason.Unreleased }
-        val words = words(query)
-        val unreleased = if (words.isEmpty()) emptyList() else cards.filter { it.isUnreleased && matches(it, words) }
-        return (search(query).map { it.card }.distinct() + unreleased)
+        val words = words(browsing.text)
+        if (words.isEmpty() && browsing.filters == 0) return emptyList()
+        fun isFound(card: Card) = browsing.lets(card) && matches(card, words)
+        return cardPrintings.filter { !it.printing.isRetired && isFound(it.card) }.map { it.card }.distinct()
             .filter { withIllegal || !hasLeader || fits(it) }
             .map { deckCard(it, it.section, deck, saved, holdings, sources, problems(it, quantities[it] ?: 1)) }
     }
@@ -659,7 +684,8 @@ class Catalogue(
         val isShort = !card.isGone && quantity > 0 && quantities.values.sum() > owned
         val alsoIn = if (isShort) others else emptyList()
         val from = sources[card.number] ?: Sources()
-        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems, from.asked, from.others, from.offers)
+        val onTheWay = holdings.onTheWay[card.number].orEmpty()
+        return DeckCard(card, section, quantity, owned, onTheWay, alsoIn, picture(card), offered(card), problems, from.asked, from.others, from.offers)
     }
 
     private fun picture(card: Card) =

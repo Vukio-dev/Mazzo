@@ -23,7 +23,7 @@
     <string name="trade_cancelled">%s cancelled a Trade</string>
     <string name="trade_cancelled_text">You had agreed on it, but had not accepted it yet</string>
     <string name="undo_requested">%s wants to undo a Trade</string>
-    <string name="undo_requested_text">Accept or decline the change</string>
+    <string name="undo_requested_text">Accept or decline the request</string>
     <string name="undo_accepted">%s accepted undoing a Trade</string>
     <string name="undo_accepted_text">Both Collections are up to date</string>
     <string name="communities">Communities</string>

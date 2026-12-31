@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,7 +125,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
         for (community in communities.communities) {
             for (from in community.requests) {
                 CardRow(shownName(from.name), stringResource(Res.string.wants_to_join, shownCommunity(community.name)), avatar = { Avatar(from.player) }, below = {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonLine {
                         for ((answer, isAccepting) in listOf(Res.string.accept to true, Res.string.decline to false)) {
                             RowButton(
                                 stringResource(answer),
@@ -150,6 +150,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
                 details = membersText(community.members.size),
                 onClickLabel = stringResource(Res.string.see_community),
                 onClick = { mazzo.open(OpenCommunity(community.id)) },
+                opensScreen = true,
             ) {}
         }
         for (community in communities.asked) {
@@ -172,6 +173,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
             code,
             onText = { code = it },
             label = stringResource(Res.string.community_code),
+            modifier = Modifier.padding(horizontal = 20.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
         )
         MainButton(stringResource(Res.string.find_community), mainButtonPlace, isEnabled = code.isNotBlank() && finding == null) {
@@ -261,6 +263,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     }
                     // Nobody knows what whoever blocked the player offers, or the other way round.
                     val spares = sparesOffered[member.player]
+                    val canOpen = spares != null && member.player != account?.player
                     MovingRow {
                         CardRow(
                             shownName(member.name),
@@ -271,7 +274,8 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                             onClickLabel = stringResource(
                                 if (friends.any { it.player == member.player }) Res.string.see_collection else Res.string.see_spares,
                             ),
-                            onClick = { mazzo.openMember(member) }.takeIf { spares != null && member.player != account?.player },
+                            onClick = { mazzo.openMember(member) }.takeIf { canOpen },
+                            opensScreen = canOpen,
                         ) {
                             if (member.player == account?.player) return@CardRow
                             val change =
@@ -419,7 +423,7 @@ private fun CommunityNameDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 CommunityProblem(actions.result, syncState)
                 MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.community_name))
-                if (notice != null) SecondaryText(stringResource(notice))
+                if (notice != null) Text(stringResource(notice), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     ) {

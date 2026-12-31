@@ -16,3 +16,7 @@ interface Scanner {
 /** Asks for permission to use the camera. Null without it, or on a phone that cannot scan. */
 @Composable
 expect fun rememberScanner(): Scanner?
+
+/** Opens the settings of the phone, to allow the camera there. Null on a phone that could not scan even then. */
+@Composable
+expect fun rememberCameraSettings(): (() -> Unit)?

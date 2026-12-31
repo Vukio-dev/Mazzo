@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -510,7 +511,7 @@ private fun CopiesAndValue(copies: String, value: CollectionValue) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyLarge,
         )
-        Icon(MazzoIcons.Info.outline, contentDescription = null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(MazzoIcons.Info.outline, contentDescription = null, Modifier.sizeWithText(20), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (isExplaining) ValueDialog(value, onClose = { isExplaining = false })
 }
@@ -559,13 +560,13 @@ private fun NewsStrip(mazzo: Mazzo) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(MazzoIcons.Friends.outline, contentDescription = null)
+            Icon(MazzoIcons.Friends.outline, contentDescription = null, Modifier.sizeWithText())
             Column(Modifier.weight(1f)) {
                 NewsLine(stringResource(Res.string.new_requests), news.newRequests)
                 NewsLine(stringResource(Res.string.accepted_requests), news.accepted)
                 NewsLine(stringResource(Res.string.new_trades), news.newTrades)
             }
-            Icon(MazzoIcons.Next.outline, contentDescription = null)
+            Icon(MazzoIcons.Next.outline, contentDescription = null, Modifier.sizeWithText())
         }
     }
 }
@@ -638,19 +639,23 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
     val onTheWay by mazzo.onTheWay.collectAsState()
     // Of the whole Card, because the player may not own that Printing yet.
     val coming = if (owner == null) onTheWay.find { it.card.number == row.card.number }?.copies ?: 0 else 0
-    Column(Modifier.padding(start = 20.dp)) {
-        if (coming > 0) SecondaryText(stringResource(Res.string.number_on_the_way, coming))
+    // Each row is indented and not the whole, so that the lines go across.
+    val indent = Modifier.padding(start = 20.dp)
+    val canAddAnother = owner == null && row.otherPrintings.isNotEmpty()
+    Column {
+        if (coming > 0) Column(indent) { SecondaryText(stringResource(Res.string.number_on_the_way, coming)) }
         row.copiesByPrinting.forEach { copies ->
             CardRow(
                 name = printingName(copies.printing, withProduct = false),
                 details = copies.printing.details,
+                modifier = indent,
                 picture = CardPrinting(row.card, copies.printing),
                 pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
                 onEnlarge = mazzo::enlarge,
                 below = {
                     if (friend != null) {
                         if (copies.isKept) SmallText(stringResource(Res.string.kept))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             if (!copies.isKept) {
                                 RowButton(stringResource(Res.string.propose_trade)) {
                                     mazzo.startTrade(friend, copies.printing, isProposed = true)
@@ -659,11 +664,13 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }
                     } else if (owner != null) {
-                        RowButton(stringResource(Res.string.propose_trade)) {
-                            mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                        ButtonLine {
+                            RowButton(stringResource(Res.string.propose_trade)) {
+                                mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                            }
                         }
                     } else if (!copies.isOnlyOfFriends) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
                             }
@@ -683,13 +690,15 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                     )
                 }
             }
-            copies.friends.forEach { FriendWithPrinting(row.card, copies.printing, it, mazzo) }
+            copies.friends.forEach { Column(indent) { FriendWithPrinting(row.card, copies.printing, it, mazzo) } }
         }
-        if (owner == null && row.otherPrintings.isNotEmpty()) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        if (canAddAnother) {
+            Column(Modifier.padding(start = 40.dp, top = 4.dp, end = 20.dp, bottom = 4.dp)) {
                 RowButton(stringResource(Res.string.add_version), onAddAnother)
             }
         }
+        // The last CardRow has its own line, unless something comes after it.
+        if (canAddAnother || row.copiesByPrinting.lastOrNull()?.friends?.isNotEmpty() == true) HorizontalDivider()
     }
 }
 
@@ -880,10 +889,7 @@ private fun BrowsingSheet(
                 browse(browsing.copy(withFriends = !browsing.withFriends))
             }
         }
-        ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
-        Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
-            browse(browsing.copy(types = browsing.types.toggle(it)))
-        }
+        ColourAndTypeChoices(browsing, browse)
         Choices(
             Res.string.playset,
             playsetNames.keys,
@@ -902,6 +908,14 @@ private fun BrowsingSheet(
                 browse(Browsing(text = browsing.text, order = browsing.order))
             }
         }
+    }
+}
+
+@Composable
+fun ColourAndTypeChoices(browsing: Browsing, browse: (Browsing) -> Unit) {
+    ColourChoices(browsing.colours) { browse(browsing.copy(colours = it)) }
+    Choices(Res.string.card_type, cardTypes, browsing.types, { it }) {
+        browse(browsing.copy(types = browsing.types.toggle(it)))
     }
 }
 
@@ -937,9 +951,10 @@ fun ChoiceChip(name: String, isChosen: Boolean, isEnabled: Boolean = true, onTap
         selected = isChosen,
         onClick = onTap,
         enabled = isEnabled,
-        label = { Text(name) },
+        modifier = apartWhenTall,
+        label = { ChipLabel(name) },
         leadingIcon = if (isChosen) {
-            { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+            { Icon(MazzoIcons.Check.outline, contentDescription = null, Modifier.sizeWithText(18)) }
         } else null,
         colors = FilterChipDefaults.filterChipColors(
             labelColor = text,

@@ -180,6 +180,30 @@ class TournamentDecksTest {
     }
 
     @Test
+    fun cardsOnTheWayAreLackedButNeitherAskedForNorBoughtNorInTheCost() = runTest {
+        val databases = List(2) { testDatabase() }
+        val (eva, ana) = listOf("Eva", "Ana").mapIndexed { i, name -> signIn(phone(databases[i]), name) }
+        ana.requestFriend(eva.friends.value!!.code)
+        eva.requestFriend(ana.friends.value!!.code)
+        runCurrent()
+        own(ana, "A-01" to 3)
+        ana.sync()
+        own(eva, "L-01" to 1, "FREE-1" to 42)
+        order(eva, "A-01" to 2, "A-02" to 4)
+        eva.sync()
+        server.prices = mapOf("A-01" to 100, "A-02" to 200, "FREE-1" to 7, "L-01" to 5000)
+        publish(list("L-01", "Cup", "A-01" to 4, "A-02" to 4))
+
+        val cup = leaders(eva).single().single()
+
+        assertEquals(listOf(8, 6, 2, 0), listOf(cup.lacking, cup.onTheWay, cup.fromFriends, cup.toBuy))
+        assertEquals(null, cup.cost)
+        val list = eva.tournamentDeck(cup.deck).first()
+        assertEquals(listOf(8, 6, 0), listOf(list.missing, list.copiesOnTheWay, list.copiesToBuy))
+        databases.forEach { it.close() }
+    }
+
+    @Test
     fun pricesAreAskedForEveryCardWhateverThePlayerHas() = tournamentTest { mazzo ->
         own(mazzo, "L-01" to 1, "A-01" to 4)
         publish(list("L-01", "Cup", "A-01" to 4), list("L-02", "Not Legal", "OLD-1" to 1))
@@ -222,6 +246,24 @@ class TournamentDecksTest {
         assertEquals(TournamentOrder.FewestLacking, ready(mazzo).order)
         assertEquals(
             listOf(listOf("Four cheap", "Two dear"), listOf("One dear", "No price")),
+            browse(mazzo, TournamentBrowsing(order = TournamentOrder.Cheapest)),
+        )
+    }
+
+    @Test
+    fun theCheapestLeavesThoseWithACardWithoutAPriceForTheEnd() = tournamentTest { mazzo ->
+        own(mazzo, "L-01" to 1, "L-02" to 1, "L-03" to 1, "FREE-1" to 50)
+        server.prices = mapOf("A-01" to 500, "A-02" to 10)
+        publish(
+            // A-03 has no price, so these only count their A-02.
+            list("L-01", "Two without a price", "A-02" to 2, "A-03" to 4),
+            list("L-02", "One without a price", "A-02" to 1, "A-03" to 4),
+            list("L-03", "Complete", "A-01" to 4),
+        )
+        opened(mazzo)
+
+        assertEquals(
+            listOf(listOf("Complete"), listOf("One without a price"), listOf("Two without a price")),
             browse(mazzo, TournamentBrowsing(order = TournamentOrder.Cheapest)),
         )
     }

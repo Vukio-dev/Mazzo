@@ -2,11 +2,14 @@ package com.vukio.mazzo
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.net.Uri
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -41,7 +45,12 @@ actual fun rememberScanner(): Scanner? {
     var isAllowed by remember {
         mutableStateOf(context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
-    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    val hasCamera = remember { context.hasCamera }
+    // It can be allowed in the settings while Mazzo is in the background.
+    LifecycleResumeEffect(Unit) {
+        isAllowed = context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        onPauseOrDispose {}
+    }
     // Saved, so that rotating the phone does not ask again.
     var hasAsked by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isAllowed = it }
@@ -53,6 +62,17 @@ actual fun rememberScanner(): Scanner? {
     }
     return remember(isAllowed) { if (hasCamera && isAllowed) AndroidScanner(context) else null }
 }
+
+@Composable
+actual fun rememberCameraSettings(): (() -> Unit)? {
+    val context = LocalContext.current
+    return remember(context) {
+        val settings = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+        if (context.hasCamera) ({ context.startActivity(settings) }) else null
+    }
+}
+
+private val Context.hasCamera get() = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
 private class AndroidScanner(private val context: Context) : Scanner {
     @Composable

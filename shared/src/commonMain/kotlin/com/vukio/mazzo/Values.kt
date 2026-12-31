@@ -21,7 +21,9 @@ internal class Values(
     /** Whether it still says something on the day of [now]. Prices last as long. */
     fun isRecent(now: Instant) = now - start < 31.days
 
-    private fun of(copies: PrintingCopies): CopyValue {
+    private fun of(card: Card, copies: PrintingCopies): CopyValue {
+        // Cardmarket may sell it already, but it has no Value until it is released.
+        if (card.isUnreleased) return CopyValue(null, isOwn = false)
         val own = printings[copies.printing.id]
         return CopyValue(own ?: cards[copies.printing.cardNumber], isOwn = own != null)
     }
@@ -34,7 +36,7 @@ internal class Values(
         val counted = collection.flatMap { row ->
             if (areSpares) cheapestSpares(row)
             // One that the player just stopped keeping still shows.
-            else row.copiesByPrinting.filter { it.isKept || !browsing.isKept }.map { of(it) to it.quantity }
+            else row.copiesByPrinting.filter { it.isKept || !browsing.isKept }.map { of(row.card, it) to it.quantity }
         }
         if (counted.none { (value, copies) -> value.cents != null && copies > 0 }) return null
         return CollectionValue(
@@ -54,7 +56,7 @@ internal class Values(
         val values = rows.associate { row ->
             row.card.number to row.copiesByPrinting
                 .filter { (corrected[it.printing.identity] ?: it.quantity) > 0 }
-                .mapNotNull { of(it).cents }
+                .mapNotNull { of(row.card, it).cents }
                 .maxOrNull()
         }
         val direction = if (order == Order.MostValuable) reverseOrder<Int>() else naturalOrder()
@@ -63,7 +65,7 @@ internal class Values(
 
     private fun cheapestSpares(row: OwnedCard): List<Pair<CopyValue, Int>> {
         var left = row.sparesToGive
-        return row.copiesByPrinting.filter { !it.isKept }.map { of(it) to it.quantity }
+        return row.copiesByPrinting.filter { !it.isKept }.map { of(row.card, it) to it.quantity }
             // Of two that cost the same, the one that is known for sure.
             .sortedWith(compareBy({ it.first.cents }, { !it.first.isOwn }))
             .map { (value, copies) -> value to minOf(copies, left).also { left -= it } }

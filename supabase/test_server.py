@@ -51,6 +51,10 @@ def change(printing, copies, id=None):
     return {"id": id or str(uuid.uuid4()), "language": "en", "printing": printing, "change": copies}
 
 
+def arrival(printing, copies):
+    return {**change(printing, copies), "isArrival": True}
+
+
 def coming(answer):
     """What an answer says is on the way, by Printing."""
     return {row["printing"]: row["quantity"] for row in answer["onTheWay"]}
@@ -2661,6 +2665,23 @@ class SparesTest(unittest.TestCase):
 
                 self.ana.block(member)
 
+    def test_an_unreleased_card_is_offered_given_received_and_kept_by_the_printing_that_the_app_makes_up(self):
+        store_copy_limits(**self.LIMITS, **{"EB06-004": 4})
+        self.luis.sync(change("EB06-004", 7))
+        self.assertEqual({"EB06-004": (3, 3)}, self.offered(self.ana, self.luis))
+
+        sent = trade(self.luis, gets={"EB06-004": 1})
+        self.assertEqual("Done", self.ana.propose(sent))
+        self.assertTrue(self.luis.accept(sent))
+        given = trade(self.luis, gives={"EB06-004": 1})
+        self.assertEqual("Done", self.ana.propose(given))
+        self.assertTrue(self.luis.accept(given))
+        self.luis.sync(change("EB06-004", -1))
+
+        self.assertEqual({"EB06-004": (2, 2)}, self.offered(self.ana, self.luis))
+        self.luis.sync(marks=[mark("EB06-004", True)])
+        self.assertEqual({}, self.offered(self.ana, self.luis))
+
     def test_a_mark_counts_only_in_its_language_and_the_playset_in_all_of_them(self):
         self.luis.sync(change("OP01-016", 3), {**change("OP01-016", 3), "language": "ja"}, marks=[mark("OP01-016", True)])
 
@@ -3932,6 +3953,54 @@ class OnTheWayTest(unittest.TestCase):
             "rejected", "onTheWay",
         }, set(answer))
         self.assertEqual({"OP01-016": 1}, coming(answer))
+
+    def test_an_arrival_moves_at_most_what_is_on_the_way_and_counts_once(self):
+        self.ana.sync(on_the_way=[change("OP01-016", 4)])
+        first, second = arrival("OP01-016", 3), arrival("OP01-016", 3)
+
+        self.ana.sync(on_the_way=[first])
+        # The answer got lost.
+        answer = self.ana.sync(on_the_way=[first])
+        self.assertEqual(({"OP01-016": 1}, {"OP01-016": 3}), (coming(answer), self.ana.collection()))
+        answer = self.ana.sync(on_the_way=[second, arrival("OP01-025", 1)], since=answer["version"])
+
+        self.assertEqual({"OP01-016": 0, "OP01-025": 0}, coming(answer))
+        self.assertEqual({"OP01-016": 4}, self.ana.collection())
+
+    def test_what_does_not_fit_in_the_copies_stays_on_the_way(self):
+        self.ana.sync(change("OP01-016", 9999), on_the_way=[change("OP01-016", 4)])
+
+        answer = self.ana.sync(on_the_way=[arrival("OP01-016", 4)])
+
+        self.assertEqual(({"OP01-016": 3}, {"OP01-016": 10000}), (coming(answer), self.ana.collection()))
+
+    def test_an_arrival_never_takes_the_copies_over_the_limit(self):
+        self.ana.sync(change("OP01-016", 1), on_the_way=[change("OP01-025", 2), change("OP01-016", 1)])
+        sql(
+            "insert into public.owned (player, language, printing, quantity, version) "
+            f"select '{self.ana.id}', 'en', 'X' || n, 0, 1 from generate_series(1, 29998) as n"
+        )
+        before = self.ana.sync()["version"]
+
+        # The other change takes the last row, and the Printing that has a row still arrives.
+        answer = self.ana.sync(
+            change("OP01-001", 1), on_the_way=[arrival("OP01-025", 2), arrival("OP01-016", 1)], since=before,
+        )
+
+        owned = {row["printing"]: row["quantity"] for row in answer["owned"]}
+        self.assertEqual({"OP01-001": 1, "OP01-016": 2, "OP01-025": 0}, owned)
+        self.assertEqual({"OP01-025": 2, "OP01-016": 0}, coming(answer))
+        # Nothing changed for it, and the phone that moved it still learns how it is.
+        answer = self.ana.sync(on_the_way=[arrival("OP01-025", 2)], since=answer["version"])
+        self.assertEqual(({"OP01-025": 2}, [0]), (coming(answer), [row["quantity"] for row in answer["owned"]]))
+
+    def test_what_arrives_reaches_1_1_as_copies(self):
+        before = self.ana.sync(on_the_way=[change("OP01-016", 2)])
+        self.ana.sync(on_the_way=[arrival("OP01-016", 2)])
+
+        answer = self.ana.sync(since=before["version"])
+
+        self.assertEqual([{"language": "en", "printing": "OP01-016", "quantity": 2}], answer["owned"])
 
     def test_no_function_gives_them_to_anybody_else(self):
         friend, member, stranger = (named_player(name) for name in ("Luis", "Eva", "Leo"))
@@ -5649,7 +5718,7 @@ class AccessTest(unittest.TestCase):
         for player in self.others.values():
             for function, parameters in {
                 "refuses_to_join": {"who": ana, "new_changes": [], "new_decks": [], "new_on_the_way": []},
-                "store_on_the_way": {"new_changes": [change("OP01-016", 1)], "new_version": 9},
+                "store_on_the_way": {"new_changes": [change("OP01-016", 1)], "new_version": 9, "new_copies": []},
                 "on_the_way_since": {"who": ana, "since": 0},
                 "record_trade": {"new_trade": trade_of_ana, "new_version": 9, "proposed": True},
                 "keep_limits": {"who": ana},
