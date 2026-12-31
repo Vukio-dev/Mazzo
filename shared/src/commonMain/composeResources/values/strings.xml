@@ -215,6 +215,10 @@
     <string name="remove_on_the_way">Remove</string>
     <string name="they_have_arrived">They have arrived</string>
     <string name="everything_has_arrived">Everything has arrived</string>
+    <plurals name="everything_has_arrived_explained">
+        <item quantity="one">Your card on the way will go to your Collection.</item>
+        <item quantity="other">Your %1$d cards on the way will go to your Collection.</item>
+    </plurals>
     <!-- A Friend and how many Copies they have for a Deck. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Buy %1$d</string>

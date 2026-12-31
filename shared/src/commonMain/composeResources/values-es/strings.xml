@@ -215,6 +215,10 @@
     <string name="remove_on_the_way">Quitar</string>
     <string name="they_have_arrived">Han llegado</string>
     <string name="everything_has_arrived">Ha llegado todo</string>
+    <plurals name="everything_has_arrived_explained">
+        <item quantity="one">Tu carta en camino pasará a tu Colección.</item>
+        <item quantity="other">Tus %1$d cartas en camino pasarán a tu Colección.</item>
+    </plurals>
     <!-- Un Amigo y cuántas Copias tiene para un Mazo. -->
     <string name="friend_copies">%1$s %2$d</string>
     <string name="buy_copies">Comprar %1$d</string>

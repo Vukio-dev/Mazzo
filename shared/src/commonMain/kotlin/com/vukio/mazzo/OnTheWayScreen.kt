@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
 import com.vukio.mazzo.resources.cards_on_the_way
 import com.vukio.mazzo.resources.everything_has_arrived
+import com.vukio.mazzo.resources.everything_has_arrived_explained
 import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.remove_on_the_way
@@ -74,7 +75,8 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
     if (isAskingAll) {
         // Nothing moves them back at once.
         val everything = stringResource(Res.string.everything_has_arrived)
-        Question(everything, count, onCancel = { isAskingAll = false }) {
+        val explained = pluralStringResource(Res.plurals.everything_has_arrived_explained, quantity, quantity)
+        Question(everything, explained, onCancel = { isAskingAll = false }) {
             DialogButton(everything) {
                 isAskingAll = false
                 mazzo.arriveAll()
