@@ -203,7 +203,7 @@ fun App(mazzo: Mazzo) {
         } else {
             if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
             LargeCardDialog(mazzo)
-                WhatsNewDialog(mazzo)
+            WhatsNewDialog(mazzo)
             GoneNewsDialog(mazzo)
             JoinDialog(mazzo)
             RejectionDialog(mazzo)
