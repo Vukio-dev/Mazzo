@@ -29,15 +29,18 @@ The text of the policy is in [`privacy-policy.html`](privacy-policy.html), a cop
 | Reports, with their text and the reported name | Nobody | 1 year after the review, or the reported player deletes the account. If the reporter deletes theirs, it stays without saying who sent it | Legitimate interest |
 | Suspension and its reason | The suspended player | It is lifted, or the account is deleted | Legitimate interest |
 | Count of failed tries of a code | Nobody | The account is deleted, at the latest | Legitimate interest |
-| Id of the phone for notifications | Google | The player deletes the account, signs out with a connection or turns notifications off. Google can take up to 180 days more. After signing out offline or uninstalling, it can stay for longer | Consent, withdrawn by turning them off |
+| When a player last notified another one, and of what kind | Nobody | About 2 days, or the account of whoever sent it is deleted | Legitimate interest |
+| Id of the phone for notifications | Google | The player deletes the account, signs out with a connection, turns notifications off or registers 5 other phones after it. Google can take up to 180 days more. After signing out offline or uninstalling, it can stay for longer | Consent, withdrawn by turning them off |
 | ML Kit's diagnostics | Google | Google decides | Legitimate interest |
-| Backups of all of the above, except the ids of the phones and ML Kit's diagnostics | Nobody | 30 days | Legitimate interest |
+| Backups of all of the above, except when a player last notified another one, the ids of the phones and ML Kit's diagnostics | Nobody | 30 days | Legitimate interest |
 | IP address and the pictures asked for, which are those that the player sees large, the scanned cards, the Leaders of Decks and those without a small one | Bandai, whose website has the full-size pictures | Bandai decides | Legitimate interest |
 | Sign-ins, with the IP address and the type of device | Nobody | The account is deleted, at the latest | Legitimate interest |
 | Emails to `mazzo@vukio.dev` | ImprovMX, which forwards them, and Google, which keeps them in Gmail | They have been dealt with | Legitimate interest |
 | Server logs, with the IP address | Nobody | 1 day on Supabase's free plan, as long as the audit log is not written to the database | Legitimate interest |
 
-The legitimate interests are to keep players safe and the terms respected (acceptance, blocks, Reports, suspensions and failed tries), to recover from a mistake (backups), to keep the server secure (logs), to read cards with the camera (ML Kit), and to show the cards and products (pictures). ML Kit is the weakest, because it cannot be turned off.
+The legitimate interests are to keep players safe and the terms respected (acceptance, blocks, Reports, suspensions, failed tries and the limit on notifications), to recover from a mistake (backups), to keep the server secure (logs), to read cards with the camera (ML Kit), and to show the cards and products (pictures). ML Kit is the weakest, because it cannot be turned off.
+
+The server also counts how much is asked of it lately, in 512 counters that players share. Each holds only a time, with no id, so it is not in the table.
 
 ### Trades
 
@@ -56,7 +59,7 @@ Besides the table:
 - **Decks**: "They do not see your decks" is no longer true. For each Card that the player owns and uses in a Deck, Friends' phones get how many Copies they can give without leaving the Deck that uses the most short. With the Collection, that can say how many Copies that Deck uses, never which Deck or its name. The app shows only a warning when asking for the Card would leave a Deck short.
 - **Communities**: members, also those who join later, see the display name, the Avatar and the Spares that are not Kept. They never receive the Collection, the Kept marks, the Decks, the email or the Friend code, unless they are also Friends, who see the whole Collection as always. Leaving hides the Spares at once.
 - **Blocked and reported players**: the Owner and the Admins of a Community still see in its list, with name and Avatar only, the members they blocked and those who blocked them. A reported player is never told.
-- **Notifications**: Google receives what happened, the display name of the other player, the name of the Community a random id of the Trade or the Community, and another of the sign-in. It may process them outside the player's country.
+- **Notifications**: Google receives what happened, the display name of the other player, the name of the Community, a random id of the Trade or the Community, and another of the sign-in. It may process them outside the player's country.
 - **Camera**: the images never leave the phone. ML Kit, from Google, sends diagnostics and cannot be turned off. The policy says so openly.
 - **Pictures**: the small ones of cards, boosters and starter decks come with the app. The full-size ones are downloaded from Bandai's website, with or without an account: when the player opens one, scans a card, sees the Leader of a Deck or there is no small one. The app never downloads in advance those of what a player owns.
 - **Android's backup**: if the player has it on, it includes Mazzo's database on the phone, in their own Google account. The maintainer cannot see it.
