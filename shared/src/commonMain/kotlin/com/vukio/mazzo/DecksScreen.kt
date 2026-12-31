@@ -275,7 +275,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                     Column(Modifier.padding(horizontal = 20.dp)) {
                         DeckSummary(deck)
                         if (deck.problems.isNotEmpty() || deck.notices.isNotEmpty()) {
-                            RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true }
+                            ButtonLine { RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true } }
                         }
                     }
                     deck.leaderRule?.takeIf { !isSearching }?.let { rule ->

@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -125,7 +124,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
         for (community in communities.communities) {
             for (from in community.requests) {
                 CardRow(shownName(from.name), stringResource(Res.string.wants_to_join, shownCommunity(community.name)), avatar = { Avatar(from.player) }, below = {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonLine {
                         for ((answer, isAccepting) in listOf(Res.string.accept to true, Res.string.decline to false)) {
                             RowButton(
                                 stringResource(answer),

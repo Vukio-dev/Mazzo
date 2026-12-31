@@ -103,7 +103,7 @@ private fun LazyGridScope.productSection(
         }
     }
     if (shown.size < all) fullWidth {
-        Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.see_all), onSeeAll) }
+        ButtonLine(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.see_all), onSeeAll) }
     }
 }
 

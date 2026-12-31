@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -340,10 +339,10 @@ private fun LazyListScope.tradeGroup(
                 if (trade.isAgreed) StateText(MazzoIcons.Info, stringResource(Res.string.trade_agreed))
                 if (!trade.isSent) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.not_sent))
-                    RowButton(stringResource(Res.string.delete)) { onDelete(trade) }
+                    ButtonLine { RowButton(stringResource(Res.string.delete)) { onDelete(trade) } }
                 } else if (trade.waitsForPlayer) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.trade_waits_for_you))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ButtonLine {
                         RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.Accept) }
                         if (trade.allows(TradeAction.Agree)) {
                             RowButton(stringResource(Res.string.sounds_good)) { onAct(trade, TradeAction.Agree) }
@@ -354,20 +353,20 @@ private fun LazyListScope.tradeGroup(
                 } else if (trade.state == TradeState.Pending) {
                     val text = if (trade.friendHasToUpdate) Res.string.friend_has_to_update else Res.string.trade_waits_for
                     StateText(MazzoIcons.Info, stringResource(text, shownName(trade.friendName)))
-                    RowButton(stringResource(Res.string.cancel_trade)) { onAct(trade, TradeAction.Cancel) }
+                    ButtonLine { RowButton(stringResource(Res.string.cancel_trade)) { onAct(trade, TradeAction.Cancel) } }
                 } else if (trade.state == TradeState.Declined) {
                     StateText(MazzoIcons.Info, stringResource(Res.string.declined_by, shownName(trade.friendName)))
-                    RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.Delete) }
+                    ButtonLine { RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.Delete) } }
                 }
                 when (trade.undo) {
                     null -> {}
                     Undo.AskedByPlayer -> {
                         StateText(MazzoIcons.Info, stringResource(Res.string.undo_waits_for, shownName(trade.friendName)))
-                        RowButton(stringResource(Res.string.withdraw_undo)) { onAct(trade, TradeAction.WithdrawUndo) }
+                        ButtonLine { RowButton(stringResource(Res.string.withdraw_undo)) { onAct(trade, TradeAction.WithdrawUndo) } }
                     }
                     Undo.AskedByFriend -> {
                         StateText(MazzoIcons.Info, stringResource(Res.string.undo_asked_by, shownName(trade.friendName)))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             RowButton(stringResource(Res.string.accept)) { onAct(trade, TradeAction.AcceptUndo) }
                             RowButton(stringResource(Res.string.decline)) { onAct(trade, TradeAction.DeclineUndo) }
                         }
@@ -378,8 +377,8 @@ private fun LazyListScope.tradeGroup(
                     Undo.ByPlayer -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by_you))
                     Undo.ByFriend -> StateText(MazzoIcons.Info, stringResource(Res.string.undone_by, shownName(trade.friendName)))
                 }
-                if (trade.allows(TradeAction.DeleteUndone)) RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.DeleteUndone) }
-                if (trade.canBeUndone) RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) }
+                if (trade.allows(TradeAction.DeleteUndone)) ButtonLine { RowButton(stringResource(Res.string.delete)) { onAct(trade, TradeAction.DeleteUndone) } }
+                if (trade.canBeUndone) ButtonLine { RowButton(stringResource(Res.string.ask_undo)) { onAct(trade, TradeAction.AskUndo) } }
             }
             HistorySide(givenTitle(trade), trade.given + trade.noLongerGiven, mazzo)
             HistorySide(receivedTitle(trade), trade.received + trade.noLongerReceived, mazzo)

@@ -655,7 +655,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                 below = {
                     if (friend != null) {
                         if (copies.isKept) SmallText(stringResource(Res.string.kept))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             if (!copies.isKept) {
                                 RowButton(stringResource(Res.string.propose_trade)) {
                                     mazzo.startTrade(friend, copies.printing, isProposed = true)
@@ -664,11 +664,13 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }
                     } else if (owner != null) {
-                        RowButton(stringResource(Res.string.propose_trade)) {
-                            mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                        ButtonLine {
+                            RowButton(stringResource(Res.string.propose_trade)) {
+                                mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                            }
                         }
                     } else if (!copies.isOnlyOfFriends) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
                             }

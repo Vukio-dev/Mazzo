@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
@@ -194,7 +193,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 items(all.received, key = { "received ${it.player}" }) { from ->
                     MovingRow {
                         CardRow(shownName(from.name), stringResource(Res.string.wants_to_be_friend), avatar = { Avatar(from.player) }, below = {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ButtonLine {
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
                             }
@@ -350,7 +349,7 @@ fun CodeRow(code: String, details: String, text: String, onMessage: (String) -> 
     val share = rememberShare()
     val copied = stringResource(Res.string.code_copied)
     CardRow(code, details, hasLine = hasLine, below = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ButtonLine {
             RowButton(stringResource(Res.string.copy_code)) {
                 copy(code)
                 onMessage(copied)

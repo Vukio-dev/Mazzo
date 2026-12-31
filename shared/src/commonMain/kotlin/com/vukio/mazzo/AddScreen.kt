@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -561,7 +562,7 @@ private fun WaitingRow(
             val style = MaterialTheme.typography.bodyMedium
             Text(stringResource(Res.string.after_adding, row.total), color = color, style = style)
             if (row.isOverPlayset) StateText(MazzoIcons.Info, stringResource(Res.string.more_than_a_playset))
-            if (row.printing == null) RowButton(stringResource(Res.string.choose_version), onChoose)
+            if (row.printing == null) ButtonLine { RowButton(stringResource(Res.string.choose_version), onChoose) }
         },
     ) {
         val name = "${row.card.name}, ${row.printing?.idAndDetails ?: row.card.number}"
@@ -615,6 +616,18 @@ fun RowButton(text: String, modifier: Modifier, onClick: (() -> Unit)?) {
         Text(text, textAlign = TextAlign.Center)
     }
 }
+
+/** Buttons under a text or a line, clear of it. Without any, it takes no height. */
+@Composable
+fun ButtonLine(modifier: Modifier = Modifier, buttons: @Composable FlowRowScope.() -> Unit) = FlowRow(
+    modifier.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val gap = if (placeable.height == 0) 0 else 8.dp.roundToPx()
+        layout(placeable.width, placeable.height + gap) { placeable.place(0, gap) }
+    },
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    content = buttons,
+)
 
 /** Keeps a button or a chip that grew beyond its touch target clear of the next one. */
 val apartWhenTall = Modifier.layout { measurable, constraints ->
