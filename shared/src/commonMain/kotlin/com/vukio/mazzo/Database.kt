@@ -531,13 +531,15 @@ interface CopiesDao {
         return waiting
     }
 
-    /** Moves [added] from the owned Copies back to the tray. */
+    /** Moves [added] from the owned Copies back to the tray, as far as they are still there. */
     @Transaction
     suspend fun returnToTray(added: List<WaitingCopies>) {
         added.forEach {
-            changeOwned(it.language, it.printing, -it.quantity)
-            addToTray(it.card, it.language, it.printing, it.quantity)
+            val taken = minOf(it.quantity, quantityOwned(it.language, it.printing) ?: 0)
+            changeOwned(it.language, it.printing, -taken)
+            addToTray(it.card, it.language, it.printing, taken)
         }
+        deleteEmptyTrayRows()
     }
 
     /** Empties the tray and returns what it had. */
