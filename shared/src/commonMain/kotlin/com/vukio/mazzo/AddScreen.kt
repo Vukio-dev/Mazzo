@@ -92,6 +92,8 @@ import com.vukio.mazzo.resources.add_to_collection
 import com.vukio.mazzo.resources.after_adding
 import com.vukio.mazzo.resources.all_copies
 import com.vukio.mazzo.resources.back_to_camera
+import com.vukio.mazzo.resources.camera_not_allowed
+import com.vukio.mazzo.resources.open_settings
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.card_counted
 import com.vukio.mazzo.resources.card_not_recognised
@@ -149,6 +151,7 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
     LaunchedEffect(Unit) { mazzo.counted.collect { listState.scrollToItem(0) } }
 
     val scanner = rememberScanner()
+    val cameraSettings = rememberCameraSettings()
     var isTyping by rememberSaveable { mutableStateOf(false) }
     // Saved with the search, so that rotating the phone does not turn replacing a card into adding one.
     var replacing by rememberSaveable { mutableStateOf<List<String>?>(null) }
@@ -204,6 +207,18 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                     }
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), listState) {
+                    if (scanner == null && cameraSettings != null && query.isBlank()) {
+                        item {
+                            SecondaryText(stringResource(Res.string.camera_not_allowed))
+                            Box(Modifier.padding(horizontal = 20.dp)) {
+                                // So that the camera is there on returning, and not behind "Back to camera".
+                                RowButton(stringResource(Res.string.open_settings)) {
+                                    stopTyping()
+                                    cameraSettings()
+                                }
+                            }
+                        }
+                    }
                     if (query.isNotBlank()) {
                         if (results?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_cards_found)) }
                         items(results.orEmpty(), key = { it.printing.key }) { printing ->
