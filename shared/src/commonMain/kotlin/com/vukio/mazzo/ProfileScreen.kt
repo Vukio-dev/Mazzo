@@ -44,6 +44,7 @@ import com.vukio.mazzo.resources.remove_after_deletion
 import com.vukio.mazzo.resources.delete_account
 import com.vukio.mazzo.resources.delete_account_explained
 import com.vukio.mazzo.resources.delete_account_failed
+import com.vukio.mazzo.resources.delete_account_suspended
 import com.vukio.mazzo.resources.delete_account_title
 import com.vukio.mazzo.resources.delete_account_unjoined
 import com.vukio.mazzo.resources.display_name
@@ -311,7 +312,8 @@ fun DeleteAccount(mazzo: Mazzo) {
         title = stringResource(Res.string.delete_account_title),
         text = (listOf(
             stringResource(if (account?.stage == Stage.Joined) Res.string.delete_account_explained else Res.string.delete_account_unjoined),
-        ) + ownerChanges).joinToString("\n\n"),
+            account?.suspension?.let { stringResource(Res.string.delete_account_suspended) },
+        ).filterNotNull() + ownerChanges).joinToString("\n\n"),
         // Once it starts, there is no way back.
         onCancel = { if (!isDeleting) isAsking = false },
     ) {
