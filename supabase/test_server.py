@@ -4345,6 +4345,42 @@ class TermsTest(TradesCase):
                 self.assertEqual(expected, status, answer)
 
 
+class DeletedAccountTest(unittest.TestCase):
+    """How another phone of a player learns that the account was deleted."""
+
+    def exists(self, id):
+        """As a phone whose session expired asks it."""
+        return Player().call("account_exists", account=id)
+
+    def test_with_a_session_still_valid_the_answer_is_not_that_of_missing_terms(self):
+        ana = new_player()
+        self.assertEqual(204, ana.call("delete_account_v2")[0])
+
+        for function, parameters in (
+            ("missing_terms_v2", {}), ("get_friends_v2", {}),
+            ("sync_account_v2", {"new_changes": [], "new_decks": [], "new_trades": [], "new_marks": [], "since": 0, "joining": False}),
+        ):
+            with self.subTest(function=function):
+                status, answer = ana.call(function, **parameters)
+                self.assertEqual((410, "PT410"), (status, answer["code"]))
+
+    def test_a_new_account_that_has_not_accepted_the_terms_is_not_taken_for_a_deleted_one(self):
+        eva = new_player(has_accepted=False)
+
+        self.assertEqual(1, eva.missing_terms())
+        self.assertEqual(428, eva.call("get_friends_v2")[0])
+        self.assertEqual((200, True), self.exists(eva.id))
+
+    def test_without_a_session_it_says_only_whether_the_account_exists(self):
+        ana = named_player("Ana")
+        self.assertEqual((200, True), self.exists(ana.id))
+
+        ana.call("delete_account_v2")
+
+        self.assertEqual((200, False), self.exists(ana.id))
+        self.assertEqual((200, False), self.exists(str(uuid.uuid4())))
+
+
 class PricesTest(unittest.TestCase):
     """The calls of the daily job, which are in .github/workflows/prices.yml, and those of the app."""
 

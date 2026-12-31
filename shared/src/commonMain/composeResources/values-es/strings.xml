@@ -130,6 +130,9 @@
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
     <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>
+    <string name="account_deleted">Esta cuenta se eliminó</string>
+    <string name="keep_after_deletion">Conservar mis cartas y Mazos en este teléfono</string>
+    <string name="remove_after_deletion">Borrarlos</string>
     <string name="sign_out_unjoined">Tus cartas y tus Mazos siguen en este teléfono, y Mazzo funciona sin cuenta.</string>
     <string name="delete_account">Eliminar cuenta</string>
     <string name="delete_account_title">¿Eliminar tu cuenta?</string>

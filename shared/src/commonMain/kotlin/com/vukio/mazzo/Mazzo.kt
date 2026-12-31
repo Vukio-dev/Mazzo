@@ -288,6 +288,20 @@ class Mazzo(
     /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
     val joinChoice: StateFlow<JoinChoice?> = sync.joinChoice
 
+    /** Whether the account was deleted on another phone and the player has yet to say what stays on this one. */
+    val isAccountDeleted: StateFlow<Boolean> = sync.isAccountDeleted
+
+    /** Leaves the phone without an account, with its Copies and Decks. */
+    fun keepAfterDeletion() {
+        scope.launch { sync.closeDeletedAccount(isKeeping = true) }
+    }
+
+    /** Removes the Copies and Decks, and the tray, as signing out does. */
+    fun removeAfterDeletion() {
+        leaveNothingToUndo()
+        scope.launch { sync.closeDeletedAccount(isKeeping = false) }
+    }
+
     /** Adds the Copies and Decks on this phone to those in the account. */
     fun addToAccount() {
         scope.launch { sync.join(isAdding = true) }

@@ -314,9 +314,10 @@ class SimulatedServer {
      * The server as one phone sees it, or one with 1.0.x if [isOld], which can only record Trades and sees only the accepted
      * ones. The Google token stands for the player's id.
      */
-    fun device(isOld: Boolean = false) = Device(isOld).also { devices += it }
+    fun device(isOld: Boolean = false) = Device(isOld)
 
-    private val devices = mutableListOf<Device>()
+    /** The accounts that were deleted. The same Google account gets another one afterwards, as `ana#1`. */
+    private val deleted = mutableSetOf<String>()
 
     inner class Device(private val isOld: Boolean) : Server {
         private var session: String? = null
@@ -327,8 +328,10 @@ class SimulatedServer {
 
         override suspend fun signIn(token: GoogleToken): SignedIn {
             whileSigningIn()
-            answer { session = token.idToken }
-            return SignedIn(token.idToken, "Google ${token.idToken}")
+            val player = generateSequence(0) { it + 1 }.map { if (it == 0) token.idToken else "${token.idToken}#$it" }
+                .first { it !in deleted }
+            answer { session = player }
+            return SignedIn(player, "Google ${token.idToken}")
         }
 
         override suspend fun registerPhone(player: String, phone: String, signIn: String) = answer {
@@ -344,6 +347,7 @@ class SimulatedServer {
 
         override suspend fun missingTerms(player: String) = answer {
             if (session != player) throw SessionExpired()
+            if (player in deleted) throw AccountDeleted()
             requiredTerms.takeIf { !isOld && it > (acceptedTerms[player] ?: 0) }
         }
 
@@ -352,6 +356,8 @@ class SimulatedServer {
             check(version == requiredTerms) { "These are not the terms to accept" }
             acceptedTerms[player] = version
         }
+
+        override suspend fun accountExists(player: String) = answer { player !in deleted }
 
         override suspend fun signOut() = expire()
 
@@ -375,7 +381,8 @@ class SimulatedServer {
             reports.removeAll { it.reported == player }
             reports.filter { it.reporter == player }.forEach { it.reporter = null }
             phones.values.removeAll { it.first == player }
-            devices.filter { it.session == player }.forEach { it.expire() }
+            deleted += player
+            Unit
         }
 
         override suspend fun sync(
@@ -1007,6 +1014,7 @@ class SimulatedServer {
 
         private fun player(id: String): Player {
             if (session != id) throw SessionExpired()
+            if (id in deleted) throw AccountDeleted()
             // An old version does not know of them.
             if (!isOld && requiredTerms > (acceptedTerms[id] ?: 0)) throw TermsNotAccepted()
             return players.getOrPut(id) { Player(newCode()) }
