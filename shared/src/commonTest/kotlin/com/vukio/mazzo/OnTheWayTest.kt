@@ -15,8 +15,8 @@ class OnTheWayTest {
 
     @Test
     fun theTrayGoesOnTheWayAndAddsUpWithoutCountingAsCopies() = mazzoTest { mazzo ->
-        order(mazzo, "OP01-016" to 2)
-        order(mazzo, "OP01-016" to 1, "OP01-025" to 1)
+        sendOnTheWay(mazzo, "OP01-016" to 2)
+        sendOnTheWay(mazzo, "OP01-016" to 1, "OP01-025" to 1)
 
         assertEquals(listOf("OP01-016 x3", "OP01-025 x1"), onTheWay(mazzo))
         assertEquals(emptyList(), collection(mazzo))
@@ -28,8 +28,8 @@ class OnTheWayTest {
 
     @Test
     fun undoPutsThemBackInTheTray() = mazzoTest { mazzo ->
-        order(mazzo, "OP01-016" to 1)
-        order(mazzo, "OP01-016" to 2)
+        sendOnTheWay(mazzo, "OP01-016" to 1)
+        sendOnTheWay(mazzo, "OP01-016" to 2)
 
         mazzo.undoEmptying()
         runCurrent()
@@ -41,7 +41,7 @@ class OnTheWayTest {
 
     @Test
     fun aQuantityIsLoweredOrRemoved() = mazzoTest { mazzo ->
-        order(mazzo, "OP01-016" to 3, "OP01-025" to 2)
+        sendOnTheWay(mazzo, "OP01-016" to 3, "OP01-025" to 2)
 
         mazzo.changeOnTheWay(printing(mazzo, "OP01-016"), -1)
         mazzo.changeOnTheWay(printing(mazzo, "OP01-025"), -10)
@@ -55,13 +55,13 @@ class OnTheWayTest {
     @Test
     fun theySyncBetweenPhonesAndALostAnswerNeverCountsTwice() = syncTest { phone ->
         val first = phone(false)
-        order(first, "OP01-016" to 2)
+        sendOnTheWay(first, "OP01-016" to 2)
         signIn(first, "Ana")
         val second = signIn(phone(false), "Ana")
         assertEquals(listOf("OP01-016 x2"), onTheWay(second))
 
         server.losesAnswers = true
-        order(first, "OP01-016" to 1)
+        sendOnTheWay(first, "OP01-016" to 1)
         first.sync()
         server.losesAnswers = false
         second.changeOnTheWay(printing(second, "OP01-016"), -1)
@@ -77,10 +77,10 @@ class OnTheWayTest {
     @Test
     fun theyRaiseTheQuestionAboutDataInBothPlacesAndAddingSumsThem() = syncTest { phone ->
         val first = signIn(phone(false), "Ana")
-        order(first, "OP01-016" to 2)
+        sendOnTheWay(first, "OP01-016" to 2)
         first.sync()
         val second = phone(false)
-        order(second, "OP01-016" to 1)
+        sendOnTheWay(second, "OP01-016" to 1)
 
         second.signIn { GoogleToken("ana", "") }
         runCurrent()
@@ -98,7 +98,7 @@ class OnTheWayTest {
         own(first, "OP01-025" to 1)
         first.sync()
         val second = phone(false)
-        order(second, "OP01-016" to 1)
+        sendOnTheWay(second, "OP01-016" to 1)
         second.signIn { GoogleToken("ana", "") }
         runCurrent()
 
@@ -113,14 +113,14 @@ class OnTheWayTest {
     @Test
     fun signingOutRemovesThemOnlyIfTheyWerePartOfTheAccount() = syncTest { phone ->
         val joined = signIn(phone(false), "Ana")
-        order(joined, "OP01-016" to 1)
+        sendOnTheWay(joined, "OP01-016" to 1)
         joined.sync()
         joined.signOut()
         runCurrent()
         assertEquals(emptyList(), onTheWay(joined))
 
         val unjoined = phone(false)
-        order(unjoined, "OP01-025" to 1)
+        sendOnTheWay(unjoined, "OP01-025" to 1)
         unjoined.signIn { GoogleToken("ana", "") }
         runCurrent()
         unjoined.signOut()
@@ -131,7 +131,7 @@ class OnTheWayTest {
 
     @Test
     fun partOfAQuantityAllOfItOrTheWholeListArrives() = mazzoTest { mazzo ->
-        order(mazzo, "OP01-016" to 3, "OP01-025" to 2)
+        sendOnTheWay(mazzo, "OP01-016" to 3, "OP01-025" to 2)
 
         mazzo.arrive(printing(mazzo, "OP01-016"), 2)
         assertEquals(listOf("OP01-016 x1", "OP01-025 x2"), onTheWay(mazzo))
@@ -139,7 +139,7 @@ class OnTheWayTest {
         // Never more than is on the way.
         mazzo.arrive(printing(mazzo, "OP01-016"), 9)
         assertEquals(listOf("OP01-025 x2"), onTheWay(mazzo))
-        order(mazzo, "OP01-016" to 1)
+        sendOnTheWay(mazzo, "OP01-016" to 1)
         mazzo.arriveAll()
 
         assertEquals(emptyList(), onTheWay(mazzo))
@@ -258,7 +258,7 @@ class OnTheWayTest {
     /** Both in Ana's account, with those on the way. */
     private suspend fun TestScope.twoPhones(phone: (Boolean) -> Mazzo, vararg coming: Pair<String, Int>): List<Mazzo> {
         val first = phone(false)
-        order(first, *coming)
+        sendOnTheWay(first, *coming)
         signIn(first, "Ana")
         return listOf(first, signIn(phone(false), "Ana"))
     }

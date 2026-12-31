@@ -291,14 +291,14 @@ class FriendsInDeckTest {
         ana.sync()
         ana.act(ana.trades.value!!.single(), TradeAction.Agree)
 
-        order(eva, "OP01-016" to 2)
+        sendOnTheWay(eva, "OP01-016" to 2)
 
         // The Trade is for 3, and the Deck only counts on the one that is not coming.
         assertEquals(listOf("OP01-016: 1 · Ana 1 · Buy 0"), sources(eva))
         val nami = decks(eva).single().main.single()
         assertEquals(listOf(3, 2), listOf(nami.missing, nami.coming))
         assertEquals(AskingState.Agreed, nami.asked.single().askingState)
-        order(eva, "OP01-016" to 1)
+        sendOnTheWay(eva, "OP01-016" to 1)
         assertEquals(listOf("OP01-016: 1 · Buy 0"), sources(eva))
         assertEquals(emptyList(), decks(eva).single().tradesToPropose)
     }
