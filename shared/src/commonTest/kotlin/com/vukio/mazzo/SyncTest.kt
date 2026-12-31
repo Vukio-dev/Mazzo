@@ -379,6 +379,37 @@ class SyncTest {
     }
 
     @Test
+    fun signingOutBeforeThePhoneJoinedKeepsTheCopiesDecksAndTray() = syncTest {
+        // The connection is lost on the terms screen, or the answer to the first sync after accepting them.
+        for (isAccepting in listOf(false, true)) {
+            val phone = phone()
+            own(phone.mazzo, "OP01-016" to 3)
+            create(phone.mazzo, "Zoro")
+            phone.mazzo.putInTray(phone.mazzo.search("OP01-025").first())
+            runCurrent()
+            phone.mazzo.signIn { GoogleToken("ana", "") }
+            runCurrent()
+            if (isAccepting) {
+                server.losesAnswers = true
+                phone.mazzo.acceptTerms()
+            } else {
+                server.isReachable = false
+            }
+            runCurrent()
+
+            phone.mazzo.signOut()
+            runCurrent()
+
+            assertNull(phone.mazzo.account.value)
+            assertEquals(listOf("OP01-016 x3"), collection(phone))
+            assertEquals(listOf("Zoro"), deckNames(phone))
+            assertEquals(1, phone.mazzo.tray.value.size)
+            server.isReachable = true
+            server.losesAnswers = false
+        }
+    }
+
+    @Test
     fun deletingTheAccountLeavesNothingAnywhere() = syncTest {
         val (first, second) = twoPhonesWith("OP01-016" to 2)
         create(first.mazzo, "Zoro")

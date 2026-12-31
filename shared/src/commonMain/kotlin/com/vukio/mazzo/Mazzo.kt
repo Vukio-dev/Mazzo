@@ -334,7 +334,10 @@ class Mazzo(
     /** Whether signing out now would lose changes that have not reached the account. */
     val hasUnsyncedChanges: StateFlow<Boolean> = sync.hasUnsyncedChanges
 
-    /** Removes the player's data from this phone, tray included. Cancelling works while it waits for a sync to end. */
+    /**
+     * Signs out, and removes the player's data from this phone, tray included, unless it never became part of the account.
+     * Cancelling works while it waits for a sync to end.
+     */
     suspend fun signOut() {
         leaveNothingToUndo()
         sync.signOut()
@@ -973,20 +976,28 @@ class Mazzo(
 
     private var reading: Job? = null
 
-    /** Looks for a Deck in a [text] from another app, which takes the place of the one before in [importing]. */
+    /** Puts [text] in a box, where the player can correct it before [importDeck]. */
+    fun editDeckText(text: String) {
+        closeImport()
+        // A longer one is not read, and too much of it cannot be kept when Android saves the screen.
+        _importing.value = DeckImport.Editing(text.take(LONGEST_TEXT + 1))
+    }
+
+    /** Looks for a Deck in a [text] that the player brought, which takes the place of the one before in [importing]. */
     fun importDeck(text: String) {
         closeImport()
         reading = scope.launch {
             val quantities = readDeck(text)
             if (quantities.isNullOrEmpty()) {
-                _importing.value = if (quantities == null) DeckImport.UnreadableLink else DeckImport.NoDeck
+                val reason = if (quantities == null) DeckImport.Reason.UnreadableLink else DeckImport.Reason.NoDeck
+                _importing.value = DeckImport.Editing(text.take(LONGEST_TEXT + 1), reason)
                 return@launch
             }
             if (!latestCatalogue.newest().hasCards(quantities.keys)) {
                 _importing.value = DeckImport.LookingForCards
                 latestCatalogue.check(isOpening = false, cards = quantities.keys)
             }
-            val read = latestCatalogue.newest().import(quantities)
+            val read = latestCatalogue.newest().import(quantities).copy(text = text, unread = unreadLines(text))
             // The player may have closed it meanwhile.
             ensureActive()
             _importing.value = read

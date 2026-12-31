@@ -532,13 +532,15 @@ interface CopiesDao {
         return waiting
     }
 
-    /** Moves [added] from the owned Copies back to the tray. */
+    /** Moves [added] from the owned Copies back to the tray, as far as they are still there. */
     @Transaction
     suspend fun returnToTray(added: List<WaitingCopies>) {
         added.forEach {
-            changeOwned(it.language, it.printing, -it.quantity)
-            addToTray(it.card, it.language, it.printing, it.quantity)
+            val taken = minOf(it.quantity, quantityOwned(it.language, it.printing) ?: 0)
+            changeOwned(it.language, it.printing, -taken)
+            addToTray(it.card, it.language, it.printing, taken)
         }
+        deleteEmptyTrayRows()
     }
 
     /** Empties the tray and returns what it had. */
@@ -1244,23 +1246,16 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         return true
     }
 
-    /** Forgets an account that the data on the phone never became part of, and keeps that data. False if there is none. */
+    /**
+     * Forgets the account and all that is only of it, with what was not sent yet. The Copies, the Decks and the tray go too if
+     * they had become part of it, and stay on the phone if not.
+     */
     @Transaction
-    suspend fun leaveUnjoined(): Boolean {
-        if ((readAccount() ?: return false).stage == Stage.Joined) return false
-        deletePending(Long.MAX_VALUE)
-        clearPendingMarks()
-        clearPendingDecks()
-        clearRequests()
-        deleteAccount()
-        return true
-    }
-
-    /** Removes from the phone everything that belongs to the player, with the tray and what was not sent yet. */
-    @Transaction
-    suspend fun signOut() {
-        clearData()
-        clearTray()
+    suspend fun leaveAccount() {
+        if (readAccount()?.stage == Stage.Joined) {
+            clearData()
+            clearTray()
+        }
         forgetOthers()
         deleteAccount()
     }

@@ -133,6 +133,7 @@
     <string name="account_deleted">Esta cuenta se eliminó</string>
     <string name="keep_after_deletion">Conservar mis cartas y Mazos en este teléfono</string>
     <string name="remove_after_deletion">Borrarlos</string>
+    <string name="sign_out_unjoined">Tus cartas y tus Mazos siguen en este teléfono, y Mazzo funciona sin cuenta.</string>
     <string name="delete_account">Eliminar cuenta</string>
     <string name="delete_account_title">¿Eliminar tu cuenta?</string>
     <string name="delete_account_explained">Tu cuenta y todo lo que hay en ella se borran para siempre, también de este teléfono: cartas, Mazos, Amigos, Comunidades e Intercambios. Tus Amigos conservan sus cartas, pero dejan de verte a ti y vuestros Intercambios. No se puede deshacer.</string>
@@ -166,9 +167,12 @@
     <string name="no_deck_here">Aquí no hay ningún Mazo</string>
     <string name="no_deck_here_explained">Mazzo lee listas como 4xOP01-016 y enlaces o códigos de oplaytcg.com.</string>
     <string name="unreadable_link">Mazzo no puede leer este enlace</string>
-    <string name="unreadable_link_explained">Prueba a copiarlo otra vez.</string>
     <string name="unknown_cards">Mazzo no conoce %1$s</string>
     <string name="one_leader">Un Mazo tiene un solo Leader. Se queda fuera: %1$s</string>
+    <string name="unread_lines">Mazzo no ha podido leer:\n%1$s</string>
+    <string name="deck_list">Lista del Mazo</string>
+    <string name="continue_button">Continuar</string>
+    <string name="edit_text">Editar texto</string>
     <string name="rename">Cambiar nombre</string>
     <string name="delete">Borrar</string>
     <string name="delete_deck_title">¿Borrar %1$s?</string>
