@@ -183,7 +183,8 @@ private fun DeckSummary(deck: Deck) {
         )
         when {
             deck.missing > 0 -> StateText(MazzoIcons.Info, stringResource(Res.string.missing, deck.missing))
-            !deck.isEmpty -> StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
+            deck.isReady -> StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
+            !deck.isEmpty -> SmallText(stringResource(Res.string.nothing_missing))
         }
         if (deck.problems.isNotEmpty()) StateText(MazzoIcons.Warning, stringResource(Res.string.problems, deck.problems.size))
         if (deck.notices.isNotEmpty()) StateText(MazzoIcons.Info, stringResource(Res.string.rule_changes_soon, deck.notices.size))
