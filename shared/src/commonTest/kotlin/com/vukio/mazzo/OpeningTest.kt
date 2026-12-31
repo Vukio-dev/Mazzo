@@ -117,7 +117,7 @@ class OpeningTest {
         for (text in listOf("", "See you at 18:00 at the shop?")) {
             mazzo.handle(Opening.SharedDeck(text))
             runCurrent()
-            assertEquals(DeckImport.NoDeck, mazzo.importing.value)
+            assertEquals(DeckImport.Editing(text, DeckImport.Reason.NoDeck), mazzo.importing.value)
         }
         assertEquals(emptyList(), decks(mazzo))
     }
