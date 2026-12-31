@@ -91,8 +91,10 @@ data class Account(
     val canHaveFriends get() = name != null && suspension == null
 }
 
-/** Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. */
-/** When [Deleted], the account is gone and the player has yet to say whether the phone keeps its Copies and Decks. */
+/**
+ * Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. When
+ * [Deleted], the account is gone and the player has yet to say whether the phone keeps its Copies and Decks.
+ */
 enum class Stage { Apart, Joining, Joined, Deleted }
 
 /** A change to an owned quantity that the server may not have counted yet. Its [id] lets it count only once. */
