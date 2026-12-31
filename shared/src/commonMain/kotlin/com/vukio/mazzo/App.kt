@@ -52,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -133,7 +134,7 @@ fun App(mazzo: Mazzo) {
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = {
                 TrayMessage(mazzo, messages)
-                SnackbarHost(messages)
+                SnackbarHost(messages) { Snackbar(it, shape = RoundedCornerShape(12.dp)) }
             },
             bottomBar = {
                 // It too would cover the results.
