@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -66,6 +67,7 @@ class Mazzo(
     loadChangelog: suspend () -> List<VersionNews>,
     loadShippedCatalogue: suspend () -> Catalogue,
 ) {
+    private val connectionReturns = connection.returns()
     private val latestCatalogue = LatestCatalogue(database, scope, loadShippedCatalogue, downloadCatalogue, clock)
     private val catalogue = latestCatalogue.shown
 
@@ -390,8 +392,11 @@ class Mazzo(
 
     /** The Cards of the Friend with that [player] that match [friendBrowsing]. */
     fun friendCollection(player: String): Flow<List<OwnedCard>> = combine(
-        catalogue, database.friends().ownedBy(player), database.friends().keptBy(player), database.copies().owned(), _friendBrowsing, Catalogue::browseFriend,
-    ).flowOn(Dispatchers.Default)
+        catalogue, database.friends().ownedBy(player), database.friends().keptBy(player), database.copies().owned(),
+        combine(_friendBrowsing, recentValues, ::Pair),
+    ) { catalogue, ofFriend, kept, owned, (browsing, values) ->
+        values.sorted(catalogue.browseFriend(ofFriend, kept, owned, browsing), browsing.order)
+    }.flowOn(Dispatchers.Default)
 
     /** How many Cards each Friend has that the player still needs, by [Friend.player]: as many as that filter shows. */
     val neededFromFriends: Flow<Map<String, Int>> =
@@ -571,8 +576,10 @@ class Mazzo(
 
     /** The Cards that the member with that [player] offers and match [friendBrowsing]. */
     fun memberSpares(player: String): Flow<List<OwnedCard>> = combine(
-        catalogue, sparesOf(player), database.copies().owned(), _friendBrowsing, Catalogue::browseSpares,
-    ).flowOn(Dispatchers.Default)
+        catalogue, sparesOf(player), database.copies().owned(), combine(_friendBrowsing, recentValues, ::Pair),
+    ) { catalogue, spares, owned, (browsing, values) ->
+        values.sorted(catalogue.browseSpares(spares, owned, browsing), browsing.order)
+    }.flowOn(Dispatchers.Default)
 
     /** When this phone last downloaded the Spares of the member with that [player], or null if it has none. */
     fun sparesUpdated(player: String): Flow<Long?> = database.communities().member(player).map { it?.member?.updated }
@@ -878,13 +885,6 @@ class Mazzo(
         }
     }
 
-    /** The player's Cards that match [browsing], or null until they are read from the phone. */
-    val collection: StateFlow<List<OwnedCard>?> = combine(
-        catalogue, database.copies().owned(), database.copies().kept(), corrected, combine(_browsing, shownOfFriends, ::Pair),
-    ) { catalogue, owned, kept, corrected, (browsing, ofFriends) ->
-        catalogue.browse(owned, kept, corrected, browsing, ofFriends)
-    }.stateIn(scope, SharingStarted.Eagerly, null)
-
     /** Never stored on the phone, or null while none has arrived. */
     private val values = MutableStateFlow<Values?>(null)
 
@@ -905,9 +905,27 @@ class Mazzo(
         }
     }
 
+    /** Those that still say something today. */
+    private val recentValues = combine(values, now) { values, now -> values?.takeIf { it.isRecent(now) } }
+
+    /** Whether there is no order by Value, because that needs a connection. */
+    val lacksValues: Flow<Boolean> = recentValues.map { it == null }
+
+    init {
+        scope.launch { connectionReturns.collect { downloadTodaysValues() } }
+    }
+
+    /** The player's Cards that match [browsing], or null until they are read from the phone. */
+    val collection: StateFlow<List<OwnedCard>?> = combine(
+        catalogue, database.copies().owned(), database.copies().kept(), corrected,
+        combine(_browsing, shownOfFriends, recentValues, ::Triple),
+    ) { catalogue, owned, kept, corrected, (browsing, ofFriends, values) ->
+        values.sorted(catalogue.browse(owned, kept, corrected, browsing, ofFriends), browsing.order, corrected)
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
     /** What the Copies in [collection] roughly sell for, or null without a figure. */
-    val collectionValue: StateFlow<CollectionValue?> = combine(collection, _browsing, values, now) { collection, browsing, values, now ->
-        values?.takeIf { it.isRecent(now) }?.of(collection.orEmpty(), browsing)
+    val collectionValue: StateFlow<CollectionValue?> = combine(collection, _browsing, recentValues) { collection, browsing, values ->
+        values?.of(collection.orEmpty(), browsing)
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Whether the player keeps any Printing, even without Copies. */
@@ -1172,30 +1190,34 @@ class Mazzo(
     }
 
     /**
-     * What the Cards on the shopping list of [deck] cost, in cents of euro and by number. It asks for them when the list
-     * opens and for any Card that joins it later. Those without a price have null, and those without an answer are not there.
-     * They are forgotten once nothing shows them, so they last from the summary of a Deck to its page and back.
+     * What the Cards on the shopping list of [deck] cost. It asks for them when the list opens, for any Card that joins it
+     * later, and for those still missing when the connection returns. They are forgotten once nothing shows them, so they
+     * last from the summary of a Deck to its page and back.
      */
-    fun buyPrices(deck: String): Flow<Map<String, Int?>> = flow {
+    fun buyPrices(deck: String): Flow<BuyPrices> = flow {
         val shown = shownPrices.getOrPut(deck) { ShownPrices() }
         val prices = shown.prices
         shown.readers++
         try {
-            if (prices.isNotEmpty()) emit(prices.toMap())
-            decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
+            if (prices.isNotEmpty()) emit(BuyPrices(prices.toMap()))
+            val toBuy = decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
                 .distinctUntilChanged()
-                .collect { toBuy ->
-                    val new = toBuy - prices.keys
-                    if (new.isEmpty()) return@collect
-                    val found = try {
-                        server.prices(new)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        return@collect
+            combine(toBuy, connectionReturns.map {}.onStart { emit(Unit) }) { cards, _ -> cards }
+                .collect { cards ->
+                    val new = cards - prices.keys
+                    var isUnreachable = false
+                    if (new.isNotEmpty()) {
+                        try {
+                            val found = server.prices(new)
+                            prices += new.associateWith { found[it] }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            isUnreachable = true
+                        }
                     }
-                    prices += new.associateWith { found[it] }
-                    emit(prices.toMap())
+                    // Also with nothing new, because another reader may have asked.
+                    emit(BuyPrices(prices.toMap(), isUnreachable))
                 }
         } finally {
             if (--shown.readers == 0) shownPrices.remove(deck)
