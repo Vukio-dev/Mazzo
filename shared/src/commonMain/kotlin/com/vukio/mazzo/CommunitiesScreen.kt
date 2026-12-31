@@ -134,6 +134,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
                     }
                 }) {
                     MoreMenu(
+                        shownName(from.name),
                         listOf(
                             stringResource(Res.string.report) to { reporting = from },
                             stringResource(Res.string.block) to { blocking = from },
@@ -279,6 +280,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                                 if (community.canExpel(account?.player, member.player)) listOf(change, Res.string.expel to CommunityAction.Expel)
                                 else emptyList()
                             MoreMenu(
+                                shownName(member.name),
                                 running.map { (name, action) ->
                                     stringResource(name) to {
                                         about = member.player

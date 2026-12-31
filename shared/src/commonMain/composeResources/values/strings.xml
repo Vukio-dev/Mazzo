@@ -6,7 +6,7 @@
     <string name="profile">Profile</string>
     <string name="add_cards">Add cards</string>
     <string name="close">Close</string>
-    <string name="more_actions">More actions</string>
+    <string name="more_actions">More actions: %1$s</string>
     <string name="copies">Copies: %1$d</string>
     <string name="collection_is_empty">Your Collection is empty. Add your first cards to see what you own and what your Decks still need.</string>
     <string name="name_or_number">Name or number</string>
@@ -23,6 +23,8 @@
     <string name="choose_version">Choose version</string>
     <string name="change_version">Change version</string>
     <string name="which_version">Which version?</string>
+    <string name="alternate_art">Alternate Art</string>
+    <string name="reprint">Reprint</string>
     <string name="copies_of_this_version">Copies of this version</string>
     <string name="lower_to_split">Lower it to split them among versions</string>
     <string name="not_sure">I'm not sure: use the original</string>
@@ -140,6 +142,9 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
     <string name="sign_out_explained">Your data is removed from this phone. What is in your account stays there.</string>
+    <string name="account_deleted">This account was deleted</string>
+    <string name="keep_after_deletion">Keep my cards and Decks on this phone</string>
+    <string name="remove_after_deletion">Remove them</string>
     <string name="sign_out_unjoined">Your cards and Decks stay on this phone, and Mazzo works without an account.</string>
     <string name="delete_account">Delete account</string>
     <string name="delete_account_title">Delete your account?</string>

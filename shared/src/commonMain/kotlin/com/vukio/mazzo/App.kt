@@ -186,8 +186,11 @@ fun App(mazzo: Mazzo) {
             }
         }
         val termsToAccept by mazzo.termsToAccept.collectAsState()
-        // Nothing else may cover the terms.
-        if (termsToAccept != null) {
+        val isAccountDeleted by mazzo.isAccountDeleted.collectAsState()
+        // Nothing else may cover these two.
+        if (isAccountDeleted) {
+            DeletedAccountDialog(mazzo)
+        } else if (termsToAccept != null) {
             TermsDialog(mazzo)
         } else {
             if (navigation.isNamingDeck && !navigation.isAdding) NewDeckDialog(mazzo)
@@ -437,17 +440,17 @@ fun BackRow(
             }
         }
         button()
-        if (actions.isNotEmpty()) MoreMenu(actions)
+        if (actions.isNotEmpty()) MoreMenu(title, actions)
     }
 }
 
-/** A button that opens the [actions] that are seldom needed. */
+/** A button that opens the [actions] that are seldom needed on [whose]. */
 @Composable
-fun MoreMenu(actions: List<Pair<String, () -> Unit>>) {
+fun MoreMenu(whose: String, actions: List<Pair<String, () -> Unit>>) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
         IconButton({ isOpen = true }) {
-            Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions))
+            Icon(MazzoIcons.More.outline, contentDescription = stringResource(Res.string.more_actions, whose))
         }
         DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, shape = RoundedCornerShape(12.dp)) {
             actions.forEach { (name, onChoose) ->

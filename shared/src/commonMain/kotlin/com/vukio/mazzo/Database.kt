@@ -91,8 +91,11 @@ data class Account(
     val canHaveFriends get() = name != null && suspension == null
 }
 
-/** Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. */
-enum class Stage { Apart, Joining, Joined }
+/**
+ * Whether the Copies and Decks on the phone are part of the account. When [Joining], the server has not answered yet. When
+ * [Deleted], the account is gone and the player has yet to say whether the phone keeps its Copies and Decks.
+ */
+enum class Stage { Apart, Joining, Joined, Deleted }
 
 /** A change to an owned quantity that the server may not have counted yet. Its [id] lets it count only once. */
 @Serializable
@@ -1255,6 +1258,13 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
             clearData()
             clearTray()
         }
+        forgetOthers()
+        deleteAccount()
+    }
+
+    /** Removes what is only of the account or comes from other players, and leaves the Copies, the Decks and the tray. */
+    @Transaction
+    suspend fun forgetOthers() {
         deletePending(Long.MAX_VALUE)
         clearPendingMarks()
         clearPendingDecks()
@@ -1264,7 +1274,14 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         clearTradeCopies()
         clearPreviousTradeCopies()
         clearRequests()
-        deleteAccount()
+    }
+
+    /** The account no longer exists. It stays noted until the player answers, also if Mazzo closes meanwhile. */
+    @Transaction
+    suspend fun markDeleted() {
+        val account = readAccount() ?: return
+        forgetOthers()
+        saveAccount(account.copy(stage = Stage.Deleted))
     }
 
     @Transaction

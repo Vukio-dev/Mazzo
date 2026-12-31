@@ -38,6 +38,9 @@ import com.vukio.mazzo.resources.blocked_players
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
+import com.vukio.mazzo.resources.account_deleted
+import com.vukio.mazzo.resources.keep_after_deletion
+import com.vukio.mazzo.resources.remove_after_deletion
 import com.vukio.mazzo.resources.delete_account
 import com.vukio.mazzo.resources.delete_account_explained
 import com.vukio.mazzo.resources.delete_account_failed
@@ -321,6 +324,21 @@ fun DeleteAccount(mazzo: Mazzo) {
             }
         }
     }
+}
+
+/** Says that the account was deleted on another phone. Only its answers close it. */
+@Composable
+fun DeletedAccountDialog(mazzo: Mazzo) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(Res.string.account_deleted)) },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                DialogButton(stringResource(Res.string.keep_after_deletion), onClick = mazzo::keepAfterDeletion)
+                DialogButton(stringResource(Res.string.remove_after_deletion), isDestructive = true, onClick = mazzo::removeAfterDeletion)
+            }
+        },
+    )
 }
 
 /** Asks what to keep when both the phone and the account have Copies or Decks. */
