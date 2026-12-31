@@ -235,6 +235,8 @@ private fun Cards(
         gridState.requestScrollToItem(0)
     }
 
+    val suggested = options.suggested(text, browsing)
+
     val updated = owner?.let { stringResource(Res.string.updated_on, dateText(it.updated, stringResource(Res.string.language))) }
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
         if (owner != null && updated != null) {
@@ -299,6 +301,10 @@ private fun Cards(
                     }
                 }
                 fullWidth {
+                    Suggestions(suggested) {
+                        text = ""
+                        browse(browsing.choose(it))
+                    }
                     FlowRow(
                         Modifier.padding(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -326,7 +332,8 @@ private fun Cards(
                             else stringResource(Res.string.copies, quantity)
                         val worth = value
                         when {
-                            cards.isEmpty() && browsing != Browsing() -> SecondaryText(stringResource(Res.string.no_cards_found))
+                            cards.isEmpty() && browsing != Browsing() ->
+                                if (suggested.isEmpty()) SecondaryText(stringResource(Res.string.no_cards_found))
                             owner != null || worth == null -> SecondaryText(copies)
                             else -> CopiesAndValue(copies, worth)
                         }

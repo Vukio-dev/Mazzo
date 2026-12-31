@@ -189,7 +189,8 @@ class TradesTest {
 
             val answers = if (isAcceptedFirst) luis.acceptTrade(here) to other.declineTrade(there) else luis.declineTrade(here) to other.acceptTrade(there)
 
-            assertEquals(AnswerResult.Done to AnswerResult.Changed, answers)
+            // What she declined is gone for her, as a cancelled one is.
+            assertEquals(AnswerResult.Done to if (isAcceptedFirst) AnswerResult.Changed else AnswerResult.Cancelled, answers)
             syncAll(luis, ana)
             // And both phones know how it ended.
             assertEquals(history(luis), history(other))
@@ -233,7 +234,7 @@ class TradesTest {
         assertEquals(AnswerResult.Done, ana.act(trade, TradeAction.Cancel))
         assertEquals(emptyList(), history(ana))
         // Who still sees it is told that it is gone.
-        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single()))
+        assertEquals(AnswerResult.Cancelled, luis.acceptTrade(luis.trades.value!!.single()))
         syncAll(*others.toTypedArray())
 
         for (phone in others + luis) assertEquals(emptyList(), history(phone))
@@ -322,7 +323,7 @@ class TradesTest {
         ana.endFriendship(ana.friendList.value.single())
 
         // Before he knows.
-        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
+        assertEquals(AnswerResult.Cancelled, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
         syncAll(ana, luis)
 
         assertEquals(listOf("Luis 2026-12-23 by me: gave OP01-016 x1, got "), history(ana))
@@ -904,7 +905,7 @@ class TradesTest {
         assertTrue(ana.block(OtherPlayer("luis", "Luis")))
 
         // Before he knows.
-        assertEquals(AnswerResult.Changed, luis.acceptTrade(waiting))
+        assertEquals(AnswerResult.Cancelled, luis.acceptTrade(waiting))
         assertEquals(AnswerResult.Changed, luis.act(asked, TradeAction.AcceptUndo))
         syncAll(ana, luis)
         assertEquals(listOf("Luis 2026-12-23 by me: gave OP01-016 x1, got "), history(ana))
@@ -928,7 +929,7 @@ class TradesTest {
         assertTrue(ana.block(OtherPlayer("luis", "Luis")))
 
         // Before he knows.
-        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
+        assertEquals(AnswerResult.Cancelled, luis.acceptTrade(luis.trades.value!!.single { it.waitsForPlayer }))
         syncAll(ana)
         assertEquals(listOf(emptyList(), emptyList()), listOf(ana, luis).map { history(it) })
         assertEquals(listOf(listOf("OP01-016 x3"), listOf("OP01-025 x2")), listOf(ana, luis).map { collection(it) })
@@ -1126,10 +1127,58 @@ class TradesTest {
         syncAll(luis)
         assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.Cancel))
         assertEquals(emptyList(), history(ana))
-        assertEquals(AnswerResult.Changed, luis.acceptTrade(luis.trades.value!!.single()))
+        assertEquals(AnswerResult.Cancelled, luis.acceptTrade(luis.trades.value!!.single()))
         assertEquals(emptyList(), history(luis))
         assertEquals(listOf("OP01-016 x3"), collection(ana))
         assertEquals(listOf("OP01-025 x2"), collection(luis))
+    }
+
+    @Test
+    fun aTradeCancelledWhileTheQuestionToAcceptItIsOpenIsSaidSo() = tradeTest { ana, luis ->
+        propose(ana, gives = "OP01-016" to 1)
+        syncAll(luis)
+        val asked = luis.trades.value!!.single()
+        assertEquals(AnswerResult.Done, luis.checkTrade(asked).result)
+        assertFalse(luis.isCancelled(asked.id))
+
+        assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.Cancel))
+        syncAll(luis)
+
+        assertTrue(luis.isCancelled(asked.id))
+    }
+
+    @Test
+    fun aTradeCancelledBetweenTheQuestionAndTheAnswerIsSaidSo() = tradeTest { ana, luis ->
+        for (answer in listOf<suspend (Trade) -> AnswerResult>(
+            { luis.checkTrade(it).result },
+            { luis.act(it, TradeAction.Accept) },
+            { luis.act(it, TradeAction.Agree) },
+        )) {
+            propose(ana, gives = "OP01-016" to 1)
+            syncAll(luis)
+            val asked = luis.trades.value!!.single()
+            assertEquals(AnswerResult.Done, ana.act(ana.trades.value!!.single(), TradeAction.Cancel))
+
+            assertEquals(AnswerResult.Cancelled, answer(asked))
+        }
+    }
+
+    @Test
+    fun leavingATradeBeingFilledInLosesSomethingOnlyOnceCardsWereChosen() = tradeTest { ana, luis ->
+        ana.startTrade(ana.friendList.value.single(), isProposed = true)
+        runCurrent()
+        assertFalse(ana.tradeDraft.value!!.isWorthAsking)
+        give(ana, "OP01-016", 1)
+        assertTrue(ana.tradeDraft.value!!.isWorthAsking)
+        assertEquals(ProposeResult.Done, ana.proposeTrade())
+
+        // A change starts with cards, which leaving does not lose.
+        syncAll(luis)
+        luis.startChange(luis.trades.value!!.single())
+        runCurrent()
+        assertFalse(luis.tradeDraft.value!!.isWorthAsking)
+        receive(luis, "OP01-016", 1)
+        assertTrue(luis.tradeDraft.value!!.isWorthAsking)
     }
 
     @Test
@@ -1629,9 +1678,9 @@ class TradesTest {
         val seen = luis.trades.value!!.single()
         ana.act(ana.trades.value!!.single(), TradeAction.Cancel)
 
-        assertEquals(TradeCheck(AnswerResult.Changed), luis.checkTrade(seen))
+        assertEquals(TradeCheck(AnswerResult.Cancelled), luis.checkTrade(seen))
         assertEquals(emptyList(), history(luis))
-        assertEquals(AnswerResult.Changed, luis.act(seen, TradeAction.Agree))
+        assertEquals(AnswerResult.Cancelled, luis.act(seen, TradeAction.Agree))
     }
 
     @Test
