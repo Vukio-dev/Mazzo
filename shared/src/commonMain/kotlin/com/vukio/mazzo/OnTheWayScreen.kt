@@ -35,7 +35,7 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
             fullWidth { PageTitle(title) }
             fullWidthItems(rows, key = { (_, copies) -> copies.printing.key }) { (card, copies) ->
                 val (printing, quantity) = copies
-                val name = "${card.name}, ${printing.id}"
+                val name = "${card.name}, ${printing.idAndDetails}"
                 CardRow(
                     name = card.name,
                     details = printing.idAndDetails,
@@ -43,7 +43,7 @@ fun OnTheWayScreen(mazzo: Mazzo, padding: PaddingValues) {
                     onEnlarge = mazzo::enlarge,
                 ) {
                     Column(horizontalAlignment = Alignment.End) {
-                        MoreMenu(listOf(stringResource(Res.string.remove_on_the_way) to { mazzo.changeOnTheWay(printing, -quantity) }))
+                        MoreMenu(name, listOf(stringResource(Res.string.remove_on_the_way) to { mazzo.changeOnTheWay(printing, -quantity) }))
                         Stepper(
                             name,
                             quantity,

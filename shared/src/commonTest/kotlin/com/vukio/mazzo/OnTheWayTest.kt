@@ -129,23 +129,10 @@ class OnTheWayTest {
         assertNull(unjoined.account.value)
     }
 
-    /** Sends Copies from the tray to "On the way", as a player would. */
-    private suspend fun TestScope.order(mazzo: Mazzo, vararg quantities: Pair<String, Int>) {
-        for ((id, quantity) in quantities) repeat(quantity) { mazzo.putInTray(cardPrinting(mazzo, id)) }
-        runCurrent()
-        mazzo.sendTrayOnTheWay()
-        runCurrent()
-    }
-
     private suspend fun cardPrinting(mazzo: Mazzo, id: String) =
         mazzo.search(id.substringBefore("_")).single { it.printing.id == id }
 
     private suspend fun printing(mazzo: Mazzo, id: String) = cardPrinting(mazzo, id).printing
-
-    private fun TestScope.onTheWay(mazzo: Mazzo): List<String> {
-        runCurrent()
-        return text(mazzo.onTheWay.value)
-    }
 
     private fun TestScope.collection(mazzo: Mazzo): List<String> {
         runCurrent()
