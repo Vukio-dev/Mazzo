@@ -251,6 +251,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     AnswerTradeQuestion(
         mazzo, answered?.takeIf { it.version == answeredVersion && it.allows(tradeAction) }, tradeAction,
         hasNewVersion = answered != null && answered.version != answeredVersion,
+        isCancelled = shownTrades != null && answering?.let(mazzo::isCancelled) == true,
         onClose = { answering = null },
     )
     shownTrades?.find { it.id == deleting && !it.isSent }?.let { trade ->

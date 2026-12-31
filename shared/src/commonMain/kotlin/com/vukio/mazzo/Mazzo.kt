@@ -822,6 +822,9 @@ class Mazzo(
         return result
     }
 
+    /** Whether the Trade with that [id], which was in the history, is not there any more. */
+    fun isCancelled(id: String) = trades.value?.none { it.id == id } == true
+
     /** The Trades that may be the same as [trade], which the player is about to accept. */
     fun duplicatesOf(trade: Trade): List<Trade> {
         val now = clock.now().toEpochMilliseconds()

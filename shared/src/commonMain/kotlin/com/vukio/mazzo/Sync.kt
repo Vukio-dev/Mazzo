@@ -333,7 +333,7 @@ data class Amounts(val copies: Int, val decks: Int)
 
 /** Keeps the Collection, the Decks and the Trades on this phone and those in the account the same, and brings the Friends' Collections and the Communities. */
 internal class Sync(
-    database: MazzoDatabase,
+    private val database: MazzoDatabase,
     private val scope: CoroutineScope,
     private val server: Server,
     /** Starting with how it is now. */
@@ -560,7 +560,7 @@ internal class Sync(
             val found = server.checkTrade(player, trade.id, trade.version)
             if (found == null) {
                 exchange()
-                return@ask TradeCheck(AnswerResult.Changed)
+                return@ask TradeCheck(if (isGone(trade)) AnswerResult.Cancelled else AnswerResult.Changed)
             }
             TradeCheck(AnswerResult.Done, found.mapNotNull { problem ->
                 (if (problem.isGiven) trade.given else trade.received)
@@ -601,9 +601,15 @@ internal class Sync(
                 TradeAction.DeleteUndone -> server.deleteUndoneTrade(player, trade.id)
             }
             exchange()
-            if (isDone) AnswerResult.Done else AnswerResult.Changed
+            when {
+                isDone -> AnswerResult.Done
+                action.needsCheck && isGone(trade) -> AnswerResult.Cancelled
+                else -> AnswerResult.Changed
+            }
         }
     }
+
+    private suspend fun isGone(trade: Trade) = database.trades().readTrades().none { it.trade.id == trade.id }
 
     /** What the server answers to [action], or [ifFailed] without an account, a connection or an answer. */
     private suspend fun <T> ask(ifFailed: T, action: suspend (player: String) -> T): T {

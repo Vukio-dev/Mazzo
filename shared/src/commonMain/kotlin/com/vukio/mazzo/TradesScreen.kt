@@ -106,6 +106,8 @@ import com.vukio.mazzo.resources.send_change
 import com.vukio.mazzo.resources.shared_communities
 import com.vukio.mazzo.resources.sounds_good
 import com.vukio.mazzo.resources.trade_agreed
+import com.vukio.mazzo.resources.trade_cancelled_explained
+import com.vukio.mazzo.resources.trade_cancelled_title
 import com.vukio.mazzo.resources.trade_changed_explained
 import com.vukio.mazzo.resources.trade_changed_title
 import com.vukio.mazzo.resources.trade_history
@@ -433,20 +435,28 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
  * place of the one asked about.
  */
 @Composable
-fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNewVersion: Boolean, onClose: () -> Unit) {
+fun AnswerTradeQuestion(
+    mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNewVersion: Boolean, isCancelled: Boolean, onClose: () -> Unit,
+) {
     // Here and not in the question, which goes as soon as the Trade changes.
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
     var hasFailed by remember(trade?.id, action) { mutableStateOf(false) }
-    var hasChanged by remember { mutableStateOf(false) }
+    /** [AnswerResult.Changed] or [AnswerResult.Cancelled] once that has to be said. */
+    var news by remember { mutableStateOf<AnswerResult?>(null) }
+    fun tell(result: AnswerResult) {
+        if (result == AnswerResult.Changed || result == AnswerResult.Cancelled) {
+            news = result
+            onClose()
+        }
+    }
     /** What there is to know before going on, or null until the server says it. */
     var check by remember(trade?.id, trade?.version, action) { mutableStateOf<TradeCheck?>(null) }
     var checking by remember { mutableStateOf<Job?>(null) }
     suspend fun runCheck(asked: Trade): TradeCheck {
         val found = mazzo.checkTrade(asked)
         hasFailed = found.result == AnswerResult.Failed
-        hasChanged = found.result == AnswerResult.Changed
-        if (hasChanged) onClose()
+        tell(found.result)
         if (found.result == AnswerResult.Done) check = found
         return found
     }
@@ -455,17 +465,19 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNew
         if (trade != null && action.needsCheck) checking = scope.launch { runCheck(trade) }
     }
     LaunchedEffect(hasNewVersion) {
-        if (hasNewVersion) {
-            hasChanged = true
-            onClose()
-        }
+        if (hasNewVersion) tell(AnswerResult.Changed)
     }
-    if (hasChanged) {
+    // While it is busy the answer says it, and the Trade may be gone because of it.
+    LaunchedEffect(isCancelled, isBusy) {
+        if (isCancelled && !isBusy && action.needsCheck) tell(AnswerResult.Cancelled)
+    }
+    news?.let { told ->
+        val isGone = told == AnswerResult.Cancelled
         AlertDialog(
-            onDismissRequest = { hasChanged = false },
-            title = { Text(stringResource(Res.string.trade_changed_title)) },
+            onDismissRequest = { news = null },
+            title = { Text(stringResource(if (isGone) Res.string.trade_cancelled_title else Res.string.trade_changed_title)) },
             text = {
-                val explanation = when (action) {
+                val explanation = if (isGone) Res.string.trade_cancelled_explained else when (action) {
                     TradeAction.Cancel -> Res.string.cancel_trade_changed
                     TradeAction.AskUndo -> Res.string.ask_undo_changed
                     TradeAction.WithdrawUndo -> Res.string.withdraw_undo_changed
@@ -473,7 +485,7 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNew
                 }
                 Text(stringResource(explanation))
             },
-            confirmButton = { DialogButton(stringResource(Res.string.close)) { hasChanged = false } },
+            confirmButton = { DialogButton(stringResource(Res.string.close)) { news = null } },
         )
     }
     if (trade == null) return
@@ -534,8 +546,8 @@ fun AnswerTradeQuestion(mazzo: Mazzo, trade: Trade?, action: TradeAction, hasNew
                 val result = mazzo.act(trade, action)
                 isBusy = false
                 hasFailed = result == AnswerResult.Failed
-                hasChanged = result == AnswerResult.Changed
-                if (!hasFailed) onClose()
+                tell(result)
+                if (result == AnswerResult.Done) onClose()
             }
         }
     }
