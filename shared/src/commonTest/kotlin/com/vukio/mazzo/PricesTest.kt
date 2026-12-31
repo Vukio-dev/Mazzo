@@ -39,10 +39,12 @@ class PricesTest {
 
         fun open() {
             prices = emptyMap()
-            reading = scope.backgroundScope.launch { mazzo.buyPrices(deck).collect {
+            reading = scope.backgroundScope.launch {
+                mazzo.buyPrices(deck).collect {
                     prices = it.byNumber
                     isUnreachable = it.isUnreachable
-                } }
+                }
+            }
             scope.runCurrent()
         }
 
