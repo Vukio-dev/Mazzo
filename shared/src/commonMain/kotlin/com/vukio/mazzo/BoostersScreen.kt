@@ -59,12 +59,18 @@ fun BoostersScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
             SecondaryText(stringResource(Res.string.boosters_are_luck))
             Column(Modifier.padding(horizontal = 20.dp)) {
                 RowButton(stringResource(Res.string.buy_on_cardmarket)) { buying.isOnCardmarket = true }
-                if (prices.isNotEmpty()) SmallText(stringResource(Res.string.about_prices))
             }
         }
         val shown = products ?: return@PartPage
+        // Once, over the first prices.
+        val noted = when {
+            prices.isEmpty() -> null
+            shown.starterDecks.isNotEmpty() -> Res.string.starter_decks
+            shown.boosters.isNotEmpty() -> Res.string.boosters
+            else -> Res.string.in_no_product
+        }
         fun section(title: StringResource, all: List<ProductToBuy>, hasAll: Boolean, onSeeAll: () -> Unit) =
-            productSection(title, if (hasAll) all else all.best(), all.size, deck.toBuy.size, expanded, prices, mazzo, onSeeAll, { large = it }) { code ->
+            productSection(title, title == noted, if (hasAll) all else all.best(), all.size, deck.toBuy.size, expanded, prices, mazzo, onSeeAll, { large = it }) { code ->
                 expanded = if (code in expanded) expanded - code else expanded + code
             }
         section(Res.string.starter_decks, shown.starterDecks, hasAllDecks) { hasAllDecks = true }
@@ -72,6 +78,7 @@ fun BoostersScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
         if (shown.inNone.isNotEmpty()) {
             fullWidth {
                 SectionTitle(stringResource(Res.string.in_no_product))
+                if (noted == Res.string.in_no_product) PriceNote()
                 SecondaryText(stringResource(Res.string.buy_one_by_one))
             }
             fullWidthItems(shown.inNone, key = { "none ${it.row.card.number}" }) { (row, specialIn) ->
@@ -87,11 +94,14 @@ fun BoostersScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
 
 /** Those [shown] of [all] the products of a kind, for a Deck with [cardsToBuy]. */
 private fun LazyGridScope.productSection(
-    title: StringResource, shown: List<ProductToBuy>, all: Int, cardsToBuy: Int, expanded: List<String>, prices: Map<String, Int?>,
+    title: StringResource, hasPriceNote: Boolean, shown: List<ProductToBuy>, all: Int, cardsToBuy: Int, expanded: List<String>, prices: Map<String, Int?>,
     mazzo: Mazzo, onSeeAll: () -> Unit, onEnlarge: (String) -> Unit, onTap: (String) -> Unit,
 ) {
     if (shown.isEmpty()) return
-    fullWidth { SectionTitle(stringResource(title)) }
+    fullWidth {
+        SectionTitle(stringResource(title))
+        if (hasPriceNote) PriceNote()
+    }
     fullWidthItems(shown, key = { "product ${it.code}" }) { product ->
         val isExpanded = product.code in expanded
         ProductRow(product, cardsToBuy, prices, isExpanded, { onEnlarge(product.code) }) { onTap(product.code) }
@@ -103,9 +113,12 @@ private fun LazyGridScope.productSection(
         }
     }
     if (shown.size < all) fullWidth {
-        Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.see_all), onSeeAll) }
+        ButtonLine(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.see_all), onSeeAll) }
     }
 }
+
+@Composable
+private fun PriceNote() = Column(Modifier.padding(horizontal = 20.dp)) { SmallText(stringResource(Res.string.about_prices)) }
 
 @Composable
 private fun ProductRow(

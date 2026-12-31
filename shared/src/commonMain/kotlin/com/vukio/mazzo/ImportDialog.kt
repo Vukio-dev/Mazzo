@@ -71,7 +71,7 @@ private fun TextDialog(editing: DeckImport.Editing, mazzo: Mazzo) {
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                     isSingleLine = false,
                 )
-                Column(Modifier.padding(horizontal = 20.dp)) {
+                Column {
                     editing.reason?.let {
                         val reason = when (it) {
                             DeckImport.Reason.NoDeck -> Res.string.no_deck_here

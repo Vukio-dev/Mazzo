@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -70,6 +72,7 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Measurable
@@ -208,10 +211,12 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
                     Modifier.weight(1f),
                     camera = { if (!isWide) camera(Modifier) },
                     search = {
+                        // Clear of the camera above it.
+                        val gap = if (!isWide && scanner != null && !isTyping) 8.dp else 0.dp
                         SearchField(
                             query,
                             onQuery = { query = it },
-                            Modifier.focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
+                            Modifier.padding(top = gap).focusRequester(searchFocus).onFocusChanged { if (it.isFocused) isTyping = true },
                         )
                         if (canStopTyping) {
                             TextButton(
@@ -428,7 +433,7 @@ fun SearchField(
     query,
     onQuery,
     label,
-    modifier,
+    modifier.padding(horizontal = 20.dp),
     KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
     end = if (query.isEmpty()) null else {
         {
@@ -453,7 +458,8 @@ fun MazzoTextField(
     TextField(
         value = text,
         onValueChange = onText,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        // Without a margin at the sides, which a dialog has already.
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         label = { Text(label) },
         trailingIcon = end,
         singleLine = isSingleLine,
@@ -494,8 +500,7 @@ private fun PrintingRow(
             Stepper(
                 "${card.name}, ${printing.idAndDetails}",
                 quantity,
-                // Never off: a tap on it would reach the row, which adds a Copy.
-                onLess = { inTray?.let(mazzo::removeOne) },
+                onLess = inTray?.let { row -> { mazzo.removeOne(row) } },
                 onMore = onClick,
             )
         } else if (quantity > 0) {
@@ -558,7 +563,7 @@ private fun WaitingRow(
             val style = MaterialTheme.typography.bodyMedium
             Text(stringResource(Res.string.after_adding, row.total), color = color, style = style)
             if (row.isOverPlayset) StateText(MazzoIcons.Info, stringResource(Res.string.more_than_a_playset))
-            if (row.printing == null) RowButton(stringResource(Res.string.choose_version), onChoose)
+            if (row.printing == null) ButtonLine { RowButton(stringResource(Res.string.choose_version), onChoose) }
         },
     ) {
         val name = "${row.card.name}, ${row.printing?.idAndDetails ?: row.card.number}"
@@ -613,6 +618,18 @@ fun RowButton(text: String, modifier: Modifier, onClick: (() -> Unit)?) {
     }
 }
 
+/** Buttons under a text or a line, clear of it. Without any, it takes no height. */
+@Composable
+fun ButtonLine(modifier: Modifier = Modifier, buttons: @Composable FlowRowScope.() -> Unit) = FlowRow(
+    modifier.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val gap = if (placeable.height == 0) 0 else 8.dp.roundToPx()
+        layout(placeable.width, placeable.height + gap) { placeable.place(0, gap) }
+    },
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    content = buttons,
+)
+
 /** Keeps a button or a chip that grew beyond its touch target clear of the next one. */
 val apartWhenTall = Modifier.layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
@@ -645,8 +662,11 @@ fun Stepper(
     // As a state of the buttons, screen readers say the new quantity after a tap.
     val state = Modifier.semantics { stateDescription = copies }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ onLess?.invoke() }, state, enabled = onLess != null) {
-            Icon(MazzoIcons.Minus.outline, stringResource(Res.string.one_less, name), Modifier.sizeWithText())
+        // Off, it still keeps the tap from a row that answers to it.
+        Box(Modifier.pointerInput(Unit) { detectTapGestures {} }) {
+            IconButton({ onLess?.invoke() }, state, enabled = onLess != null) {
+                Icon(MazzoIcons.Minus.outline, stringResource(Res.string.one_less, name), Modifier.sizeWithText())
+            }
         }
         RowNumber("$quantity", Modifier.widthIn(min = 28.dp).wrapContentWidth())
         IconButton({ onMore?.invoke() }, state, enabled = onMore != null) {

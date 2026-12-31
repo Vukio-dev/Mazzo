@@ -93,7 +93,7 @@ fun TournamentDecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                         if (number in expanded) {
                             ofLeader.drop(1).forEach { OtherResult(it, mazzo, onClick = { open(it) }) }
                         } else if (others > 0) {
-                            Column(Modifier.padding(horizontal = 20.dp)) {
+                            ButtonLine(Modifier.padding(horizontal = 20.dp)) {
                                 RowButton(stringResource(Res.string.more_with_this_leader, others)) { expanded = expanded + number }
                             }
                         }
@@ -157,6 +157,7 @@ private fun OtherResult(result: TournamentResult, mazzo: Mazzo, onClick: () -> U
     onEnlarge = mazzo::enlarge,
     onClick = onClick,
     below = { Lacking(result.fromFriends, result.toBuy, result.cost) },
+    opensScreen = true,
 ) {}
 
 /** The whole list of a Tournament Deck, which can only be read or saved as a Deck. */
@@ -172,7 +173,7 @@ fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: Padd
         BackRow(mazzo::goBack, emptyList(), deck.name, list.played(), gridState.isTitleGone())
         LazyVerticalGrid(GridCells.Fixed(1), Modifier.fillMaxSize(), gridState, contentPadding = padding.forGrid()) {
             fullWidth {
-                LeaderArt(deck.leader?.picture, deck.name)
+                LeaderArt(deck.leader?.picture, deck.name, leaderArtPlace)
                 PageTitle(deck.name)
             }
             fullWidth {

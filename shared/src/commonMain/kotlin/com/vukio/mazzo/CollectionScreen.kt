@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -638,19 +639,23 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
     val onTheWay by mazzo.onTheWay.collectAsState()
     // Of the whole Card, because the player may not own that Printing yet.
     val coming = if (owner == null) onTheWay.find { it.card.number == row.card.number }?.copies ?: 0 else 0
-    Column(Modifier.padding(start = 20.dp)) {
-        if (coming > 0) SecondaryText(stringResource(Res.string.number_on_the_way, coming))
+    // Each row is indented and not the whole, so that the lines go across.
+    val indent = Modifier.padding(start = 20.dp)
+    val canAddAnother = owner == null && row.otherPrintings.isNotEmpty()
+    Column {
+        if (coming > 0) Column(indent) { SecondaryText(stringResource(Res.string.number_on_the_way, coming)) }
         row.copiesByPrinting.forEach { copies ->
             CardRow(
                 name = printingName(copies.printing, withProduct = false),
                 details = copies.printing.details,
+                modifier = indent,
                 picture = CardPrinting(row.card, copies.printing),
                 pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
                 onEnlarge = mazzo::enlarge,
                 below = {
                     if (friend != null) {
                         if (copies.isKept) SmallText(stringResource(Res.string.kept))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             if (!copies.isKept) {
                                 RowButton(stringResource(Res.string.propose_trade)) {
                                     mazzo.startTrade(friend, copies.printing, isProposed = true)
@@ -659,11 +664,13 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                             RowButton(stringResource(Res.string.record_trade)) { mazzo.startTrade(friend, copies.printing) }
                         }
                     } else if (owner != null) {
-                        RowButton(stringResource(Res.string.propose_trade)) {
-                            mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                        ButtonLine {
+                            RowButton(stringResource(Res.string.propose_trade)) {
+                                mazzo.startTrade(OtherPlayer(owner.player, owner.name), copies.printing)
+                            }
                         }
                     } else if (!copies.isOnlyOfFriends) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ButtonLine {
                             ChoiceChip(stringResource(if (copies.isKept) Res.string.kept else Res.string.keep), copies.isKept) {
                                 mazzo.keep(setOf(copies.printing.identity), !copies.isKept)
                             }
@@ -683,13 +690,15 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                     )
                 }
             }
-            copies.friends.forEach { FriendWithPrinting(row.card, copies.printing, it, mazzo) }
+            copies.friends.forEach { Column(indent) { FriendWithPrinting(row.card, copies.printing, it, mazzo) } }
         }
-        if (owner == null && row.otherPrintings.isNotEmpty()) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        if (canAddAnother) {
+            Column(Modifier.padding(start = 40.dp, top = 4.dp, end = 20.dp, bottom = 4.dp)) {
                 RowButton(stringResource(Res.string.add_version), onAddAnother)
             }
         }
+        // The last CardRow has its own line, unless something comes after it.
+        if (canAddAnother || row.copiesByPrinting.lastOrNull()?.friends?.isNotEmpty() == true) HorizontalDivider()
     }
 }
 

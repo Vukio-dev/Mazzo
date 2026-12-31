@@ -52,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -133,7 +134,7 @@ fun App(mazzo: Mazzo) {
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = {
                 TrayMessage(mazzo, messages)
-                SnackbarHost(messages)
+                SnackbarHost(messages) { Snackbar(it, shape = RoundedCornerShape(12.dp)) }
             },
             bottomBar = {
                 // It too would cover the results.
@@ -367,6 +368,9 @@ fun CardRow(
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
     below: @Composable () -> Unit = {},
+    /** With an arrow at the end that says so. */
+    opensScreen: Boolean = false,
+    hasLine: Boolean = true,
     end: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -412,9 +416,16 @@ fun CardRow(
                 below()
             }
         }
-        end()
+        if (opensScreen) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                end()
+                Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            end()
+        }
     }
-    HorizontalDivider()
+    if (hasLine) HorizontalDivider()
 }
 
 /**

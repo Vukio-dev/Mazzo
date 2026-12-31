@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -128,6 +129,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Far below the size of a Deck that the server accepts. */
 private const val LONGEST_DECK_NAME = 100
+
+/** The art of a Leader over its Deck, with the corners and the margin that it has in the list of Decks. */
+val leaderArtPlace = Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(12.dp))
 
 /** Every Deck, with the art of its Leader. */
 @Composable
@@ -266,7 +270,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         ) {
             fullWidth {
                 // Out of the way of the results.
-                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name)
+                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name, leaderArtPlace)
                 PageTitle(deck.name)
             }
             fullWidth {
@@ -274,7 +278,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                     Column(Modifier.padding(horizontal = 20.dp)) {
                         DeckSummary(deck)
                         if (deck.problems.isNotEmpty() || deck.notices.isNotEmpty()) {
-                            RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true }
+                            ButtonLine { RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true } }
                         }
                     }
                     deck.leaderRule?.takeIf { !isSearching }?.let { rule ->
@@ -497,6 +501,7 @@ private fun ProblemRow(problem: DeckProblem, icon: MazzoIcon, text: String) {
         }
         StateText(icon, text)
     }
+    HorizontalDivider()
 }
 
 @Composable

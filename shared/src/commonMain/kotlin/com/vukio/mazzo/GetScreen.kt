@@ -178,6 +178,7 @@ private fun PartRow(
         (listOf(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size)) + say).joinToString(" · "),
         avatar = avatar,
         onClick = onOpen,
+        opensScreen = true,
         below = {
             val pictures = cards.filter { it.picture != null || it.card.isUnreleased }.take(SMALL_PICTURES)
             // Its page names them, so a screen reader does not read them all here.
@@ -196,10 +197,7 @@ private fun PartRow(
             }
         },
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
-            Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
     }
 }
 
@@ -313,7 +311,7 @@ private fun LazyGridScope.askedCards(deck: Deck, toAsk: GiverToAsk, mazzo: Mazzo
         Column(Modifier.padding(horizontal = 20.dp)) {
             if (giver is Member) SmallText(stringResource(Res.string.shared_communities, giver.communities.map { shownCommunity(it) }.joinToString()))
             SmallText(stringResource(Res.string.updated_on, dateText(giver.updated, stringResource(Res.string.language))))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonLine {
                 // Gone once everything is in a pending proposal, as the Cards say.
                 toAsk.tradeToPropose?.let { tradeToPropose ->
                     RowButton(stringResource(Res.string.propose_trade)) { mazzo.proposeTrades(listOf(tradeToPropose)) }
@@ -353,7 +351,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
         Column(Modifier.padding(horizontal = 20.dp)) {
             if (total != null) TotalText(total)
             if (buying.lacksPrices) SmallText(stringResource(Res.string.prices_need_connection))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonLine {
                 RowButton(stringResource(Res.string.buy_on_cardmarket)) { buying.isOnCardmarket = true }
                 RowButton(stringResource(Res.string.which_boosters)) { mazzo.open(OpenBoosters(deck.id)) }
                 RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
@@ -464,7 +462,7 @@ fun MissingCard(
                 AskingState.Agreed -> StateText(MazzoIcons.Check, stringResource(Res.string.asking_agreed))
                 AskingState.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.asking_declined))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+            ButtonLine { buttons() }
         },
     ) {
         RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
