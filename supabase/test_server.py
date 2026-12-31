@@ -2707,8 +2707,11 @@ class SparesTest(unittest.TestCase):
         )
         email = sql(f"select email from auth.users where id = '{self.luis.id}'")
         everything = json.dumps([answer, self.ana.ok("get_communities_v2"), self.ana.ok("get_friend_collections_v2", versions={})])
+        # They are random, so they can have one of the numbers by chance.
+        for random in (self.luis.id, self.ana.id, self.shop["id"], self.shop["code"]):
+            everything = everything.replace(random, "")
         for secret in (email, self.luis.code(), "OP01-016_p1", "88", "165", "161", "OP01-025", "Zoro", "ept"):
-            self.assertNotIn(secret, everything.replace(self.luis.id, "").replace(self.ana.id, "").replace(self.shop["id"], ""))
+            self.assertNotIn(secret, everything)
 
     def test_how_many_are_owned_does_not_show_when_kept_copies_make_up_the_playset(self):
         # The Playset and 96 more are Kept, which nobody can tell from these 2 alone.
