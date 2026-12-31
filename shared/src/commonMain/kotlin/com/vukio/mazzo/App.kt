@@ -173,6 +173,7 @@ fun App(mazzo: Mazzo) {
                                 Tab.Decks -> DecksScreen(mazzo, padding)
                                 is OpenDeck -> DeckScreen(mazzo, screen.id, padding, showMessage)
                                 is OpenAsked -> AskedScreen(mazzo, screen, padding)
+                                is OpenDeckOnTheWay -> DeckOnTheWayScreen(mazzo, screen.deck, padding)
                                 is OpenBuy -> BuyScreen(mazzo, screen.deck, padding)
                                 is OpenBoosters -> BoostersScreen(mazzo, screen.deck, padding)
                                 is OpenUnreleased -> UnreleasedScreen(mazzo, screen.deck, padding)

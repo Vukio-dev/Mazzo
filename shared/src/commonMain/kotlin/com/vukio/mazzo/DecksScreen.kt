@@ -99,6 +99,7 @@ import com.vukio.mazzo.resources.no_decks
 import com.vukio.mazzo.resources.not_in_standard
 import com.vukio.mazzo.resources.not_released_yet
 import com.vukio.mazzo.resources.nothing_missing
+import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.only_not_legal
 import com.vukio.mazzo.resources.open_in_oplaytcg
 import com.vukio.mazzo.resources.open_in_oplaytcg_explained
@@ -197,6 +198,7 @@ private fun DeckSummary(deck: Deck) {
             deck.isReady -> StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
             !deck.isEmpty -> SmallText(stringResource(Res.string.nothing_missing))
         }
+        deck.copiesOnTheWay.let { if (it > 0) StateText(MazzoIcons.Info, stringResource(Res.string.number_on_the_way, it)) }
         if (deck.problems.isNotEmpty()) StateText(MazzoIcons.Warning, stringResource(Res.string.problems, deck.problems.size))
         if (deck.notices.isNotEmpty()) StateText(MazzoIcons.Info, stringResource(Res.string.rule_changes_soon, deck.notices.size))
     }
@@ -576,6 +578,7 @@ fun CardStates(row: DeckCard) {
         row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
         if (row.card.isGone) return@States
         StateText(if (row.owned > 0) MazzoIcons.Check else MazzoIcons.Close, stringResource(Res.string.you_have, row.owned))
+        if (row.coming > 0) StateText(MazzoIcons.Info, stringResource(Res.string.number_on_the_way, row.coming))
         row.asked.forEach {
             StateText(MazzoIcons.Friends, stringResource(Res.string.friend_copies, shownName(it.giver.name), it.quantity), MaterialTheme.colorScheme.secondary)
         }

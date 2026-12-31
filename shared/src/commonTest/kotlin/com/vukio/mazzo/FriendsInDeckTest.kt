@@ -281,6 +281,29 @@ class FriendsInDeckTest {
     }
 
     @Test
+    fun cardsOnTheWayGoBeforeFriendsAndAnAgreedTradeNeverCountsThemTwice() = deckTest("Ana") { eva, (ana) ->
+        own(eva, "OP01-016" to 1)
+        give(ana, "OP01-016" to 3)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 4)
+        eva.sync()
+        proposeAll(eva)
+        ana.sync()
+        ana.act(ana.trades.value!!.single(), TradeAction.Agree)
+
+        order(eva, "OP01-016" to 2)
+
+        // The Trade is for 3, and the Deck only counts on the one that is not coming.
+        assertEquals(listOf("OP01-016: 1 · Ana 1 · Buy 0"), sources(eva))
+        val nami = decks(eva).single().main.single()
+        assertEquals(listOf(3, 2), listOf(nami.missing, nami.coming))
+        assertEquals(AskingState.Agreed, nami.asked.single().askingState)
+        order(eva, "OP01-016" to 1)
+        assertEquals(listOf("OP01-016: 1 · Buy 0"), sources(eva))
+        assertEquals(emptyList(), decks(eva).single().tradesToPropose)
+    }
+
+    @Test
     fun aProposalLeavesOutWhatAPendingOneHas() = deckTest("Ana") { eva, (ana) ->
         give(ana, "OP01-016" to 3, "OP01-016_p1" to 1, "OP01-025" to 1)
         val deck = create(eva, "Zoro")

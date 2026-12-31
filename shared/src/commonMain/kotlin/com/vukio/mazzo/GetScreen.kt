@@ -66,6 +66,7 @@ import com.vukio.mazzo.resources.no_price
 import com.vukio.mazzo.resources.not_released_yet
 import com.vukio.mazzo.resources.nothing_missing
 import com.vukio.mazzo.resources.offers_copies
+import com.vukio.mazzo.resources.on_the_way
 import com.vukio.mazzo.resources.price_from
 import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.problems
@@ -89,6 +90,10 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
         return
     }
     if (parts.size == 1) {
+        if (deck.onTheWay.isNotEmpty()) {
+            fullWidth { SectionTitle(stringResource(Res.string.on_the_way)) }
+            onTheWayCards(deck, mazzo)
+        }
         deck.toAsk.forEach { toAsk ->
             fullWidth { SectionTitle(shownName(toAsk.giver.name), MaterialTheme.colorScheme.secondary) { Avatar(toAsk.giver.player) } }
             askedCards(deck, toAsk, mazzo)
@@ -102,6 +107,24 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
             unreleasedCards(deck, mazzo)
         }
         return
+    }
+    if (deck.onTheWay.isNotEmpty()) {
+        fullWidth(movingKey = "part on the way") {
+            PartRow(
+                stringResource(Res.string.on_the_way),
+                say = emptyList(),
+                deck.onTheWay,
+                deck.copiesOnTheWay,
+                avatar = {
+                    Icon(
+                        MazzoIcons.Info.outline,
+                        contentDescription = null,
+                        Modifier.size(40.dp).padding(6.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            ) { mazzo.open(OpenDeckOnTheWay(deck.id)) }
+        }
     }
     fullWidthItems(deck.toAsk, key = { "part ${it.giver.player}" }, isMoving = true) { toAsk ->
         val agreed = toAsk.agreed
@@ -199,6 +222,14 @@ private fun PartRow(
     ) {
         RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
     }
+}
+
+/** What a Deck lacks that is on the way, on its own page. */
+@Composable
+fun DeckOnTheWayScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
+    val decks by mazzo.decks.collectAsState()
+    val deck = decks?.find { it.id == id } ?: return
+    PartPage(mazzo, deck, stringResource(Res.string.on_the_way), padding) { onTheWayCards(deck, mazzo) }
 }
 
 /** What a Deck asks a Friend or a member for, on its own page. */
@@ -388,6 +419,30 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
         }
     }
 }
+
+/** A row for each Printing on the way of the Cards that a Deck lacks, to say that they arrived. */
+private fun LazyGridScope.onTheWayCards(deck: Deck, mazzo: Mazzo) =
+    fullWidthItems(
+        deck.onTheWay.flatMap { row -> row.onTheWay.map { row to it } },
+        key = { (_, copies) -> "on the way ${copies.printing.key}" },
+        isMoving = true,
+    ) { (row, copies) ->
+        val (printing, quantity) = copies
+        val name = "${row.card.name}, ${printing.idAndDetails}"
+        val quantityLabel = stringResource(Res.string.copies, quantity)
+        CardRow(
+            name = row.card.name,
+            details = printing.idAndDetails,
+            picture = CardPrinting(row.card, printing),
+            onEnlarge = mazzo::enlarge,
+            below = {
+                row.problems.forEach { StateText(MazzoIcons.Warning, reason(it)) }
+                TheyHaveArrived(mazzo, name, printing, quantity)
+            },
+        ) {
+            RowNumber("$quantity", Modifier.semantics { contentDescription = quantityLabel })
+        }
+    }
 
 /** A button that opens the list of whom to ask for a [card]: the [friends] and then the members with their [offers]. */
 @Composable
