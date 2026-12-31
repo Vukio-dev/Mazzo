@@ -74,6 +74,8 @@ data class Printing(
     @SerialName("retired") val isRetired: Boolean,
     /** Null if it has none, which Standard always allows. */
     val block: Int? = null,
+    /** Worked out by the Catalogue that has it. */
+    @Transient val nameTie: NameTie = NameTie.None,
 ) {
     val identity get() = PrintingId(language, id)
 }
@@ -181,13 +183,15 @@ data class TrayRow(
 @Serializable
 class Catalogue(
     private val cards: List<Card>,
-    private val printings: List<Printing>,
+    @SerialName("printings") private val unnamed: List<Printing>,
     /** When its content last changed, in a form that sorts as text. Empty in a file from before there were dates. */
     val published: String = "",
     private val rules: Rules = Rules(),
     /** Empty in a file from before there were products. */
     private val products: List<Product> = emptyList(),
 ) {
+    @Transient private val printings = withNameTies(unnamed)
+
     init {
         // The search splits every number at its dash.
         val numbers = cards.map { it.number }.toSet()
@@ -197,6 +201,8 @@ class Catalogue(
     }
 
     private val byIdentity by lazy { printings.associateBy { it.identity } }
+
+    fun printing(id: PrintingId) = byIdentity[id]
 
     /** Those of [held] that are not here. */
     fun lacking(held: Set<PrintingId>) = held - byIdentity.keys

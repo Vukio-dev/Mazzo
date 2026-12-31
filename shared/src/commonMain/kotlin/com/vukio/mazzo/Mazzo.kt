@@ -137,6 +137,8 @@ class Mazzo(
         val inCollection = owned.filter { it.quantity > 0 && it.identity in gone.printings }
             .map { GoneNews(it.language, it.printing, emptyList()) }
         (inDecks + inCollection).filter { ClosedGone(it.language, it.id) !in closed }.sortedBy { it.id }
+    }.combine(catalogue) { news, catalogue ->
+        news.map { it.copy(printing = catalogue.printing(PrintingId(it.language, it.id))) }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** The player has seen them, and this phone does not tell them again. */
