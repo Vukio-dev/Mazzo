@@ -181,6 +181,10 @@
         <item quantity="one">You lack %1$d: %2$d from Friends, %3$d to buy</item>
         <item quantity="other">You lack %1$d: %2$d from Friends, %3$d to buy</item>
     </plurals>
+    <plurals name="you_lack_with_on_the_way">
+        <item quantity="one">You lack %1$d: %2$d on the way, %3$d from Friends, %4$d to buy</item>
+        <item quantity="other">You lack %1$d: %2$d on the way, %3$d from Friends, %4$d to buy</item>
+    </plurals>
     <string name="import_deck">Import Deck</string>
     <string name="looking_for_cards">Looking for cards that Mazzo does not know yet…</string>
     <string name="no_deck_here">There is no Deck here</string>

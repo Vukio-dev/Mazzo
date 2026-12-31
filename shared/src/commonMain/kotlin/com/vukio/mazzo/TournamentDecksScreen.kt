@@ -47,6 +47,7 @@ import com.vukio.mazzo.resources.tournament_credit
 import com.vukio.mazzo.resources.tournament_decks_unreachable
 import com.vukio.mazzo.resources.try_again
 import com.vukio.mazzo.resources.you_lack
+import com.vukio.mazzo.resources.you_lack_with_on_the_way
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -143,7 +144,7 @@ private fun BestResult(result: TournamentResult, onClick: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        Lacking(result.fromFriends, result.toBuy, result.cost)
+        Lacking(result.onTheWay, result.fromFriends, result.toBuy, result.cost)
         SmallText(result.deck.played())
     }
 }
@@ -156,7 +157,7 @@ private fun OtherResult(result: TournamentResult, mazzo: Mazzo, onClick: () -> U
     picture = result.picture,
     onEnlarge = mazzo::enlarge,
     onClick = onClick,
-    below = { Lacking(result.fromFriends, result.toBuy, result.cost) },
+    below = { Lacking(result.onTheWay, result.fromFriends, result.toBuy, result.cost) },
     opensScreen = true,
 ) {}
 
@@ -179,7 +180,8 @@ fun TournamentDeckScreen(mazzo: Mazzo, screen: OpenTournamentDeck, padding: Padd
             fullWidth {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     SmallText(list.played())
-                    Lacking(deck.missing - deck.copiesToBuy, deck.copiesToBuy, deck.buyTotal(prices))
+                    val onTheWay = deck.copiesOnTheWay
+                    Lacking(onTheWay, deck.missing - onTheWay - deck.copiesToBuy, deck.copiesToBuy, deck.buyTotal(prices))
                 }
                 Credit(source)
                 MainButton(stringResource(Res.string.save_deck), mainButtonPlace, isEnabled = true, onClick = { isSaving = true })
@@ -226,11 +228,13 @@ private fun Credit(source: TournamentSource) {
 
 /** How many Copies the player lacks, where they can come from and, if it is known, what buying the rest costs. */
 @Composable
-private fun Lacking(fromFriends: Int, toBuy: Int, cost: BuyTotal?) {
-    val lacking = fromFriends + toBuy
+private fun Lacking(onTheWay: Int, fromFriends: Int, toBuy: Int, cost: BuyTotal?) {
+    val lacking = onTheWay + fromFriends + toBuy
     if (lacking == 0) StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
     else {
-        val copies = pluralStringResource(Res.plurals.you_lack, lacking, lacking, fromFriends, toBuy)
+        val copies =
+            if (onTheWay == 0) pluralStringResource(Res.plurals.you_lack, lacking, lacking, fromFriends, toBuy)
+            else pluralStringResource(Res.plurals.you_lack_with_on_the_way, lacking, lacking, onTheWay, fromFriends, toBuy)
         StateText(MazzoIcons.Info, if (cost == null) copies else "$copies, ${costText(cost, Res.string.about_cost)}")
     }
 }

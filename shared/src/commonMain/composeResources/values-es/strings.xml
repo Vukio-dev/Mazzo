@@ -181,6 +181,10 @@
         <item quantity="one">Te falta %1$d: %2$d de Amigos, %3$d por comprar</item>
         <item quantity="other">Te faltan %1$d: %2$d de Amigos, %3$d por comprar</item>
     </plurals>
+    <plurals name="you_lack_with_on_the_way">
+        <item quantity="one">Te falta %1$d: %2$d en camino, %3$d de Amigos, %4$d por comprar</item>
+        <item quantity="other">Te faltan %1$d: %2$d en camino, %3$d de Amigos, %4$d por comprar</item>
+    </plurals>
     <string name="import_deck">Importar Mazo</string>
     <string name="looking_for_cards">Buscando cartas que Mazzo aún no conoce…</string>
     <string name="no_deck_here">Aquí no hay ningún Mazo</string>

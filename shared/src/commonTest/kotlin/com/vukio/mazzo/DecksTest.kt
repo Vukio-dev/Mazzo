@@ -225,6 +225,67 @@ class DecksTest {
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cardsOnTheWayCountAfterTheCopiesForEveryDeckThatLacksThem() = mazzoTest { mazzo ->
+        own(mazzo, "OP01-016" to 1)
+        // Two Printings of the Card, and more than any one Deck lacks.
+        order(mazzo, "OP01-016" to 1, "OP01-016_p1" to 1)
+        val (zoro, other) = listOf("Zoro", "Other").map { name -> create(mazzo, name).also { put(mazzo, it, "OP01-016" to 4) } }
+
+        for (id in listOf(zoro, other)) {
+            val deck = decks(mazzo).single { it.id == id }
+            val nami = deck.main.single()
+            assertEquals(listOf(3, 2, 1), listOf(nami.missing, nami.coming, nami.toBuy))
+            assertEquals(listOf("OP01-016 x1", "OP01-016_p1 x1"), nami.onTheWay.map { "${it.printing.id} x${it.quantity}" })
+            assertEquals(2, deck.copiesOnTheWay)
+            assertEquals("1x Nami (OP01-016)", deck.shoppingText)
+            assertEquals("1x Nami OP01-016", deck.cardmarketText)
+            assertEquals(listOf(OpenDeckOnTheWay(id), OpenBuy(id)), deck.parts)
+        }
+        assertEquals(2, mazzo.searchForDeck(zoro, Browsing("nami")).first().single().coming)
+
+        order(mazzo, "OP01-016" to 5)
+        val nami = decks(mazzo).first().main.single()
+        assertEquals(listOf(3, 3, 0), listOf(nami.missing, nami.coming, nami.toBuy))
+        assertEquals(listOf(OpenDeckOnTheWay(decks(mazzo).first().id)), decks(mazzo).first().parts)
+        assertEquals(emptyList(), mazzo.productsToBuy(zoro).first().run { starterDecks + boosters })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aDeckThatOnlyWaitsForCardsIsNotReadyUntilTheyArrive() = mazzoTest { mazzo ->
+        val numbers = listOf("OP01-016", "OP01-025", "OP02-024", "OP10-016", "P-001")
+        own(mazzo, "OP01-001" to 1, "OP01-075" to 30)
+        order(mazzo, *numbers.map { it to 4 }.toTypedArray())
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-001" to 1, "OP01-075" to 30, *numbers.map { it to 4 }.toTypedArray())
+        assertEquals(false, decks(mazzo).single().isReady)
+        assertEquals(20, decks(mazzo).single().copiesOnTheWay)
+
+        mazzo.open(OpenDeckOnTheWay(deck))
+        mazzo.arriveAll()
+        runCurrent()
+
+        assertEquals(true, decks(mazzo).single().isReady)
+        // The page of what is on the way has nothing left.
+        assertEquals(OpenDeck(deck), mazzo.navigation.value.screen)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aCardMarkedAsOnTheWayLeavesTheShoppingList() = mazzoTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        put(mazzo, deck, "OP01-016" to 4)
+        val nami = decks(mazzo).single().toBuy.single()
+
+        mazzo.changeOnTheWay(nami.printings.last(), 4)
+
+        assertEquals(emptyList(), toBuy(mazzo))
+        assertEquals(listOf("OP01-016_p1 x4"), onTheWay(mazzo))
+        assertEquals(4, decks(mazzo).single().missing)
+    }
+
     private fun TestScope.toBuy(mazzo: Mazzo) = decks(mazzo).single().toBuy.map { "${it.card.number} x${it.missing}" }
 
     private fun TestScope.sharing(mazzo: Mazzo, deck: String) =

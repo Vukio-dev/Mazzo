@@ -961,8 +961,9 @@ class Mazzo(
     }
 
     private val holdings = combine(
-        catalogue, database.copies().owned(), database.friends().friendsWithCopies(), trades.filterNotNull(), offering, Catalogue::holdings,
-    )
+        catalogue, combine(database.copies().owned(), database.copies().onTheWay(), ::Pair),
+        database.friends().friendsWithCopies(), trades.filterNotNull(), offering,
+    ) { catalogue, (owned, onTheWay), friends, trades, members -> catalogue.holdings(owned, onTheWay, friends, trades, members) }
 
     /** The player's Decks by name, or null until they are read from the phone. */
     val decks: StateFlow<List<Deck>?> =

@@ -543,11 +543,13 @@ class Catalogue(
             val quantities = main + (leader to 1)
             if (checker.problems(quantities, Format.Standard, now).isNotEmpty()) return@mapNotNull null
             val lacking = quantities.map { (card, copies) -> card.number to (copies - (holdings.owned[card.number] ?: 0)).coerceAtLeast(0) }
-            val toBuy = lacking.associate { (number, copies) -> number to copies - minOf(copies, ofFriends[number] ?: 0) }
+            val toFind = lacking.map { (number, copies) -> number to (copies - holdings.copiesOnTheWay(number)).coerceAtLeast(0) }
+            val toBuy = toFind.associate { (number, copies) -> number to copies - minOf(copies, ofFriends[number] ?: 0) }
                 .filterValues { it > 0 }
             val copiesToBuy = toBuy.values.sum()
-            val fromFriends = lacking.sumOf { it.second } - copiesToBuy
-            TournamentResult(deck, leader, picture(leader), fromFriends, copiesToBuy, buyTotal(toBuy, prices))
+            val fromFriends = toFind.sumOf { it.second } - copiesToBuy
+            val onTheWay = lacking.sumOf { it.second } - toFind.sumOf { it.second }
+            TournamentResult(deck, leader, picture(leader), onTheWay, fromFriends, copiesToBuy, buyTotal(toBuy, prices))
         }
             .sortedWith(order.comparator)
             .groupBy { it.leader.number }.values.toList()
@@ -577,9 +579,11 @@ class Catalogue(
     }
 
     private fun sources(deck: SavedDeckWithCards, holdings: Holdings): Map<String, Sources> {
-        val missing = deck.cards.filterNot { isGone(it.card) }
-            .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) }.filterValues { it > 0 }
-        return sources(missing, holdings.friends, holdings.members, deck.choices)
+        // Friends and members are asked only for what is neither owned nor on the way.
+        val toFind = deck.cards.filterNot { isGone(it.card) }
+            .associate { it.card to it.quantity - (holdings.owned[it.card] ?: 0) - holdings.copiesOnTheWay(it.card) }
+            .filterValues { it > 0 }
+        return sources(toFind, holdings.friends, holdings.members, deck.choices)
     }
 
     /**
@@ -587,7 +591,7 @@ class Catalogue(
      * to build Decks, with the [trades] of them all.
      */
     internal fun holdings(
-        owned: List<OwnedPrinting>, friends: List<FriendWithCopies>, trades: List<Trade>, members: List<Pair<Member, List<SavedSpares>>>,
+        owned: List<OwnedPrinting>, onTheWay: List<PrintingOnTheWay>, friends: List<FriendWithCopies>, trades: List<Trade>, members: List<Pair<Member, List<SavedSpares>>>,
     ): Holdings {
         val byFriend = trades.groupBy { it.friend }
         val ofFriends = friends.map { (friend, copies, marks, inDecks) ->
@@ -612,7 +616,9 @@ class Catalogue(
                 byFriend[member.player].orEmpty(),
             )
         }
-        return Holdings(ownedCopies(owned), ofFriends, ofMembers)
+        val coming = ownedCards(onTheWay.map { OwnedPrinting(it.language, it.printing, it.quantity) })
+            .associate { it.card.number to it.copiesByPrinting }
+        return Holdings(ownedCopies(owned), coming, ofFriends, ofMembers)
     }
 
     /** By number. */
@@ -664,7 +670,8 @@ class Catalogue(
         val isShort = !card.isGone && quantity > 0 && quantities.values.sum() > owned
         val alsoIn = if (isShort) others else emptyList()
         val from = sources[card.number] ?: Sources()
-        return DeckCard(card, section, quantity, owned, alsoIn, picture(card), offered(card), problems, from.asked, from.others, from.offers)
+        val onTheWay = holdings.onTheWay[card.number].orEmpty()
+        return DeckCard(card, section, quantity, owned, onTheWay, alsoIn, picture(card), offered(card), problems, from.asked, from.others, from.offers)
     }
 
     private fun picture(card: Card) =

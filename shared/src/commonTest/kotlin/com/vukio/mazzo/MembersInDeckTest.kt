@@ -93,6 +93,18 @@ class MembersInDeckTest {
     }
 
     @Test
+    fun cardsOnTheWayGoBeforeTheChosenMembers() = deckTest("Marta") { eva, (marta) ->
+        offer(marta, "OP01-016" to 3)
+        val deck = create(eva, "Zoro")
+        put(eva, deck, "OP01-016" to 3)
+        choose(eva, "Marta", "OP01-016")
+
+        order(eva, "OP01-016" to 2)
+
+        assertEquals(listOf("OP01-016: 0 · Marta 1 · Buy 0"), sources(eva))
+    }
+
+    @Test
     fun aCardThatAFriendCoversCanBeAskedOfAMember() = deckTest("Marta", "Ana", "Bea") { eva, (marta, ana, bea) ->
         offer(marta, "OP01-016" to 1)
         for (friend in listOf(ana, bea)) {

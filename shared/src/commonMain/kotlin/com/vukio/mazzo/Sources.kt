@@ -40,7 +40,7 @@ enum class AskingState { Proposed, Agreed, Declined }
 /** Copies to propose a Trade for, where the [giver] gives them. */
 data class TradeToPropose(val giver: Giver, val copies: List<PrintingCopies>)
 
-/** Where the Copies of a Card that the player lacks for a Deck can come from. The rest is to buy. */
+/** Where the Copies of a Card that are neither owned nor on the way can come from. The rest is to buy. */
 internal class Sources(
     val asked: List<AskedCopies> = emptyList(),
     /** Those who have more Copies than they are asked for. */
@@ -50,7 +50,14 @@ internal class Sources(
 )
 
 /** What there is to build Decks with, by the number of each Card. */
-internal class Holdings(val owned: Map<String, Int>, val friends: List<GiverCards<Friend>>, val members: List<GiverCards<Member>>)
+internal class Holdings(
+    val owned: Map<String, Int>,
+    val onTheWay: Map<String, List<PrintingCopies>>,
+    val friends: List<GiverCards<Friend>>,
+    val members: List<GiverCards<Member>>,
+) {
+    fun copiesOnTheWay(card: String) = onTheWay[card].orEmpty().sumOf { it.quantity }
+}
 
 internal class GiverCards<T : Giver>(
     val giver: T,
