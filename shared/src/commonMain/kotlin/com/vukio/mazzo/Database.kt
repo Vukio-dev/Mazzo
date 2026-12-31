@@ -34,6 +34,13 @@ data class OwnedPrinting(val language: String, val printing: String, val quantit
     val identity get() = PrintingId(language, printing)
 }
 
+/** How many Copies of a Printing the player has bought but not received yet. */
+@Serializable
+@Entity(tableName = "on_the_way", primaryKeys = ["language", "printing"])
+data class PrintingOnTheWay(val language: String, val printing: String, val quantity: Int) {
+    val identity get() = PrintingId(language, printing)
+}
+
 /** A Printing that the player keeps, with or without Copies. */
 @Entity(tableName = "kept", primaryKeys = ["language", "printing"])
 data class KeptPrinting(val language: String, val printing: String) {
@@ -97,7 +104,7 @@ data class Account(
  */
 enum class Stage { Apart, Joining, Joined, Deleted }
 
-/** A change to an owned quantity that the server may not have counted yet. Its [id] lets it count only once. */
+/** A change to an owned quantity, or to one on the way, that the server may not have counted yet. Its [id] lets it count only once. */
 @Serializable
 @Entity(tableName = "pending")
 data class PendingChange(
@@ -106,6 +113,8 @@ data class PendingChange(
     val printing: String,
     val change: Int,
     @Transient @PrimaryKey(autoGenerate = true) val position: Long = 0,
+    /** Whether it is to what is on the way, which the server gets apart. */
+    @Transient @ColumnInfo(defaultValue = "0") val isOnTheWay: Boolean = false,
 ) {
     val identity get() = PrintingId(language, printing)
 }
@@ -349,6 +358,7 @@ data class SavedTradeWithCopies(
 data class Outgoing(
     val account: Account,
     val changes: List<PendingChange>,
+    val onTheWay: List<PendingChange>,
     val marks: List<PendingMark>,
     val decks: List<DeckVersion>,
     val trades: List<NewTrade>,
@@ -423,6 +433,40 @@ interface CopiesDao {
         // Apart from an account, joining it sends every Copy.
         if ((readAccount()?.stage ?: Stage.Apart) != Stage.Apart) addPending(pending(language, printing, after - before))
     }
+
+    @Query("SELECT * FROM on_the_way")
+    fun onTheWay(): Flow<List<PrintingOnTheWay>>
+
+    /** Like [changeOwned], for what is on the way, which also stops at [MOST_ON_THE_WAY]. */
+    @Transaction
+    suspend fun changeOnTheWay(language: String, printing: String, change: Int) {
+        val before = quantityOnTheWay(language, printing) ?: 0
+        val after = (before + change).coerceIn(0, MOST_ON_THE_WAY)
+        if (after == before) return
+        setOnTheWay(PrintingOnTheWay(language, printing, after))
+        if ((readAccount()?.stage ?: Stage.Apart) != Stage.Apart) {
+            addPending(pending(language, printing, after - before, isOnTheWay = true))
+        }
+    }
+
+    /** A row without Copies goes. */
+    @Transaction
+    suspend fun setOnTheWay(row: PrintingOnTheWay) = if (row.quantity > 0) saveOnTheWay(row) else deleteOnTheWay(row)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveOnTheWay(row: PrintingOnTheWay)
+
+    @Delete
+    suspend fun deleteOnTheWay(row: PrintingOnTheWay)
+
+    @Query("SELECT * FROM on_the_way")
+    suspend fun readOnTheWay(): List<PrintingOnTheWay>
+
+    @Query("SELECT quantity FROM on_the_way WHERE language = :language AND printing = :printing")
+    suspend fun quantityOnTheWay(language: String, printing: String): Int?
+
+    @Query("DELETE FROM on_the_way")
+    suspend fun clearOnTheWay()
 
     /** Leaves one Copy of a Printing that has none, so that a second tap adds nothing. */
     @Transaction
@@ -524,22 +568,29 @@ interface CopiesDao {
         deleteEmptyTrayRows()
     }
 
-    /** Moves the whole tray to the owned Copies and returns it. While a row lacks its Printing, it does nothing. */
+    /**
+     * Moves the whole tray to the owned Copies, or to those [onTheWay], and returns it. While a row lacks its Printing, it
+     * does nothing.
+     */
     @Transaction
-    suspend fun addTrayToOwned(): List<WaitingCopies> {
+    suspend fun addTrayToOwned(onTheWay: Boolean = false): List<WaitingCopies> {
         val waiting = readTray()
         if (waiting.any { it.printing.isEmpty() }) return emptyList()
-        waiting.forEach { changeOwned(it.language, it.printing, it.quantity) }
+        waiting.forEach {
+            if (onTheWay) changeOnTheWay(it.language, it.printing, it.quantity)
+            else changeOwned(it.language, it.printing, it.quantity)
+        }
         clearTray()
         return waiting
     }
 
-    /** Moves [added] from the owned Copies back to the tray, as far as they are still there. */
+    /** Moves [added] from the owned Copies, or from those [onTheWay], back to the tray, as far as they are still there. */
     @Transaction
-    suspend fun returnToTray(added: List<WaitingCopies>) {
+    suspend fun returnToTray(added: List<WaitingCopies>, onTheWay: Boolean = false) {
         added.forEach {
-            val taken = minOf(it.quantity, quantityOwned(it.language, it.printing) ?: 0)
-            changeOwned(it.language, it.printing, -taken)
+            val there = if (onTheWay) quantityOnTheWay(it.language, it.printing) else quantityOwned(it.language, it.printing)
+            val taken = minOf(it.quantity, there ?: 0)
+            if (onTheWay) changeOnTheWay(it.language, it.printing, -taken) else changeOwned(it.language, it.printing, -taken)
             addToTray(it.card, it.language, it.printing, taken)
         }
         deleteEmptyTrayRows()
@@ -1180,9 +1231,11 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
     @Transaction
     suspend fun outgoing(account: Account): Outgoing {
         val decks = readDecks().associateBy { it.deck.id }
+        val (onTheWay, changes) = readPending().partition { it.isOnTheWay }
         return Outgoing(
             account,
-            readPending(),
+            changes,
+            onTheWay,
             readPendingMarks(),
             readPendingDecks().map { DeckVersion(it.id, it.deck, decks[it.deck]?.toContent()) },
             readTrades().filter { !it.trade.isSent && !it.trade.isRejected }.map { (trade, copies) ->
@@ -1204,14 +1257,21 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
             return
         }
         markRejected(download.rejected)
-        sent.changes.lastOrNull()?.let { deletePending(it.position) }
+        (sent.changes + sent.onTheWay).maxOfOrNull { it.position }?.let { deletePending(it) }
         sent.marks.forEach { deletePendingMark(it.id) }
         sent.decks.forEach { deletePendingDeck(it.id) }
         // Those the player made in the meantime, which the server does not know.
-        val pending = readPending().groupBy { it.identity }
+        val (onTheWay, changes) = readPending().partition { it.isOnTheWay }
+        val pending = changes.groupBy { it.identity }
         download.owned.forEach { row ->
             val quantity = pending[row.identity].orEmpty().fold(row.quantity) { copies, it -> maxOf(0, copies + it.change) }
             setOwned(row.copy(quantity = quantity))
+        }
+        val pendingOnTheWay = onTheWay.groupBy { it.identity }
+        download.onTheWay.forEach { row ->
+            val quantity = pendingOnTheWay[row.identity].orEmpty()
+                .fold(row.quantity) { copies, it -> (copies + it.change).coerceIn(0, MOST_ON_THE_WAY) }
+            setOnTheWay(row.copy(quantity = quantity))
         }
         // The mark on the phone will reach the server later, so it wins.
         val changedMarks = readPendingMarks().map { it.identity }.toSet()
@@ -1287,6 +1347,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
     @Transaction
     suspend fun clearData() {
         clearOwned()
+        clearOnTheWay()
         clearKept()
         clearDecks()
         clearDeckCards()
@@ -1296,6 +1357,7 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
     @Transaction
     suspend fun addAllToPending() {
         readOwned().forEach { addPending(pending(it.language, it.printing, it.quantity)) }
+        readOnTheWay().forEach { addPending(pending(it.language, it.printing, it.quantity, isOnTheWay = true)) }
         readKept().forEach { addPendingMark(PendingMark(Uuid.random().toString(), it.language, it.printing, isKept = true)) }
         readDecks().forEach { addPendingDeck(PendingDeck(Uuid.random().toString(), it.deck.id)) }
     }
@@ -1309,8 +1371,11 @@ private fun SavedDeckWithCards.toContent() =
         choices.map { DeckContentChoice(it.card, it.friend, it.place, it.isRefused) },
     )
 
-private fun pending(language: String, printing: String, change: Int) =
-    PendingChange(Uuid.random().toString(), language, printing, change)
+/** As many of one Printing as the server keeps on the way. */
+private const val MOST_ON_THE_WAY = 10_000
+
+private fun pending(language: String, printing: String, change: Int, isOnTheWay: Boolean = false) =
+    PendingChange(Uuid.random().toString(), language, printing, change, isOnTheWay = isOnTheWay)
 
 @Database(
     entities = [
@@ -1320,9 +1385,9 @@ private fun pending(language: String, printing: String, change: Int) =
         ClosedNotice::class, ClosedVersion::class, KeptPrinting::class, PendingMark::class, FriendKept::class,
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
         SavedMember::class, SavedSpares::class,
-        CommunityNews::class, ClosedGone::class,
+        CommunityNews::class, ClosedGone::class, PrintingOnTheWay::class,
     ],
-    version = 26,
+    version = 27,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1336,6 +1401,7 @@ private fun pending(language: String, printing: String, change: Int) =
         AutoMigration(from = 20, to = 21), AutoMigration(from = 21, to = 22),
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
         AutoMigration(from = 24, to = 25), AutoMigration(from = 25, to = 26),
+        AutoMigration(from = 26, to = 27, spec = DownloadAgain::class),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
@@ -1436,8 +1502,8 @@ internal class NoteOldVersion : AutoMigrationSpec {
 }
 
 /**
- * Downloads everything again, because the functions for 1.0.x hide the Trades that wait and leave out what they cannot read. As
- * the first time, so nothing counts as new.
+ * Downloads everything again, because an older version left out what it could not read: 1.0.x the Trades that wait, and 1.1.0
+ * what is on the way. As the first time, so nothing counts as new.
  */
 internal class DownloadAgain : AutoMigrationSpec {
     override suspend fun onPostMigrate(connection: SQLiteConnection) {

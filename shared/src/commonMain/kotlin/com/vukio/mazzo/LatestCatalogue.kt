@@ -29,12 +29,15 @@ internal class LatestCatalogue(
     private val dao = database.catalogue()
     private val latest = MutableStateFlow<Catalogue?>(null)
 
-    /** Every Printing in the Collection, the tray, a Friend's Collection, the Spares of a member or a Trade. */
+    /** Every Printing in the Collection, on the way, in the tray, a Friend's Collection, the Spares of a member or a Trade. */
     private val held = combine(
-        database.copies().owned(), database.copies().tray(), database.friends().friendPrintings(),
+        combine(database.copies().owned(), database.copies().onTheWay()) { owned, onTheWay ->
+            owned.map { it.identity } + onTheWay.map { it.identity }
+        },
+        database.copies().tray(), database.friends().friendPrintings(),
         database.trades().tradedPrintings(), database.communities().offeredPrintings(),
     ) { owned, tray, ofFriends, traded, offered ->
-        owned.map { it.identity }.toSet() + tray.mapNotNull { it.identity } + ofFriends + traded + offered
+        owned.toSet() + tray.mapNotNull { it.identity } + ofFriends + traded + offered
     }
 
     /** And the numbers of every Card in the player's Decks. */
