@@ -78,12 +78,12 @@ class FriendsInCollectionTest {
             withFriends.copy(colours = setOf("Red")) to listOf("OP01-016", "OP02-024"),
             withFriends.copy(types = setOf("Event")) to listOf("OP02-068"),
         )
-        assertEquals(listOf("OP01"), ana.ownedSets.first())
+        assertEquals(listOf("OP01"), ana.ownedFilters.first().sets())
         for ((browsing, numbers) in found) {
             ana.browse(browsing)
             assertEquals(numbers, numbers(ana), "$browsing")
         }
-        assertEquals(listOf("OP01", "OP02"), ana.ownedSets.first())
+        assertEquals(listOf("OP02", "OP01"), ana.ownedFilters.first().sets())
     }
 
     @Test

@@ -7,11 +7,21 @@ import kotlinx.serialization.Serializable
 data class Product(
     /** What its name has in brackets, such as `OP-01`. */
     val code: String,
+    /** As the list writes it, or empty in a file from before it had it. */
+    val name: String = "",
     /** The day that it came out, such as `2022-12-02`, which sorts as text. */
     val released: String,
     /** Where its picture is on the internet, or null if the list has none. */
     val picture: String?,
 )
+
+/** `Romance Dawn` where the list writes `BOOSTER PACK -ROMANCE DAWN- [OP-01]`. */
+internal val Product.setName get(): String {
+    // `STARTER DECK ONE PIECE FILM edition【ST-05】` has neither dashes nor the usual brackets.
+    val title = namedProduct.matchEntire(name)?.groupValues?.get(1)
+        ?: name.substringBefore('【').substringBefore('[').removePrefix("STARTER DECK ").trim()
+    return calmed(title)
+}
 
 private val inBrackets = Regex("\\[([^\\[\\]]+)]$")
 
