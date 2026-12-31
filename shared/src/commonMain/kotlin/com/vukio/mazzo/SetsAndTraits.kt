@@ -60,6 +60,7 @@ import com.vukio.mazzo.resources.remove_filter
 import com.vukio.mazzo.resources.search_set
 import com.vukio.mazzo.resources.search_trait
 import com.vukio.mazzo.resources.starter_decks
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -92,7 +93,13 @@ fun FilterPanel(
     }
 }
 
-private val FilterKind.title get() = if (this == FilterKind.Trait) Res.string.card_trait else Res.string.card_set
+/** What says which [FilterKind] it is. */
+private class KindLook(val title: StringResource, val search: StringResource, val noMatch: StringResource, val icon: MazzoIcon)
+
+private val FilterKind.look get() = when (this) {
+    FilterKind.Trait -> KindLook(Res.string.card_trait, Res.string.search_trait, Res.string.no_trait_matches, MazzoIcons.Trait)
+    FilterKind.CardSet -> KindLook(Res.string.card_set, Res.string.search_set, Res.string.no_set_matches, MazzoIcons.Collection)
+}
 
 /** A chosen one that is no longer among the [options] has only its value. */
 private fun List<FilterOption>.labelOf(kind: FilterKind, value: String) = find { it.kind == kind && it.value == value }?.label ?: value
@@ -107,7 +114,7 @@ private fun FilterRow(kind: FilterKind, browsing: Browsing, options: List<Filter
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(kind.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(kind.look.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 if (chosen.isEmpty()) stringResource(Res.string.all) else chosen.joinToString { options.labelOf(kind, it) },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -139,7 +146,7 @@ private fun FilterPage(
     Column(Modifier.fillMaxHeight(0.95f)) {
         Row(Modifier.padding(start = 8.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(MazzoIcons.Previous.outline, contentDescription = stringResource(Res.string.back)) }
-            Text(stringResource(kind.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(kind.look.title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         }
         SearchField(
             text,
@@ -147,7 +154,7 @@ private fun FilterPage(
                 text = it
                 list.requestScrollToItem(0)
             },
-            label = stringResource(if (kind == FilterKind.Trait) Res.string.search_trait else Res.string.search_set),
+            label = stringResource(kind.look.search),
         )
         // One line, there also while empty, so that choosing never pushes the rows down.
         Row(
@@ -161,9 +168,7 @@ private fun FilterPage(
             }
         }
         LazyColumn(Modifier.weight(1f), list) {
-            if (found.isEmpty()) item {
-                SecondaryText(stringResource(if (kind == FilterKind.Trait) Res.string.no_trait_matches else Res.string.no_set_matches))
-            }
+            if (found.isEmpty()) item { SecondaryText(stringResource(kind.look.noMatch)) }
             if (kind == FilterKind.Trait) {
                 items(found, key = { it.value }) { FilterOptionRow(it, it.value in chosen) { toggle(it) } }
             } else {
@@ -202,9 +207,8 @@ fun Suggestions(suggested: List<FilterOption>, onChoose: (FilterOption) -> Unit)
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val icon = if (option.kind == FilterKind.Trait) MazzoIcons.Trait else MazzoIcons.Collection
-                Icon(icon.outline, contentDescription = null, Modifier.sizeWithText(20))
-                Text("${stringResource(option.kind.title)} · ${option.label}", Modifier.weight(1f))
+                Icon(option.kind.look.icon.outline, contentDescription = null, Modifier.sizeWithText(20))
+                Text("${stringResource(option.kind.look.title)} · ${option.label}", Modifier.weight(1f))
                 Text(
                     "${option.cards}",
                     Modifier.semantics { contentDescription = count },
