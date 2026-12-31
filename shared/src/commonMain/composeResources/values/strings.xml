@@ -560,6 +560,23 @@
     <string name="copies_added">New in this version</string>
     <string name="copies_before">There were %1$d before</string>
     <string name="copies_left_out">Taken out. There were %1$d before.</string>
+    <string name="will_have">You will have %1$d</string>
+    <string name="you_have_only">You have only %1$d</string>
+    <string name="see_more">See more</string>
+    <string name="see_less">See less</string>
+    <string name="it_has_changed">It has changed: %1$s</string>
+    <plurals name="changed_new">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="changed_quantity">
+        <item quantity="one">%1$d with another quantity</item>
+        <item quantity="other">%1$d with another quantity</item>
+    </plurals>
+    <plurals name="changed_taken_out">
+        <item quantity="one">%1$d taken out</item>
+        <item quantity="other">%1$d taken out</item>
+    </plurals>
     <string name="trade_changed_title">The Trade changed</string>
     <string name="trade_changed_explained">It is not as you saw it any more, so your answer changed nothing.</string>
     <string name="trade_cancelled_title">The Trade was cancelled</string>
