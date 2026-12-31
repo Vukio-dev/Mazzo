@@ -11,3 +11,4 @@ A One Piece Printing is identified by its language together with the id from Ban
 
 - If the source drops an id, Mazzo keeps that Printing as retired: its Copies stay and still count, but it is no longer offered when adding cards. A renamed id becomes one retired Printing and one new one, and no Copies are moved automatically.
 - Matching the same art across languages would need separate data.
+- Copies of an Unreleased card take the id that its regular Printing will have, its card number in English, before Bandai publishes it. Nothing has to be moved when it does. If the number turns out to be another Card, they become Copies of that one, and Mazzo warns the player.
