@@ -137,7 +137,7 @@ class FriendCollectionTest {
         own(luis, "OP01-016" to 1)
         luis.sync()
         // As a changed app could send it.
-        val malformed = listOf("XYZ", "", "_-1").map { PendingChange("change $it", "en", it, 1) }
+        val malformed = listOf("XYZ", "", "_-1", "YOU ARE-an idiot", "OP01-001\u202E", "OP99-001_p1\n").map { PendingChange("change $it", "en", it, 1) }
         server.device().also { it.signIn(GoogleToken("luis", "")) }.sync("luis", malformed, emptyList(), emptyList(), emptyList(), since = 0, isJoining = false)
 
         makeFriends(ana, luis)
