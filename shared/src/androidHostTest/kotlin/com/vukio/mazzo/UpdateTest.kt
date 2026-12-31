@@ -14,6 +14,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -286,6 +287,29 @@ class UpdateTest {
         runCurrent()
 
         assertEquals(listOf("Morgan"), mazzo.turnedNews.value.map { it.newName })
+        database.close()
+    }
+
+    @Test
+    fun theDecksOfAPhoneWith110OpenIntactAndGoByNameAfterTheNewOnes() = runTest {
+        val file = phone(
+            version = 26,
+            "INSERT INTO decks VALUES ('2', 'Zoro', 'Extra')",
+            "INSERT INTO decks VALUES ('1', 'Nami', 'Standard')",
+            "INSERT INTO deck_cards VALUES ('2', 'Main', 'OP01-016', 4)",
+        )
+        val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
+        val mazzo = mazzo(database)
+
+        assertEquals(
+            listOf("Nami Standard []", "Zoro Extra [OP01-016 x4]"),
+            decks(mazzo).map { deck -> "${deck.name} ${deck.format} ${deck.main.map { "${it.card.number} x${it.quantity}" }}" },
+        )
+        create(mazzo, "Robin")
+        mazzo.orderDecks(DeckOrder.Newest)
+        backgroundScope.launch { mazzo.deckList.collect {} }
+        runCurrent()
+        assertEquals(listOf("Robin", "Nami", "Zoro"), mazzo.deckList.value!!.decks.map { it.name })
         database.close()
     }
 

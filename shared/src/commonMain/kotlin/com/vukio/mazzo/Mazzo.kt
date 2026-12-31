@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -1008,6 +1009,32 @@ class Mazzo(
         combine(catalogue, database.decks().decks(), holdings, takenFromDecks, now, Catalogue::decks)
             .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** The prices that order the Decks by cost, or null with another order. They are asked for only while the list is shown. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val deckPrices: StateFlow<BuyPrices?> = database.decks().order().distinctUntilChanged().flatMapLatest { order ->
+        if (order != DeckOrder.Cheapest) return@flatMapLatest flowOf(null)
+        // The cost of a Deck with empty places is not known, so its Cards need no price.
+        val toBuy = decks.filterNotNull()
+            .map { all -> all.filter { it.emptyPlaces == 0 }.flatMap { it.toBuy }.map { it.card.number }.toSet() }
+            .distinctUntilChanged()
+        askPrices(toBuy, mutableMapOf())
+    }.stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
+    /** The Decks as their tab shows them, or null until they are read from the phone. */
+    val deckList: StateFlow<DeckList?> = combine(decks.filterNotNull(), database.decks().order(), deckPrices) { decks, stored, prices ->
+        val order = stored ?: DeckOrder.Name
+        val isUnpriced = order == DeckOrder.Cheapest && (prices == null || prices.isUnreachable)
+        DeckList(
+            sortDecks(decks, if (isUnpriced) DeckOrder.Name else order, prices?.byNumber.orEmpty()),
+            order,
+            lacksPrices = order == DeckOrder.Cheapest && prices?.isUnreachable == true,
+        )
+    }.stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
+    fun orderDecks(order: DeckOrder) {
+        scope.launch { database.decks().chooseOrder(ChosenDeckOrder(order)) }
+    }
+
     /** The boosters and starter decks that can bring what is left to buy for a [deck], as it changes. */
     fun productsToBuy(deck: String): Flow<ProductsToBuy> =
         combine(catalogue, decks) { catalogue, decks -> catalogue.productsToBuy(decks?.find { it.id == deck }?.toBuy.orEmpty()) }
@@ -1032,10 +1059,13 @@ class Mazzo(
     /** Creates an empty Deck and opens it, unless [name] is blank. */
     fun createDeck(name: String) {
         if (name.isBlank()) return
-        val deck = SavedDeck(Uuid.random().toString(), name.trim())
+        val deck = newDeck(name)
         open(OpenDeck(deck.id))
         scope.launch { database.decks().create(deck) }
     }
+
+    private fun newDeck(name: String) =
+        SavedDeck(Uuid.random().toString(), name.trim(), created = clock.now().toEpochMilliseconds())
 
     private val _importing = MutableStateFlow<DeckImport?>(null)
 
@@ -1082,7 +1112,7 @@ class Mazzo(
         if (name.isBlank()) return
         // Null on a second tap.
         val read = _importing.getAndUpdate { null } as? DeckImport.Ready ?: return
-        val deck = SavedDeck(Uuid.random().toString(), name.trim())
+        val deck = newDeck(name)
         val leader = listOfNotNull(read.leader).map { SavedDeckCard(deck.id, Section.Leader, it.number, 1) }
         val main = read.main.map { (number, quantity) -> SavedDeckCard(deck.id, Section.Main, number, quantity) }
         closeLarge()
@@ -1170,7 +1200,7 @@ class Mazzo(
     /** Creates an ordinary Deck with the Cards of [deck] and opens it, unless [name] is blank. */
     fun saveTournamentDeck(deck: TournamentDeck, name: String) {
         if (name.isBlank()) return
-        val new = deck.toSave(Uuid.random().toString(), name.trim())
+        val new = deck.toSave(newDeck(name))
         open(OpenDeck(new.deck.id))
         scope.launch { database.decks().create(new.deck, new.cards) }
     }
@@ -1247,27 +1277,33 @@ class Mazzo(
             if (prices.isNotEmpty()) emit(BuyPrices(prices.toMap()))
             val toBuy = decks.map { all -> all?.find { it.id == deck }?.toBuy.orEmpty().map { it.card.number }.toSet() }
                 .distinctUntilChanged()
-            combine(toBuy, connectionReturns.map {}.onStart { emit(Unit) }) { cards, _ -> cards }
-                .collect { cards ->
-                    val new = cards - prices.keys
-                    var isUnreachable = false
-                    if (new.isNotEmpty()) {
-                        try {
-                            val found = server.prices(new)
-                            prices += new.associateWith { found[it] }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            isUnreachable = true
-                        }
-                    }
-                    // Also with nothing new, because another reader may have asked.
-                    emit(BuyPrices(prices.toMap(), isUnreachable))
-                }
+            emitAll(askPrices(toBuy, prices))
         } finally {
             if (--shown.readers == 0) shownPrices.remove(deck)
         }
     }
+
+    /**
+     * Adds to [prices] those of the Cards [toBuy], which it asks for as they join and again when the connection returns while
+     * some are missing.
+     */
+    private fun askPrices(toBuy: Flow<Set<String>>, prices: MutableMap<String, Int?>): Flow<BuyPrices> =
+        combine(toBuy, connectionReturns.map {}.onStart { emit(Unit) }) { cards, _ -> cards }.map { cards ->
+            val new = cards - prices.keys
+            var isUnreachable = false
+            if (new.isNotEmpty()) {
+                try {
+                    val found = server.prices(new)
+                    prices += new.associateWith { found[it] }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    isUnreachable = true
+                }
+            }
+            // Also with nothing new, because another reader may have asked.
+            BuyPrices(prices.toMap(), isUnreachable)
+        }
 
     private class ShownPrices(val prices: MutableMap<String, Int?> = mutableMapOf(), var readers: Int = 0)
 

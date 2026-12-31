@@ -148,7 +148,17 @@ data class PendingMark(val id: String, val language: String, val printing: Strin
 
 /** A Deck as stored. Its [id] is the same on every phone. */
 @Entity(tableName = "decks")
-data class SavedDeck(@PrimaryKey val id: String, val name: String, val format: Format = Format.Standard)
+data class SavedDeck(
+    @PrimaryKey val id: String,
+    val name: String,
+    val format: Format = Format.Standard,
+    /** Milliseconds since 1970, or null for those from before 1.2.0. */
+    val created: Long? = null,
+)
+
+/** The order that the player last chose for their Decks. It is of the phone, so signing out leaves it. */
+@Entity(tableName = "deck_order")
+data class ChosenDeckOrder(val chosen: DeckOrder, @PrimaryKey val row: Int = 0)
 
 /** How many Copies of a [card], by its number, a [deck] has in a [section]. */
 @Entity(tableName = "deck_cards", primaryKeys = ["deck", "section", "card"])
@@ -186,6 +196,8 @@ data class DeckContent(
     val cards: List<DeckContentCard>,
     /** Not in the Decks saved before there were any. */
     val choices: List<DeckContentChoice> = emptyList(),
+    /** When it was created. Not in the Decks from before 1.2.0, nor in those that 1.1.0 changed. */
+    val created: Long? = null,
 )
 
 @Serializable
@@ -719,6 +731,13 @@ interface DecksDao {
     @Query("SELECT * FROM decks ORDER BY name COLLATE NOCASE, id")
     fun decks(): Flow<List<SavedDeckWithCards>>
 
+    /** Null until the player chooses one. */
+    @Query("SELECT chosen FROM deck_order")
+    fun order(): Flow<DeckOrder?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun chooseOrder(order: ChosenDeckOrder)
+
     @Transaction
     suspend fun create(deck: SavedDeck, cards: List<SavedDeckCard> = emptyList()) {
         saveDeck(deck)
@@ -815,6 +834,9 @@ interface DecksDao {
     @Transaction
     @Query("SELECT * FROM decks")
     suspend fun readDecks(): List<SavedDeckWithCards>
+
+    @Query("SELECT created FROM decks WHERE id = :deck")
+    suspend fun created(deck: String): Long?
 
     @Insert
     suspend fun saveDeck(deck: SavedDeck)
@@ -1317,9 +1339,11 @@ interface SyncDao : CopiesDao, DecksDao, FriendsDao, TradesDao, CommunitiesDao {
         download.decks.forEach { (deck, content) ->
             // The one on the phone will reach the server later, so it wins, but never over a deletion.
             if (content != null && deck in changedDecks) return@forEach
+            // 1.1.0 sends a Deck back without its date. The server is not told, so as not to overwrite a newer change.
+            val created = created(deck)
             removeFromPhone(deck)
             if (content == null) return@forEach
-            saveDeck(SavedDeck(deck, content.name, content.format))
+            saveDeck(SavedDeck(deck, content.name, content.format, content.created ?: created))
             saveCards(content.cards.map { SavedDeckCard(deck, it.section, it.card, it.quantity) })
             saveChoices(content.choices.map { SavedDeckChoice(deck, it.card, it.friend, it.place, it.isRefused) })
         }
@@ -1440,6 +1464,7 @@ private fun SavedDeckWithCards.toContent() =
         deck.format,
         cards.map { DeckContentCard(it.section, it.card, it.quantity) },
         choices.map { DeckContentChoice(it.card, it.friend, it.place, it.isRefused) },
+        deck.created,
     )
 
 /** As many of one Printing as the server keeps on the way. */
@@ -1463,9 +1488,9 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         PreviousTradeCopies::class, FriendCardInDecks::class, SavedCommunity::class, SavedCommunityPlayer::class,
         SavedMember::class, SavedSpares::class,
         CommunityNews::class, ClosedGone::class, PrintingOnTheWay::class,
-        ExpectedCard::class,
+        ExpectedCard::class, ChosenDeckOrder::class,
     ],
-    version = 29,
+    version = 30,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1480,7 +1505,7 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         AutoMigration(from = 22, to = 23), AutoMigration(from = 23, to = 24),
         AutoMigration(from = 24, to = 25), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27, spec = DownloadAgain::class), AutoMigration(from = 27, to = 28),
-        AutoMigration(from = 28, to = 29),
+        AutoMigration(from = 28, to = 29), AutoMigration(from = 29, to = 30),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)

@@ -528,6 +528,7 @@ class Catalogue(
                 deck.id,
                 deck.name,
                 deck.format,
+                deck.created,
                 rows.sortedBy { it.card.number },
                 problems.filterNot { it.isRepeated },
                 checker.notices(quantities, deck.format, now).filterNot { it.problem.isRepeated },
@@ -572,7 +573,8 @@ class Catalogue(
 
     /** The whole list of [deck] as the screen of a Deck shows it, though it is not one of the player. */
     internal fun tournamentDeck(deck: TournamentDeck, holdings: Holdings, now: Instant): Deck =
-        decks(listOf(deck.toSave(id = "", cardsByNumber[deck.leader]?.name ?: deck.leader)), holdings, emptySet(), now).single()
+        decks(listOf(deck.toSave(SavedDeck(id = "", name = cardsByNumber[deck.leader]?.name ?: deck.leader))), holdings, emptySet(), now)
+            .single()
 
     /** What can bring the Cards [toBuy], going by the Printings of each product that are still in the official card list. */
     internal fun productsToBuy(toBuy: List<DeckCard>): ProductsToBuy {

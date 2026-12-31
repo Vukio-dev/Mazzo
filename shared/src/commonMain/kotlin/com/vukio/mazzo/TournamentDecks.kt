@@ -23,9 +23,10 @@ data class TournamentDeck(
     val time = dayTime(date)
 
     /** What a Deck of the player with these Cards is on the phone. */
-    internal fun toSave(id: String, name: String) = SavedDeckWithCards(
-        SavedDeck(id, name),
-        cards.map { (number, copies) -> SavedDeckCard(id, Section.Main, number, copies) } + SavedDeckCard(id, Section.Leader, leader, 1),
+    internal fun toSave(deck: SavedDeck) = SavedDeckWithCards(
+        deck,
+        cards.map { (number, copies) -> SavedDeckCard(deck.id, Section.Main, number, copies) } +
+            SavedDeckCard(deck.id, Section.Leader, leader, 1),
         choices = emptyList(),
     )
 }

@@ -61,6 +61,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.about_prices
 import com.vukio.mazzo.resources.almost_build
 import com.vukio.mazzo.resources.also_in
 import com.vukio.mazzo.resources.banned
@@ -68,8 +69,10 @@ import com.vukio.mazzo.resources.banned_pair
 import com.vukio.mazzo.resources.build
 import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_copies
+import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.card_gone
 import com.vukio.mazzo.resources.cards_without_price
+import com.vukio.mazzo.resources.cheapest_to_finish
 import com.vukio.mazzo.resources.clear_filters
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.copy_list
@@ -84,6 +87,7 @@ import com.vukio.mazzo.resources.delete_deck_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.export
+import com.vukio.mazzo.resources.fewest_cards_left
 import com.vukio.mazzo.resources.filter
 import com.vukio.mazzo.resources.filter_on
 import com.vukio.mazzo.resources.friend_copies
@@ -94,6 +98,7 @@ import com.vukio.mazzo.resources.language
 import com.vukio.mazzo.resources.list_copied
 import com.vukio.mazzo.resources.missing
 import com.vukio.mazzo.resources.new_deck
+import com.vukio.mazzo.resources.newest
 import com.vukio.mazzo.resources.no_cards_found
 import com.vukio.mazzo.resources.no_decks
 import com.vukio.mazzo.resources.not_in_standard
@@ -107,6 +112,7 @@ import com.vukio.mazzo.resources.over_copy_limit
 import com.vukio.mazzo.resources.own_deck_rule
 import com.vukio.mazzo.resources.paste_deck
 import com.vukio.mazzo.resources.play_in
+import com.vukio.mazzo.resources.prices_need_connection
 import com.vukio.mazzo.resources.problems
 import com.vukio.mazzo.resources.problems_title
 import com.vukio.mazzo.resources.rename
@@ -119,6 +125,7 @@ import com.vukio.mazzo.resources.see_as_grid
 import com.vukio.mazzo.resources.see_as_list
 import com.vukio.mazzo.resources.see_problems
 import com.vukio.mazzo.resources.show_not_legal
+import com.vukio.mazzo.resources.sort_by
 import com.vukio.mazzo.resources.too_many_cards
 import com.vukio.mazzo.resources.whole_euros
 import com.vukio.mazzo.resources.wrong_colour
@@ -137,7 +144,8 @@ val leaderArtPlace = Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShap
 /** Every Deck, with the art of its Leader. */
 @Composable
 fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
-    val decks by mazzo.decks.collectAsState()
+    val list by mazzo.deckList.collectAsState()
+    val decks = list?.decks
     val paste = rememberPaste()
     Page(stringResource(Res.string.decks), padding) {
         item {
@@ -157,6 +165,7 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                 RowButton(stringResource(Res.string.almost_build), mazzo::openTournamentDecks)
             }
         }
+        list?.takeIf { it.decks.size > 1 }?.let { item { OrderChoices(it, mazzo::orderDecks) } }
         if (decks?.isEmpty() == true) item { SecondaryText(stringResource(Res.string.no_decks)) }
         items(decks.orEmpty(), key = { it.id }) { deck ->
             Column(
@@ -175,6 +184,24 @@ fun DecksScreen(mazzo: Mazzo, padding: PaddingValues) {
                 )
                 DeckSummary(deck)
             }
+        }
+    }
+}
+
+private val orderNames = mapOf(
+    DeckOrder.Name to Res.string.by_name,
+    DeckOrder.Newest to Res.string.newest,
+    DeckOrder.FewestCardsLeft to Res.string.fewest_cards_left,
+    DeckOrder.Cheapest to Res.string.cheapest_to_finish,
+)
+
+/** The order of the Decks. By cost it says where the prices come from, or that they did not arrive. */
+@Composable
+private fun OrderChoices(list: DeckList, order: (DeckOrder) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
+        Choices(Res.string.sort_by, orderNames.keys, setOf(list.order), { stringResource(orderNames.getValue(it)) }, onTap = order)
+        if (list.order == DeckOrder.Cheapest) {
+            SmallText(stringResource(if (list.lacksPrices) Res.string.prices_need_connection else Res.string.about_prices))
         }
     }
 }

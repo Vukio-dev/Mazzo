@@ -6,6 +6,9 @@ enum class Format { Standard, Extra }
 /** The Sections of One Piece, with the Copies that a finished Deck has in each. */
 enum class Section(val size: Int) { Leader(1), Main(50) }
 
+/** How the player's Decks are ordered in their tab. Each one goes one way, and ties go by name. */
+enum class DeckOrder { Name, Newest, FewestCardsLeft, Cheapest }
+
 /** A Card in a Deck. It has no Copies there if the player just took the last one or if the search found it. */
 data class DeckCard(
     val card: Card,
@@ -78,6 +81,8 @@ data class Deck(
     val id: String,
     val name: String,
     val format: Format,
+    /** As in [SavedDeck]. */
+    val created: Long?,
     /** By number. */
     private val cards: List<DeckCard>,
     /** What stops it from being Legal, except for what it still lacks. A banned pair counts once. */
@@ -95,6 +100,11 @@ data class Deck(
     val main = cards.filter { it.section == Section.Main }
 
     val isEmpty = cards.all { it.quantity == 0 }
+
+    /** How many Copies its Sections still have no Card for. */
+    val emptyPlaces = Section.entries.sumOf { section ->
+        (section.size - cards.filter { it.section == section }.sumOf { it.quantity }).coerceAtLeast(0)
+    }
 
     /** Copies that the player lacks, Leader included. */
     val missing = cards.sumOf { it.missing }
@@ -199,6 +209,27 @@ data class Deck(
 
     /** How far Main is from finished, such as `32/50`. */
     val counter = "${main.sumOf { it.quantity }}/${Section.Main.size}"
+}
+
+/** The player's Decks in the chosen [order], or by name while it needs prices that are not there. */
+data class DeckList(val decks: List<Deck>, val order: DeckOrder, val lacksPrices: Boolean)
+
+/** [decks], which come by name, in an [order] with these [prices] by number. The sort is stable, so ties stay by name. */
+internal fun sortDecks(decks: List<Deck>, order: DeckOrder, prices: Map<String, Int?>): List<Deck> = when (order) {
+    DeckOrder.Name -> decks
+    DeckOrder.Newest -> decks.sortedByDescending { it.created }
+    DeckOrder.FewestCardsLeft -> decks.sortedBy { it.missing + it.emptyPlaces }
+    DeckOrder.Cheapest -> {
+        // What finishing a Deck with empty places costs is not known.
+        val (full, unfinished) = decks.partition { it.emptyPlaces == 0 }
+        // As in [TournamentOrder.Cheapest], a total that leaves Cards out goes after the others, because it says less than it costs.
+        full.sortedWith(
+            compareBy(
+                { deck -> deck.toBuy.any { prices[it.card.number] == null } },
+                { if (it.toBuy.isEmpty()) 0 else it.buyTotal(prices)?.cents ?: Int.MAX_VALUE },
+            )
+        ) + unfinished
+    }
 }
 
 /** The [cents] of euro that a shopping list costs, without its Cards that have no price. */
