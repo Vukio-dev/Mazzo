@@ -40,12 +40,13 @@ jobs:
       - name: Export it
         # Of the accounts, only who they are: the sessions would let whoever has the export sign in as the players.
         # The prices and the copy limits are not the players', and their own jobs store them again every day. The phones
-        # are useless after a restore, and each one registers again when Mazzo opens.
+        # are useless after a restore, and each one registers again when Mazzo opens. When each player last notified another one
+        # only matters for 10 minutes.
         run: >
           docker run --rm -e SUPABASE_DB_URL postgres:17
           sh -c 'pg_dump "$SUPABASE_DB_URL" --data-only --compress=gzip
           --table=auth.users --table=auth.identities --table="public.*" --exclude-table=public.prices --exclude-table=public.copy_limits
-          --exclude-table=public.phones'
+          --exclude-table=public.phones --exclude-table=public.notified'
           > export.sql.gz
       - name: Make sure that the bucket is private
         # If it is public, creating it again fails and stops the job.

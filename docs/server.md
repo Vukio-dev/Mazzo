@@ -38,6 +38,15 @@ Over it, the answer is HTTP 429, and the app syncs again later. Calls that only 
 - **Turn it off** in an emergency, in the **SQL Editor**: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`
 - **Let a player in** before: `select setval(('limits.bucket_' || (hashtextextended('<id>', 0) & 511))::regclass, 1);`
 
+Notifications are limited too, and only they: what the player did works all the same.
+
+| Limit | At the limit |
+| --- | --- |
+| A notification every 10 minutes from a player to another one of the same kind | The next ones are not sent |
+| 5 phones of a player | The one that registered longest ago gets no more |
+
+`notify_player` records each one in `public.notified`, and `register_phone_v2` deletes the other phones. Those that say that a request to join was accepted, and those about Reports, are not recorded there.
+
 ## Who sees whom
 
 `can_see(other)` says whether the caller and another player may see each other, which a block by either of them, or either of them being Suspended, prevents. Every function that shows, finds or sends something to another player has to ask it. `is_friend`, `player_with_code` and `notify_player` already do. `can_see_other(trade)` asks it about the other player of a Trade, to hide it while it is pending. Reporting a player does not ask it, because refusing would tell someone that they are Blocked.
@@ -172,4 +181,4 @@ If a notification does not arrive, `select created, status_code, content, error_
 - `200` and a list with what Firebase answered for each phone. `404` there is a phone that no longer exists, already removed.
 - `401`: `PUSH_SECRET` and `push_secret` are not the same.
 - `500`: the reason is in the function's logs, in the dashboard.
-- No row: the player has no phone in `public.phones`, or the two values are missing.
+- No row: the player has no phone in `public.phones`, or the two values are missing, or the same player sent them one of the same kind less than 10 minutes before. To see when: `select * from public.notified where receiver = '<id>';`

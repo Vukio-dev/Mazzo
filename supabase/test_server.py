@@ -4479,9 +4479,10 @@ class PushTest(unittest.TestCase):
             f"select vault.create_secret('{value}', '{name}');" for name, value in secrets.items()
         ))
 
-    def sent(self):
+    def sent(self, forget=True):
         """What left since the last time, as (kind, name, value of the sign-in by phone) in any order. Leaves in `ids` the Trade or
-        the Community of each, and in `named_communities` the name of the latter."""
+        the Community of each, and in `named_communities` the name of the latter. Then forgets who was notified, so that the
+        limit hides nothing of what comes next."""
         # Whatever left before this one has arrived too, give or take a moment.
         mark = f"/{uuid.uuid4()}"
         sql(f"select net.http_post('{self.address}{mark}')")
@@ -4492,6 +4493,8 @@ class PushTest(unittest.TestCase):
         time.sleep(0.3)
         pushes = [(secret, body) for path, secret, body in self.arrived if path == "/push"]
         self.arrived.clear()
+        if forget:
+            self.forget_notified()
         self.ids = [body.get("id") for _, body in pushes]
         self.named_communities = [body.get("community") for _, body in pushes]
         for secret, body in pushes:
@@ -4509,12 +4512,68 @@ class PushTest(unittest.TestCase):
     def ask(self, sender, receiver):
         self.assertEqual(200, sender.call("request_friend_v2", typed_code=receiver.code())[0])
 
+    def forget_notified(self):
+        """So that the next one of each is sent, and a repeated action that notified again would be seen."""
+        sql("delete from public.notified")
+
+    def test_the_same_kind_to_the_same_player_notifies_once_every_10_minutes(self):
+        def ask_and_cancel():
+            self.ask(self.ana, self.luis)
+            self.ana.call("cancel_request_v2", receiver=self.luis.id)
+
+        eva = named_player("Eva")
+        eva.register(f"phone of {eva.id}")
+        ask_and_cancel()
+        self.assertEqual(1, len(self.sent(forget=False)))
+        self.ask(self.ana, self.luis)
+        self.assertEqual(["Ana"], self.luis.friends()["received"])
+        self.assertEqual([], self.sent(forget=False))
+
+        # Another kind, another receiver and another sender.
+        self.luis.call("accept_request_v2", sender=self.ana.id)
+        self.assertEqual(["Luis"], self.ana.friends()["friends"])
+        self.ask(self.ana, eva)
+        self.ask(eva, self.luis)
+        self.assertEqual(["RequestAccepted", "RequestReceived", "RequestReceived"], sorted(kind for kind, _, _ in self.sent(forget=False)))
+
+        self.ana.call("end_friendship_v2", friend=self.luis.id)
+        sql(f"update public.notified set sent = sent - interval '10 minutes' where sender = '{self.ana.id}'")
+        ask_and_cancel()
+        self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent(forget=False))
+
+    def test_an_action_that_fails_does_not_use_up_the_notification(self):
+        claims = json.dumps({"sub": self.ana.id})
+        with self.assertRaisesRegex(AssertionError, "on purpose"):
+            sql(f"select set_config('request.jwt.claims', '{claims}', true);"
+                f"select public.request_friend_v2('{self.luis.code()}');"
+                "do $$ begin raise 'on purpose'; end $$;")
+
+        self.ask(self.ana, self.luis)
+
+        self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent())
+
+    def test_only_the_5_latest_phones_of_a_player_get_notifications(self):
+        first = self.phones[self.luis]
+        others = [f"phone {n} of {self.luis.id}" for n in range(2, 7)]
+        for fid in others[:4]:
+            self.luis.register(fid)
+        # Again, so the second one is now the oldest.
+        self.luis.register(first)
+        self.luis.register(others[4])
+
+        self.ask(self.ana, self.luis)
+        self.assertEqual([("RequestReceived", "Ana", dict.fromkeys([first, *others[1:]], "now"))], self.sent())
+        self.ask(self.luis, self.ana)
+        self.assertEqual([("RequestAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
+
     def test_a_request_and_its_answer_notify_the_other_player_once(self):
         for _ in range(2):
+            self.forget_notified()
             self.ask(self.ana, self.luis)
         self.assertEqual([("RequestReceived", "Ana", {self.phones[self.luis]: "now"})], self.sent())
 
         for _ in range(2):
+            self.forget_notified()
             self.luis.call("accept_request_v2", sender=self.ana.id)
         self.assertEqual([("RequestAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
 
@@ -4578,8 +4637,11 @@ class PushTest(unittest.TestCase):
     def test_nothing_goes_to_or_about_a_suspended_player(self):
         make_friends(self.ana, self.luis)
         waiting, asked, other = (trade(self.luis, gives={"OP01-016": 1}) for _ in range(3))
-        self.ana.sync(trades=[waiting, asked, other])
+        for one in (waiting, asked, other):
+            self.forget_notified()
+            self.ana.sync(trades=[one])
         self.luis.accept(asked)
+        self.forget_notified()
         self.luis.accept(other)
         self.ana.ask_undo(asked)
         eva = named_player("Eva")
@@ -4688,10 +4750,12 @@ class PushTest(unittest.TestCase):
 
         # Recorded offline days ago, so it notifies now that it arrives. Then the answer got lost.
         sent = self.record(recorded=datetime.now(timezone.utc) - timedelta(days=3))
+        self.forget_notified()
         self.ana.sync(trades=[sent])
         self.assertEqual([("TradeRecorded", "Ana", {self.phones[self.luis]: "now"})], self.sent())
 
         for _ in range(2):
+            self.forget_notified()
             self.assertTrue(self.luis.accept(sent))
         self.assertEqual([("TradeAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
         self.assertEqual([sent["id"]], self.ids)
@@ -4702,11 +4766,13 @@ class PushTest(unittest.TestCase):
 
         sent = trade(self.luis, gives={"OP01-016": 1})
         for _ in range(2):
+            self.forget_notified()
             self.assertEqual("Done", self.ana.propose(sent))
         self.assertEqual([("TradeProposed", "Ana", {self.phones[self.luis]: "now"})], self.sent())
         self.assertEqual([sent["id"]], self.ids)
 
         for _ in range(2):
+            self.forget_notified()
             self.assertTrue(self.luis.decline(sent))
         self.assertEqual([("TradeDeclined", "Luis", {self.phones[self.ana]: "now"})], self.sent())
         self.assertEqual([sent["id"]], self.ids)
@@ -4723,6 +4789,7 @@ class PushTest(unittest.TestCase):
         self.sent()
 
         for _ in range(2):
+            self.forget_notified()
             self.assertEqual("Done", self.luis.change(sent, gets={"OP01-016": 5}))
         self.assertEqual([("TradeChanged", "Luis", {self.phones[self.ana]: "now"})], self.sent())
         self.assertEqual([sent["id"]], self.ids)
@@ -4742,11 +4809,13 @@ class PushTest(unittest.TestCase):
         self.sent()
 
         for _ in range(2):
+            self.forget_notified()
             self.assertTrue(self.luis.agree(sent))
         self.assertEqual([("TradeAgreed", "Luis", {self.phones[self.ana]: "now"})], self.sent())
         self.assertEqual([sent["id"]], self.ids)
 
         for _ in range(2):
+            self.forget_notified()
             self.assertTrue(self.ana.cancel(sent))
         self.assertEqual([("TradeCancelled", "Ana", {self.phones[self.luis]: "now"})], self.sent())
         self.assertEqual([sent["id"]], self.ids)
@@ -4768,6 +4837,7 @@ class PushTest(unittest.TestCase):
             with self.subTest(asker=name):
                 sent = self.friends_with_a_trade()
                 for _ in range(2):
+                    self.forget_notified()
                     self.assertTrue(asker.ask_undo(sent))
                 self.assertEqual([("UndoRequested", name, {self.phones[other]: "now"})], self.sent())
 
@@ -4809,6 +4879,7 @@ class PushTest(unittest.TestCase):
             self.sent()
 
             for _ in range(2):
+                self.forget_notified()
                 self.assertTrue(accept(sent))
 
             self.assertEqual([("UndoAccepted", "Luis", {self.phones[self.ana]: "now"})], self.sent())
@@ -4883,12 +4954,27 @@ class PushTest(unittest.TestCase):
         self.sent()
 
         for _ in range(2):
+            self.forget_notified()
             dani.ask_to_join(shop)
 
         self.assertCountEqual(
             [("JoinRequested", "Dani", {self.phones[player]: "now"}) for player in (self.ana, self.luis)], self.sent(),
         )
         self.assertEqual(([shop["id"]] * 2, ["Shop"] * 2), (self.ids, self.named_communities))
+
+    def test_a_request_to_join_that_is_sent_again_notifies_each_of_those_who_run_the_community_once(self):
+        shop, dani = self.ana.create_community("Shop"), named_player("Dani")
+        join(self.ana, shop, self.luis)
+        self.ana.set_admin(shop, self.luis)
+        self.sent()
+
+        dani.ask_to_join(shop)
+        dani.ok("cancel_join_request_v2", community=shop["id"])
+        dani.ask_to_join(shop)
+
+        self.assertCountEqual(
+            [("JoinRequested", "Dani", {self.phones[player]: "now"}) for player in (self.ana, self.luis)], self.sent(),
+        )
 
     def test_being_accepted_in_a_community_notifies_whoever_asked_and_not_who_accepted(self):
         shop = self.ana.create_community("Shop")
@@ -5264,6 +5350,7 @@ class AccessTest(unittest.TestCase):
             "phones": {"fid": "phone", "player": self.ana.id, "sign_in": "now"},
             "failed_tries": {"player": self.ana.id, "tries": 0},
             "notices": {"ends": "2126-12-23", "es": "Hola", "en": "Hello"},
+            "notified": {"sender": self.ana.id, "receiver": self.ana.id, "kind": "Report", "sent": "2026-12-23"},
             "latest_version": {"id": 0, "version": "9.0.0"},
         }
         # Not even Ana: only the functions touch them.
