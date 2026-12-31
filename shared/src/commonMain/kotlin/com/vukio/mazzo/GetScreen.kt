@@ -211,7 +211,7 @@ private fun PartRow(
                 Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                pictures.forEach { CardPicture(it, Modifier.width(30.dp), onClick = null) }
+                pictures.forEach { CardPicture(it, Modifier.width(30.dp), isSmall = true, onClick = null) }
                 if (cards.size > pictures.size) SmallText("+${cards.size - pictures.size}")
             }
         },
