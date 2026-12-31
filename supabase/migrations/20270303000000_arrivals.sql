@@ -11,6 +11,7 @@ declare
     new_change record;
     counted bigint;
     printings bigint;
+    copy_rows bigint;
     before integer;
     copies_before integer;
     moved integer;
@@ -20,6 +21,12 @@ begin
     end if;
     select count(*) into counted from public.on_the_way_changes where player = me;
     select count(*) into printings from public.on_the_way where player = me;
+    -- Once, because counting them again for each arrival would take too long in a large Collection.
+    select count(*) into copy_rows from (
+        select language, printing from public.owned where player = me
+        union
+        select value ->> 'language', value ->> 'printing' from jsonb_array_elements(new_copies)
+    ) as rows;
     for new_change in
         select (value ->> 'id')::uuid as id, value ->> 'language' as language, value ->> 'printing' as printing,
             (value ->> 'change')::integer as copies, coalesce(value ->> 'isArrival' = 'true', false) as is_arrival
@@ -41,18 +48,10 @@ begin
             where player = me and language = new_change.language and printing = new_change.printing;
             moved := greatest(0, least(new_change.copies, coalesce(before, 0), 10000 - coalesce(copies_before, 0)));
             -- A new row of Copies must leave room for those of the Copy changes, or `keep_limits` would fail the whole sync.
-            if copies_before is null and (
-                select count(*) from (
-                    select language, printing from public.owned where player = me
-                    union
-                    select value ->> 'language', value ->> 'printing' from jsonb_array_elements(new_copies)
-                    union
-                    select new_change.language, new_change.printing
-                ) as rows
-            ) > 30000 then
-                moved := 0;
+            continue when moved = 0 or copies_before is null and copy_rows >= 30000;
+            if copies_before is null then
+                copy_rows := copy_rows + 1;
             end if;
-            continue when moved = 0;
             update public.on_the_way set quantity = quantity - moved, version = new_version
             where player = me and language = new_change.language and printing = new_change.printing;
             perform public.change_owned(me, new_change.language, new_change.printing, moved, new_version);
