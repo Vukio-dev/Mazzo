@@ -24,7 +24,7 @@ The proxy in front of nginx may keep its own log, and needs for `/join/` whateve
 
 ## Android link
 
-`assetlinks.json` is for the whole domain, so it needs no change. Only if the published one has `dynamic_app_link_components` does it need `/join/*` there.
+`assetlinks.json` is for the whole domain, so it needs nothing for `/join/`. Only if the published one has `dynamic_app_link_components` does it need `/join/*` there. It lists both apps, `dev.vukio.mazzo` and the old `com.vukio.mazzo`, with the same fingerprint, that of the release key. The old one stays while it is in use.
 
 ## Check once published
 
