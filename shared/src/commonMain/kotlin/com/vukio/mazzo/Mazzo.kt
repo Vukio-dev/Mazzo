@@ -402,8 +402,8 @@ class Mazzo(
             }
         }.flowOn(Dispatchers.Default)
 
-    /** Every Set in the Collection of the Friend with that [player]. */
-    fun friendSets(player: String): Flow<List<String>> = sets(database.friends().ownedBy(player))
+    /** The Traits and Sets in the Collection of the Friend with that [player]. */
+    fun friendFilters(player: String): Flow<List<FilterOption>> = filtersOf(database.friends().ownedBy(player))
 
     /** The player's code and requests, or null until [refreshFriends] brings them. To show the Friends there is [friendList]. */
     val friends: StateFlow<Friends?> = friendships.friends
@@ -577,9 +577,9 @@ class Mazzo(
     /** When this phone last downloaded the Spares of the member with that [player], or null if it has none. */
     fun sparesUpdated(player: String): Flow<Long?> = database.communities().member(player).map { it?.member?.updated }
 
-    /** Every Set in the Spares of the member with that [player]. */
-    fun memberSets(player: String): Flow<List<String>> =
-        sets(sparesOf(player).map { all -> all.map { OwnedPrinting(it.language, it.printing, it.most) } })
+    /** The Traits and Sets in the Spares of the member with that [player]. */
+    fun memberFilters(player: String): Flow<List<FilterOption>> =
+        filtersOf(sparesOf(player).map { all -> all.map { OwnedPrinting(it.language, it.printing, it.most) } })
 
     private fun sparesOf(player: String) = database.communities().member(player).map { it?.spares.orEmpty() }
 
@@ -913,15 +913,15 @@ class Mazzo(
     /** Whether the player keeps any Printing, even without Copies. */
     val hasKept: Flow<Boolean> = database.copies().kept().map { it.isNotEmpty() }
 
-    /** Every Set in the Collection, whatever [browsing] says, except that it can add those of the Friends. */
-    val ownedSets: Flow<List<String>> = sets(
+    /** The Traits and Sets in the Collection, whatever [browsing] says, except that it can add those of the Friends. */
+    val ownedFilters: Flow<List<FilterOption>> = filtersOf(
         combine(database.copies().owned(), shownOfFriends) { owned, ofFriends ->
             owned + ofFriends.keys.map { OwnedPrinting(it.language, it.id, 0) }
         },
     )
 
-    private fun sets(owned: Flow<List<OwnedPrinting>>) = combine(catalogue, owned) { catalogue, owned ->
-        catalogue.ownedCards(owned).map { it.card.set }.distinct()
+    private fun filtersOf(owned: Flow<List<OwnedPrinting>>) = combine(catalogue, owned) { catalogue, owned ->
+        catalogue.filterOptions(catalogue.ownedCards(owned).map { it.card })
     }
 
     /** The Cards that the player took a Copy of since they last moved to another screen, by the id of the Deck. */

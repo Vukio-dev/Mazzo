@@ -20,7 +20,7 @@ data class Card(
     val effect: String? = null,
     val trigger: String? = null,
     /** Such as Straw Hat Crew. */
-    @SerialName("types") private val groups: List<String> = emptyList(),
+    @SerialName("types") val traits: List<String> = emptyList(),
     val power: Int? = null,
     val counter: Int? = null,
     /** Whether the official card list lacks it, so that it has no Printing and only Decks can use it. */
@@ -40,7 +40,7 @@ data class Card(
     val life get() = costOrLife.takeIf { type == "Leader" }
 
     /** What the card says, except for its number and its figures. */
-    val printedText get() = listOfNotNull(effect, trigger, name, groups.joinToString("/")).joinToString(" ")
+    val printedText get() = listOfNotNull(effect, trigger, name, traits.joinToString("/")).joinToString(" ")
 
     /** [copies] against the Playset, such as `3/4`, or alone if the Card has none. */
     fun total(copies: Int) = if (playset == null) "$copies" else "$copies/$playset"
@@ -233,6 +233,30 @@ class Catalogue(
 
     private val cardsByNumber by lazy { cards.associateBy { it.number } }
 
+    /** By Set, the earliest Product that has its code, also a joint one such as `OP14-EB04`. */
+    private val productsBySet by lazy {
+        products.sortedByDescending { it.released }
+            .flatMap { product -> setInProduct.findAll(product.code).map { it.value.replace("-", "") to product } }
+            .toMap()
+    }
+
+    /** The Traits and then the Sets of these [cards], in the order in which a list shows them. */
+    fun filterOptions(cards: List<Card>): List<FilterOption> {
+        val traits = cards.flatMap { it.traits }.groupingBy { it }.eachCount()
+            .map { (trait, count) -> FilterOption(FilterKind.Trait, trait, trait, count) }
+            .sortedWith(compareByDescending<FilterOption> { it.cards }.thenBy { it.name })
+        val sets = cards.groupingBy { it.set }.eachCount()
+            .map { (set, count) ->
+                FilterOption(FilterKind.CardSet, set, if (set == "P") "Promos" else productsBySet[set]?.setName.orEmpty(), count)
+            }
+            // A Set without a Product has not come out yet, so it is the newest.
+            .sortedWith(
+                compareBy<FilterOption> { it.group }.thenByDescending { productsBySet[it.value]?.released ?: "9999" }
+                    .thenByDescending { it.value },
+            )
+        return traits + sets
+    }
+
     private fun isGone(number: String) = cardsByNumber[number]?.isGone != false
 
     /** The Card with this [number] in a [section] of a Deck, even if it is gone. */
@@ -306,9 +330,7 @@ class Catalogue(
             val card = it.card
             val cardCopies = copies.getValue(card.number)
             matches(card, words) &&
-                (browsing.colours.isEmpty() || card.colours.any(browsing.colours::contains)) &&
-                (browsing.types.isEmpty() || card.type in browsing.types) &&
-                (browsing.sets.isEmpty() || card.set in browsing.sets) &&
+                browsing.lets(card) &&
                 when (browsing.playset) {
                     null -> true
                     PlaysetFilter.Incomplete -> card.playset != null && cardCopies < card.playset
@@ -671,6 +693,45 @@ class Catalogue(
 private val json = Json { ignoreUnknownKeys = true }
 
 fun parseCatalogue(text: String): Catalogue = json.decodeFromString(text)
+
+/** The codes of Sets in the code of a Product, `OP-01` or `OP14-EB04`. */
+private val setInProduct = Regex("[A-Z]+-?[0-9]+")
+
+enum class FilterKind { Trait, CardSet }
+
+/** Where a Set goes in its list. */
+enum class SetGroup { Boosters, ExtraBoosters, StarterDecks, Others }
+
+/** A Trait or a Set that can be chosen, with how many Cards of what shows have it. */
+data class FilterOption(
+    val kind: FilterKind,
+    /** The Trait itself, or the code of the Set. */
+    val value: String,
+    /** Empty for a Set that no Product names. */
+    val name: String,
+    val cards: Int,
+) {
+    val label get() = if (kind == FilterKind.Trait || name.isEmpty()) value else "$value · $name"
+
+    val group get() = when (value.takeWhile { it.isLetter() }) {
+        "OP" -> SetGroup.Boosters
+        "EB" -> SetGroup.ExtraBoosters
+        "ST" -> SetGroup.StarterDecks
+        else -> SetGroup.Others
+    }
+
+    /** `OP05` is found by `op05`, `op5`, `05` and `5`, and by its name. */
+    internal val words = words(name) + if (kind == FilterKind.Trait) emptyList() else value.lowercase().let { code ->
+        val digits = code.dropWhile { it.isLetter() }
+        listOf(code, withoutPadding(code), digits, withoutPadding(digits)).filter { it.isNotEmpty() }
+    }
+}
+
+/** Those where every word of [query] is the beginning of a word of the name or of the code. All without a query. */
+fun List<FilterOption>.matching(query: String): List<FilterOption> {
+    val typed = words(query)
+    return filter { option -> typed.all { word -> option.words.any { it.startsWith(word) } } }
+}
 
 /** What a player may type to find a Card. `OP01-016` is found by `op`, `op01`, `op1`, `016`, `16`, `op01016` and `op1016`. */
 private class SearchKeys(card: Card) {
