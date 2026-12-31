@@ -157,6 +157,7 @@ private fun OtherResult(result: TournamentResult, mazzo: Mazzo, onClick: () -> U
     onEnlarge = mazzo::enlarge,
     onClick = onClick,
     below = { Lacking(result.fromFriends, result.toBuy, result.cost) },
+    opensScreen = true,
 ) {}
 
 /** The whole list of a Tournament Deck, which can only be read or saved as a Deck. */

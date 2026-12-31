@@ -222,6 +222,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                         avatar = { Avatar(friend.player) },
                         onClickLabel = stringResource(Res.string.see_collection),
                         onClick = { mazzo.openFriend(friend) },
+                        opensScreen = true,
                     ) {}
                 }
             }

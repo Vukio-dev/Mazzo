@@ -367,6 +367,9 @@ fun CardRow(
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
     below: @Composable () -> Unit = {},
+    /** With an arrow at the end that says so. */
+    opensScreen: Boolean = false,
+    hasLine: Boolean = true,
     end: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -412,9 +415,16 @@ fun CardRow(
                 below()
             }
         }
-        end()
+        if (opensScreen) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                end()
+                Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            end()
+        }
     }
-    HorizontalDivider()
+    if (hasLine) HorizontalDivider()
 }
 
 /**

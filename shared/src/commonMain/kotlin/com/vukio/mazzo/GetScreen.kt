@@ -178,6 +178,7 @@ private fun PartRow(
         (listOf(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size)) + say).joinToString(" · "),
         avatar = avatar,
         onClick = onOpen,
+        opensScreen = true,
         below = {
             val pictures = cards.filter { it.picture != null || it.card.isUnreleased }.take(SMALL_PICTURES)
             // Its page names them, so a screen reader does not read them all here.
@@ -196,10 +197,7 @@ private fun PartRow(
             }
         },
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
-            Icon(MazzoIcons.Next.outline, null, Modifier.sizeWithText(), MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
     }
 }
 

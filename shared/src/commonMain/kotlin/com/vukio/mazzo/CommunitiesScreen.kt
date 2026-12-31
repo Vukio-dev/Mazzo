@@ -149,6 +149,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
                 details = membersText(community.members.size),
                 onClickLabel = stringResource(Res.string.see_community),
                 onClick = { mazzo.open(OpenCommunity(community.id)) },
+                opensScreen = true,
             ) {}
         }
         for (community in communities.asked) {
@@ -260,6 +261,7 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                     }
                     // Nobody knows what whoever blocked the player offers, or the other way round.
                     val spares = sparesOffered[member.player]
+                    val canOpen = spares != null && member.player != account?.player
                     MovingRow {
                         CardRow(
                             shownName(member.name),
@@ -270,7 +272,8 @@ fun CommunityScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage:
                             onClickLabel = stringResource(
                                 if (friends.any { it.player == member.player }) Res.string.see_collection else Res.string.see_spares,
                             ),
-                            onClick = { mazzo.openMember(member) }.takeIf { spares != null && member.player != account?.player },
+                            onClick = { mazzo.openMember(member) }.takeIf { canOpen },
+                            opensScreen = canOpen,
                         ) {
                             if (member.player == account?.player) return@CardRow
                             val change =

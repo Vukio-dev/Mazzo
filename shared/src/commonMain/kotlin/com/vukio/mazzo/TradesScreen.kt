@@ -437,7 +437,7 @@ fun FriendPicker(friends: List<Friend>, onChoose: (Friend) -> Unit, onClose: () 
         LazyColumn {
             item { PageTitle(stringResource(Res.string.which_friend)) }
             items(friends, key = { it.player }) { friend ->
-                CardRow(shownName(friend.name), details = null, avatar = { Avatar(friend.player) }, onClick = { choose { onChoose(friend) } }) {}
+                CardRow(shownName(friend.name), details = null, avatar = { Avatar(friend.player) }, onClick = { choose { onChoose(friend) } }, opensScreen = true) {}
             }
         }
     }

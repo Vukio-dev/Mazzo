@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -117,7 +118,8 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     // Nobody finds a player without a name, or Suspended.
                     if (account.canHaveFriends) {
                         CodeSettings(mazzo, syncState, onMessage)
-                        CardRow(stringResource(Res.string.blocked_players), details = null, onClick = mazzo::openBlocked) {}
+                        HorizontalDivider()
+                        CardRow(stringResource(Res.string.blocked_players), details = null, onClick = mazzo::openBlocked, opensScreen = true) {}
                     }
                     if (mazzo.hasNotifications) {
                         CardRow(
@@ -131,7 +133,10 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 }
             }
         }
-        item { CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew) {} }
+        item {
+            HorizontalDivider()
+            CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew, opensScreen = true) {}
+        }
         item { CardRow(stringResource(Res.string.send_suggestions), details = null, onClick = { browser.openUri(SUGGESTIONS_FORM) }) {} }
         item { LegalLinks() }
         item {
