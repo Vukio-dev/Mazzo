@@ -26,7 +26,7 @@ val newestVersion = providers.fileContents(
 ).asText.map { (JsonSlurper().parseText(it) as List<Map<String, String>>).first().getValue("version") }
 
 android {
-    namespace = "com.vukio.mazzo"
+    namespace = "dev.vukio.mazzo"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -34,7 +34,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.vukio.mazzo"
+        applicationId = "dev.vukio.mazzo"
         minSdk = 31
         targetSdk = 37
         // Android only installs an update with a higher one. The release workflow sets it.

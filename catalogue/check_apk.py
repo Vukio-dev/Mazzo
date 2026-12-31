@@ -9,7 +9,7 @@ import json
 import sys
 import zipfile
 
-FILES = "assets/composeResources/com.vukio.mazzo.resources/files"
+FILES = "assets/composeResources/dev.vukio.mazzo.resources/files"
 
 if __name__ == "__main__":
     path, ships_pictures = sys.argv[1:]

@@ -166,7 +166,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "-framework Shared";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vukio.mazzo;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.vukio.mazzo;
 				PRODUCT_NAME = Mazzo;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -184,7 +184,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "-framework Shared";
-				PRODUCT_BUNDLE_IDENTIFIER = com.vukio.mazzo;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.vukio.mazzo;
 				PRODUCT_NAME = Mazzo;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
