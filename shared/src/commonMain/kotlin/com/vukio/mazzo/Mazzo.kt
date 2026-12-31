@@ -140,6 +140,8 @@ class Mazzo(
         }.groupBy({ it.first }, { it.second }).map { (number, names) -> GoneNews("", number, names) }
         val inCollection = owned.filter { it in gone.printings }.map { GoneNews(it.language, it.id, emptyList()) }
         (inDecks + inCollection).filter { ClosedGone(it.language, it.id) !in closed }.sortedBy { it.id }
+    }.combine(catalogue) { news, catalogue ->
+        news.map { it.copy(printing = catalogue.printing(PrintingId(it.language, it.id))) }
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** The player has seen them, and this phone does not tell them again. */
@@ -290,6 +292,20 @@ class Mazzo(
 
     /** What to show when both the phone and the account have data, or null when there is nothing to choose. */
     val joinChoice: StateFlow<JoinChoice?> = sync.joinChoice
+
+    /** Whether the account was deleted on another phone and the player has yet to say what stays on this one. */
+    val isAccountDeleted: StateFlow<Boolean> = sync.isAccountDeleted
+
+    /** Leaves the phone without an account, with its Copies and Decks. */
+    fun keepAfterDeletion() {
+        scope.launch { sync.closeDeletedAccount(isKeeping = true) }
+    }
+
+    /** Removes the Copies and Decks, and the tray, as signing out does. */
+    fun removeAfterDeletion() {
+        leaveNothingToUndo()
+        scope.launch { sync.closeDeletedAccount(isKeeping = false) }
+    }
 
     /** Adds the Copies and Decks on this phone to those in the account. */
     fun addToAccount() {

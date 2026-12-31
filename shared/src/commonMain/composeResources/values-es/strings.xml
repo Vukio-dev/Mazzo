@@ -6,7 +6,7 @@
     <string name="profile">Perfil</string>
     <string name="add_cards">Añadir cartas</string>
     <string name="close">Cerrar</string>
-    <string name="more_actions">Más acciones</string>
+    <string name="more_actions">Más acciones: %1$s</string>
     <string name="copies">Copias: %1$d</string>
     <string name="collection_is_empty">Tu Colección está vacía. Añade tus primeras cartas para ver qué tienes y qué les falta a tus Mazos.</string>
     <string name="name_or_number">Nombre o número</string>
@@ -23,6 +23,8 @@
     <string name="choose_version">Elegir versión</string>
     <string name="change_version">Cambiar versión</string>
     <string name="which_version">¿Qué versión es?</string>
+    <string name="alternate_art">Arte alternativo</string>
+    <string name="reprint">Reimpresión</string>
     <string name="copies_of_this_version">Copias de esta versión</string>
     <string name="lower_to_split">Redúcelas para repartirlas entre versiones</string>
     <string name="not_sure">No estoy seguro: usar la original</string>
@@ -130,6 +132,9 @@
     <string name="sign_out">Cerrar sesión</string>
     <string name="sign_out_title">¿Cerrar sesión?</string>
     <string name="sign_out_explained">Tus datos se borran de este teléfono. Lo que hay en tu cuenta sigue ahí.</string>
+    <string name="account_deleted">Esta cuenta se eliminó</string>
+    <string name="keep_after_deletion">Conservar mis cartas y Mazos en este teléfono</string>
+    <string name="remove_after_deletion">Borrarlos</string>
     <string name="sign_out_unjoined">Tus cartas y tus Mazos siguen en este teléfono, y Mazzo funciona sin cuenta.</string>
     <string name="delete_account">Eliminar cuenta</string>
     <string name="delete_account_title">¿Eliminar tu cuenta?</string>

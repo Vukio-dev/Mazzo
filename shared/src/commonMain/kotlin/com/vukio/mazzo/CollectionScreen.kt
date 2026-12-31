@@ -625,7 +625,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
     Column(Modifier.padding(start = 20.dp)) {
         row.copiesByPrinting.forEach { copies ->
             CardRow(
-                name = copies.printing.id,
+                name = printingName(copies.printing, withProduct = false),
                 details = copies.printing.details,
                 picture = CardPrinting(row.card, copies.printing),
                 pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
@@ -659,7 +659,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                     RowNumber(quantityText(copies, isMost = friend == null))
                 } else {
                     Stepper(
-                        "${row.card.name}, ${copies.printing.id}",
+                        "${row.card.name}, ${copies.printing.idAndDetails}",
                         copies.quantity,
                         onLess = { mazzo.removeOne(copies) }.takeIf { copies.quantity > 0 },
                         onMore = { mazzo.addOne(copies) },
@@ -732,7 +732,7 @@ private fun OtherPrintingPicker(row: OwnedCard, mazzo: Mazzo, onClose: () -> Uni
             item { SecondaryText("${row.card.name} · ${row.card.number}") }
             items(row.otherPrintings, key = { it.key }) { printing ->
                 CardRow(
-                    name = printing.id,
+                    name = printingName(printing, withProduct = false),
                     details = printing.details,
                     picture = CardPrinting(row.card, printing),
                     onEnlarge = mazzo::enlarge,

@@ -426,7 +426,8 @@ class SyncTest {
         assertEquals(emptyList(), first.mazzo.tray.value)
         // The other phone cannot bring it back.
         second.mazzo.sync()
-        assertEquals(SyncState.Expired, second.mazzo.syncState.value)
+        runCurrent()
+        assertTrue(second.mazzo.isAccountDeleted.value)
         assertEquals(emptyList(), server.collection("ana"))
     }
 

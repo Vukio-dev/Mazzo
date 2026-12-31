@@ -99,7 +99,7 @@ fun CardPicture(
     onClick: (() -> Unit)?,
 ) {
     val (card, printing) = cardPrinting
-    CardShape("${card.name}, ${printing.id}", modifier, onClickLabel, isLarge, onClick) {
+    CardShape("${card.name}, ${printing.idAndDetails}", modifier, onClickLabel, isLarge, onClick) {
         PictureOr(printing.shippedName, printing, isLarge) { Placeholder(cardPrinting, Modifier.cardBorder()) }
     }
 }
@@ -223,7 +223,7 @@ private fun Placeholder(cardPrinting: CardPrinting, modifier: Modifier) {
         PlaceholderText(card.name, Modifier.weight(1f), maxLines = 4, FontWeight.Medium)
         PlaceholderText(card.colours.map { colourName(it) }.joinToString(" · "))
         // The card number and, after it, what tells its Printings apart.
-        PlaceholderText(printing.id)
+        PlaceholderText(printingName(printing), maxLines = 2)
     }
 }
 
