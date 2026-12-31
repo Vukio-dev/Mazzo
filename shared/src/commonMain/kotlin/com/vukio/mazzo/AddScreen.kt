@@ -196,8 +196,9 @@ fun AddScreen(mazzo: Mazzo, padding: PaddingValues) {
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-        // Beside the rest, because above it there would be no height left for either.
-        val isWide = maxWidth > maxHeight
+        // Beside the rest, because above it there would be no height left for either. Never on an upright phone, where large
+        // text and the tray can leave less height than width.
+        val isWide = maxWidth > maxHeight && maxWidth >= 480.dp
         Row {
             if (isWide) camera(Modifier.weight(1f).fillMaxHeight())
             // Always here, so that the search keeps the keyboard when the camera goes.
