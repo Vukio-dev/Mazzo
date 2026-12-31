@@ -83,6 +83,10 @@ language sql immutable set search_path = '' as $$
 $$;
 ```
 
+## Deleted accounts
+
+No record of them is kept. A phone whose session is still valid learns it because `missing_terms_v2`, and so `require_terms`, fails with status 410 when the caller is not in `auth.users`. A new account that has not accepted the terms is there, although it is not in `players` yet. Once the session expires, the app calls `account_exists(account)`, which needs no account and says only whether that id exists.
+
 ## Reports
 
 A Report is what a player tells the maintainer about another one or about a Community. It changes nothing by itself, and only the dashboard can read it or close it. The terms of use promise a review within 14 days.
