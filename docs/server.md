@@ -115,6 +115,15 @@ $$;
 
 No record of them is kept. A phone whose session is still valid learns it because `missing_terms_v2`, and so `require_terms`, fails with status 410 when the caller is not in `auth.users`. A new account that has not accepted the terms is there, although it is not in `players` yet. Once the session expires, the app calls `account_exists(account)`, which needs no account and says only whether that id exists.
 
+When a player asks by email to delete their account, copy their id from **Authentication > Users** and run this in the **SQL Editor**, which does the same as the button of the app. Deleting the user in the dashboard would leave their name in the Trades of the others.
+
+```sql
+begin;
+select set_config('request.jwt.claims', json_build_object('sub', '<id>', 'role', 'authenticated')::text, true);
+select public.delete_account_v2();
+commit;
+```
+
 ## Reports
 
 A Report is what a player tells the maintainer about another one or about a Community. It changes nothing by itself, and only the dashboard can read it or close it. The terms of use promise a review within 14 days.
