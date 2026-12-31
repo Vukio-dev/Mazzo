@@ -133,7 +133,7 @@ Mark these types as **collected**, **not shared** and **not ephemeral**:
 | --- | --- | --- | --- |
 | Personal info: Name | Optional | App functionality, Account management, Fraud prevention, security, and compliance | The Google name and the display name |
 | Personal info: Email address | Optional | Account management | From Google sign-in |
-| Personal info: User IDs | Optional | App functionality, Account management, Fraud prevention, security, and compliance | The id of the account and the Friend code |
+| Personal info: User IDs | Optional | App functionality, Account management, Fraud prevention, security, and compliance | The id of the account and the Friend code. Of an account deleted while Suspended, a keyed hash of the Google id and the reason stay for 1 year, to apply the suspension if the player comes back |
 | Personal info: Other info | Optional | Account management, Fraud prevention, security, and compliance | The address of the Google profile picture, which comes with the sign-in, and which version of the terms was accepted and when |
 | Contacts: Contacts | Optional | App functionality, Fraud prevention, security, and compliance | The Friends in Mazzo, the members of Communities and the blocked players. The definition includes the social graph. It never reads the phone's contacts |
 | App activity: Other user-generated content | Optional | App functionality, Fraud prevention, security, and compliance | Collection with its Kept marks, cards on the way, Decks, Trades, also proposed ones, Communities, and Reports with their text |
