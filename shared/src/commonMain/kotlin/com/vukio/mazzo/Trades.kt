@@ -39,6 +39,9 @@ data class TradeDraft(
     /** The Trade that it changes, or null if it is another one. */
     val changing: Trade? = null,
 ) {
+    /** Whether leaving it loses something: cards were chosen, or those of the one that it changes are not the same. */
+    val isWorthAsking = quantities(given, received) != changing?.quantities().orEmpty()
+
     /** A change has to have something different. */
     val canBeSent =
         given.size + received.size > 0 && given.all { allows(it, isGiven = true) } && received.all { allows(it, isGiven = false) } &&
@@ -173,8 +176,11 @@ enum class TradeAction {
  */
 enum class TradeState { Pending, Accepted, Declined }
 
-/** How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. */
-enum class AnswerResult { Done, Changed, Failed }
+/**
+ * How a [TradeAction] went. With [Changed] the Trade was not as the player saw it any more, so it did nothing. [Cancelled] is
+ * that the one to accept is gone.
+ */
+enum class AnswerResult { Done, Changed, Cancelled, Failed }
 
 /** What [Mazzo.checkTrade] found. The [problems] are only there if it is [AnswerResult.Done], and stop the player from nothing. */
 data class TradeCheck(val result: AnswerResult, val problems: List<CopiesProblem> = emptyList())

@@ -734,6 +734,17 @@ fun List<FilterOption>.matching(query: String): List<FilterOption> {
     return filter { option -> typed.all { word -> option.words.any { it.startsWith(word) } } }
 }
 
+/** The three that the search field suggests for [query], none before typing and none that [browsing] already has chosen. */
+fun List<FilterOption>.suggested(query: String, browsing: Browsing): List<FilterOption> {
+    val typed = words(query).joinToString(" ")
+    if (typed.isEmpty()) return emptyList()
+    fun begins(text: String) = words(text).joinToString(" ").startsWith(typed)
+    return matching(query)
+        .filter { it.value !in browsing.chosen(it.kind) }
+        .sortedWith(compareByDescending<FilterOption> { begins(it.name) || begins(it.value) }.thenByDescending { it.cards })
+        .take(3)
+}
+
 /** What a player may type to find a Card. `OP01-016` is found by `op`, `op01`, `op1`, `016`, `16`, `op01016` and `op1016`. */
 private class SearchKeys(card: Card) {
     // `T-Bone` is found by `bone` and by `tbone`.
