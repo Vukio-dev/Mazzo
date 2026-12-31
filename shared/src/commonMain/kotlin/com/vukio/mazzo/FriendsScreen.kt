@@ -378,6 +378,7 @@ private fun AddFriend(
         code,
         onText = onCode,
         label = stringResource(Res.string.friend_code),
+        modifier = Modifier.padding(horizontal = 20.dp),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
     )
     MainButton(stringResource(Res.string.find_player), mainButtonPlace, isEnabled = code.isNotBlank() && !isFinding, onClick = onFind)

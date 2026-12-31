@@ -222,7 +222,7 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
     var name by rememberSaveable(current) { mutableStateOf(current.take(LONGEST_NAME)) }
     var isSaving by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
-    MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name))
+    MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name), Modifier.padding(horizontal = 20.dp))
     MainButton(stringResource(Res.string.save), mainButtonPlace, isEnabled = name.isNotBlank() && !isSaving) {
         isSaving = true
         scope.launch {

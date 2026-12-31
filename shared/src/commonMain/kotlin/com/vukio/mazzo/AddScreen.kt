@@ -430,7 +430,7 @@ fun SearchField(
     query,
     onQuery,
     label,
-    modifier,
+    modifier.padding(horizontal = 20.dp),
     KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
     end = if (query.isEmpty()) null else {
         {
@@ -455,7 +455,8 @@ fun MazzoTextField(
     TextField(
         value = text,
         onValueChange = onText,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        // Without a margin at the sides, which a dialog has already.
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         label = { Text(label) },
         trailingIcon = end,
         singleLine = isSingleLine,

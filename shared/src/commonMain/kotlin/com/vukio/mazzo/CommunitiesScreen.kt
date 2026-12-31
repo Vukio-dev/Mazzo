@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,6 +173,7 @@ fun CommunitiesPart(mazzo: Mazzo) {
             code,
             onText = { code = it },
             label = stringResource(Res.string.community_code),
+            modifier = Modifier.padding(horizontal = 20.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
         )
         MainButton(stringResource(Res.string.find_community), mainButtonPlace, isEnabled = code.isNotBlank() && finding == null) {
@@ -421,7 +423,7 @@ private fun CommunityNameDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 CommunityProblem(actions.result, syncState)
                 MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.community_name))
-                if (notice != null) SecondaryText(stringResource(notice))
+                if (notice != null) Text(stringResource(notice), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     ) {

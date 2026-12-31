@@ -185,9 +185,7 @@ private fun ReportQuestion(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     isSingleLine = false,
                 )
-                Column(Modifier.padding(horizontal = 20.dp)) {
-                    SmallText(stringResource(Res.string.report_text_length, text.length, REPORT_LENGTH))
-                }
+                SmallText(stringResource(Res.string.report_text_length, text.length, REPORT_LENGTH))
             }
         },
     ) {
