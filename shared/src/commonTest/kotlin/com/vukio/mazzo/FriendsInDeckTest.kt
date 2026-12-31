@@ -30,7 +30,7 @@ class FriendsInDeckTest {
         put(eva, deck, "OP01-016" to 4)
 
         assertEquals(listOf("OP01-016: 1 · Ana 1 · Luis 1 · Buy 1"), sources(eva))
-        assertEquals(sources(eva), eva.searchForDeck(deck, "nami").first().map { it.asText() })
+        assertEquals(sources(eva), eva.searchForDeck(deck, Browsing("nami")).first().map { it.asText() })
         assertEquals("1x Nami (OP01-016)", decks(eva).single().shoppingText)
         // The Deck still lacks them all.
         assertEquals(3, decks(eva).single().missing)

@@ -128,7 +128,7 @@ class DecksTest {
         put(mazzo, deck, "OP01-016" to 2)
         put(mazzo, create(mazzo, "Another"), "OP01-025" to 1)
 
-        suspend fun found(query: String) = mazzo.searchForDeck(deck, query).first()
+        suspend fun found(query: String) = mazzo.searchForDeck(deck, Browsing(query)).first()
             .map { "${it.card.number} x${it.quantity}, owned ${it.owned}, ${it.picture?.printing?.id} ${it.alsoIn}" }
 
         assertEquals(listOf("OP01-016 x2, owned 1, OP01-016 []"), found("nami"))
@@ -181,6 +181,26 @@ class DecksTest {
         put(mazzo, deck, "OP01-016" to 9, "OP01-025" to 19, "OP01-075" to 10)
         val list = "9xOP01-016\n9xOP01-025\n9xOP01-025\n1xOP01-025\n9xOP01-075\n1xOP01-075"
         assertEquals(list, decks(mazzo).single().list)
+    }
+
+    @Test
+    fun aDeckIsReadyOnlyWithItsLeaderAllItsCardsAndNoneMissing() = mazzoTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        own(mazzo, "OP01-001" to 1, "OP01-016" to 50)
+        fun isReady() = decks(mazzo).single().isReady
+        assertEquals(false, isReady())
+
+        put(mazzo, deck, "OP01-016" to 50)
+        // Without a Leader.
+        assertEquals(false, isReady())
+        put(mazzo, deck, "OP01-001" to 1)
+        assertEquals(true, isReady())
+
+        mazzo.takeFromDeck(deck, decks(mazzo).single().main.single().card)
+        assertEquals(false, isReady())
+        put(mazzo, deck, "OP01-025" to 1)
+        // Finished, but its OP01-025 is missing.
+        assertEquals(false, isReady())
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
