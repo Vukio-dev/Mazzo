@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,9 +46,9 @@ import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_instead
 import com.vukio.mazzo.resources.buy_on_cardmarket
 import com.vukio.mazzo.resources.buy_total
+import com.vukio.mazzo.resources.by_cheapest
 import com.vukio.mazzo.resources.by_name
 import com.vukio.mazzo.resources.by_number
-import com.vukio.mazzo.resources.by_cheapest
 import com.vukio.mazzo.resources.by_price
 import com.vukio.mazzo.resources.cards_agreed
 import com.vukio.mazzo.resources.cards_count
@@ -83,7 +84,10 @@ import org.jetbrains.compose.resources.stringResource
 /** The Get tab: a line for each part of what the Deck lacks, which opens its page, or the cards of the only part. */
 fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
     val parts = deck.parts
-    if (parts.isEmpty()) return fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+    if (parts.isEmpty()) {
+        if (!deck.isEmpty) fullWidth { SecondaryText(stringResource(Res.string.nothing_missing)) }
+        return
+    }
     if (parts.size == 1) {
         deck.toAsk.forEach { toAsk ->
             fullWidth { SectionTitle(shownName(toAsk.giver.name), MaterialTheme.colorScheme.secondary) { Avatar(toAsk.giver.player) } }
@@ -174,6 +178,7 @@ private fun PartRow(
         (listOf(pluralStringResource(Res.plurals.cards_count, cards.size, cards.size)) + say).joinToString(" · "),
         avatar = avatar,
         onClick = onOpen,
+        opensScreen = true,
         below = {
             val pictures = cards.filter { it.picture != null || it.card.isUnreleased }.take(SMALL_PICTURES)
             // Its page names them, so a screen reader does not read them all here.
@@ -193,7 +198,6 @@ private fun PartRow(
         },
     ) {
         RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })
-        Icon(MazzoIcons.Next.outline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -307,7 +311,7 @@ private fun LazyGridScope.askedCards(deck: Deck, toAsk: GiverToAsk, mazzo: Mazzo
         Column(Modifier.padding(horizontal = 20.dp)) {
             if (giver is Member) SmallText(stringResource(Res.string.shared_communities, giver.communities.map { shownCommunity(it) }.joinToString()))
             SmallText(stringResource(Res.string.updated_on, dateText(giver.updated, stringResource(Res.string.language))))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonLine {
                 // Gone once everything is in a pending proposal, as the Cards say.
                 toAsk.tradeToPropose?.let { tradeToPropose ->
                     RowButton(stringResource(Res.string.propose_trade)) { mazzo.proposeTrades(listOf(tradeToPropose)) }
@@ -347,7 +351,7 @@ private fun LazyGridScope.shoppingList(deck: Deck, buying: Buying, mazzo: Mazzo)
         Column(Modifier.padding(horizontal = 20.dp)) {
             if (total != null) TotalText(total)
             if (buying.lacksPrices) SmallText(stringResource(Res.string.prices_need_connection))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ButtonLine {
                 RowButton(stringResource(Res.string.buy_on_cardmarket)) { buying.isOnCardmarket = true }
                 RowButton(stringResource(Res.string.which_boosters)) { mazzo.open(OpenBoosters(deck.id)) }
                 RowButton(stringResource(Res.string.share_list)) { share(deck.shoppingText) }
@@ -458,7 +462,7 @@ fun MissingCard(
                 AskingState.Agreed -> StateText(MazzoIcons.Check, stringResource(Res.string.asking_agreed))
                 AskingState.Declined -> StateText(MazzoIcons.Info, stringResource(Res.string.asking_declined))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
+            ButtonLine { buttons() }
         },
     ) {
         RowNumber("$copies", Modifier.semantics { contentDescription = quantityLabel })

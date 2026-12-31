@@ -47,6 +47,8 @@
     <string name="back_to_camera">Back to camera</string>
     <string name="cancel">Cancel</string>
     <string name="how_to_scan">Show one card at a time and wait for the flash</string>
+    <string name="camera_not_allowed">Mazzo cannot scan cards because it is not allowed to use the camera. You can still type them.</string>
+    <string name="open_settings">Open settings</string>
     <string name="card_counted">In the tray: %1$s · %2$s</string>
     <string name="card_not_recognised">This card is not recognised. Tilt it, or type it below.</string>
     <string name="undo">Undo</string>
@@ -66,6 +68,8 @@
     <string name="see_as_list">See as list</string>
     <string name="filter_and_sort">Filter and sort</string>
     <string name="filters_on">Filter and sort (%1$d)</string>
+    <string name="filter">Filter</string>
+    <string name="filter_on">Filter (%1$d)</string>
     <string name="clear_filters">Clear filters</string>
     <string name="with_friends_cards">With my Friends' cards</string>
     <string name="from_your_friends">From your Friends: %1$d</string>

@@ -47,6 +47,8 @@
     <string name="back_to_camera">Volver a la cámara</string>
     <string name="cancel">Cancelar</string>
     <string name="how_to_scan">Enseña las cartas de una en una y espera al destello</string>
+    <string name="camera_not_allowed">Mazzo no puede escanear cartas porque no tiene permiso para usar la cámara. Puedes escribirlas igualmente.</string>
+    <string name="open_settings">Abrir ajustes</string>
     <string name="card_counted">En la bandeja: %1$s · %2$s</string>
     <string name="card_not_recognised">No se reconoce esta carta. Inclínala o escríbela abajo.</string>
     <string name="undo">Deshacer</string>
@@ -66,6 +68,8 @@
     <string name="see_as_list">Ver en lista</string>
     <string name="filter_and_sort">Filtrar y ordenar</string>
     <string name="filters_on">Filtrar y ordenar (%1$d)</string>
+    <string name="filter">Filtrar</string>
+    <string name="filter_on">Filtrar (%1$d)</string>
     <string name="clear_filters">Quitar filtros</string>
     <string name="with_friends_cards">Con las cartas de mis Amigos</string>
     <string name="from_your_friends">De tus Amigos: %1$d</string>

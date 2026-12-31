@@ -55,6 +55,9 @@ data class TournamentResult(
 ) {
     val lacking = fromFriends + toBuy
 
+    /** Whether some Card to buy has no price, so that [cost] is less than what it takes. */
+    internal val lacksPrices = toBuy > 0 && cost?.cardsWithoutPrice != 0
+
     /** What orders by [cost]. Those with an unknown one go last. */
     internal val centsToFinish = if (toBuy == 0) 0 else cost?.cents ?: Int.MAX_VALUE
 }
@@ -65,7 +68,9 @@ enum class TournamentOrder(internal val comparator: Comparator<TournamentResult>
         compareBy<TournamentResult>({ it.lacking }, { it.toBuy }, { it.centsToFinish }).thenByDescending { it.deck.date },
     ),
     Cheapest(
-        compareBy<TournamentResult>({ it.centsToFinish }, { it.cost?.cardsWithoutPrice ?: 0 }, { it.lacking }, { it.toBuy })
+        compareBy<TournamentResult>(
+            { it.lacksPrices }, { it.centsToFinish }, { it.cost?.cardsWithoutPrice ?: 0 }, { it.lacking }, { it.toBuy },
+        )
             .thenByDescending { it.deck.date },
     ),
 }

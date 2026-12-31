@@ -3,6 +3,7 @@ package com.vukio.mazzo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,17 +42,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -65,6 +70,7 @@ import com.vukio.mazzo.resources.buy
 import com.vukio.mazzo.resources.buy_copies
 import com.vukio.mazzo.resources.card_gone
 import com.vukio.mazzo.resources.cards_without_price
+import com.vukio.mazzo.resources.clear_filters
 import com.vukio.mazzo.resources.copies
 import com.vukio.mazzo.resources.copy_list
 import com.vukio.mazzo.resources.copy_list_explained
@@ -78,6 +84,8 @@ import com.vukio.mazzo.resources.delete_deck_title
 import com.vukio.mazzo.resources.done
 import com.vukio.mazzo.resources.euros
 import com.vukio.mazzo.resources.export
+import com.vukio.mazzo.resources.filter
+import com.vukio.mazzo.resources.filter_on
 import com.vukio.mazzo.resources.friend_copies
 import com.vukio.mazzo.resources.from_day
 import com.vukio.mazzo.resources.get
@@ -121,6 +129,9 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Far below the size of a Deck that the server accepts. */
 private const val LONGEST_DECK_NAME = 100
+
+/** The art of a Leader over its Deck, with the corners and the margin that it has in the list of Decks. */
+val leaderArtPlace = Modifier.padding(horizontal = 20.dp).clip(RoundedCornerShape(12.dp))
 
 /** Every Deck, with the art of its Leader. */
 @Composable
@@ -183,7 +194,8 @@ private fun DeckSummary(deck: Deck) {
         )
         when {
             deck.missing > 0 -> StateText(MazzoIcons.Info, stringResource(Res.string.missing, deck.missing))
-            !deck.isEmpty -> StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
+            deck.isReady -> StateText(MazzoIcons.Check, stringResource(Res.string.nothing_missing))
+            !deck.isEmpty -> SmallText(stringResource(Res.string.nothing_missing))
         }
         if (deck.problems.isNotEmpty()) StateText(MazzoIcons.Warning, stringResource(Res.string.problems, deck.problems.size))
         if (deck.notices.isNotEmpty()) StateText(MazzoIcons.Info, stringResource(Res.string.rule_changes_soon, deck.notices.size))
@@ -195,7 +207,10 @@ private fun DeckSummary(deck: Deck) {
 fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (String) -> Unit) {
     val decks by mazzo.decks.collectAsState()
     val deck = decks?.find { it.id == id } ?: return
-    var query by rememberSaveable { mutableStateOf("") }
+    /** The text and the filters of the search of cards to add. */
+    var search by rememberSaveable(stateSaver = searchSaver) { mutableStateOf(Browsing()) }
+    var isFiltering by rememberSaveable { mutableStateOf(false) }
+    val options by mazzo.catalogueFilters.collectAsState(emptyList())
     var isGetting by rememberSaveable { mutableStateOf(false) }
     var isGrid by rememberSaveable { mutableStateOf(false) }
     var isRenaming by rememberSaveable { mutableStateOf(false) }
@@ -204,14 +219,20 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     var isShowingProblems by rememberSaveable { mutableStateOf(false) }
     var withIllegal by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
-    val isSearching = query.isNotBlank()
+    val isSearching = search.text.isNotBlank() || search.filters > 0
+    val suggested = options.suggested(search.text, search)
+
+    fun browse(change: Browsing) {
+        search = change
+        gridState.requestScrollToItem(0)
+    }
     val focus = LocalFocusManager.current
     /** Whether the search finds nothing only because it leaves out what is not Legal. */
     var hasHidden by remember { mutableStateOf(false) }
     // Null until the first search ends. While typing, the last results stay until the next ones arrive.
-    val results by produceState<List<DeckCard>?>(null, query, withIllegal) {
-        if (isSearching) mazzo.searchForDeck(id, query, withIllegal).collect {
-            hasHidden = it.isEmpty() && !withIllegal && mazzo.searchForDeck(id, query, withIllegal = true).first().isNotEmpty()
+    val results by produceState<List<DeckCard>?>(null, search, withIllegal) {
+        if (isSearching) mazzo.searchForDeck(id, search, withIllegal).collect {
+            hasHidden = it.isEmpty() && !withIllegal && mazzo.searchForDeck(id, search, withIllegal = true).first().isNotEmpty()
             value = it
         } else value = null
     }
@@ -219,7 +240,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = isSearching,
-        onBackCompleted = { query = "" },
+        onBackCompleted = { search = Browsing() },
     )
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
@@ -249,7 +270,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         ) {
             fullWidth {
                 // Out of the way of the results.
-                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name)
+                if (!isSearching) LeaderArt(deck.leader?.picture, deck.leader?.card?.name, leaderArtPlace)
                 PageTitle(deck.name)
             }
             fullWidth {
@@ -257,7 +278,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                     Column(Modifier.padding(horizontal = 20.dp)) {
                         DeckSummary(deck)
                         if (deck.problems.isNotEmpty() || deck.notices.isNotEmpty()) {
-                            RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true }
+                            ButtonLine { RowButton(stringResource(Res.string.see_problems)) { isShowingProblems = true } }
                         }
                     }
                     deck.leaderRule?.takeIf { !isSearching }?.let { rule ->
@@ -274,18 +295,21 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
                     }
                     if (isGetting) return@Column
                     SearchField(
-                        query,
-                        onQuery = {
-                            query = it
-                            gridState.requestScrollToItem(0)
-                        },
+                        search.text,
+                        onQuery = { browse(search.copy(text = it)) },
                         label = stringResource(Res.string.search_to_add),
                     )
+                    ChosenFilters(search, ::browse, onMore = { isFiltering = true })
+                    Suggestions(suggested) { browse(search.choose(it)) }
                     FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RowButton(
+                            if (search.filters == 0) stringResource(Res.string.filter)
+                            else stringResource(Res.string.filter_on, search.filters),
+                        ) { isFiltering = true }
                         if (isSearching) {
                             RowButton(stringResource(Res.string.done)) {
                                 focus.clearFocus()
-                                query = ""
+                                search = Browsing()
                             }
                             if (deck.leader != null) {
                                 RowButton(stringResource(if (withIllegal) Res.string.hide_not_legal else Res.string.show_not_legal)) {
@@ -303,7 +327,7 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
             if (isGetting) {
                 missingCards(deck, buying, mazzo)
             } else if (isSearching) {
-                if (results?.isEmpty() == true) {
+                if (results?.isEmpty() == true && suggested.isEmpty()) {
                     fullWidth { SecondaryText(stringResource(if (hasHidden) Res.string.only_not_legal else Res.string.no_cards_found)) }
                 }
                 rows(results.orEmpty(), id, mazzo)
@@ -315,6 +339,13 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
         }
     }
     BuyingSheets(deck, buying, mazzo)
+    if (isFiltering) {
+        FilterPanel(search, ::browse, options, onClose = { isFiltering = false }) { traitAndSetRows ->
+            traitAndSetRows()
+            ColourAndTypeChoices(search, ::browse)
+            if (search.filters > 0) RowButton(stringResource(Res.string.clear_filters)) { browse(Browsing(text = search.text)) }
+        }
+    }
     if (isExporting) ExportSheet(deck, onMessage, onClose = { isExporting = false })
     if (isShowingProblems) ProblemsSheet(deck, onClose = { isShowingProblems = false })
     if (isRenaming) {
@@ -337,11 +368,20 @@ fun DeckScreen(mazzo: Mazzo, id: String, padding: PaddingValues, onMessage: (Str
     }
 }
 
+private val searchSaver = listSaver<Browsing, Any>(
+    save = { listOf(it.text, ArrayList(it.colours), ArrayList(it.types), ArrayList(it.sets), ArrayList(it.traits)) },
+    restore = { saved ->
+        fun set(index: Int) = (saved[index] as List<*>).filterIsInstance<String>().toSet()
+        Browsing(saved[0] as String, set(1), set(2), set(3), set(4))
+    },
+)
+
 /** Tabs with these [names] at the top of a screen, each with a badge if it has [news]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopTabs(names: List<String>, selected: Int, onTab: (Int) -> Unit, news: List<Int> = names.map { 0 }) {
-    val modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
     val indicator: @Composable TabIndicatorScope.() -> Unit = {
         // The main colour hardly shows on the light page.
         TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(selected), color = MaterialTheme.colorScheme.onSurface)
@@ -357,13 +397,22 @@ fun TopTabs(names: List<String>, selected: Int, onTab: (Int) -> Unit, news: List
         }
     }
     val (background, content) = Color.Transparent to MaterialTheme.colorScheme.onSurface
-    if (names.size == 2) {
-        SecondaryTabRow(selected, modifier, background, content, indicator, tabs = tabs)
-    } else {
-        // More do not fit side by side in a narrow screen or with large text.
-        SecondaryScrollableTabRow(
-            selected, modifier, containerColor = background, contentColor = content, edgePadding = 0.dp, indicator = indicator, tabs = tabs,
-        )
+    BoxWithConstraints {
+        // What a tab of two leaves to its name, inside the margins of the screen and its own.
+        val half = with(LocalDensity.current) { ((maxWidth - 40.dp) / 2 - 32.dp).roundToPx() }
+        val fitsHalves = names.size == 2 && names.all { measurer.measure(it, style).size.width <= half }
+        // Two that have to scroll take almost all the width, so that both are still seen whole.
+        val margin = if (names.size == 2 && !fitsHalves) 4.dp else 20.dp
+        val modifier = Modifier.padding(horizontal = margin, vertical = 8.dp)
+        if (fitsHalves) {
+            SecondaryTabRow(selected, modifier, background, content, indicator, tabs = tabs)
+        } else {
+            // More do not fit side by side in a narrow screen or with large text.
+            SecondaryScrollableTabRow(
+                selected, modifier, containerColor = background, contentColor = content, edgePadding = 0.dp, indicator = indicator,
+                tabs = tabs,
+            )
+        }
     }
 }
 
@@ -408,7 +457,7 @@ private fun ExportSheet(deck: Deck, onMessage: (String) -> Unit, onClose: () -> 
         CardRow(
             name = stringResource(Res.string.copy_list),
             details = stringResource(Res.string.copy_list_explained),
-            avatar = { Icon(MazzoIcons.Copy.outline, contentDescription = null) },
+            avatar = { Icon(MazzoIcons.Copy.outline, contentDescription = null, Modifier.sizeWithText()) },
             onClick = {
                 choose {
                     copy(deck.list)
@@ -420,7 +469,7 @@ private fun ExportSheet(deck: Deck, onMessage: (String) -> Unit, onClose: () -> 
             CardRow(
                 name = stringResource(Res.string.open_in_oplaytcg),
                 details = stringResource(Res.string.open_in_oplaytcg_explained),
-                avatar = { Icon(MazzoIcons.Browser.outline, contentDescription = null) },
+                avatar = { Icon(MazzoIcons.Browser.outline, contentDescription = null, Modifier.sizeWithText()) },
                 onClick = { choose { browser.openUri(link) } },
             ) {}
         }
@@ -452,6 +501,7 @@ private fun ProblemRow(problem: DeckProblem, icon: MazzoIcon, text: String) {
         }
         StateText(icon, text)
     }
+    HorizontalDivider()
 }
 
 @Composable

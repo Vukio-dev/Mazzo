@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,9 +28,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.vukio.mazzo.resources.Res
+import com.vukio.mazzo.resources.account_deleted
 import com.vukio.mazzo.resources.account_expired
 import com.vukio.mazzo.resources.account_expired_here
 import com.vukio.mazzo.resources.account_unreachable
@@ -38,9 +41,6 @@ import com.vukio.mazzo.resources.blocked_players
 import com.vukio.mazzo.resources.cancel
 import com.vukio.mazzo.resources.change
 import com.vukio.mazzo.resources.choose_display_name
-import com.vukio.mazzo.resources.account_deleted
-import com.vukio.mazzo.resources.keep_after_deletion
-import com.vukio.mazzo.resources.remove_after_deletion
 import com.vukio.mazzo.resources.delete_account
 import com.vukio.mazzo.resources.delete_account_explained
 import com.vukio.mazzo.resources.delete_account_failed
@@ -50,6 +50,7 @@ import com.vukio.mazzo.resources.display_name
 import com.vukio.mazzo.resources.display_name_use
 import com.vukio.mazzo.resources.join_explained
 import com.vukio.mazzo.resources.join_title
+import com.vukio.mazzo.resources.keep_after_deletion
 import com.vukio.mazzo.resources.keep_only_account
 import com.vukio.mazzo.resources.name_not_saved
 import com.vukio.mazzo.resources.name_removed
@@ -61,6 +62,7 @@ import com.vukio.mazzo.resources.notifications_explained
 import com.vukio.mazzo.resources.other_account
 import com.vukio.mazzo.resources.profile
 import com.vukio.mazzo.resources.profile_needs_account
+import com.vukio.mazzo.resources.remove_after_deletion
 import com.vukio.mazzo.resources.save
 import com.vukio.mazzo.resources.send_suggestions
 import com.vukio.mazzo.resources.sign_in_failed
@@ -116,7 +118,8 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                     // Nobody finds a player without a name, or Suspended.
                     if (account.canHaveFriends) {
                         CodeSettings(mazzo, syncState, onMessage)
-                        CardRow(stringResource(Res.string.blocked_players), details = null, onClick = mazzo::openBlocked) {}
+                        HorizontalDivider()
+                        CardRow(stringResource(Res.string.blocked_players), details = null, onClick = mazzo::openBlocked, opensScreen = true) {}
                     }
                     if (mazzo.hasNotifications) {
                         CardRow(
@@ -130,7 +133,10 @@ fun ProfileScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 }
             }
         }
-        item { CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew) {} }
+        item {
+            HorizontalDivider()
+            CardRow(stringResource(Res.string.whats_new), details = null, onClick = mazzo::showWhatsNew, opensScreen = true) {}
+        }
         item { CardRow(stringResource(Res.string.send_suggestions), details = null, onClick = { browser.openUri(SUGGESTIONS_FORM) }) {} }
         item { LegalLinks() }
         item {
@@ -216,7 +222,7 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
     var name by rememberSaveable(current) { mutableStateOf(current.take(LONGEST_NAME)) }
     var isSaving by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
-    MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name))
+    MazzoTextField(name, onText = { name = it.take(LONGEST_NAME) }, label = stringResource(Res.string.display_name), Modifier.padding(horizontal = 20.dp))
     MainButton(stringResource(Res.string.save), mainButtonPlace, isEnabled = name.isNotBlank() && !isSaving) {
         isSaving = true
         scope.launch {
@@ -229,6 +235,7 @@ private fun NameField(current: String, mazzo: Mazzo, onDone: () -> Unit, canCanc
         Column(Modifier.padding(horizontal = 20.dp)) { RowButton(stringResource(Res.string.cancel), onDone) }
     }
     if (hasFailed) Problem(stringResource(Res.string.name_not_saved))
+    HorizontalDivider(Modifier.padding(top = 12.dp))
 }
 
 /** The player's code, with buttons to copy it, to share it and to replace it. */
@@ -263,7 +270,7 @@ fun SignOut(mazzo: Mazzo) {
     val scope = rememberCoroutineScope()
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf<Job?>(null) }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp)) {
         RowButton(stringResource(Res.string.sign_out)) { isAsking = true }
     }
     if (!isAsking) return
@@ -300,7 +307,7 @@ fun DeleteAccount(mazzo: Mazzo) {
     var isAsking by rememberSaveable { mutableStateOf(false) }
     var isDeleting by remember { mutableStateOf(false) }
     var hasFailed by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)) {
         RowButton(stringResource(Res.string.delete_account)) { isAsking = true }
     }
     if (hasFailed) Problem(stringResource(Res.string.delete_account_failed))
@@ -387,7 +394,9 @@ fun Question(
 @Composable
 fun DialogButton(text: String, isEnabled: Boolean = true, isDestructive: Boolean = false, onClick: () -> Unit) {
     val colour = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    TextButton(onClick, enabled = isEnabled, colors = ButtonDefaults.textButtonColors(contentColor = colour)) { Text(text) }
+    TextButton(onClick, enabled = isEnabled, colors = ButtonDefaults.textButtonColors(contentColor = colour)) {
+        Text(text, textAlign = TextAlign.Center)
+    }
 }
 
 /** What went wrong, which screen readers say as it appears. */

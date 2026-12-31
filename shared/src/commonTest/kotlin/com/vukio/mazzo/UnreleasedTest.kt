@@ -1,6 +1,7 @@
 package com.vukio.mazzo
 
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Clock
@@ -26,7 +27,7 @@ class UnreleasedTest {
     @Test
     fun theDeckSearchFindsThemAfterTheReleasedOnes() = unreleasedTest { mazzo ->
         val deck = create(mazzo, "Zoro")
-        suspend fun found(query: String, withIllegal: Boolean = false) = mazzo.searchForDeck(deck, query, withIllegal).first()
+        suspend fun found(query: String, withIllegal: Boolean = false) = mazzo.searchForDeck(deck, Browsing(query), withIllegal).first()
             .map { row -> "${row.card.number} ${row.problems.map { it.reason }}" }
 
         assertEquals(
@@ -40,6 +41,35 @@ class UnreleasedTest {
         assertEquals(listOf("OP01-001 []", "OP01-025 []", "P-001 []", "EB06-002 [Unreleased]"), found("zoro"))
         assertEquals(emptyList(), found("shiki"))
         assertEquals(listOf("EB06-003 [Colour, Unreleased]"), found("shiki", withIllegal = true))
+    }
+
+    @Test
+    fun aFilterWithoutTextShowsCardsInTheDeckSearchTheReleasedOnesFirst() = unreleasedTest { mazzo ->
+        val deck = create(mazzo, "Zoro")
+        suspend fun found(search: Browsing) = mazzo.searchForDeck(deck, search).first().map { it.card.number }
+        val blueCards = Browsing(colours = setOf("Blue"))
+
+        assertEquals(listOf("OP01-075", "OP02-068", "OP03-053", "EB06-003"), found(blueCards))
+        assertEquals(listOf("EB06-003"), found(blueCards.copy(sets = setOf("EB06"))))
+        assertEquals(listOf("OP02-068"), found(blueCards.copy(types = setOf("Event"))))
+        assertEquals(listOf("OP01-025"), found(Browsing(text = "zoro", traits = setOf("Supernovas"), types = setOf("Character"), sets = setOf("OP01"))))
+
+        put(mazzo, deck, "OP01-001" to 1)
+
+        // What is not Legal stays hidden.
+        assertEquals(emptyList(), found(blueCards))
+    }
+
+    @Test
+    fun theFiltersOfTheDeckSearchAreThoseOfTheWholeCatalogue() {
+        published = catalogue("2026-12-23", listOf(leader, zoro.replaceFirst("{", """{"types": ["Navy"], """), blue))
+        unreleasedTest { mazzo ->
+            val options = mazzo.catalogueFilters.first()
+
+            // Nothing is owned, and only Unreleased cards have these.
+            assertContains(options.sets(), "EB06")
+            assertContains(options.map { it.value }, "Navy")
+        }
     }
 
     @Test
@@ -104,7 +134,7 @@ class UnreleasedTest {
     fun oneOpensLargeWithItsData() = unreleasedTest { mazzo ->
         val deck = create(mazzo, "Zoro")
         suspend fun open(number: String): String {
-            mazzo.enlarge(mazzo.searchForDeck(deck, number).first().single().card)
+            mazzo.enlarge(mazzo.searchForDeck(deck, Browsing(number)).first().single().card)
             runCurrent()
             return mazzo.largeUnreleased.value!!.run { "$name, $type, $colours, $cost, $life, $power, $counter, $effect, $trigger" }
         }
@@ -211,7 +241,7 @@ class UnreleasedTest {
     }
 
     private suspend fun TestScope.putUnreleased(mazzo: Mazzo, deck: String, number: String, copies: Int) {
-        val card = mazzo.searchForDeck(deck, number, withIllegal = true).first().single().card
+        val card = mazzo.searchForDeck(deck, Browsing(number), withIllegal = true).first().single().card
         repeat(copies) { mazzo.putInDeck(deck, card) }
         runCurrent()
     }

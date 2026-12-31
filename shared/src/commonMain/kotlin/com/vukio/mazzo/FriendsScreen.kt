@@ -2,7 +2,6 @@ package com.vukio.mazzo
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
@@ -194,7 +193,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                 items(all.received, key = { "received ${it.player}" }) { from ->
                     MovingRow {
                         CardRow(shownName(from.name), stringResource(Res.string.wants_to_be_friend), avatar = { Avatar(from.player) }, below = {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ButtonLine {
                                 RowButton(stringResource(Res.string.accept)) { accepting = from.player }
                                 RowButton(stringResource(Res.string.decline)) { actions.run { mazzo.declineRequest(from) } }
                             }
@@ -222,6 +221,7 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
                         avatar = { Avatar(friend.player) },
                         onClickLabel = stringResource(Res.string.see_collection),
                         onClick = { mazzo.openFriend(friend) },
+                        opensScreen = true,
                     ) {}
                 }
             }
@@ -338,18 +338,18 @@ fun FriendsProblem(actions: FriendActions, state: SyncState?) {
 
 /** The player's code, with buttons to copy it alone and to share its link. */
 @Composable
-fun PersonalCode(code: String, onMessage: (String) -> Unit) = CodeRow(
-    code, details = stringResource(Res.string.your_code), stringResource(Res.string.share_link_text, FRIEND_LINK_START + code), onMessage,
+fun PersonalCode(code: String, onMessage: (String) -> Unit, hasLine: Boolean = true) = CodeRow(
+    code, details = stringResource(Res.string.your_code), stringResource(Res.string.share_link_text, FRIEND_LINK_START + code), onMessage, hasLine,
 )
 
 /** A [code], with buttons to copy it alone and to share the [text] that has it. */
 @Composable
-fun CodeRow(code: String, details: String, text: String, onMessage: (String) -> Unit) {
+fun CodeRow(code: String, details: String, text: String, onMessage: (String) -> Unit, hasLine: Boolean = true) {
     val copy = rememberCopy()
     val share = rememberShare()
     val copied = stringResource(Res.string.code_copied)
-    CardRow(code, details, below = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    CardRow(code, details, hasLine = hasLine, below = {
+        ButtonLine {
             RowButton(stringResource(Res.string.copy_code)) {
                 copy(code)
                 onMessage(copied)
@@ -371,11 +371,13 @@ private fun AddFriend(
 ) {
     SectionTitle(stringResource(Res.string.add_friend))
     SecondaryText(stringResource(Res.string.add_friend_explained))
-    PersonalCode(ownCode, onMessage)
+    // No line, which would cut the section in two.
+    PersonalCode(ownCode, onMessage, hasLine = false)
     MazzoTextField(
         code,
         onText = onCode,
         label = stringResource(Res.string.friend_code),
+        modifier = Modifier.padding(horizontal = 20.dp),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
     )
     MainButton(stringResource(Res.string.find_player), mainButtonPlace, isEnabled = code.isNotBlank() && !isFinding, onClick = onFind)

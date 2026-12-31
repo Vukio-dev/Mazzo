@@ -31,7 +31,7 @@ class MembersInDeckTest {
         assertEquals("1x Nami (OP01-016)", decks(eva).single().shoppingText)
         assertEquals("2x Nami (OP01-016)", decks(eva).single().toAsk.single().text)
         assertEquals(listOf(OpenAsked(deck, "marta"), OpenBuy(deck)), decks(eva).single().parts)
-        assertEquals(sources(eva), eva.searchForDeck(deck, "nami").first().map { it.asText() })
+        assertEquals(sources(eva), eva.searchForDeck(deck, Browsing("nami")).first().map { it.asText() })
         // Only Iker offers it now.
         assertEquals(listOf("Iker 1 +0"), offers(eva, "OP01-016"))
 
