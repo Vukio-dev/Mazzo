@@ -1281,14 +1281,6 @@ class Mazzo(
             printing?.let { catalogue.large(it, owned, onTheWay) }
         }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    /** By its number. */
-    private val enlargedUnreleased = MutableStateFlow<String?>(null)
-
-    /** The Unreleased card open at full width, or null. */
-    val largeUnreleased: StateFlow<Card?> =
-        combine(catalogue, enlargedUnreleased) { catalogue, number -> number?.let(catalogue::unreleased) }
-            .stateIn(scope, SharingStarted.Eagerly, null)
-
     private val _justEmptied = MutableStateFlow<EmptiedTray?>(null)
 
     /** The last tray added or discarded, while it can still be undone. */
@@ -1394,14 +1386,8 @@ class Mazzo(
         enlarged.value = printing
     }
 
-    /** Opens the data of an Unreleased [card], which has no Printing. */
-    fun enlarge(card: Card) {
-        enlargedUnreleased.value = card.number
-    }
-
     fun closeLarge() {
         enlarged.value = null
-        enlargedUnreleased.value = null
     }
 
     fun browse(browsing: Browsing) {

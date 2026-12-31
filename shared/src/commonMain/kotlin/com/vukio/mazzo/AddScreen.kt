@@ -135,6 +135,7 @@ import com.vukio.mazzo.resources.previous
 import com.vukio.mazzo.resources.put_in_tray
 import com.vukio.mazzo.resources.start_again
 import com.vukio.mazzo.resources.tray
+import com.vukio.mazzo.resources.unreleased
 import com.vukio.mazzo.resources.use_this_card
 import com.vukio.mazzo.resources.versions
 import com.vukio.mazzo.resources.which_card
@@ -514,7 +515,8 @@ val Printing.details get() = if (rarity.isEmpty()) productName else "$rarityName
 val Printing.idAndDetails: String
     @Composable get() {
         val name = printingName(this, withProduct = false)
-        return if (details.isEmpty()) name else "$name · $details"
+        val more = if (isUnreleased) stringResource(Res.string.unreleased) else details
+        return if (more.isEmpty()) name else "$name · $more"
     }
 
 val Printing.rarityName get() = rarity.replace(wordStart, " ")

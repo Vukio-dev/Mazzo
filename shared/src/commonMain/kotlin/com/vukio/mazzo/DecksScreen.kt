@@ -535,7 +535,6 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
             // The name of one that is gone is its number.
             details = row.card.number.takeIf { !row.card.isGone },
             picture = row.picture,
-            avatar = { UnreleasedInRow(row, mazzo) },
             onEnlarge = mazzo::enlarge,
             below = { CardStates(row) },
         ) {
@@ -549,12 +548,6 @@ private fun LazyGridScope.rows(cards: List<DeckCard>, deck: String, mazzo: Mazzo
         }
     }
 
-/** In place of the picture that an Unreleased card lacks. Nothing for any other Card. */
-@Composable
-fun UnreleasedInRow(row: DeckCard, mazzo: Mazzo) {
-    if (row.picture == null && row.card.isUnreleased) UnreleasedPicture(row.card, Modifier.width(56.dp)) { mazzo.enlarge(row.card) }
-}
-
 /** A Card as its picture, with its quantity below. */
 @Composable
 private fun GridCard(row: DeckCard, mazzo: Mazzo) {
@@ -563,7 +556,6 @@ private fun GridCard(row: DeckCard, mazzo: Mazzo) {
         val picture = row.picture
         when {
             picture != null -> CardPicture(picture, Modifier.fillMaxWidth(), onClick = { mazzo.enlarge(picture.printing) })
-            row.card.isUnreleased -> UnreleasedPicture(row.card, Modifier.fillMaxWidth()) { mazzo.enlarge(row.card) }
             else -> Text(row.card.name, fontWeight = FontWeight.Medium)
         }
         RowNumber("${row.quantity}", Modifier.semantics { contentDescription = quantityLabel })

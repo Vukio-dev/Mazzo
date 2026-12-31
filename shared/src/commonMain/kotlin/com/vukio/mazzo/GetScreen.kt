@@ -104,7 +104,7 @@ fun LazyGridScope.missingCards(deck: Deck, buying: Buying, mazzo: Mazzo) {
         }
         if (deck.unreleased.isNotEmpty()) {
             fullWidth { SectionTitle(stringResource(Res.string.not_released_yet)) }
-            unreleasedCards(deck, mazzo)
+            unreleasedCards(deck, buying, mazzo)
         }
         return
     }
@@ -203,7 +203,7 @@ private fun PartRow(
         onClick = onOpen,
         opensScreen = true,
         below = {
-            val pictures = cards.filter { it.picture != null || it.card.isUnreleased }.take(SMALL_PICTURES)
+            val pictures = cards.mapNotNull { it.picture }.take(SMALL_PICTURES)
             // Its page names them, so a screen reader does not read them all here.
             FlowRow(
                 Modifier.padding(top = 8.dp).clearAndSetSemantics {},
@@ -211,11 +211,7 @@ private fun PartRow(
                 Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                pictures.forEach { row ->
-                    val picture = row.picture
-                    val width = Modifier.width(30.dp)
-                    if (picture != null) CardPicture(picture, width, onClick = null) else UnreleasedPicture(row.card, width, onClick = null)
-                }
+                pictures.forEach { CardPicture(it, Modifier.width(30.dp), onClick = null) }
                 if (cards.size > pictures.size) SmallText("+${cards.size - pictures.size}")
             }
         },
@@ -256,7 +252,10 @@ fun BuyScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
 fun UnreleasedScreen(mazzo: Mazzo, id: String, padding: PaddingValues) {
     val decks by mazzo.decks.collectAsState()
     val deck = decks?.find { it.id == id } ?: return
-    PartPage(mazzo, deck, stringResource(Res.string.not_released_yet), padding) { unreleasedCards(deck, mazzo) }
+    // Closed, because nothing here has a price.
+    val buying = rememberBuying(mazzo, id, isOpen = false)
+    PartPage(mazzo, deck, stringResource(Res.string.not_released_yet), padding) { unreleasedCards(deck, buying, mazzo) }
+    BuyingSheets(deck, buying, mazzo)
 }
 
 /** The page of a part of what a [deck] lacks. */
@@ -322,7 +321,7 @@ fun rememberBuying(mazzo: Mazzo, deck: String, isOpen: Boolean): Buying {
 /** What [buying] has open over the list. */
 @Composable
 fun BuyingSheets(deck: Deck, buying: Buying, mazzo: Mazzo) {
-    val chosenRow = deck.toBuy.find { it.card.number == buying.choosing }
+    val chosenRow = (deck.toBuy + deck.unreleased).find { it.card.number == buying.choosing }
     // A sync may bring the Copies meanwhile. Otherwise the sheet would open again by itself if they are missing later.
     LaunchedEffect(chosenRow == null) { if (chosenRow == null) buying.choosing = null }
     chosenRow?.let { row ->
@@ -330,7 +329,7 @@ fun BuyingSheets(deck: Deck, buying: Buying, mazzo: Mazzo) {
         PrintingPicker(
             row.card,
             row.printings,
-            row.toBuy,
+            row.toBuy + row.unreleased,
             onEnlarge = mazzo::enlarge,
             onChoose = choose,
             onNotSure = { copies: Int -> choose(row.printings.first(), copies) }.takeIf { row.printings.size > 1 },
@@ -505,10 +504,10 @@ fun priceText(card: Card, prices: Map<String, Int?>) =
     if (card.number !in prices) null
     else prices[card.number]?.let { stringResource(Res.string.price_from, euros(it)) } ?: stringResource(Res.string.no_price)
 
-/** What nobody can buy yet. */
-private fun LazyGridScope.unreleasedCards(deck: Deck, mazzo: Mazzo) =
+/** What nobody can buy yet, but the player may have. */
+private fun LazyGridScope.unreleasedCards(deck: Deck, buying: Buying, mazzo: Mazzo) =
     fullWidthItems(deck.unreleased, key = { "unreleased ${it.card.number}" }, isMoving = true) { row ->
-        MissingCard(row, row.unreleased, mazzo) {}
+        MissingCard(row, row.unreleased, mazzo) { GotItButtons(buying, row.card.number) }
     }
 
 /** Some [copies] of a Missing card, that all come from the same place. */
@@ -522,7 +521,6 @@ fun MissingCard(
         name = row.card.name,
         details = details,
         picture = row.picture,
-        avatar = { UnreleasedInRow(row, mazzo) },
         onEnlarge = mazzo::enlarge,
         below = {
             if (price != null) SmallText(price)

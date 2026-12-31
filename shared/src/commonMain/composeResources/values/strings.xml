@@ -246,6 +246,7 @@
     <string name="not_released_yet">Not released yet</string>
     <string name="unreleased">Unreleased</string>
     <string name="unofficial_text">Unofficial text, it may have errors</string>
+    <string name="counts_as_regular">It counts as the regular one until Bandai publishes it. If yours is an alternate art, you can change it then.</string>
     <string name="card_cost">Cost: %1$d</string>
     <string name="card_life">Life: %1$d</string>
     <string name="card_power">Power: %1$d</string>

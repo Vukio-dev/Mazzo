@@ -54,6 +54,7 @@ import com.vukio.mazzo.resources.card_counter
 import com.vukio.mazzo.resources.card_life
 import com.vukio.mazzo.resources.card_power
 import com.vukio.mazzo.resources.close
+import com.vukio.mazzo.resources.counts_as_regular
 import com.vukio.mazzo.resources.next_version
 import com.vukio.mazzo.resources.number_on_the_way
 import com.vukio.mazzo.resources.no_leader
@@ -99,6 +100,8 @@ fun CardPicture(
     onClick: (() -> Unit)?,
 ) {
     val (card, printing) = cardPrinting
+    // It has no picture to ask for.
+    if (card.isUnreleased) return UnreleasedPicture(card, modifier, onClickLabel, isLarge, onClick)
     CardShape("${card.name}, ${printing.idAndDetails}", modifier, onClickLabel, isLarge, onClick) {
         PictureOr(printing.shippedName, printing, isLarge) { Placeholder(cardPrinting, Modifier.cardBorder()) }
     }
@@ -129,11 +132,11 @@ private fun CardShape(
     ) { content() }
 }
 
-/** What an Unreleased [card] has in place of a picture. A null [onClick] lets touches through. */
+/** What an Unreleased [card] has in place of a picture. */
 @Composable
-fun UnreleasedPicture(card: Card, modifier: Modifier = Modifier, onClick: (() -> Unit)?) {
+private fun UnreleasedPicture(card: Card, modifier: Modifier, onClickLabel: String, isLarge: Boolean, onClick: (() -> Unit)?) {
     val mark = stringResource(Res.string.unreleased)
-    CardShape("${card.name}, ${card.number}, $mark", modifier, stringResource(Res.string.see_large), isLarge = false, onClick) {
+    CardShape("${card.name}, ${card.number}, $mark", modifier, onClickLabel, isLarge, onClick) {
         Column(
             Modifier.cardBorder().fillMaxSize().padding(4.dp),
             Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -168,7 +171,7 @@ fun LeaderArt(leader: CardPrinting?, name: String?, modifier: Modifier = Modifie
                 Text(shownName, color = color, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (leader == null) band() else PictureOr(leader.printing.shippedName, leader.printing, isLarge = true, isCropped = true, band)
+        if (leader == null || leader.card.isUnreleased) band() else PictureOr(leader.printing.shippedName, leader.printing, isLarge = true, isCropped = true, band)
     }
 }
 
@@ -315,14 +318,18 @@ fun LargeCardDialog(mazzo: Mazzo) {
                     Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    CardPicture(
-                        CardPrinting(card, printing),
-                        Modifier.fillMaxWidth(),
-                        onClickLabel = stringResource(Res.string.close),
-                        isLarge = true,
-                        onClick = mazzo::closeLarge,
-                    )
-                    SecondaryText("${card.name} · ${printing.idAndDetails}")
+                    if (card.isUnreleased) {
+                        UnreleasedData(card)
+                    } else {
+                        CardPicture(
+                            CardPrinting(card, printing),
+                            Modifier.fillMaxWidth(),
+                            onClickLabel = stringResource(Res.string.close),
+                            isLarge = true,
+                            onClick = mazzo::closeLarge,
+                        )
+                        SecondaryText("${card.name} · ${printing.idAndDetails}")
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Arrow(MazzoIcons.Previous, stringResource(Res.string.previous_version), shown.previous, mazzo::enlarge)
@@ -342,43 +349,31 @@ fun LargeCardDialog(mazzo: Mazzo) {
     }
 }
 
-/** The data of the Unreleased card that the player opened, over whatever was on the screen. */
+/** What stands for the picture of an Unreleased [card] that is open: its data, as tall as its text needs. */
 @Composable
-fun UnreleasedDialog(mazzo: Mazzo) {
-    val large by mazzo.largeUnreleased.collectAsState()
-    val card = large ?: return
-    FullScreenDialog(mazzo::closeLarge) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding()) {
-                IconButton(mazzo::closeLarge, Modifier.padding(start = 8.dp)) {
-                    Icon(MazzoIcons.Close.outline, contentDescription = stringResource(Res.string.close))
-                }
-                // As tall as its text needs, which may be more than a card.
-                Column(
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                        .padding(20.dp),
-                    Arrangement.spacedBy(12.dp),
-                ) {
-                    SmallText("${card.number} · ${stringResource(Res.string.unreleased)}")
-                    Text(card.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                    Text((listOf(card.type) + card.colours.map { colourName(it) }).joinToString(" · "))
-                    val figures = listOfNotNull(
-                        card.cost?.let { stringResource(Res.string.card_cost, it) },
-                        card.life?.let { stringResource(Res.string.card_life, it) },
-                        card.power?.let { stringResource(Res.string.card_power, it) },
-                        card.counter?.let { stringResource(Res.string.card_counter, it) },
-                    )
-                    if (figures.isNotEmpty()) Text(figures.joinToString(" · "), fontWeight = FontWeight.Medium)
-                    card.effect?.let { Text(it) }
-                    card.trigger?.let { Text(it) }
-                    StateText(MazzoIcons.Info, stringResource(Res.string.unofficial_text))
-                }
-            }
-        }
+private fun UnreleasedData(card: Card) {
+    Column(
+        Modifier
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .padding(20.dp),
+        Arrangement.spacedBy(12.dp),
+    ) {
+        SmallText("${card.number} · ${stringResource(Res.string.unreleased)}")
+        Text(card.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        Text((listOf(card.type) + card.colours.map { colourName(it) }).joinToString(" · "))
+        val figures = listOfNotNull(
+            card.cost?.let { stringResource(Res.string.card_cost, it) },
+            card.life?.let { stringResource(Res.string.card_life, it) },
+            card.power?.let { stringResource(Res.string.card_power, it) },
+            card.counter?.let { stringResource(Res.string.card_counter, it) },
+        )
+        if (figures.isNotEmpty()) Text(figures.joinToString(" · "), fontWeight = FontWeight.Medium)
+        card.effect?.let { Text(it) }
+        card.trigger?.let { Text(it) }
+        StateText(MazzoIcons.Info, stringResource(Res.string.unofficial_text))
+        StateText(MazzoIcons.Info, stringResource(Res.string.counts_as_regular))
     }
 }
 

@@ -102,7 +102,6 @@ private fun ReadyDialog(read: DeckImport.Ready, mazzo: Mazzo) {
                 DeckNameField(name, onName = { name = it })
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     read.picture?.let { CardPicture(it, Modifier.width(56.dp), onClick = null) }
-                    read.leader?.takeIf { it.isUnreleased }?.let { UnreleasedPicture(it, Modifier.width(56.dp), onClick = null) }
                     Column {
                         Text(
                             read.leader?.name ?: stringResource(Res.string.no_leader),

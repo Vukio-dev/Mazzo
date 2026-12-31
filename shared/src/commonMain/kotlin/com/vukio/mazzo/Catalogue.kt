@@ -23,7 +23,7 @@ data class Card(
     @SerialName("types") val traits: List<String> = emptyList(),
     val power: Int? = null,
     val counter: Int? = null,
-    /** Whether the official card list lacks it, so that it has no Printing and only Decks can use it. */
+    /** Whether the official card list lacks it. Its one Printing is made up by the [Catalogue] that has it. */
     @SerialName("unreleased") val isUnreleased: Boolean = false,
     /** Whether the Catalogue does not have it, so that only its [number] is known. */
     @Transient val isGone: Boolean = false,
@@ -76,6 +76,8 @@ data class Printing(
     val block: Int? = null,
     /** Worked out by the Catalogue that has it. */
     @Transient val nameTie: NameTie = NameTie.None,
+    /** Whether it is the made-up one of an Unreleased card. */
+    @Transient val isUnreleased: Boolean = false,
 ) {
     val identity get() = PrintingId(language, id)
 }
@@ -192,12 +194,17 @@ class Catalogue(
     /** Empty in a file from before there were products. */
     private val products: List<Product> = emptyList(),
 ) {
-    @Transient private val printings = withNameTies(unnamed)
+    // ADR 0001: the Copies of an Unreleased card are of the regular Printing that it will have. Last, so that searches
+    // show them after the released ones.
+    @Transient private val printings = withNameTies(
+        unnamed + cards.filter { card -> card.isUnreleased && unnamed.none { it.id == card.number && it.language == "en" } }
+            .map { Printing("en", it.number, it.number, product = "", rarity = "", picture = "", isRetired = false, isUnreleased = true) },
+    )
 
     init {
         // The search splits every number at its dash.
         val numbers = cards.map { it.number }.toSet()
-        require(printings.isNotEmpty() && numbers.all { "-" in it } && printings.all { it.cardNumber in numbers }) {
+        require(unnamed.isNotEmpty() && numbers.all { "-" in it } && printings.all { it.cardNumber in numbers }) {
             "Malformed Catalogue"
         }
     }
@@ -260,7 +267,7 @@ class Catalogue(
     }
 
     /** Those of every Card that the search of cards for a Deck can find. */
-    val allFilters by lazy { filterOptions(cards.filter { it.isUnreleased || offered(it).isNotEmpty() }) }
+    val allFilters by lazy { filterOptions(cards.filter { offered(it).isNotEmpty() }) }
 
     private fun isGone(number: String) = cardsByNumber[number]?.isGone != false
 
@@ -449,9 +456,6 @@ class Catalogue(
             )
         }
     }
-
-    /** The Unreleased card with this [number], or null, also once it is released. */
-    fun unreleased(number: String): Card? = cardsByNumber[number]?.takeIf { it.isUnreleased }
 
     /** The Printings of [card] that can be added, the original first. */
     fun offered(card: Card): List<Printing> = offeredByCard[card.number].orEmpty()
@@ -648,8 +652,7 @@ class Catalogue(
         val words = words(browsing.text)
         if (words.isEmpty() && browsing.filters == 0) return emptyList()
         fun isFound(card: Card) = browsing.lets(card) && matches(card, words)
-        val released = cardPrintings.filter { !it.printing.isRetired && isFound(it.card) }.map { it.card }.distinct()
-        return (released + cards.filter { it.isUnreleased && isFound(it) })
+        return cardPrintings.filter { !it.printing.isRetired && isFound(it.card) }.map { it.card }.distinct()
             .filter { withIllegal || !hasLeader || fits(it) }
             .map { deckCard(it, it.section, deck, saved, holdings, sources, problems(it, quantities[it] ?: 1)) }
     }
