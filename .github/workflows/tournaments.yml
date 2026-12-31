@@ -19,7 +19,7 @@ jobs:
       STORAGE: ${{ vars.SUPABASE_URL }}/storage/v1
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the pages of the source
         # One at a time and without retries: the source was told that it is read at most once a day.
         run: |

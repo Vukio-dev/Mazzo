@@ -20,7 +20,7 @@ jobs:
       SERVER: ${{ vars.SUPABASE_URL }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download Cardmarket's price guide
         run: >
           curl -sS --fail --retry 3 --max-time 120 -o price_guide.json
