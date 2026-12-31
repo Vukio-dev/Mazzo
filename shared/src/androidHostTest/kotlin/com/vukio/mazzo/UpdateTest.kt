@@ -250,7 +250,7 @@ class UpdateTest {
         server.accept("accepted", "ana")
         val other = testDatabase()
         val another = signedIn(other, "Ana", server.device())
-        order(another, "OP01-016" to 2)
+        sendOnTheWay(another, "OP01-016" to 2)
         another.sync()
         // 1.1.0 got the last version and left out what is on the way. It had a Copy not sent yet.
         val file = phone(

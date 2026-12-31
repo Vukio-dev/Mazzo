@@ -65,7 +65,6 @@ Besides the table:
 - **Camera**: the images never leave the phone. ML Kit, from Google, sends diagnostics and cannot be turned off. The policy says so openly.
 - **Pictures**: the small ones of cards, boosters and starter decks come with the app. The full-size ones are downloaded from Bandai's website, with or without an account: when the player opens one, scans a card, sees the Leader of a Deck or there is no small one. The app never downloads in advance those of what a player owns.
 - **Android's backup**: if the player has it on, it includes Mazzo's database on the phone, in their own Google account. The maintainer cannot see it.
-- **Cards on the way**: a Printing and a quantity, stored in the account, seen by nobody else and deleted with it.
 - **Google Play**: "If you install Mazzo from Google Play, Google handles that data under its own policy, and shows us statistics and error reports that do not say who you are."
 - **Closed test**: "If you join the closed test, we use your email only to invite you, and delete it when the test ends."
 - **Without an account**: the Collection, the cards on the way and the Decks stay on the phone. The app asks Mazzo's server for the Catalogue, Prices, Values, Tournament Decks, Notices and the latest version. The server sees the IP address and, for Prices, card numbers. Values are downloaded whole, so they say nothing about the Collection. None of it is linked to a player. Tournament Decks, Unreleased cards and Notices store nothing about anyone.

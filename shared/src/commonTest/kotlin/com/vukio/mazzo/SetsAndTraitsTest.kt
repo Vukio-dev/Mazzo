@@ -69,10 +69,10 @@ class SetsAndTraitsTest {
     fun choosingAgainRemovesIt() = withCards { mazzo ->
         val (navy, op14) = mazzo.ownedFilters.first().let { all -> all.matching("navy").single() to all.matching("op14").single() }
 
-        val chosen = Browsing().toggle(navy).toggle(op14)
+        val chosen = Browsing().toggle(navy.kind, navy.value).toggle(op14.kind, op14.value)
 
         assertEquals(Browsing(traits = setOf("Navy"), sets = setOf("OP14")), chosen)
-        assertEquals(Browsing(), chosen.toggle(op14).toggle(navy))
+        assertEquals(Browsing(), chosen.toggle(op14.kind, op14.value).toggle(navy.kind, navy.value))
     }
 
     @Test
@@ -94,7 +94,7 @@ class SetsAndTraitsTest {
         val chosen = Browsing(text = "n").choose(navy)
 
         assertEquals(Browsing(traits = setOf("Navy")), chosen)
-        assertEquals(Browsing().toggle(navy), chosen)
+        assertEquals(Browsing().toggle(navy.kind, navy.value), chosen)
         // Already chosen, so only the other one that "n" finds is left.
         assertEquals(listOf("OP05"), options.suggested("n", chosen).map { it.value })
     }

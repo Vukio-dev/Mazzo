@@ -118,7 +118,7 @@ class DeletedAccountTest {
         val ana = signedIn(databases[0], "Ana", device)
         val luis = signedIn(databases[1], "Luis", server.device())
         own(ana, "OP01-016" to 2)
-        order(ana, "OP01-025" to 1)
+        sendOnTheWay(ana, "OP01-025" to 1)
         create(ana, "Zoro")
         ana.requestFriend(luis.friends.value!!.code)
         luis.refreshFriends()

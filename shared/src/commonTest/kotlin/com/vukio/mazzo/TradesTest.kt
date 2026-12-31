@@ -1768,7 +1768,7 @@ class TradesTest {
 
     @Test
     fun aWaitingTradeSaysHowManyThePlayerWillHave() = tradeTest { ana, luis ->
-        order(ana, "OP01-025" to 2, "OP01-016" to 4)
+        sendOnTheWay(ana, "OP01-025" to 2, "OP01-016" to 4)
         ana.startTrade(ana.friendList.value.single())
         give(ana, "OP01-016", 5)
         give(ana, "OP01-001", 1)
