@@ -1,5 +1,10 @@
 [
   {
+    "version": "1.2.0",
+    "es": "• Apunta las cartas que has comprado y aún no tienes. Mazzo las cuenta en tus Mazos y, cuando lleguen, las pasas a tu Colección.\n• Entiende cada Intercambio de un vistazo, con las imágenes de sus cartas.\n• Filtra por Rasgo o Set y ordena por precio.\n• Ordena tus Mazos por las cartas que te faltan o por lo que cuesta terminarlos.\n• Corrige el texto de un Mazo pegado sin volver a empezar.",
+    "en": "• Note the cards you have bought and do not have yet. Mazzo counts them in your Decks and, when they arrive, you move them to your Collection.\n• Take in each Trade at a glance, with the pictures of its cards.\n• Filter by Trait or Set, and sort by price.\n• Sort your Decks by the cards you lack or by what they cost to finish.\n• Correct the text of a pasted Deck without starting again."
+  },
+  {
     "version": "1.1.0",
     "es": "• Propón un Intercambio y cambiadlo por turnos hasta que os convenga a los dos.\n• Marca las cartas que no quieres dar. Tus Amigos ahora ven cuáles son y pueden saber que usas una carta en un Mazo, pero no en cuál.\n• Únete a Comunidades para ver las cartas que les sobran a otros jugadores.\n• Descubre Mazos de torneo y qué sobres traen las cartas que te faltan.\n• Mira cuánto vale tu Colección y las cartas de tus Amigos junto a las tuyas.",
     "en": "• Propose a Trade and take turns changing it until it suits you both.\n• Mark the cards you do not want to give away. Friends now see which ones they are, and can learn that you use a card in a Deck, but not in which one.\n• Join Communities to see the cards that other players have to spare.\n• Find tournament Decks, and the boosters that bring the cards you lack.\n• See what your Collection is worth, and your Friends' cards beside yours."
