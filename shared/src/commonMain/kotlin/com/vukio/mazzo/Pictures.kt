@@ -47,7 +47,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -167,7 +169,10 @@ private fun UnreleasedPicture(
 /** The number of a [card] in two lines, such as "EB06" over "004". */
 @Composable
 private fun SmallNumber(card: Card) =
-    PlaceholderText(card.number.replace("-", "\n"), maxLines = 2, weight = FontWeight.Medium, textAlign = TextAlign.Center)
+    // The shape does not grow with large text, so the text shrinks more.
+    PlaceholderText(
+        card.number.replace("-", "\n"), maxLines = 2, weight = FontWeight.Medium, textAlign = TextAlign.Center, smallest = 3.sp,
+    )
 
 private fun Modifier.dashedBorder(colour: Color) = drawBehind {
     val width = 1.5.dp.toPx()
@@ -329,6 +334,7 @@ fun LargeProductDialog(product: ProductToBuy, onClose: () -> Unit) {
 @Composable
 private fun PlaceholderText(
     text: String, modifier: Modifier = Modifier, maxLines: Int = 1, weight: FontWeight? = null, textAlign: TextAlign? = null,
+    smallest: TextUnit = 6.sp,
 ) {
     Text(
         text,
@@ -337,7 +343,9 @@ private fun PlaceholderText(
         textAlign = textAlign,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(minFontSize = 6.sp, maxFontSize = 14.sp),
+        // Shrinks with the text, or two lines would not fit in the smallest shapes.
+        lineHeight = 1.2.em,
+        autoSize = TextAutoSize.StepBased(minFontSize = smallest, maxFontSize = 14.sp),
     )
 }
 
