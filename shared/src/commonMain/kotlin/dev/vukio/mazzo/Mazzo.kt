@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -276,6 +278,9 @@ class Mazzo(
     /** Whether there is any reason to ask the player to allow notifications. */
     val hasNotifications = notifications != null
 
+    /** So that deleting the id of this phone, which takes a while, never takes away one asked for meanwhile. */
+    private val registering = Mutex()
+
     /**
      * Asks for the id of this phone, which [registerPhone] sends, if someone is signed in, accepted the terms and allows
      * notifications. If they do not allow them, the server stops sending. Every time that the app opens, because the id can
@@ -284,12 +289,14 @@ class Mazzo(
     fun registerOrRemovePhone() {
         if (notifications == null) return
         scope.launch {
-            if (!notifications.areAllowed) {
-                sync.removePhone()
-                // For a phone that the server has from an earlier sign-in, which it forgets once Firebase does not know the id.
-                notifications.unregister()
-            } else if (sync.hasAcceptedTerms()) {
-                notifications.register()
+            registering.withLock {
+                if (!notifications.areAllowed) {
+                    sync.removePhone()
+                    // For a phone that the server has from an earlier sign-in, which it forgets once Firebase does not know the id.
+                    notifications.unregister()
+                } else if (sync.hasAcceptedTerms()) {
+                    notifications.register()
+                }
             }
         }
     }

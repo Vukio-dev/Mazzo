@@ -467,6 +467,25 @@ class NotificationsTest {
         assertTrue(isTime(ana.mazzo))
     }
 
+    /** Signing in without the permission deletes the id of an earlier account. */
+    @Test
+    fun allowingThemWhileTheOldIdIsBeingDeletedRegistersThePhone() = notificationsTest { ana ->
+        val deleting = CompletableDeferred<Unit>()
+        ana.beforeDeleting = deleting::await
+        ana.areAllowed = false
+        signInAsAnother(ana, "Ana")
+        runCurrent()
+
+        ana.areAllowed = true
+        ana.mazzo.registerOrRemovePhone()
+        runCurrent()
+        deleting.complete(Unit)
+        runCurrent()
+
+        assertTrue(ana.isKnownToGoogle)
+        assertEquals(mapOf("ana's phone" to "ana"), registered())
+    }
+
     @Test
     fun anAccountWithoutANameIsAskedOnceItHasOneAndFriendsOpens() = notificationsTest { ana ->
         ana.mazzo.signIn { GoogleToken("ana", "") }
@@ -628,7 +647,11 @@ class NotificationsTest {
 
         fun dismissAll() = byTag.clear()
 
+        /** What Google waits for before it deletes the id. */
+        var beforeDeleting: suspend () -> Unit = {}
+
         override suspend fun unregister() {
+            beforeDeleting()
             if (server.isReachable) isKnownToGoogle = false
         }
 
