@@ -223,8 +223,8 @@ class Catalogue(
     fun withStandIns(unknown: Set<PrintingId>): Catalogue {
         if (unknown.isEmpty()) return this
         // As retired, because like those they show but are not offered.
-        // Without those that have no card number, which a Friend's phone could send.
-        val standIns = unknown.filter { "-" in it.id.substringBefore("_") }.map { (language, id) ->
+        // Without what is not a card number, because another player's phone can send any text.
+        val standIns = unknown.filter { printingId.matches(it.id) }.map { (language, id) ->
             val number = id.substringBefore("_")
             // The block of another Printing, because without one Standard would allow the Card.
             val block = printings.find { it.cardNumber == number }?.block
@@ -725,6 +725,9 @@ class Catalogue(
 private val json = Json { ignoreUnknownKeys = true }
 
 fun parseCatalogue(text: String): Catalogue = json.decodeFromString(text)
+
+/** The id of a Printing, such as `OP01-001_p1`. */
+private val printingId = Regex("[A-Z]{1,4}[0-9]{0,2}-[0-9]{1,3}(_[a-z][0-9]+)?")
 
 /** The codes of Sets in the code of a Product, `OP-01` or `OP14-EB04`. */
 private val setInProduct = Regex("[A-Z]+-?[0-9]+")

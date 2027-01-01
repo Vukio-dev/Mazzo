@@ -390,7 +390,7 @@ class Mazzo(
     }
 
     /** Changes the name that other players see. False if it failed, because it needs a connection. */
-    suspend fun changeName(name: String): Boolean = scope.async { sync.changeName(name) }.await()
+    suspend fun changeName(name: String): NameResult = scope.async { sync.changeName(name) }.await()
 
     private val friendships = Friendships(
         scope, sync.account, server, database.sync(), onChanged = { scope.launch { sync.sync() } }, onPlayerNeeded = sync::stop,

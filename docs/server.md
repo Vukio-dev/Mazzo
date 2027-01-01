@@ -59,6 +59,30 @@ In a Community, `sees_member(community, other)` says it instead, because whoever
 
 `can_trade(other)` says whether the caller and another player can have a Trade that waits for an answer: they may see each other, and are Friends or share a Community. Recording one still takes `is_friend`. When that ends, `end_waiting_trades(other, one)` removes their pending Trades and their requests to undo, and `trades.undo_ended` marks the accepted ones as final unless they become Friends again. Ending a friendship and blocking call it. For a Community, the trigger `end_trades` on `community_members` does, for each pair that is no longer related, so deleting its rows in any way is enough.
 
+## Names
+
+`check_name` refuses, with status 422, the names of players and Communities that could pass for empty or for another one: control and invisible characters, spaces other than the common and the Japanese one, and nothing to see. Joiners stay between emoji, the non-joiner between Arabic letters, and both after a virama. The functions that write a name call it, so a name stored before stays until it changes. A version of the app before 1.2.0 says that the name could not be saved, and asks to check the connection.
+
+To find the names stored before that it refuses, in the **SQL Editor**, and then remove them as below:
+
+```sql
+do $$
+declare
+    found record;
+begin
+    for found in select 'player' as kind, id, name from public.players where name is not null
+        union all select 'community', id, name from public.communities where name <> ''
+    loop
+        begin
+            perform public.check_name(found.name);
+        exception when sqlstate 'PT422' then
+            raise notice '% %: %', found.kind, found.id, found.name;
+        end;
+    end loop;
+end
+$$;
+```
+
 ## Spares
 
 `get_spares_v2` is the only thing that tells a member of a Community what another one has: how many Copies of each Card they offer, and the most of each Printing. `spares_of(who)` works it out here, because a phone that received the Collection or the Kept marks could show them. `can_be_asked` uses it too, so that nobody asks a member for more.

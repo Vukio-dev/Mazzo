@@ -747,7 +747,8 @@ class SyncTest {
         assertNull(first.mazzo.account.value?.name)
         assertNull(server.name("ana"))
 
-        assertTrue(first.mazzo.changeName(" Ana "))
+        assertEquals(NameResult.NotAllowed, first.mazzo.changeName("A\tna"))
+        assertEquals(NameResult.Done, first.mazzo.changeName(" Ana "))
         runCurrent()
         assertEquals("Ana", first.mazzo.account.value?.name)
         second.mazzo.sync()
@@ -755,7 +756,7 @@ class SyncTest {
         assertEquals("Ana", second.mazzo.account.value?.name)
 
         server.isReachable = false
-        assertFalse(first.mazzo.changeName("Anita"))
+        assertEquals(NameResult.Failed, first.mazzo.changeName("Anita"))
         runCurrent()
         assertEquals("Ana", first.mazzo.account.value?.name)
     }

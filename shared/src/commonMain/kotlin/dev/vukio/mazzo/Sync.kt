@@ -320,6 +320,11 @@ class TermsNotAccepted : PlayerNeeded(SyncState.TermsMissing, "The player has to
 /** The server answers no code for a while, not even one that somebody has. */
 class TooManyTries : Exception("Too many failed tries of a code")
 
+/** The server refuses a name that could pass for empty, or for another one. */
+class NameNotAllowed : Exception("The name is not allowed")
+
+enum class NameResult { Done, NotAllowed, Failed }
+
 enum class SignInResult { Done, Cancelled, Failed, OtherAccount }
 
 /** How the last sync went. [Refused] is when both this phone and the account had data, so the player has to choose. */
@@ -552,6 +557,8 @@ internal class Sync(
                 server.action(player).also { exchange() }
             } catch (_: TooManyTries) {
                 CommunityResult.TooManyTries
+            } catch (_: NameNotAllowed) {
+                CommunityResult.NameNotAllowed
             }
         }
     }
@@ -779,13 +786,17 @@ internal class Sync(
         true
     }
 
-    /** Says whether it worked, because it needs a connection. */
-    suspend fun changeName(name: String): Boolean = syncing.withLock {
+    /** Needs a connection. */
+    suspend fun changeName(name: String): NameResult = syncing.withLock {
         // Never during a sync, whose answer could bring the old name back.
-        ask(ifFailed = false) { player ->
-            server.changeName(player, name.trim())
-            dao.saveName(name.trim())
-            true
+        ask(ifFailed = NameResult.Failed) { player ->
+            try {
+                server.changeName(player, name.trim())
+                dao.saveName(name.trim())
+                NameResult.Done
+            } catch (_: NameNotAllowed) {
+                NameResult.NotAllowed
+            }
         }
     }
 }
