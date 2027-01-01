@@ -113,7 +113,7 @@ $$;
 
 ## Deleted accounts
 
-No record of them is kept. A phone whose session is still valid learns it because `missing_terms_v2`, and so `require_terms`, fails with status 410 when the caller is not in `auth.users`. A new account that has not accepted the terms is there, although it is not in `players` yet. Once the session expires, the app calls `account_exists(account)`, which needs no account and says only whether that id exists.
+No record of them is kept, except of a suspension, as [below](#remove-a-name-and-suspend). A phone whose session is still valid learns it because `missing_terms_v2`, and so `require_terms`, fails with status 410 when the caller is not in `auth.users`. A new account that has not accepted the terms is there, although it is not in `players` yet. Once the session expires, the app calls `account_exists(account)`, which needs no account and says only whether that id exists.
 
 When a player asks by email to delete their account, copy their id from **Authentication > Users** and run this in the **SQL Editor**, which does the same as the button of the app. Deleting the user in the dashboard would leave their name in the Trades of the others.
 
@@ -163,6 +163,19 @@ Run these in the **SQL Editor**, with the player's id. In a Report it is `report
 
   What was hidden returns, except what someone blocked or deleted meanwhile, also by leaving a Community as said above. They are normal members of their Communities, unless nobody else could run one.
 
+A suspension outlives the account. When a Suspended player deletes it, `deleted_suspensions` keeps a hash of their Google id, made with a key, the reason and the day, for 1 year. If they sign in again, the new account is Suspended with that reason and the record goes; deleting it again starts another year. To appeal, they sign in again and write: without the account nobody can tell which record is theirs, and `lift_suspension` on the new one leaves nothing. `daily.sql` deletes the old records.
+
+The key is a secret of the Vault. **Create it once, before anyone deletes an account**, in the **SQL Editor**, and keep a copy in your password manager (see `secrets.md`):
+
+```sql
+select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'suspension_key');
+select decrypted_secret from vault.decrypted_secrets where name = 'suspension_key';
+```
+
+While it is not there, accounts are deleted as always and no suspension is kept; the database logs a warning. Changing it makes the kept records useless.
+
+[Deleting the account of a Suspended player by hand](#deleted-accounts) keeps the suspension too.
+
 Each phone shows the change the next time that it syncs, which happens when Mazzo opens. To see who is Suspended: `select id, name, suspension from public.players where suspension is not null;`
 
 ## Remove the name of a Community and close it
@@ -197,8 +210,8 @@ A Notice is a message for players, which shows as a card at the top of the first
 
 Draft for the release day of 1.2.0, to write once the new privacy policy is published, with no `highest_version` nor `has_update`:
 
-- `es`: Con Mazzo 1.2.0 cambia la política de privacidad: podrás apuntar las cartas en camino, que solo verás tú, y explica lo de Google Play y la prueba cerrada. Léela en https://mazzo.vukio.dev/privacy.html
-- `en`: Mazzo 1.2.0 changes the privacy policy: you will be able to note cards on the way, which only you see, and it covers Google Play and the closed test. Read it at https://mazzo.vukio.dev/privacy.html
+- `es`: Con Mazzo 1.2.0 cambia la política de privacidad: podrás apuntar las cartas en camino, que solo verás tú, y explica lo de Google Play y la prueba cerrada. Además, si tu cuenta está suspendida y la eliminas, guardamos 1 año el motivo y un código sacado de tu id de Google, por si vuelves. Léela en https://mazzo.vukio.dev/privacy.html
+- `en`: Mazzo 1.2.0 changes the privacy policy: you will be able to note cards on the way, which only you see, and it covers Google Play and the closed test. Also, if your account is suspended and you delete it, we keep the reason and a code worked out from your Google id for 1 year, in case you come back. Read it at https://mazzo.vukio.dev/privacy.html
 
 The table `latest_version` is not for writing by hand. `.github/workflows/announce.yml` fills it when the draft of a release is published, and phones that did not install Mazzo from Google Play then see that there is a new version.
 

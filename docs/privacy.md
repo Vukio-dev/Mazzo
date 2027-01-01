@@ -28,7 +28,8 @@ The text of the policy is in [`privacy-policy.html`](privacy-policy.html), a cop
 | Version of the terms accepted, and when | Nobody | The account is deleted | Legitimate interest |
 | Blocks | Nobody, and the blocked player is not told | They are undone, or either account is deleted | Legitimate interest |
 | Reports, with their text and the reported name | Nobody | 1 year after the review, or the reported player deletes the account. If the reporter deletes theirs, it stays without saying who sent it | Legitimate interest |
-| Suspension and its reason | The suspended player | It is lifted, or the account is deleted | Legitimate interest |
+| Suspension and its reason | The suspended player | It is lifted, or the account is deleted, and then as below | Legitimate interest |
+| Of an account deleted while Suspended: the reason, the day and a keyed hash of the Google id, without name or email | Nobody | 1 year, or until the player comes back, which returns the suspension to the new account | Legitimate interest |
 | Count of failed tries of a code | Nobody | The account is deleted, at the latest | Legitimate interest |
 | When a player last notified another one, and of what kind | Nobody | About 2 days, or the account of whoever sent it is deleted | Legitimate interest |
 | Id of the phone for notifications | Google | The player deletes the account, signs out with a connection, turns notifications off or registers 5 other phones after it. Google can take up to 180 days more. After signing out offline or uninstalling, it can stay for longer | Consent, withdrawn by turning them off |
@@ -70,7 +71,7 @@ Besides the table:
 - **Without an account**: the Collection, the cards on the way and the Decks stay on the phone. The app asks Mazzo's server for the Catalogue, Prices, Values, Tournament Decks, Notices and the latest version. The server sees the IP address and, for Prices, card numbers. Values are downloaded whole, so they say nothing about the Collection. None of it is linked to a player. Tournament Decks, Unreleased cards and Notices store nothing about anyone.
 - **Suggestions**: the form belongs to Google and opens in the browser. It asks for no sign-in or email, and says not to write personal data. Answers are deleted after 1 year at most.
 - **Where**: the database is in Ireland, and Supabase's data processing agreement includes the EU's standard contractual clauses.
-- **How long**: unused accounts are never deleted automatically. Deleting the account, from Profile or by email, deletes what the table says, and the backups that already exist go after 30 days. A Community that the player owned passes to another member. Friends keep the cards of their own Collection.
+- **How long**: unused accounts are never deleted automatically. Deleting the account, from Profile or by email, deletes what the table says, and the backups that already exist go after 30 days. If the account is Suspended, the reason and a code worked out from the Google id stay for 1 year, only to apply the suspension if the player comes back; the backups can hold them for 30 days more. A Community that the player owned passes to another member. Friends keep the cards of their own Collection.
 - **Rights**: to access, correct, delete, restrict and take away the data, to object to what rests on a legitimate interest, and to withdraw the consent to notifications or to the closed test. They are used by writing to `mazzo@vukio.dev`. Anyone can also complain to the [AEPD](https://www.aepd.es), the Spanish authority.
 - **What Mazzo does not do**: sell the data, or use it for ads or to train AI models. What it receives from Google follows Google's API Services User Data Policy, including its Limited Use requirements.
 

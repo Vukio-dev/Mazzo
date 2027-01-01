@@ -26,7 +26,7 @@ These end up inside the app, so they are public by design. A local copy goes in 
 
 ## Supabase secrets
 
-`npx supabase@3.8.0 secrets set --remote=<project> --env-file <file>` sets the first two from a file outside the repo, or the dashboard does, in the secrets of the Edge Functions. `server.md` explains how to set the other two.
+`npx supabase@3.8.0 secrets set --remote=<project> --env-file <file>` sets the first two from a file outside the repo, or the dashboard does, in the secrets of the Edge Functions. `server.md` explains how to set the others.
 
 | Name | Where | What it is for |
 | --- | --- | --- |
@@ -34,11 +34,13 @@ These end up inside the app, so they are public by design. A local copy goes in 
 | `PUSH_SECRET` | Edge Functions | Proves to the function `push` that the database is calling. Any long random value, such as the output of `openssl rand -hex 32`. |
 | `push_secret` | Vault | The same value, for the database to send it. |
 | `push_url` | Vault | The address of the function. It is not secret, but each project has its own. |
+| `suspension_key` | Vault | Makes the hash of the Google id of who deletes a Suspended account. Without it no suspension outlives its account. It is not in the backups. |
 
 ## Kept outside GitHub
 
 - **The release keystore and its password**: the maintainer keeps a backup of both. GitHub never shows a secret again, so it does not count as a backup. Without them, friends cannot install an update over the app they have.
 - **The Google client secret**: only Supabase's Google provider has it.
+- **`suspension_key`**: the maintainer keeps a copy. A new project needs the same one, or the suspensions that a backup has are useless.
 - **The database password**: in the maintainer's password manager. It can be reset in Supabase, and then `SUPABASE_DB_URL` has to be updated.
 
 ## Google clients
