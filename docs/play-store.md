@@ -170,7 +170,7 @@ Sources: [the form](https://support.google.com/googleplay/android-developer/answ
   - **Language**: infrequent mild swearing, such as "Damned Punk".
   - **Players**: they interact and see each other's names, the names of Communities and cards, also without being Friends. There is reporting and blocking, but no chat, and it cannot be limited to Friends.
   - **No** to location, purchases, rewards in money, browser, and news or education.
-- **App access**: part of it is restricted. Give the reviewers a Google account made for them, with nothing personal in it. It is already in a Community with a second account, which has Spares and a pending Trade with it. And this text:
+- **App access**, now called "Datos de inicio de sesión" in the Spanish Play Console: part of it is restricted. Leave off the option that lets Google use the account for tests, because they could use up the Trade or delete the account. Give the reviewers a Google account made for them, with nothing personal in it. It is already in a Community with a second account, which has Spares and a pending Trade with it. And this text:
 
   ```text
   The collection and decks work without signing in. The rest needs a Google account: open Profile, tap "Sign in with Google" and use the one provided. It is in a Community with another player, who offers spare cards and has a pending trade with it: open Friends, then Communities or Trades. To report or block a player, tap the three dots beside them in the Community or beside the trade. To report the Community, tap those at the top. To delete the account, open Profile and tap "Delete account".
