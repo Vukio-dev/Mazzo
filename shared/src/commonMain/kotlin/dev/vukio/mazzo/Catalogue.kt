@@ -141,6 +141,12 @@ data class OwnedCard(
             .sortedWith(mostCopiesFirst).map { it.friend to it.quantity }
     val total = offered?.toString() ?: card.total(allCopies)
 
+    /** With other quantities in the Printings shown, which the Copies of any Printing follow. */
+    fun withCopies(changed: List<PrintingCopies>) = copy(
+        copiesByPrinting = changed,
+        allCopies = allCopies + changed.sumOf { it.quantity } - copiesByPrinting.sumOf { it.quantity },
+    )
+
     /** How many Spares are not Kept, so that they can be given away or sold. Only right when every Printing shows. */
     val sparesToGive get() =
         if (card.playset == null) 0

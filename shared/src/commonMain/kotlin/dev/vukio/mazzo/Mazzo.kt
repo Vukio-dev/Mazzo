@@ -972,7 +972,8 @@ class Mazzo(
     }
 
     /** Those that still say something today. */
-    private val recentValues = combine(values, now) { values, now -> values?.takeIf { it.isRecent(now) } }
+    internal val recentValues: StateFlow<Values?> = combine(values, now) { values, now -> values?.takeIf { it.isRecent(now) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Whether there is no order by Value, because that needs a connection. */
     val lacksValues: Flow<Boolean> = recentValues.map { it == null }
@@ -986,7 +987,7 @@ class Mazzo(
         catalogue, database.copies().owned(), database.copies().kept(), corrected,
         combine(_browsing, shownOfFriends, recentValues, ::Triple),
     ) { catalogue, owned, kept, corrected, (browsing, ofFriends, values) ->
-        values.sorted(catalogue.browse(owned, kept, corrected, browsing, ofFriends), browsing.order, corrected)
+        values.sorted(catalogue.browse(owned, kept, corrected, browsing, ofFriends), browsing, corrected)
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
     /** What the Copies in [collection] roughly sell for, or null without a figure. */

@@ -185,23 +185,81 @@ class ValuesTest {
     }
 
     @Test
-    fun aCardGoesByItsMostValuablePrintingAndThoseWithoutAValueGoLast() = valuesTest(
-        "OP01-016" to 1, "OP01-016_p1" to 1, "OP01-025" to 1, "OP01-040" to 1, "OP01-001" to 1, "OP01-075" to 1,
-        "OP02-024" to 1, "P-001" to 1,
+    fun aCardGoesByTheSumOfItsCopiesAndThoseWithoutAValueGoLast() = valuesTest(
+        "OP01-016" to 1, "OP01-025" to 4, "OP01-040" to 2, "OP01-001" to 1, "OP01-075" to 1, "OP02-024" to 1, "P-001" to 1,
     ) { mazzo ->
-        // Those that tie go by number.
+        // Four Copies of 50 go before one of 100. Those that tie go by number.
         assertEquals(
-            listOf("OP01-016", "OP01-001", "P-001", "OP01-025", "OP01-040", "OP01-075", "OP02-024"),
+            listOf("OP01-001", "P-001", "OP01-025", "OP01-016", "OP01-040", "OP01-075", "OP02-024"),
             ordered(mazzo, Order.MostValuable),
         )
         assertEquals(
-            listOf("OP01-025", "OP01-040", "P-001", "OP01-001", "OP01-016", "OP01-075", "OP02-024"),
+            listOf("OP01-016", "OP01-040", "OP01-025", "P-001", "OP01-001", "OP01-075", "OP02-024"),
             ordered(mazzo, Order.LeastValuable),
         )
+    }
 
-        // Only the Printings shown count.
+    @Test
+    fun onlyTheKeptCopiesAddUpWithThatFilter() = valuesTest("OP01-016" to 1, "OP01-016_p1" to 1, "OP01-025" to 6) { mazzo ->
         mazzo.keep(setOf(PrintingId("en", "OP01-016"), PrintingId("en", "OP01-025")), isKept = true)
-        assertEquals(listOf("OP01-025", "OP01-016"), ordered(mazzo, Order.LeastValuable, Browsing(isKept = true)))
+        assertEquals(listOf("OP01-016", "OP01-025"), ordered(mazzo, Order.MostValuable))
+        assertEquals(listOf("OP01-025", "OP01-016"), ordered(mazzo, Order.MostValuable, Browsing(isKept = true)))
+        assertEquals(listOf("OP01-016", "OP01-025"), ordered(mazzo, Order.LeastValuable, Browsing(isKept = true)))
+
+        // The one that the player stops keeping stays in its place.
+        mazzo.keep(setOf(PrintingId("en", "OP01-016")), isKept = false)
+        runCurrent()
+        assertEquals(listOf("OP01-016", "OP01-025"), mazzo.collection.value!!.map { it.card.number })
+    }
+
+    @Test
+    fun onlyTheSparesAddUpWithMoreThanAPlayset() = valuesTest("OP01-016" to 4, "OP01-016_p1" to 1, "OP01-025" to 8) { mazzo ->
+        val spares = Browsing(playset = PlaysetFilter.Exceeded)
+        assertEquals(listOf("OP01-016", "OP01-025"), ordered(mazzo, Order.MostValuable))
+        assertEquals(listOf("OP01-025", "OP01-016"), ordered(mazzo, Order.MostValuable, spares))
+        assertEquals(listOf("OP01-016", "OP01-025"), ordered(mazzo, Order.LeastValuable, spares))
+    }
+
+    @Test
+    fun noRowMovesWhileItsCopiesAreCorrectedThoughItsSumChanges() = valuesTest("OP01-016" to 6, "OP01-025" to 5) { mazzo ->
+        val browsing = Browsing(playset = PlaysetFilter.Exceeded, order = Order.MostValuable)
+        assertEquals(listOf("OP01-016", "OP01-025"), ordered(mazzo, Order.MostValuable, browsing))
+        fun row(number: String) = mazzo.collection.value!!.single { it.card.number == number }
+        fun sum(number: String) = mazzo.recentValues.value!!.ofRow(row(number), browsing)
+
+        repeat(2) {
+            mazzo.removeOne(row("OP01-016").copiesByPrinting.single())
+            runCurrent()
+        }
+        repeat(6) {
+            mazzo.addOne(row("OP01-025").copiesByPrinting.single())
+            runCurrent()
+        }
+
+        assertEquals(listOf("OP01-016", "OP01-025"), mazzo.collection.value!!.map { it.card.number })
+        // Without Spares there is nothing to say.
+        assertNull(sum("OP01-016"))
+        assertEquals(RowValue(350, isAtLeast = false), sum("OP01-025"))
+    }
+
+    @Test
+    fun aRowAddsUpTheCopiesThatCount() = valuesTest("OP01-016" to 3, "P-001" to 2, "OP01-075" to 1) { mazzo ->
+        ordered(mazzo, Order.MostValuable)
+        val values = mazzo.recentValues.value!!
+        fun row(number: String) = mazzo.collection.value!!.single { it.card.number == number }
+        fun sum(number: String) = values.ofRow(row(number), Browsing())
+        fun one(number: String) = row(number).let { row -> values.of(row.card, row.copiesByPrinting.single()) }
+
+        assertEquals(RowValue(300, isAtLeast = false), sum("OP01-016"))
+        assertEquals(RowValue(1400, isAtLeast = true), sum("P-001"))
+        assertEquals(RowValue(null, isAtLeast = false), sum("OP01-075"))
+        assertEquals(100 to true, one("OP01-016").let { it.cents to it.isOwn })
+        assertEquals(700 to false, one("P-001").let { it.cents to it.isOwn })
+        assertNull(one("OP01-075").cents)
+
+        mazzo.removeOne(row("OP01-075").copiesByPrinting.single())
+        runCurrent()
+        assertNull(sum("OP01-075"))
     }
 
     @Test

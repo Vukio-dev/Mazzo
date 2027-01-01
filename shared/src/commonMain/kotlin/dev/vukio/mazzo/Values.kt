@@ -21,7 +21,8 @@ internal class Values(
     /** Whether it still says something on the day of [now]. Prices last as long. */
     fun isRecent(now: Instant) = now - start < 31.days
 
-    private fun of(card: Card, copies: PrintingCopies): CopyValue {
+    /** What one Copy sells for. */
+    fun of(card: Card, copies: PrintingCopies): CopyValue {
         // Cardmarket may sell it already, but it has no Value until it is released.
         if (card.isUnreleased) return CopyValue(null, isOwn = false)
         val own = printings[copies.printing.id]
@@ -30,36 +31,38 @@ internal class Values(
 
     /** What the Copies in [collection] that [browsing] asks for sell for, or null if none of them has a figure. */
     fun of(collection: List<OwnedCard>, browsing: Browsing): CollectionValue? {
-        // The Kept ones are not to sell, so with both filters there are no Spares.
-        val areSpares = browsing.playset == PlaysetFilter.Exceeded && !browsing.isKept
-        // Each Value with how many Copies count at it.
-        val counted = collection.flatMap { row ->
-            if (areSpares) cheapestSpares(row)
-            // One that the player just stopped keeping still shows.
-            else row.copiesByPrinting.filter { it.isKept || !browsing.isKept }.map { of(row.card, it) to it.quantity }
-        }
+        val counted = collection.flatMap { counted(it, browsing) }
         if (counted.none { (value, copies) -> value.cents != null && copies > 0 }) return null
         return CollectionValue(
             cents = counted.sumOf { (value, copies) -> (value.cents ?: 0).toLong() * copies },
             estimated = counted.sumOf { (value, copies) -> if (value.cents != null && !value.isOwn) copies else 0 },
             unknown = counted.sumOf { (value, copies) -> if (value.cents == null) copies else 0 },
-            areSpares,
+            browsing.areSpares,
             (start + 12.hours).toEpochMilliseconds(),
         )
     }
 
+    /** What the Copies of [row] that count for [browsing] sell for together, or null if none counts. */
+    fun ofRow(row: OwnedCard, browsing: Browsing): RowValue? {
+        if (counted(row, browsing).all { (_, copies) -> copies == 0 }) return null
+        val sum = of(listOf(row), browsing)
+        return RowValue(sum?.cents, sum?.isAtLeast == true)
+    }
+
+    /** Each Value in [row] with how many Copies count at it for [browsing]. */
+    private fun counted(row: OwnedCard, browsing: Browsing) =
+        if (browsing.areSpares) cheapestSpares(row)
+        // One that the player just stopped keeping still shows.
+        else row.copiesByPrinting.filter { it.isKept || !browsing.isKept }.map { of(row.card, it) to it.quantity }
+
     /**
-     * [rows] by the most valuable of the Printings shown that their owner has, those without a Value last. Those that tie
-     * stay as they were. A Printing in [corrected] counts if it had Copies, so that no row moves while the player corrects it.
+     * [rows] by what the Copies that count for [browsing] sell for together, those without a figure last. Those that tie
+     * stay as they were. The quantities are those from before the player corrected them, as [corrected] has them, so that
+     * no row moves meanwhile.
      */
-    fun sort(rows: List<OwnedCard>, order: Order, corrected: Map<PrintingId, Int>): List<OwnedCard> {
-        val values = rows.associate { row ->
-            row.card.number to row.copiesByPrinting
-                .filter { (corrected[it.printing.identity] ?: it.quantity) > 0 }
-                .mapNotNull { of(row.card, it).cents }
-                .maxOrNull()
-        }
-        val direction = if (order == Order.MostValuable) reverseOrder<Int>() else naturalOrder()
+    fun sort(rows: List<OwnedCard>, browsing: Browsing, corrected: Map<PrintingId, Int>): List<OwnedCard> {
+        val values = rows.associate { row -> row.card.number to of(listOf(row.before(corrected, browsing)), browsing)?.cents }
+        val direction = if (browsing.order == Order.MostValuable) reverseOrder<Long>() else naturalOrder()
         return rows.sortedWith(compareBy(nullsLast(direction)) { values[it.card.number] })
     }
 
@@ -73,11 +76,24 @@ internal class Values(
 }
 
 /** Without [this] file, or in another order, [rows] stay as they are. */
-internal fun Values?.sorted(rows: List<OwnedCard>, order: Order, corrected: Map<PrintingId, Int> = emptyMap()) =
-    if (this == null || !order.isByValue) rows else sort(rows, order, corrected)
+internal fun Values?.sorted(rows: List<OwnedCard>, browsing: Browsing, corrected: Map<PrintingId, Int>) =
+    if (this == null || !browsing.order.isByValue) rows else sort(rows, browsing, corrected)
+
+// The Kept ones are not to sell, so with both filters there are no Spares.
+private val Browsing.areSpares get() = playset == PlaysetFilter.Exceeded && !isKept
+
+/** With the [corrected] quantities back. With the Kept filter, one that the player just stopped keeping is Kept again. */
+private fun OwnedCard.before(corrected: Map<PrintingId, Int>, browsing: Browsing) = withCopies(
+    copiesByPrinting.map {
+        it.copy(quantity = corrected[it.printing.identity] ?: it.quantity, isKept = it.isKept || browsing.isKept)
+    },
+)
 
 /** What a Copy sells for, or null if there is no figure even for its Card. */
-private class CopyValue(val cents: Int?, val isOwn: Boolean)
+internal class CopyValue(val cents: Int?, val isOwn: Boolean)
+
+/** What the Copies of a row sell for together, or null [cents] if none of them has a figure. */
+internal data class RowValue(val cents: Long?, val isAtLeast: Boolean)
 
 /** What the player's Copies that show in the Collection roughly sell for. */
 data class CollectionValue(

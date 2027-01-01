@@ -358,6 +358,8 @@
     <!-- Copias: 312 · Desde 340 € -->
     <string name="copies_and_value">%1$s · %2$s</string>
     <string name="value_from">Desde %1$s</string>
+    <string name="value_each">%1$s/ud.</string>
+    <string name="cardmarket_average">Precio medio en Cardmarket, 30 días</string>
     <string name="spares_value">De sobra: %1$s</string>
     <string name="explain_value">Ver de dónde sale la cifra</string>
     <string name="value_title">Por cuánto se venden tus Copias</string>

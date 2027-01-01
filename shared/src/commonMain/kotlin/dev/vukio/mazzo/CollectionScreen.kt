@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import dev.vukio.mazzo.resources.Res
@@ -83,6 +84,7 @@ import dev.vukio.mazzo.resources.by_most_value
 import dev.vukio.mazzo.resources.by_name
 import dev.vukio.mazzo.resources.by_number
 import dev.vukio.mazzo.resources.cancel
+import dev.vukio.mazzo.resources.cardmarket_average
 import dev.vukio.mazzo.resources.card_type
 import dev.vukio.mazzo.resources.cards_on_the_way
 import dev.vukio.mazzo.resources.choose_several
@@ -113,6 +115,7 @@ import dev.vukio.mazzo.resources.more_than_a_playset
 import dev.vukio.mazzo.resources.new_requests
 import dev.vukio.mazzo.resources.new_trades
 import dev.vukio.mazzo.resources.no_cards_found
+import dev.vukio.mazzo.resources.no_price
 import dev.vukio.mazzo.resources.not_a_member_any_more
 import dev.vukio.mazzo.resources.number_on_the_way
 import dev.vukio.mazzo.resources.open_collection_of
@@ -139,6 +142,7 @@ import dev.vukio.mazzo.resources.stop_keeping
 import dev.vukio.mazzo.resources.undo
 import dev.vukio.mazzo.resources.up_to
 import dev.vukio.mazzo.resources.updated_on
+import dev.vukio.mazzo.resources.value_each
 import dev.vukio.mazzo.resources.value_estimated
 import dev.vukio.mazzo.resources.value_fees
 import dev.vukio.mazzo.resources.value_from
@@ -231,6 +235,9 @@ private fun Cards(
     val value by mazzo.collectionValue.collectAsState()
     val hasKept by mazzo.hasKept.collectAsState(false)
     val lacksValues by mazzo.lacksValues.collectAsState(false)
+    val recentValues by mazzo.recentValues.collectAsState()
+    // Money shows only on the player's own cards, and only while they go by it.
+    val values = recentValues.takeIf { owner == null && browsing.order.isByValue }
 
     fun browse(change: Browsing) {
         onBrowse(change)
@@ -327,6 +334,8 @@ private fun Cards(
                     FriendsProblem(friendActions, syncState)
                     SyncNotice(syncState)
                     if (lacksValues && browsing.order.isByValue) SecondaryText(stringResource(Res.string.prices_need_connection))
+                    // Cardmarket allows its prices only where the player is told where they are from.
+                    if (values != null && !collection.isNullOrEmpty()) SecondaryText(stringResource(Res.string.cardmarket_average))
                     collection?.let { cards ->
                         val quantity = cards.sumOf { it.copies }
                         val copies =
@@ -359,6 +368,7 @@ private fun Cards(
                             mazzo::enlarge,
                             onOpen = { inSheet = card.number },
                             onChoose = { mazzo.chooseToKeep(copies.printing.identity) },
+                            worth = values?.oneCopyText(card, copies),
                         )
                     }
                 } else {
@@ -370,13 +380,14 @@ private fun Cards(
                             mazzo::enlarge,
                             onClickLabel = stringResource(if (isOpen) Res.string.hide_versions else Res.string.show_versions),
                             onClick = { opened = if (isOpen) opened - number else opened + number },
+                            worth = values?.ofRow(row, browsing),
                         )
                         AnimatedVisibility(
                             isOpen,
                             enter = expandVertically(tween(200, easing = StrongEaseOut), expandFrom = Alignment.Top) + fadeIn(tween(150)),
                             exit = shrinkVertically(tween(150, easing = StrongEaseOut), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
                         ) {
-                            OwnedPrintings(row, mazzo, owner, onAddAnother = { addingTo = number })
+                            OwnedPrintings(row, mazzo, owner, values, onAddAnother = { addingTo = number })
                         }
                     }
                 }
@@ -384,7 +395,7 @@ private fun Cards(
         }
     }
     collection?.find { it.card.number == inSheet }?.let { row ->
-        OwnedCardSheet(row, mazzo, owner, onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
+        OwnedCardSheet(row, mazzo, owner, values, values?.ofRow(row, browsing), onAddAnother = { addingTo = row.card.number }, onClose = { inSheet = null })
     }
     collection?.find { it.card.number == addingTo }?.let { row ->
         OtherPrintingPicker(row, mazzo, onClose = { addingTo = null })
@@ -606,6 +617,8 @@ private fun OwnedCardRow(
     onEnlarge: (Printing) -> Unit,
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
+    /** What the Copies that count sell for, under how many there are. */
+    worth: RowValue? = null,
 ) {
     CardRow(
         name = row.card.name,
@@ -628,13 +641,33 @@ private fun OwnedCardRow(
             }
         },
     ) {
-        RowNumber(row.total, color = numberColour(row.isOnlyOfFriends))
+        Column(horizontalAlignment = Alignment.End) {
+            RowNumber(row.total, color = numberColour(row.isOnlyOfFriends))
+            worth?.let { SmallText(valueText(it.cents, it.isAtLeast)) }
+        }
     }
+}
+
+/** What sells for [cents], or more if [isAtLeast]. */
+@Composable
+private fun valueText(cents: Long?, isAtLeast: Boolean): String {
+    if (cents == null) return stringResource(Res.string.no_price)
+    val amount = euros(cents.toInt())
+    return if (isAtLeast) stringResource(Res.string.value_from, amount) else amount
+}
+
+/** What one Copy of a Printing sells for. Nothing for one that only Friends have. */
+@Composable
+private fun Values.oneCopyText(card: Card, copies: PrintingCopies): String? {
+    if (copies.isOnlyOfFriends) return null
+    val value = of(card, copies)
+    val text = valueText(value.cents?.toLong(), isAtLeast = !value.isOwn)
+    return if (value.cents == null) text else stringResource(Res.string.value_each, text)
 }
 
 /** Each Printing of a Card in the Collection, to correct in place or, if it is that of an [owner], to trade. */
 @Composable
-private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onAddAnother: () -> Unit) {
+private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, values: Values?, onAddAnother: () -> Unit) {
     val friend = owner?.friend
     val onTheWay by mazzo.onTheWay.collectAsState()
     // Of the whole Card, because the player may not own that Printing yet.
@@ -653,6 +686,7 @@ private fun OwnedPrintings(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onA
                 pictureModifier = Modifier.fadedIf(copies.isOnlyOfFriends),
                 onEnlarge = mazzo::enlarge,
                 below = {
+                    values?.oneCopyText(row.card, copies)?.let { SmallText(it) }
                     if (friend != null) {
                         if (copies.isKept) SmallText(stringResource(Res.string.kept))
                         ButtonLine {
@@ -741,11 +775,19 @@ private fun FriendWithPrinting(card: Card, printing: Printing, copies: CopiesOfF
 /** The Printings of a Card opened from the grid. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OwnedCardSheet(row: OwnedCard, mazzo: Mazzo, owner: CardsOwner?, onAddAnother: () -> Unit, onClose: () -> Unit) {
+private fun OwnedCardSheet(
+    row: OwnedCard,
+    mazzo: Mazzo,
+    owner: CardsOwner?,
+    values: Values?,
+    worth: RowValue?,
+    onAddAnother: () -> Unit,
+    onClose: () -> Unit,
+) {
     ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            OwnedCardRow(row, mazzo::enlarge)
-            OwnedPrintings(row, mazzo, owner, onAddAnother)
+            OwnedCardRow(row, mazzo::enlarge, worth = worth)
+            OwnedPrintings(row, mazzo, owner, values, onAddAnother)
         }
     }
 }
@@ -783,6 +825,8 @@ private fun GridPrinting(
     onEnlarge: (Printing) -> Unit,
     onOpen: () -> Unit,
     onChoose: () -> Unit,
+    /** What one Copy sells for, if it shows. */
+    worth: String?,
 ) {
     // A number alone would not say of what.
     val spoken = if (quantity == "${copies.quantity}") stringResource(Res.string.copies, copies.quantity) else quantity
@@ -809,14 +853,24 @@ private fun GridPrinting(
             Modifier.fillMaxWidth().then(opening).heightIn(min = 48.dp),
             contentAlignment = Alignment.Center,
         ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-                RowNumber(quantity, Modifier.semantics { contentDescription = label }, numberColour(copies.isOnlyOfFriends))
-                if (copies.friends.isNotEmpty()) {
-                    val ofFriends = stringResource(Res.string.from_your_friends, copies.friendCopies)
-                    FriendsText(
-                        "+${copies.friendCopies}",
-                        Modifier.align(Alignment.CenterVertically).semantics { contentDescription = ofFriends },
-                        MaterialTheme.typography.titleMedium,
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                    RowNumber(quantity, Modifier.semantics { contentDescription = label }, numberColour(copies.isOnlyOfFriends))
+                    if (copies.friends.isNotEmpty()) {
+                        val ofFriends = stringResource(Res.string.from_your_friends, copies.friendCopies)
+                        FriendsText(
+                            "+${copies.friendCopies}",
+                            Modifier.align(Alignment.CenterVertically).semantics { contentDescription = ofFriends },
+                            MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+                worth?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
