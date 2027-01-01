@@ -164,7 +164,12 @@ Sources: [the form](https://support.google.com/googleplay/android-developer/answ
 
 - **Ads**: no. **Advertising ID**: no. **News, health, financial features, government**: none.
 - **Target age**: 16 and over. Nothing under 13, which would bring the rules for children's apps.
-- **Content rating**: answer that it is not a game; that users interact and see each other's names, the names of Communities and cards, also without being Friends; that there is reporting, blocking and moderation; and that there is no chat, purchases, gambling or location. Accept whatever rating comes out. The questions are only seen in Play Console, so these answers have not been compared with them.
+- **Content rating**: answered on 2027-01-01 as "All other app types". It gave PEGI Parental guidance, USK 16, ESRB Teen and ClassInd 16. The pictures of the cards count as content of the app, so repeat these answers if Play asks again:
+  - **In the app and online**: fantasy violence against people and creatures, unrealistic and infrequent, with limited blood. Seeing it is **not** the main purpose of the app: answering yes by mistake gave PEGI 18. Only 56 pictures were looked at, and none had clear blood.
+  - **Only asked about the app**: infrequent scary elements; frequent suggestive clothing, also out of context, but no nudity; infrequent alcohol and tobacco, shown but not encouraged; no gambling.
+  - **Language**: infrequent mild swearing, such as "Damned Punk".
+  - **Players**: they interact and see each other's names, the names of Communities and cards, also without being Friends. There is reporting and blocking, but no chat, and it cannot be limited to Friends.
+  - **No** to location, purchases, rewards in money, browser, and news or education.
 - **App access**: part of it is restricted. Give the reviewers a Google account made for them, with nothing personal in it. It is already in a Community with a second account, which has Spares and a pending Trade with it. And this text:
 
   ```text
