@@ -1,5 +1,10 @@
 [
   {
+    "version": "1.2.1",
+    "es": "• Ordena tu Colección por precio y verás cuánto valen tus copias de cada carta.\n• Mazzo te pregunta si quieres notificaciones al entrar con tu cuenta o al enviar una solicitud, sin tener que abrir Amigos.\n• Las cartas de otros jugadores ya no se ordenan por precio.",
+    "en": "• Sort your Collection by price to see what your copies of each card are worth.\n• Mazzo asks whether you want notifications when you sign in or send a request, without opening Friends.\n• Other players' cards can no longer be sorted by price."
+  },
+  {
     "version": "1.2.0",
     "es": "• Apunta las cartas que has comprado y aún no tienes. Mazzo las cuenta en tus Mazos y, cuando lleguen, las pasas a tu Colección.\n• Entiende cada Intercambio de un vistazo, con las imágenes de sus cartas.\n• Filtra por Rasgo o Set y ordena por precio.\n• Ordena tus Mazos por las cartas que te faltan o por lo que cuesta terminarlos.\n• Corrige el texto de un Mazo pegado sin volver a empezar.",
     "en": "• Note the cards you have bought and do not have yet. Mazzo counts them in your Decks and, when they arrive, you move them to your Collection.\n• Take in each Trade at a glance, with the pictures of its cards.\n• Filter by Trait or Set, and sort by price.\n• Sort your Decks by the cards you lack or by what they cost to finish.\n• Correct the text of a pasted Deck without starting again."
