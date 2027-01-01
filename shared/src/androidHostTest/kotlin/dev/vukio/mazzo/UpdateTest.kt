@@ -290,6 +290,16 @@ class UpdateTest {
         database.close()
     }
 
+    /** They are still asked when Friends opens. */
+    @Test
+    fun updatingIsNoReasonToAskForNotifications() = runTest {
+        val file = phone(version = 30, "INSERT INTO account VALUES ('ana', 'Google ana', 'Ana', 1000, 'Joined', 0, 'her phone', 0, NULL)")
+        val database = Room.databaseBuilder<MazzoDatabase>(file.path).open(StandardTestDispatcher(testScheduler))
+
+        assertEquals(false, database.sync().readAccount()?.expectsNotifications)
+        database.close()
+    }
+
     @Test
     fun theDecksOfAPhoneWith110OpenIntactAndGoByNameAfterTheNewOnes() = runTest {
         val file = phone(

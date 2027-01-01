@@ -555,6 +555,41 @@ class NotificationsTest {
         assertNotEquals<Screen>(Tab.Friends, mazzo.navigation.value.screen)
     }
 
+    /** Android may close Mazzo while "request sent" is still on the screen. */
+    @Test
+    fun aRequestSentBeforeMazzoClosedStillAsksWhenItOpensAgain() = runTest {
+        val databases = List(2) { testDatabase() }
+        val phone = Phone("ana's phone", this) { mazzo(databases[0], server = it.device, notifications = it) }
+        signIn(phone.mazzo, "Ana")
+        val code = signedIn(databases[1], "Luis", server.device()).friends.value!!.code
+        phone.mazzo.handle(Opening.Link("https://mazzo.vukio.dev/add/$code"))
+        assertEquals(RequestResult.Done, phone.mazzo.requestFriend(code))
+        assertFalse(isTime(phone.mazzo))
+
+        val reopened = mazzo(databases[0], server = phone.device, notifications = phone)
+        reopened.opened()
+        assertTrue(isTime(reopened))
+        databases.forEach { it.close() }
+    }
+
+    @Test
+    fun signingInStillAsksAfterMazzoClosesAtTheTerms() = runTest {
+        val databases = List(2) { testDatabase() }
+        signedIn(databases[1], "Ana", server.device())
+        server.requiredTerms = 2
+        val phone = Phone("ana's phone", this) { mazzo(databases[0], server = it.device, notifications = it) }
+        phone.mazzo.signIn { GoogleToken("ana", "") }
+        runCurrent()
+
+        val reopened = mazzo(databases[0], server = phone.device, notifications = phone)
+        reopened.opened()
+        assertFalse(isTime(reopened))
+
+        reopened.acceptTerms()
+        assertTrue(isTime(reopened))
+        databases.forEach { it.close() }
+    }
+
     @Test
     fun closingAFriendLinkWithoutSendingAnythingDoesNotAsk() = reopenedTest { mazzo, luis ->
         mazzo.handle(Opening.Link("https://mazzo.vukio.dev/add/${luis.friends.value!!.code}"))

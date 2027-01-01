@@ -107,6 +107,8 @@ data class Account(
     @ColumnInfo(defaultValue = "0") val isNameRemoved: Boolean = false,
     /** Why the player is Suspended, or null. */
     val suspension: String? = null,
+    /** Whether the player signed in, or did something that notifications can follow, so that they are asked to allow them. */
+    @ColumnInfo(defaultValue = "0") val expectsNotifications: Boolean = true,
 ) {
     /** Whether the player can have Friends and Trades. */
     val canHaveFriends get() = name != null && suspension == null
@@ -595,12 +597,19 @@ interface CopiesDao {
     suspend fun signIn(account: Account): String {
         val before = readAccount()
         if (before == null) saveAccount(account)
-        else if (before.player == account.player) saveAccount(before.copy(signIn = account.signIn))
+        else if (before.player == account.player) saveAccount(before.copy(signIn = account.signIn, expectsNotifications = true))
         return before?.player ?: account.player
     }
 
-    @Query("UPDATE account SET name = :name, isNameRemoved = 0")
+    /** Choosing the first name is no reason to ask for notifications. */
+    @Query(
+        "UPDATE account SET name = :name, isNameRemoved = 0, " +
+            "expectsNotifications = CASE WHEN name IS NULL THEN 0 ELSE expectsNotifications END"
+    )
     suspend fun saveName(name: String)
+
+    @Query("UPDATE account SET expectsNotifications = 1")
+    suspend fun expectNotifications()
 
     /** By card number, so that a row stays in its place when its Printing changes. */
     @Query("SELECT * FROM tray ORDER BY card, printing")
@@ -1490,7 +1499,7 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         CommunityNews::class, ClosedGone::class, PrintingOnTheWay::class,
         ExpectedCard::class, ChosenDeckOrder::class,
     ],
-    version = 30,
+    version = 31,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6, spec = SendDecks::class),
@@ -1506,6 +1515,7 @@ private fun pending(language: String, printing: String, change: Int, isOnTheWay:
         AutoMigration(from = 24, to = 25), AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27, spec = DownloadAgain::class), AutoMigration(from = 27, to = 28),
         AutoMigration(from = 28, to = 29), AutoMigration(from = 29, to = 30),
+        AutoMigration(from = 30, to = 31),
     ],
 )
 @ConstructedBy(MazzoDatabaseConstructor::class)
