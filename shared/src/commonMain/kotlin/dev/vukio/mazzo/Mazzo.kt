@@ -437,9 +437,9 @@ class Mazzo(
     /** The Cards of the Friend with that [player] that match [friendBrowsing]. */
     fun friendCollection(player: String): Flow<List<OwnedCard>> = combine(
         catalogue, database.friends().ownedBy(player), database.friends().keptBy(player), database.copies().owned(),
-        combine(_friendBrowsing, recentValues, ::Pair),
-    ) { catalogue, ofFriend, kept, owned, (browsing, values) ->
-        values.sorted(catalogue.browseFriend(ofFriend, kept, owned, browsing), browsing.order)
+        _friendBrowsing,
+    ) { catalogue, ofFriend, kept, owned, browsing ->
+        catalogue.browseFriend(ofFriend, kept, owned, browsing)
     }.flowOn(Dispatchers.Default)
 
     /** How many Cards each Friend has that the player still needs, by [Friend.player]: as many as that filter shows. */
@@ -625,9 +625,9 @@ class Mazzo(
 
     /** The Cards that the member with that [player] offers and match [friendBrowsing]. */
     fun memberSpares(player: String): Flow<List<OwnedCard>> = combine(
-        catalogue, sparesOf(player), database.copies().owned(), combine(_friendBrowsing, recentValues, ::Pair),
-    ) { catalogue, spares, owned, (browsing, values) ->
-        values.sorted(catalogue.browseSpares(spares, owned, browsing), browsing.order)
+        catalogue, sparesOf(player), database.copies().owned(), _friendBrowsing,
+    ) { catalogue, spares, owned, browsing ->
+        catalogue.browseSpares(spares, owned, browsing)
     }.flowOn(Dispatchers.Default)
 
     /** When this phone last downloaded the Spares of the member with that [player], or null if it has none. */

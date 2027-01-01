@@ -2,7 +2,6 @@ package dev.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Clock
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -613,27 +612,6 @@ class CommunitiesTest {
     }
 
     @Test
-    fun theSparesOfAMemberGoByTheirValue() = communitiesTest(
-        downloadValues = { """{"day": "${Clock.System.now().toString().take(10)}", "printings": {"OP01-016": 100, "OP01-025": 500}, "cards": {}}""" },
-    ) { ana, luis, _ ->
-        ana.createCommunity("Shop")
-        join(ana, luis)
-        own(luis, "OP01-016" to 5, "OP01-025" to 5, "OP02-024" to 5)
-        listOf(luis, ana).forEach { it.sync() }
-        ana.opened()
-        openMember(ana, "Luis")
-
-        suspend fun ordered(order: Order): List<String> {
-            ana.browseFriend(Browsing(order = order))
-            runCurrent()
-            return ana.memberSpares("luis").first().map { it.card.number }
-        }
-
-        assertEquals(listOf("OP01-025", "OP01-016", "OP02-024"), ordered(Order.MostValuable))
-        assertEquals(listOf("OP01-016", "OP01-025", "OP02-024"), ordered(Order.LeastValuable))
-    }
-
-    @Test
     fun aMemberWhoIsAlsoAFriendOpensTheWholeCollection() = communitiesTest { ana, luis, _ ->
         ana.createCommunity("Shop")
         join(ana, luis)
@@ -1002,12 +980,9 @@ class CommunitiesTest {
     }
 
     /** Ana, Luis and Eva, each one on their phone and with a name. */
-    private fun communitiesTest(
-        downloadValues: suspend () -> String = { error("No connection") },
-        test: suspend TestScope.(Mazzo, Mazzo, Mazzo) -> Unit,
-    ) = runTest {
+    private fun communitiesTest(test: suspend TestScope.(Mazzo, Mazzo, Mazzo) -> Unit) = runTest {
         val databases = List(3) { testDatabase() }
-        val (ana, luis, eva) = databases.zip(listOf("Ana", "Luis", "Eva")) { database, name -> signedIn(database, name, server.device(), downloadValues = downloadValues) }
+        val (ana, luis, eva) = databases.zip(listOf("Ana", "Luis", "Eva")) { database, name -> signedIn(database, name, server.device()) }
         test(ana, luis, eva)
         databases.forEach { it.close() }
     }

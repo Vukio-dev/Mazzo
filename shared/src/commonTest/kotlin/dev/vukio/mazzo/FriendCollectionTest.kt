@@ -74,29 +74,6 @@ class FriendCollectionTest {
     }
 
     @Test
-    fun itGoesByTheValueOfWhatTheFriendHas() = runTest {
-        val databases = List(2) { testDatabase() }
-        val values = """{"day": "2026-12-23", "printings": {"OP01-016": 100, "OP01-016_p1": 3000, "OP01-025": 500}, "cards": {}}"""
-        val ana = signedIn(databases[0], "Ana", server.device(), clock) { values }
-        val luis = signedIn(databases[1], "Luis", server.device(), clock)
-        // Her own alternate art says nothing about his Nami.
-        own(ana, "OP01-016_p1" to 1)
-        own(luis, "OP01-016" to 1, "OP01-025" to 1, "OP01-075" to 1)
-        luis.sync()
-        makeFriends(ana, luis)
-        ana.opened()
-
-        suspend fun ordered(order: Order): List<String> {
-            ana.browseFriend(Browsing(order = order))
-            return cards(ana).map { it.card.number }
-        }
-
-        assertEquals(listOf("OP01-025", "OP01-016", "OP01-075"), ordered(Order.MostValuable))
-        assertEquals(listOf("OP01-016", "OP01-025", "OP01-075"), ordered(Order.LeastValuable))
-        databases.forEach { it.close() }
-    }
-
-    @Test
     fun youStillNeedShowsTheCardsThatThePlayerIsShortOfAPlaysetOf() = friendTest { ana, luis ->
         // Without a Playset nothing is ever needed.
         own(luis, "OP01-001" to 1, "OP01-016" to 4, "OP01-025" to 1, "OP01-075" to 9, "OP02-024" to 5)

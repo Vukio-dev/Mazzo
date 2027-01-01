@@ -880,7 +880,9 @@ private fun BrowsingSheet(
 ) {
     val playsetNames = if (isOfAnother) friendPlaysetFilterNames else playsetFilterNames
     FilterPanel(browsing, browse, options, onClose) { traitAndSetRows ->
-        Choices(Res.string.sort_by, orderNames.keys, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
+        // Nothing of another player goes by Value.
+        val orders = orderNames.keys.filter { !isOfAnother || !it.isByValue }
+        Choices(Res.string.sort_by, orders, setOf(browsing.order), { stringResource(orderNames.getValue(it)) }) {
             browse(browsing.copy(order = it))
         }
         traitAndSetRows()
