@@ -213,6 +213,9 @@ fun App(mazzo: Mazzo) {
             ImportDialog(mazzo)
             LinkDialog(mazzo)
         }
+        val isTimeForNotifications by mazzo.isTimeForNotifications.collectAsState()
+        // Always here: if it left while Android's dialog is open, the answer would be lost and the phone not registered.
+        AskForNotifications(isTimeForNotifications, onAllowed = mazzo::registerOrRemovePhone)
         LifecycleStartEffect(mazzo) {
             mazzo.opened()
             onStopOrDispose { mazzo.closed() }

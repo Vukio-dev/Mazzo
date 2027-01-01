@@ -255,6 +255,9 @@ class Mazzo(
     /** What pulling to refresh does. Returns when it is over. */
     suspend fun sync() = scope.launch { sync.sync() }.join()
 
+    /** Whether the player signed in, or did something that notifications can follow, since the app started. */
+    private val expectsNotifications = MutableStateFlow(false)
+
     /** Signs in with the token that [askGoogle] returns, or null if the player cancels. */
     suspend fun signIn(askGoogle: suspend () -> GoogleToken?): SignInResult {
         val token = try {
@@ -264,6 +267,8 @@ class Mazzo(
         } catch (_: Exception) {
             return SignInResult.Failed
         }
+        // Before it ends, so that it never undoes what [changeName] does meanwhile.
+        expectsNotifications.value = true
         // Outside the caller's scope, so that rotating the phone does not leave it half done.
         return scope.async { sync.signIn(token).also { if (it == SignInResult.Done) registerOrRemovePhone() } }.await()
     }
@@ -390,7 +395,11 @@ class Mazzo(
     }
 
     /** Changes the name that other players see. False if it failed, because it needs a connection. */
-    suspend fun changeName(name: String): NameResult = scope.async { sync.changeName(name) }.await()
+    suspend fun changeName(name: String): NameResult = scope.async {
+        // Choosing the first name is no reason to ask for notifications. Before the call, which saves the name before it returns.
+        if (account.value?.name == null) expectsNotifications.value = false
+        sync.changeName(name)
+    }.await()
 
     private val friendships = Friendships(
         scope, sync.account, server, database.sync(), onChanged = { scope.launch { sync.sync() } }, onPlayerNeeded = sync::stop,
@@ -503,13 +512,18 @@ class Mazzo(
 
     /** Asks the player with that [code]. They become Friends at once if the other one had asked too. */
     suspend fun requestFriend(code: String): RequestResult =
-        scope.async { friendships.request { requestFriend(it, friendCodeIn(code)) } }.await()
+        scope.async { friendships.request { requestFriend(it, friendCodeIn(code)) }.also(::expectAnswer) }.await()
 
     /** Asks a [member] of a Community of the player without their code. It is [RequestResult.Nobody] if they share none any more. */
     suspend fun requestFriend(member: OtherPlayer): RequestResult =
-        scope.async { friendships.request { requestMember(it, member.player) } }.await()
+        scope.async { friendships.request { requestMember(it, member.player) }.also(::expectAnswer) }.await()
 
-    suspend fun acceptRequest(from: OtherPlayer): Boolean = updateFriends { acceptRequest(it, from.player) }
+    private fun expectAnswer(result: RequestResult) {
+        if (result == RequestResult.Done) expectsNotifications.value = true
+    }
+
+    suspend fun acceptRequest(from: OtherPlayer): Boolean =
+        updateFriends { player -> acceptRequest(player, from.player).also { expectsNotifications.value = true } }
 
     /** The other player is not told. */
     suspend fun declineRequest(from: OtherPlayer): Boolean = updateFriends { declineRequest(it, from.player) }
@@ -627,7 +641,10 @@ class Mazzo(
     suspend fun createCommunity(id: String, name: String) = changeCommunities { createCommunity(it, id, name.trim()) }
 
     /** Whoever runs the Community with that [code] has to accept, and until then nobody there sees more than the name and the Avatar. */
-    suspend fun askToJoin(code: String) = changeCommunities { askToJoin(it, communityCodeIn(code)) ?: CommunityResult.Nobody }
+    suspend fun askToJoin(code: String) = changeCommunities { player ->
+        val result = askToJoin(player, communityCodeIn(code)) ?: CommunityResult.Nobody
+        result.also { if (it == CommunityResult.Done) expectsNotifications.value = true }
+    }
 
     suspend fun cancelJoinRequest(community: AskedCommunity) = changeCommunities {
         cancelJoinRequest(it, community.id)
@@ -1362,6 +1379,21 @@ class Mazzo(
 
     private val _navigation = MutableStateFlow(Navigation())
     val navigation: StateFlow<Navigation> = _navigation.asStateFlow()
+
+    /**
+     * Whether to ask the player to allow notifications now: they signed in, did something that notifications can follow or are
+     * looking at Friends, and none of the dialogs that come by themselves is showing. Still true once they were asked.
+     */
+    val isTimeForNotifications: StateFlow<Boolean> = combine(
+        combine(sync.account, sync.state) { account, state -> account?.canHaveFriends == true && state != null && !state.needsPlayer },
+        combine(expectsNotifications, navigation) { expects, now -> expects || now.screen == Tab.Friends && !now.isAdding },
+        // Not [link], because it is null for a moment while the account is read.
+        combine(openedLink, rejection) { link, rejection -> link != null || rejection != null },
+        combine(whatsNew, goneNews, turnedNews, reportOutcomes, communityNews) { new, gone, turned, reports, communities ->
+            listOf(new, gone, turned, reports, communities).any { it.isNotEmpty() }
+        },
+    ) { canBeAsked, isWanted, hasQuestion, hasNews -> hasNotifications && canBeAsked && isWanted && !hasQuestion && !hasNews }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     init {
         // A sync or a sign-out can take away a Deck or a Friend that is open, and any choice can empty a part of a Deck.

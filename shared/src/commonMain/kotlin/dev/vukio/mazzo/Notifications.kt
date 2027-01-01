@@ -53,11 +53,11 @@ enum class PushKind(val part: FriendsPart?) {
 }
 
 /**
- * Asks the player to allow notifications with the phone's own dialog, only the first time that it is shown and only where
- * the phone needs it.
+ * Asks the player to allow notifications with the phone's own dialog when [isTime], only the first time and only where the
+ * phone needs it.
  */
 @Composable
-expect fun AskForNotifications(onAllowed: () -> Unit)
+expect fun AskForNotifications(isTime: Boolean, onAllowed: () -> Unit)
 
 /** Opens the part of the phone's settings where the player allows or silences Mazzo's notifications. */
 @Composable

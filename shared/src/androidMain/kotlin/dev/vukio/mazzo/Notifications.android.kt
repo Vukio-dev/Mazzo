@@ -13,20 +13,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 
 @Composable
-actual fun AskForNotifications(onAllowed: () -> Unit) {
+actual fun AskForNotifications(isTime: Boolean, onAllowed: () -> Unit) {
     // Android 12 allows them without asking.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) onAllowed() }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isTime) {
+        if (!isTime) return@LaunchedEffect
+        // What a sync brings may show a dialog a moment after it ends, which cancels this.
+        delay(500.milliseconds)
         // Android would show it again to a player who closed it without an answer, or who refused it once.
         val asked = context.getSharedPreferences("notifications", Context.MODE_PRIVATE)
         if (asked.getBoolean("asked", false)) return@LaunchedEffect
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return@LaunchedEffect
-        asked.edit { putBoolean("asked", true) }
-        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // Not while the player is in another app, which would waste the only time.
+        lifecycle.withResumed {
+            asked.edit { putBoolean("asked", true) }
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }
 

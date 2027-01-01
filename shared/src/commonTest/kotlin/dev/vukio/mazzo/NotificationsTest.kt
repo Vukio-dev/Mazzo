@@ -2,8 +2,10 @@ package dev.vukio.mazzo
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -458,6 +460,128 @@ class NotificationsTest {
         assertEquals(trade, ana.mazzo.navigation.value.screen)
     }
 
+    @Test
+    fun signingInWithAnAccountThatHasANameIsTheTimeToAsk() = notificationsTest { ana ->
+        signInAsAnother(ana, "Ana")
+
+        assertTrue(isTime(ana.mazzo))
+    }
+
+    @Test
+    fun anAccountWithoutANameIsAskedOnceItHasOneAndFriendsOpens() = notificationsTest { ana ->
+        ana.mazzo.signIn { GoogleToken("ana", "") }
+        ana.mazzo.acceptTerms()
+        assertFalse(isTime(ana.mazzo))
+
+        ana.mazzo.changeName("Ana")
+        assertFalse(isTime(ana.mazzo))
+
+        ana.mazzo.selectTab(Tab.Friends)
+        assertTrue(isTime(ana.mazzo))
+    }
+
+    @Test
+    fun theTermsGoBeforeAskingForNotifications() = notificationsTest { ana ->
+        val database = testDatabase()
+        signedIn(database, "Ana", server.device())
+        server.requiredTerms = 2
+
+        ana.mazzo.signIn { GoogleToken("ana", "") }
+        assertFalse(isTime(ana.mazzo))
+        assertNotNull(ana.mazzo.termsToAccept.value)
+
+        ana.mazzo.acceptTerms()
+        assertTrue(isTime(ana.mazzo))
+        database.close()
+    }
+
+    @Test
+    fun theJoinQuestionGoesBeforeAskingForNotifications() = notificationsTest { ana ->
+        val database = testDatabase()
+        own(signedIn(database, "Ana", server.device()), "OP01-016" to 1)
+        advanceTimeBy(2.seconds)
+        own(ana.mazzo, "OP01-025" to 1)
+
+        ana.mazzo.signIn { GoogleToken("ana", "") }
+        assertFalse(isTime(ana.mazzo))
+        assertNotNull(ana.mazzo.joinChoice.value)
+
+        ana.mazzo.addToAccount()
+        assertTrue(isTime(ana.mazzo))
+        database.close()
+    }
+
+    @Test
+    fun aPlayerAlreadySignedInIsNotAskedUntilFriendsOpens() = reopenedTest { mazzo, _ ->
+        assertFalse(isTime(mazzo))
+
+        mazzo.selectTab(Tab.Friends)
+        assertTrue(isTime(mazzo))
+
+        mazzo.startAdding()
+        assertFalse(isTime(mazzo))
+    }
+
+    @Test
+    fun sendingARequestFromAFriendLinkAsksOnceTheLinkCloses() = reopenedTest { mazzo, luis ->
+        val code = luis.friends.value!!.code
+        mazzo.handle(Opening.Link("https://mazzo.vukio.dev/add/$code"))
+        assertFalse(isTime(mazzo))
+
+        assertEquals(RequestResult.Done, mazzo.requestFriend(code))
+        assertFalse(isTime(mazzo))
+
+        mazzo.closeLink()
+        assertTrue(isTime(mazzo))
+        assertNotEquals<Screen>(Tab.Friends, mazzo.navigation.value.screen)
+    }
+
+    @Test
+    fun closingAFriendLinkWithoutSendingAnythingDoesNotAsk() = reopenedTest { mazzo, luis ->
+        mazzo.handle(Opening.Link("https://mazzo.vukio.dev/add/${luis.friends.value!!.code}"))
+        mazzo.closeLink()
+
+        assertFalse(isTime(mazzo))
+    }
+
+    @Test
+    fun askingToJoinFromACommunityLinkAsksOnceTheLinkCloses() = reopenedTest { mazzo, luis ->
+        luis.createCommunity("Shop")
+        runCurrent()
+        val code = luis.communities.value!!.communities.single().code
+        mazzo.handle(Opening.Link("https://mazzo.vukio.dev/join/$code"))
+
+        assertEquals(CommunityResult.Done, mazzo.askToJoin(code))
+        assertFalse(isTime(mazzo))
+
+        mazzo.closeLink()
+        assertTrue(isTime(mazzo))
+    }
+
+    @Test
+    fun acceptingARequestIsTheTimeToAsk() = reopenedTest { mazzo, luis ->
+        mazzo.refreshFriends()
+        luis.requestFriend(mazzo.friends.value!!.code)
+        mazzo.refreshFriends()
+        assertFalse(isTime(mazzo))
+
+        assertTrue(mazzo.acceptRequest(mazzo.friends.value!!.received.single()))
+        assertTrue(isTime(mazzo))
+    }
+
+    @Test
+    fun aBuildWithoutNotificationsNeverAsks() = runTest {
+        val databases = List(2) { testDatabase() }
+        signedIn(databases[0], "Ana", server.device())
+        val ana = mazzo(databases[1], server = server.device())
+
+        ana.signIn { GoogleToken("ana", "") }
+        ana.selectTab(Tab.Friends)
+
+        assertFalse(isTime(ana))
+        databases.forEach { it.close() }
+    }
+
     /** A phone whose Firebase answers at once. */
     private inner class Phone(private val id: String, private val test: TestScope, open: (Phone) -> Mazzo) : Notifications {
         override var areAllowed = true
@@ -533,6 +657,31 @@ class NotificationsTest {
         val about = mapOf("kind" to kind) +
             listOfNotNull(name?.let { "name" to it }, id?.let { "id" to it }, community?.let { "community" to it })
         phones.zip(signIns).forEach { (phone, signIn) -> phone.mazzo.receive(about + ("signIn" to signIn)) }
+    }
+
+    private fun TestScope.isTime(mazzo: Mazzo): Boolean {
+        runCurrent()
+        return mazzo.isTimeForNotifications.value
+    }
+
+    /** Signs in on [phone] with an account that already has that [name], made on another phone. */
+    private suspend fun TestScope.signInAsAnother(phone: Phone, name: String) {
+        val database = testDatabase()
+        signedIn(database, name, server.device())
+        phone.mazzo.signIn { GoogleToken(name.lowercase(), "") }
+        database.close()
+    }
+
+    /** Ana, who was signed in when Mazzo started, and Luis. */
+    private fun reopenedTest(test: suspend TestScope.(ana: Mazzo, luis: Mazzo) -> Unit) = runTest {
+        val databases = List(2) { testDatabase() }
+        val phone = Phone("ana's phone", this) { mazzo(databases[0], server = it.device, notifications = it) }
+        signIn(phone.mazzo, "Ana")
+        val reopened = mazzo(databases[0], server = phone.device, notifications = phone)
+        reopened.opened()
+        runCurrent()
+        test(reopened, signedIn(databases[1], "Luis", server.device()))
+        databases.forEach { it.close() }
     }
 
     private fun notificationsTest(test: suspend TestScope.(ana: Phone) -> Unit) = runTest {

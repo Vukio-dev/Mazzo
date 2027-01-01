@@ -112,9 +112,6 @@ fun FriendsScreen(mazzo: Mazzo, padding: PaddingValues, onMessage: (String) -> U
     val canHaveFriends = account?.canHaveFriends == true
     val isSuspended = account?.suspension != null
     if (canHaveFriends) RefreshFriends(actions, syncState)
-    if (canHaveFriends && mazzo.hasNotifications && !syncState.needsPlayer) {
-        AskForNotifications(onAllowed = mazzo::registerOrRemovePhone)
-    }
 
     // Again if something arrives while the player is looking, and when they come back, for the notifications shown meanwhile.
     LifecycleStartEffect(canHaveFriends, part, news, friends) {
